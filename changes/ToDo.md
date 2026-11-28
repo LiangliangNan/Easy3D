@@ -34,7 +34,7 @@
     - [x] Apply clipping planes in shared command/state assembly and verify point, line, and rendered capture results on both backends. OpenGL native effect paths still apply only the process-wide clipping plane; the shared adapter's analytic point/line clipping was completed in [section 8.15](Vulkan-OpenGL-unification.md#815-milestone-5-follow-up-implementation-and-validation).
     - [x] Keep temporary effect compatibility facades that translate existing controls into `RenderSettings`; retire them only after application and Python migration. The facades remain unchanged in this milestone, with settings taking precedence where both are active; their control translation is deferred to the Python/tutorial migration.
 
-  - [ ] Milestone 4 — Unify Viewer, OffScreen, and MultiViewer (core host API complete; OpenGL overlay routing and capture-framebuffer retirement remain open)
+  - [ ] Milestone 4 — Unify Viewer, OffScreen, and MultiViewer (core host API, OpenGL overlay routing, and portable capture-framebuffer retirement complete; exact fallback framebuffer remains)
     - [x] Introduce common window/device construction with one public `easy3d::DeviceOptions` type for Viewer, OffScreen, and MultiViewer; its fields describe the configured backend. The temporary backend-option overloads and `DeviceOptionsTag` dispatch were removed on 2026-11-27 to keep the constructor signatures simple.
     - [x] Make `device()`, `draw_commands()`, overlays, clipping, render settings, and in-memory capture available consistently across `Viewer`, `OffScreen`, and `MultiViewer`.
     - [x] Preserve Viewer lifecycle/customization hooks and move custom drawing to backend-neutral commands; keep window-only operations out of the public `OffScreen` surface.
@@ -42,6 +42,8 @@
     - [x] Migrate OpenGL HUD and application overlays from native `OverlayRenderer` to shared presentation while preserving depth testing, depth writing, transparency, ordering, and capture inclusion. Native rendering remains only for exact fallback frames. See [section 8.23](Vulkan-OpenGL-unification.md#823-opengl-hudapplication-overlay-routing).
     - [x] Implement portable presented frames and file snapshots behind the shared host/device contract with effects and custom drawing; raw in-memory `capture()` intentionally remains a scene-command readback, with effect-bearing presented-capture parity tracked in section 8.16.
     - [ ] Retire OpenGL's local presented-capture framebuffer after shared presentation includes native-equivalent HUD/application overlays and exact fallback output; color, depth, IDs, sample counts, resizing, clipping, and tiling must retain their documented semantics.
+      - [x] Portable `Viewer::capture()` frames now use the device-owned `RenderDevice::render()` color target, matching Vulkan; scene depth/IDs still come from the scene-only metadata pass, and raw capture still excludes presentation effects. See [section 8.24](Vulkan-OpenGL-unification.md#824-portable-capture-framebuffer-retirement).
+      - [ ] Exact native fallback frames still retain a local color framebuffer because custom drawables, AO textures, legacy effects, and custom `draw()` output cannot be represented by `DrawCommand` yet. A private target hook or broader command coverage is required before full removal.
     - [x] Add grid-aware `MultiViewer` parity tests for assignment, layout changes, divisions, coordinate conversion, picking, overlays, and snapshots.
 
   - [ ] Milestone 5 — Unify picking and remaining exact fallbacks

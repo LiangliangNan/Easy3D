@@ -3522,29 +3522,34 @@ namespace easy3d {
             const auto host_overlays = overlay_commands(snapshot_hud_, true);
             color_commands.insert(color_commands.end(), host_overlays.begin(), host_overlays.end());
         }
-        {
+        const auto bg = background_color();
+        if (device_scene) {
+            // Portable frames no longer need a Viewer-owned capture target: the device
+            // resolves and reads its own color attachment while keeping scene depth/IDs
+            // scene-only. Metadata is still read from a separate scene-only pass below.
+            graphics::RenderOptions options;
+            options.background = bg;
+            options.samples = count;
+            options.readback = graphics::FrameReadback::color;
+            frame = query_device().render(uint32_t(w), uint32_t(h), color_commands, options);
+            set_overlays_presented(true);
+        } else {
+            // Exact native fallback states cannot be expressed as DrawCommands, so they
+            // still need a local target for draw_scene() and the native overlay passes.
             FramebufferObject color(w, h, int(count));
             if (!color.add_color_buffer() || !color.add_depth_buffer(GL_DEPTH_COMPONENT32F) || !color.bind())
                 throw std::runtime_error("cannot create capture color target");
             state.prepare(w, h);
             glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-            const auto bg = background_color();
             glClearColor(bg.x, bg.y, bg.z, bg.w);
             glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
-            if (device_scene) {
-                query_device().present(uint32_t(w), uint32_t(h), color_commands, bg, count,
-                                       graphics::TransparencyMethod::sorted, 4);
-                set_overlays_presented(true);
-            } else
-                draw_scene(snapshot, nullptr, true);
+            draw_scene(snapshot, nullptr, true);
             glViewport(0, 0, w, h);
-            if (!device_scene) {
-                draw_overlays(false);
-                if (snapshot_hud_)
-                    self->Viewer::post_draw();
-                else
-                    draw_overlays(true);
-            }
+            draw_overlays(false);
+            if (snapshot_hud_)
+                self->Viewer::post_draw();
+            else
+                draw_overlays(true);
             glDisable(GL_SCISSOR_TEST);
             glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
             if (!color.read_color(0, frame.rgba, GL_RGBA, true))

@@ -12187,3 +12187,30 @@ vtable, or CI configuration changed.
 started without approval, and Linux/Windows behavior remains a separate gate.
 Exact native fallback frames still use `OverlayRenderer` for states outside
 `DrawCommand`. Capture-framebuffer retirement was not bundled into this change.
+
+### 2026-11-28 — Portable capture-framebuffer retirement
+
+**Scope.** OpenGL `Viewer::capture()` portable/device-scene frames and the
+`FrameReadback::color` contract. Vulkan's `Impl::capture()` remains the reference.
+See [section 8.24 of the unification report](Vulkan-OpenGL-unification.md#824-portable-capture-framebuffer-retirement).
+
+**Corrections.** Portable captures now call `RenderDevice::render()` with the
+assembled scene/overlay commands and color-only readback instead of presenting
+into a Viewer-owned MSAA framebuffer. Color comes from the device-owned resolve
+target. Scene depth and IDs still come from a separate scene-only one-sample
+pass, preserving model/standalone IDs, `UINT32_MAX` primitive provenance, and
+overlay/effect isolation. The local framebuffer is retained only for exact
+fallback frames that must call native `draw_scene()`.
+
+**Validation.** A new color-only regression asserts RGBA parity with full capture
+and empty depth/ID arrays. Focused capture, overlay, HUD, clipping, resize,
+MultiViewer, OffScreen, and effect-presentation tests passed on both backends.
+Both approved build trees rebuilt successfully, and complete serial desktop CTest
+passed **OpenGL 130/130 in 138.24 s** and **Vulkan 155/155 in 237.52 s**.
+`git diff --check` was clean. No public signature, class layout, vtable, or CI
+configuration changed.
+
+**Limits.** Full removal of every local capture target remains blocked by exact
+native fallback states (custom drawables, AO textures, legacy effects, transparent
+drawable colors, and custom native draws). File snapshot tiling is unchanged.
+This is local macOS/MoltenVK evidence; hosted CI was not rerun without approval.

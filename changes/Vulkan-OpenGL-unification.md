@@ -2,11 +2,11 @@
 
 **Date:** 2026-11-27
 **Scope:** `easy3d::renderer`, the OpenGL `Viewer`, GUI pickers, effects, Mapple and its retired Mapple-Qt reference source, tutorials, tests, and Python bindings.
-**Status:** Architectural and caller audit, followed by the Milestone 2 compatibility repairs in section 8.11, the Milestone 3 declarative effect settings in section 8.12, the Milestone 4 host API and portable-scene/capture work in section 8.13, the Milestone 5 picking unification in section 8.14, the completed analytic-clipping follow-up in section 8.15, and the completed unified-effect-presentation follow-up in section 8.16. Sections 8.19–8.21 record gated retirement preparation and hosted-CI repairs; section 8.22 records the draw-path audit; section 8.23 records completed OpenGL HUD/application-overlay routing. Retirement of the remaining native presentation resources is still open.
+**Status:** Architectural and caller audit, followed by the Milestone 2 compatibility repairs in section 8.11, the Milestone 3 declarative effect settings in section 8.12, the Milestone 4 host API and portable-scene/capture work in section 8.13, the Milestone 5 picking unification in section 8.14, the completed analytic-clipping follow-up in section 8.15, and the completed unified-effect-presentation follow-up in section 8.16. Sections 8.19–8.21 record gated retirement preparation and hosted-CI repairs; section 8.22 records the draw-path audit; section 8.23 records completed OpenGL HUD/application-overlay routing; section 8.24 records portable capture-framebuffer retirement. Exact fallback framebuffers and the remaining native presentation resources are still open.
 
 ## Executive summary
 
-The Vulkan/shared-device migration now renders ordinary portable OpenGL scenes, settings effects, transparency, and Viewer HUD/application overlays through `RenderDevice::present()`. Native `OverlayRenderer` remains only for exact compatibility fallback frames, and the other compatibility fallback resources are still present. No major OpenGL rendering class is currently safe to delete as a unit.
+The Vulkan/shared-device migration now renders ordinary portable OpenGL scenes, settings effects, transparency, and Viewer HUD/application overlays through `RenderDevice::present()`; portable in-memory captures use the device-owned `RenderDevice::render()` target. Native `OverlayRenderer` and a local capture framebuffer remain only for exact compatibility fallback frames, and the other compatibility fallback resources are still present. No major OpenGL rendering class is currently safe to delete as a unit.
 
 The confirmed findings are:
 
@@ -1387,7 +1387,7 @@ Status: complete. The final all-target builds succeeded, the new CPU and interac
 
 Validation date: 2026-11-27.
 
-Status: the common host API, portable scene/effect presentation, raw capture, and MultiViewer command assembly are complete. OpenGL HUD/application-overlay routing and retirement of the local presented-capture framebuffer remain open and are tracked in Milestones 6 and 7. The final all-target builds succeeded, the new CPU and interactive regressions passed, and both complete serial CTest suites passed on the final tree.
+Status: the common host API, portable scene/effect presentation, raw capture, and MultiViewer command assembly are complete. OpenGL HUD/application-overlay routing and portable presented-capture framebuffer retirement are complete in sections 8.23 and 8.24; exact fallback framebuffer retirement remains open and is tracked in Milestones 6 and 7. The final all-target builds succeeded, the new CPU and interactive regressions passed, and both complete serial CTest suites passed on the final tree.
 
 #### User-facing API
 
@@ -1407,7 +1407,7 @@ Overlay submission through `set_overlays(std::vector<graphics::DrawCommand>, boo
 
 In-memory `capture()` (with overloads `capture()`, `capture(unsigned samples)`, `capture(unsigned samples, FrameReadback)`) is public on all three hosts. Portable scene color, depth, and IDs route through the shared `RenderDevice` contract on both backends; unsupported states retain the exact OpenGL pass. `capture()` uses the host's effective sample count and full readback; `capture(1)` explicitly requests single-sample color; `capture(samples, FrameReadback::color)` skips depth/ID readback. `RenderOptions::readback` defaults to `FrameReadback::color_depth_ids`.
 
-OpenGL still allocates a local capture color target to combine shared scene presentation with native HUD/application overlays and exact fallback output. File snapshots likewise retain a destination framebuffer for native overlays and tiling. Vulkan assembles portable overlays into its presented frame. Raw in-memory `capture()` intentionally excludes presentation-only effects on both backends. Section 8.16 records the completed effect-bearing presented-capture parity validation; section 8.22 records the remaining shared-draw and overlay boundary.
+Portable OpenGL `capture()` now reads color from the device-owned render target; only exact native fallback frames still allocate a local capture color target. File snapshots likewise retain a destination framebuffer for native overlays and tiling. Vulkan assembles portable overlays into its presented frame. Raw in-memory `capture()` intentionally excludes presentation-only effects on both backends. Section 8.16 records the completed effect-bearing presented-capture parity validation; sections 8.22–8.24 record the shared-draw, overlay, and capture-target boundaries.
 
 #### MultiViewer parity
 
@@ -1962,3 +1962,32 @@ desktop CTest runs passed **OpenGL 130/130 in 132.06 seconds** (`build-opengl`) 
 155/155 in 237.70 seconds** (`build`); `git diff --check` was clean. Hosted CI rerun was not started
 without approval. Capture-framebuffer retirement remains a later Milestone 4 item and was not
 bundled into this routing change.
+
+### 8.24 Portable capture-framebuffer retirement
+
+Validation date: 2026-11-28.
+
+Following the overlay-routing work in section 8.23, OpenGL `Viewer::capture()` now mirrors Vulkan
+for device-scene frames. It keeps the stable model/standalone IDs, strips presentation-only
+transparency, appends device and host overlay commands according to `snapshot_hud_`, and submits
+them to `query_device().render()` with `FrameReadback::color`. Color is read from the device-owned
+resolve/readback target; the Viewer no longer creates an MSAA color framebuffer or calls
+`RenderDevice::present()` for portable captures. Depth and IDs still come from the separate
+scene-only one-sample metadata pass, so overlays cannot contaminate them and OpenGL primitive
+provenance remains `UINT32_MAX`.
+
+A local capture framebuffer remains only in the exact native fallback branch. Custom `Drawable`
+types, AO textures, legacy effects, alpha other than one, unsupported coloring, and custom native
+draw calls still require `draw_scene()` and the native overlay passes. Fully removing that target
+would require a private backend/host target hook or broader command coverage; it was deliberately
+not bundled into this scoped change. File snapshots and their tiled destination framebuffer are
+also unchanged.
+
+A new color-only capture assertion verifies that `FrameReadback::color` returns the same composed
+RGBA image as full readback while leaving depth and IDs empty. Existing regressions cover capture
+dimensions, PBO/pixel-store and multisample state, MSAA color with single-sample metadata, picking
+parity, overlay/HUD content, clipping, resize, MultiViewer, OffScreen, and native fallback output.
+Both approved build trees rebuilt successfully. Final complete serial desktop CTest runs passed
+**OpenGL 130/130 in 138.24 seconds** (`build-opengl`) and **Vulkan 155/155 in 237.52 seconds**
+(`build`); `git diff --check` was clean. No public signature, class layout, vtable, or CI
+configuration changed. Hosted CI rerun was not started without approval.
