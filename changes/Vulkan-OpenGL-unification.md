@@ -661,6 +661,8 @@ This makes the following obsolete as public backend-facing APIs:
 
 The algorithms remain; only their framebuffer, shader, and command-assembly plumbing becomes private. Compatibility facades such as `SoftShadow` or `DualDepthPeeling` may temporarily translate into `RenderSettings`.
 
+Decision (2026-11-28): this path is deliberately strict. `RenderSettings` is the only public declarative effect API and `graphics::DrawCommand` is the only public low-level rendering/extension vocabulary. There is no `EffectModule`, attachable effect module, or `RenderPipeline` layer in the target design, public or private. Built-in effect phases remain private implementation details of the settings-effect builder and `graphics::RenderDevice`; custom scene and overlay contributions are expressed as ordinary commands. Hosts expose render settings and overlay submission but do not compose modules or choose fallbacks. `RenderDevice` remains the single presentation engine and owns capability checks, fallback resolution, and diagnostics. This decision adds no 2.8 public API and changes no class layout or vtable.
+
 ### 7.5 Backend-neutral graphics API
 
 The existing [RenderDevice interface](../easy3d/renderer/render_device.h#L522) and its [command/value types](../easy3d/renderer/render_device.h#L40) are already close to the desired final form.
@@ -1757,6 +1759,11 @@ overlay/capture parity boundary. The result is that **no OpenGL-facing API is
   normalization, and the store sequence now live in one place; the backends retain only their
   private state holders (`Viewer::Impl` for Vulkan, the per-viewer OpenGL state for OpenGL).
   No public API, class layout, or vtable changed.
+- The effect API boundary was fixed as `RenderSettings` plus `graphics::DrawCommand`. No
+  `EffectModule`, attachable module, or `RenderPipeline` layer will be introduced. Settings drive
+  the built-in effects; `graphics::RenderDevice` executes the single command stream and owns
+  fallback diagnostics; the hosts remain limited to portable presentation and convenience
+  setters. This is a design constraint, not a 2.8 API, layout, or vtable change.
 
 - The first hosted run of the newly enabled `.github/workflows/tests.yml` (2026-11-28) then failed,
   and the fixes below came out of it:
