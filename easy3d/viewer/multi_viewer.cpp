@@ -345,6 +345,7 @@ void MultiViewer::draw() const {
     CellScissor clip;
     ivec4 viewport;
     glGetIntegerv(GL_VIEWPORT, viewport);
+    set_overlays_presented(false);
 
     const auto draw_native = [&]() {
         for (const auto& row : views_) {
@@ -411,6 +412,8 @@ void MultiViewer::draw() const {
             // the single shadow map, AO image and effect UVs consistent on both
             // backends (per-cell effect quads sample the wrong Vulkan UV region).
             Viewer::append_settings_effects(commands, *camera(), fw, fh);
+            const auto overlays = overlay_commands(!snapshot_active_, true);
+            commands.insert(commands.end(), overlays.begin(), overlays.end());
         } catch (const std::exception &e) {
             LOG_N_TIMES(1, WARNING) << "portable MultiViewer command preparation failed; using native fallback: " << e.what();
             portable = false;
@@ -423,6 +426,7 @@ void MultiViewer::draw() const {
             const unsigned layers = settings.transparency.enabled ? settings.transparency.layers : 4u;
             query_device().present(uint32_t(viewport[2]), uint32_t(viewport[3]), commands, background_color(), samples(),
                                    method, layers);
+            set_overlays_presented(true);
             prune_drawable_cache();
             for (int r = 0; r < num_rows_; ++r) {
                 for (int c = 0; c < num_cols_; ++c) {

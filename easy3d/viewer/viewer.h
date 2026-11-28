@@ -1371,6 +1371,16 @@ namespace easy3d {
         // set drawn after the built-in HUD, false the scene-depth set).
         void draw_overlays(bool foreground) const;
 
+        // Assembles the current built-in HUD and/or application overlay commands for
+        // submission through graphics::RenderDevice. Viewports are mapped from the
+        // host framebuffer to the active render target, including snapshot tiles.
+        std::vector<graphics::DrawCommand> overlay_commands(bool include_hud, bool include_app) const;
+
+        // Records whether the last portable frame already submitted the HUD and
+        // application overlays, so the native compatibility path does not draw them twice.
+        void set_overlays_presented(bool value) const;
+        bool overlays_presented() const;
+
         float       dpi_scaling_;   // window content scale (framebuffer pixels / logical pixels)
 
 		//----------------- viewer data -------------------

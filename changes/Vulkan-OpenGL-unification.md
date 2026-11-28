@@ -2,11 +2,11 @@
 
 **Date:** 2026-11-27
 **Scope:** `easy3d::renderer`, the OpenGL `Viewer`, GUI pickers, effects, Mapple and its retired Mapple-Qt reference source, tutorials, tests, and Python bindings.
-**Status:** Architectural and caller audit, followed by the Milestone 2 compatibility repairs in section 8.11, the Milestone 3 declarative effect settings in section 8.12, the Milestone 4 host API and portable-scene/capture work in section 8.13, the Milestone 5 picking unification in section 8.14, the completed analytic-clipping follow-up in section 8.15, and the completed unified-effect-presentation follow-up in section 8.16. Sections 8.19–8.21 record gated retirement preparation and hosted-CI repairs; section 8.22 records the current draw-path audit. OpenGL HUD/application-overlay routing and retirement of the remaining native presentation resources are still open.
+**Status:** Architectural and caller audit, followed by the Milestone 2 compatibility repairs in section 8.11, the Milestone 3 declarative effect settings in section 8.12, the Milestone 4 host API and portable-scene/capture work in section 8.13, the Milestone 5 picking unification in section 8.14, the completed analytic-clipping follow-up in section 8.15, and the completed unified-effect-presentation follow-up in section 8.16. Sections 8.19–8.21 record gated retirement preparation and hosted-CI repairs; section 8.22 records the draw-path audit; section 8.23 records completed OpenGL HUD/application-overlay routing. Retirement of the remaining native presentation resources is still open.
 
 ## Executive summary
 
-The Vulkan/shared-device migration now renders ordinary portable OpenGL scenes, settings effects, and transparency through `RenderDevice::present()`. It has not yet replaced the OpenGL Viewer's native HUD/application overlays or its compatibility fallback resources. No major OpenGL rendering class is currently safe to delete as a unit.
+The Vulkan/shared-device migration now renders ordinary portable OpenGL scenes, settings effects, transparency, and Viewer HUD/application overlays through `RenderDevice::present()`. Native `OverlayRenderer` remains only for exact compatibility fallback frames, and the other compatibility fallback resources are still present. No major OpenGL rendering class is currently safe to delete as a unit.
 
 The confirmed findings are:
 
@@ -23,10 +23,10 @@ The confirmed findings are:
    - `FramebufferObject`.
    - `ClippingPlane`.
    - Shadow, AO, EDL, and transparency effects.
-   - `opengl::OverlayRenderer`.
+   - `opengl::OverlayRenderer` (compatibility fallback only after section 8.23).
    - Native shape drawing and `LinesDrawable2D`.
 
-4. **`OverlayRenderer` remains the best future class-removal candidate.** `OpenGLDevice::present()` now exists; the remaining work is to route OpenGL Viewer HUD and application overlays through shared commands and verify overlay ordering, depth testing, HiDPI behavior, capture behavior, and GL-state isolation before removal.
+4. **`OverlayRenderer` remains the best future class-removal candidate.** `OpenGLDevice::present()` now exists, and section 8.23 routes Viewer HUD/application overlays through shared commands with overlay/capture parity coverage. The class is retained through 2.8 for exact fallback frames; removal is deferred to the coordinated 3.0 API cleanup.
 
 5. **Native picking/depth fallbacks were retired in Milestone 5 and its follow-up.** Section 8.15 removed the last OpenGL analytic-impostor clipping fallback. The `Viewer` exact pass remains only for drawable/effect states the shared query cannot serve (for example AO textures, non-opaque drawables, unsupported coloring, or custom draw calls), not for clipping or standard impostors.
 
@@ -1924,3 +1924,41 @@ Vulkan and are not the portable API. The missing deprecation annotation on the n
 overload was corrected. The remaining client-visible unified-surface gap is `Viewer::set_samples()`,
 which is Vulkan-only and stays open in `ToDo.md`. The backend-dependent fields of
 `easy3d::DeviceOptions` are the documented host-construction decision, not runtime backend switching.
+
+### 8.23 OpenGL HUD/application-overlay routing
+
+Validation date: 2026-11-28.
+
+OpenGL `Viewer` and `MultiViewer` now submit built-in HUD and application overlays through the same
+`graphics::DrawCommand` presentation path used for portable scene commands. A private, nonvirtual
+`Viewer::overlay_commands()` maps host framebuffer viewports to the active output (including tiled
+file snapshots), clips commands to the tile, and preserves the shared order: background application
+overlays, built-in HUD/interaction hints, then foreground application overlays. Scene-depth,
+independent-depth, flat transparency, and depth-write flags remain part of the command stream; no
+new public effect module, pipeline, surface, or virtual hook was introduced.
+
+`Viewer::set_overlays()` now retains a command copy in private `GraphicsResources` and normalizes
+`DrawCommand::overlay` before installing the legacy native copy. A private `overlays_presented` flag
+suppresses `post_draw()`/`draw_overlays()` duplication after a portable frame or device-scene
+capture. Native `OverlayRenderer` remains intact for exact fallback frames (visible custom
+drawables, AO textures, legacy shadows, and other states outside `DrawCommand`) and is cleared with
+the command copy by `clear_scene()`. File snapshots continue to exclude the built-in HUD while
+retaining application overlays; in-memory `capture()` honors `snapshot_hud_`, keeps depth/IDs
+scene-only, and still excludes presentation effects.
+
+Three defects were found and fixed while validating this routing:
+
+- OpenGL overlay commands were not marked `overlay = true`, so device submission filtered them out.
+- The generic OpenGL texture composite shader returned depth as red-only because depth texture
+  sampling is single-channel; it now replicates depth into RGB for the shared depth-preview path.
+- `clear_scene()` cleared the legacy renderer but not the newly retained command copy, leaving
+  application overlays in later OffScreen renders.
+
+A new OpenGL-only regression asserts that a portable frame reports shared overlay presentation while
+a native fallback frame does not. Existing annotation, HUD, capture, MultiViewer, OffScreen, and
+effect-presentation regressions cover ordering, depth/ID isolation, alpha, tiling, and capture
+policy on both backends. Both approved build trees rebuilt successfully. Final complete serial
+desktop CTest runs passed **OpenGL 130/130 in 132.06 seconds** (`build-opengl`) and **Vulkan
+155/155 in 237.70 seconds** (`build`); `git diff --check` was clean. Hosted CI rerun was not started
+without approval. Capture-framebuffer retirement remains a later Milestone 4 item and was not
+bundled into this routing change.

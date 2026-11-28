@@ -425,12 +425,16 @@ void main() {
     uv_coord = uv;
 })";
 
+            // This program composites the single-channel scene depth texture. Sampling
+            // a depth texture returns (d, 0, 0, 1), so replicate the depth into RGB to
+            // match the native annotation renderer and the Vulkan depth-preview output.
             const char *texture_composite_fragment_shader = R"(#version 150
 uniform sampler2D image;
 in vec2 uv_coord;
 out vec4 out_color;
 void main() {
-    out_color = texture(image, vec2(uv_coord.x, 1.0 - uv_coord.y));
+    float depth = texture(image, vec2(uv_coord.x, 1.0 - uv_coord.y)).r;
+    out_color = vec4(vec3(depth), 1.0);
 })";
 
             // The default framebuffer's depth format is chosen by the driver and

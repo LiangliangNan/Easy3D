@@ -124,6 +124,11 @@ namespace easy3d {
     struct Viewer::GraphicsResources {
         std::unique_ptr<graphics::DrawableRenderer> drawable_renderer;
         std::unique_ptr<graphics::RenderDevice> query_device;
+        // Retained application overlays. The native OverlayRenderer remains only for
+        // the exact fallback frame; portable frames submit these commands instead.
+        std::vector<graphics::DrawCommand> overlays;
+        bool overlays_foreground = false;
+        mutable bool overlays_presented = false;
     };
 
     Viewer::GraphicsResources &Viewer::graphics_resources() const {
@@ -1343,6 +1348,10 @@ namespace easy3d {
 #else
         if (overlay_renderer_)
             overlay_renderer_->set({}, false);
+        auto &resources = graphics_resources();
+        resources.overlays.clear();
+        resources.overlays_foreground = false;
+        resources.overlays_presented = false;
 #endif
     }
 
@@ -2820,40 +2829,94 @@ namespace easy3d {
         glClearDepth(1.0);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
     }
+    std::vector<graphics::DrawCommand> Viewer::overlay_commands(bool include_hud, bool include_app) const {
+        std::vector<graphics::DrawCommand> result;
+        auto &state = opengl_viewer_state(this);
+        GLint viewport[4] = {0, 0, 0, 0};
+        glGetIntegerv(GL_VIEWPORT, viewport);
+        const int source_w = framebuffer_width(), source_h = framebuffer_height();
+        const bool tiled = overlay_tile_.z > 0 && overlay_tile_.w > 0;
+        const int output_w = tiled ? overlay_tile_.z : viewport[2];
+        const int output_h = tiled ? overlay_tile_.w : viewport[3];
+        const int tile_x = tiled ? overlay_tile_.x : 0;
+        const int tile_y = tiled ? overlay_tile_.y : 0;
+
+        const auto append = [&](const std::vector<graphics::DrawCommand> &source) {
+            for (auto command : source) {
+                ivec4 v = command.viewport;
+                if (v == ivec4(0))
+                    v = ivec4(0, 0, output_w, output_h);
+                else if (source_w > 0 && source_h > 0) {
+                    const int x = int(std::lround(double(v.x) * output_w / source_w));
+                    const int y = int(std::lround(double(v.y) * output_h / source_h));
+                    const int right = int(std::lround(double(v.x + v.z) * output_w / source_w));
+                    const int bottom = int(std::lround(double(v.y + v.w) * output_h / source_h));
+                    v = ivec4(x, y, right - x, bottom - y);
+                }
+                const int left = std::max(0, v.x - tile_x), top = std::max(0, v.y - tile_y);
+                const int right = std::min(viewport[2], v.x + v.z - tile_x);
+                const int bottom = std::min(viewport[3], v.y + v.w - tile_y);
+                if (right <= left || bottom <= top)
+                    continue;
+                command.viewport = ivec4(left, top, right - left, bottom - top);
+                result.push_back(std::move(command));
+            }
+        };
+
+        const auto &resources = graphics_resources();
+        if (include_app && !resources.overlays_foreground)
+            append(resources.overlays);
+        if (include_hud) {
+            std::vector<graphics::DrawCommand> hud;
+            update_hud_text(hud);
+            append(hud);
+            draw_corner_axes();
+            if (show_corner_axes_)
+                append(state.corner_axes_commands);
+
+            // Shown only while it is not animating. Screen-space coordinates are
+            // framebuffer pixels and the cross is centered on the picked pixel.
+            const vec2 pivot_pixel = state.pivot_pixel;
+            const auto pivot_expires = state.pivot_expires;
+            if (show_pivot_point_ && std::chrono::steady_clock::now() < pivot_expires) {
+                const float dpi = dpi_scaling();
+                const float px = (pivot_pixel.x + 0.5f) * dpi, py = (pivot_pixel.y + 0.5f) * dpi, size = 10.0f * dpi;
+                std::vector<graphics::DrawCommand> interaction;
+                interaction.push_back(graphics::shape::draw_lines_2d(
+                    {vec2(px - size, py), vec2(px + size, py), vec2(px, py - size), vec2(px, py + size)},
+                    vec4(0, 0, 0, 1), framebuffer_width(), framebuffer_height(), dpi));
+                append(interaction);
+            }
+
+            if (zoom_region_ && (input_.x != input_.press_x || input_.y != input_.press_y)) {
+                const float dpi = dpi_scaling();
+                const Rect rect{(input_.press_x + 0.5f) * dpi, (input_.x + 0.5f) * dpi,
+                                (input_.press_y + 0.5f) * dpi, (input_.y + 0.5f) * dpi};
+                std::vector<graphics::DrawCommand> interaction;
+                interaction.push_back(graphics::shape::draw_quad_filled(rect, vec4(0, 0, 1, .2f),
+                                                                        framebuffer_width(), framebuffer_height()));
+                interaction.push_back(graphics::shape::draw_quad_wire(rect, vec4(0, 0, 1, 1),
+                                                                       framebuffer_width(), framebuffer_height(), dpi));
+                append(interaction);
+            }
+        }
+        if (include_app && resources.overlays_foreground)
+            append(resources.overlays);
+        return result;
+    }
+
+    void Viewer::set_overlays_presented(bool value) const {
+        graphics_resources().overlays_presented = value;
+    }
+
+    bool Viewer::overlays_presented() const {
+        return graphics_resources().overlays_presented;
+    }
+
     void Viewer::post_draw() {
-        std::vector<graphics::DrawCommand> commands;
-        update_hud_text(commands);
-        draw_corner_axes();
-        if (show_corner_axes_)
-            commands.insert(commands.end(), opengl_viewer_state(this).corner_axes_commands.begin(), opengl_viewer_state(this).corner_axes_commands.end());
-
-        // Shown only when it is not animating. Screen-space coordinates are
-        // framebuffer pixels and the cross is centered on the picked pixel.
-#ifdef EASY3D_HAS_VULKAN
-        const vec2 pivot_pixel = pivot_pixel_;
-        const auto pivot_expires = pivot_expires_;
-#else
-        const auto &pivot_state = opengl_viewer_state(this);
-        const vec2 pivot_pixel = pivot_state.pivot_pixel;
-        const auto pivot_expires = pivot_state.pivot_expires;
-#endif
-        if (show_pivot_point_ && std::chrono::steady_clock::now() < pivot_expires) {
-            const float dpi = dpi_scaling();
-            const float px = (pivot_pixel.x + 0.5f) * dpi, py = (pivot_pixel.y + 0.5f) * dpi, size = 10.0f * dpi;
-            commands.push_back(graphics::shape::draw_lines_2d(
-                {vec2(px - size, py), vec2(px + size, py), vec2(px, py - size), vec2(px, py + size)},
-                vec4(0, 0, 0, 1), framebuffer_width(), framebuffer_height(), dpi));
-        }
-
-        if (zoom_region_ && (input_.x != input_.press_x || input_.y != input_.press_y)) {
-            const float dpi = dpi_scaling();
-            const Rect rect{(input_.press_x + 0.5f) * dpi, (input_.x + 0.5f) * dpi,
-                            (input_.press_y + 0.5f) * dpi, (input_.y + 0.5f) * dpi};
-            commands.push_back(graphics::shape::draw_quad_filled(rect, vec4(0, 0, 1, .2f),
-                                                                 framebuffer_width(), framebuffer_height()));
-            commands.push_back(graphics::shape::draw_quad_wire(rect, vec4(0, 0, 1, 1),
-                                                               framebuffer_width(), framebuffer_height(), dpi));
-        }
+        if (overlays_presented())
+            return;
+        auto commands = overlay_commands(true, false);
 
         if (!commands.empty()) {
             if (!hud_overlay_renderer_)
@@ -2932,6 +2995,7 @@ namespace easy3d {
 
     void Viewer::draw() const {
         auto &state = opengl_viewer_state(this);
+        set_overlays_presented(false);
         const RenderSettings &settings = state.render_settings;
         // Settings values are checked before any fallback choice. Backend support
         // and fallback policy belong to RenderDevice; setters already validate, and
@@ -3081,6 +3145,10 @@ namespace easy3d {
                     append_legacy_ao(commands, *camera(), width, height);
                 if (!settings.eye_dome_lighting)
                     append_legacy_edl(commands, *camera(), width, height);
+                // File snapshots retain application overlays but exclude the built-in
+                // HUD, matching the historical post_draw() behavior.
+                const auto overlays = overlay_commands(!state.snapshot_active, true);
+                commands.insert(commands.end(), overlays.begin(), overlays.end());
             } catch (const std::exception &e) {
                 LOG_N_TIMES(1, WARNING) << "native drawable fallback: command preparation failed: " << e.what();
                 portable = false;
@@ -3092,6 +3160,7 @@ namespace easy3d {
                 else
                     submit(std::move(commands), graphics::TransparencyMethod::sorted, 4);
                 graphics_resources().drawable_renderer->prune();
+                set_overlays_presented(true);
             }
         }
 
@@ -3335,13 +3404,20 @@ namespace easy3d {
         QueryContext context(window_);
         QueryState state;
         state.prepare(framebuffer_width(), framebuffer_height());
+        for (auto &command : commands)
+            command.overlay = true;
+        auto &resources = graphics_resources();
+        resources.overlays = commands;
+        resources.overlays_foreground = foreground;
+        // The native copy is retained for the exact fallback path, where the scene is
+        // drawn outside RenderDevice and cannot be recomposed from commands.
         if (!overlay_renderer_)
             overlay_renderer_.reset(new opengl::OverlayRenderer);
         overlay_renderer_->set(std::move(commands), foreground);
         update();
     }
     void Viewer::draw_overlays(bool foreground) const {
-        if (!overlay_renderer_)
+        if (overlays_presented() || !overlay_renderer_)
             return;
         QueryState state;
         GLint viewport[4];
@@ -3387,6 +3463,7 @@ namespace easy3d {
     graphics::FrameImage Viewer::capture(unsigned count, graphics::FrameReadback readback) const {
         if (!count || count > 64 || (count & (count - 1)))
             throw std::invalid_argument("invalid capture sample count");
+        set_overlays_presented(false);
         QueryContext context(window_);
         QueryState state;
         GLint extent = 0;
@@ -3441,6 +3518,9 @@ namespace easy3d {
             for (const auto &command : all_commands)
                 if (command.overlay)
                     color_commands.push_back(command);
+            glViewport(0, 0, w, h);
+            const auto host_overlays = overlay_commands(snapshot_hud_, true);
+            color_commands.insert(color_commands.end(), host_overlays.begin(), host_overlays.end());
         }
         {
             FramebufferObject color(w, h, int(count));
@@ -3451,17 +3531,20 @@ namespace easy3d {
             const auto bg = background_color();
             glClearColor(bg.x, bg.y, bg.z, bg.w);
             glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
-            if (device_scene)
+            if (device_scene) {
                 query_device().present(uint32_t(w), uint32_t(h), color_commands, bg, count,
                                        graphics::TransparencyMethod::sorted, 4);
-            else
+                set_overlays_presented(true);
+            } else
                 draw_scene(snapshot, nullptr, true);
             glViewport(0, 0, w, h);
-            draw_overlays(false);
-            if (snapshot_hud_)
-                self->Viewer::post_draw();
-            else
-                draw_overlays(true);
+            if (!device_scene) {
+                draw_overlays(false);
+                if (snapshot_hud_)
+                    self->Viewer::post_draw();
+                else
+                    draw_overlays(true);
+            }
             glDisable(GL_SCISSOR_TEST);
             glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
             if (!color.read_color(0, frame.rgba, GL_RGBA, true))

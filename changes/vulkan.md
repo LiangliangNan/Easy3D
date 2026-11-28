@@ -12155,3 +12155,35 @@ separate gates. The Milestone 5 public-header audit item and Milestones 6 and 7
 remain open. The package version remains 2.7.0
 although the compatibility policy targets 2.8; no release version was changed and
 no commit was created by this audit.
+
+### 2026-11-28 — OpenGL HUD/application overlay routing
+
+**Scope.** OpenGL `Viewer`, `MultiViewer`, OffScreen capture, the shared
+`DrawCommand` presentation path, and the depth-preview shader. Vulkan's
+`frame_commands()` ordering remains the reference. The compatibility API and
+`OverlayRenderer` declaration were retained unchanged for 2.8; see
+[section 8.23 of the unification report](Vulkan-OpenGL-unification.md#823-opengl-hudapplication-overlay-routing).
+
+**Corrections.** `Viewer::set_overlays()` now retains application commands in
+private `GraphicsResources` and sets `overlay = true` so the OpenGL device does
+not filter them out. A private, nonvirtual `overlay_commands()` maps and clips
+viewports for the active output or snapshot tile, orders background overlays,
+built-in HUD, and foreground overlays, and is shared by live frames, file
+snapshots, in-memory capture, and MultiViewer. A private presented flag prevents
+the native `post_draw()`/`draw_overlays()` path from duplicating submitted
+content. `clear_scene()` now clears both the legacy renderer and the retained
+command copy. The OpenGL depth-preview composite shader replicates single-channel
+depth into RGB instead of emitting red-only output.
+
+**Validation.** Focused overlay, HUD, capture, annotation, MultiViewer, and
+effect-presentation tests passed on both backends. The first complete OpenGL run
+exposed the retained-command defect in `opengl.offscreenqueries`; it passed after
+the fix. Both approved build trees rebuilt successfully, and the final complete
+serial desktop suites passed **OpenGL 130/130 in 132.06 s** and **Vulkan 155/155
+in 237.70 s**. `git diff --check` was clean. No public signature, class layout,
+vtable, or CI configuration changed.
+
+**Limits.** This is local macOS/MoltenVK evidence; the hosted CI rerun was not
+started without approval, and Linux/Windows behavior remains a separate gate.
+Exact native fallback frames still use `OverlayRenderer` for states outside
+`DrawCommand`. Capture-framebuffer retirement was not bundled into this change.

@@ -3,6 +3,7 @@
 #include <tests/viewer/test_window.h>   // window_options()
 #include <easy3d/viewer/viewer.h>
 #include <easy3d/renderer/camera.h>
+#include <easy3d/renderer/drawable_triangles.h>
 #include <easy3d/renderer/text_layout.h>
 #include <easy3d/util/resource.h>
 #include <easy3d/fileio/image_io.h>
@@ -125,4 +126,28 @@ int main(int argc,char**) {return test::run("shared annotations and image/text t
         text_view.resize(501,401);frame(text_view);
         require(text_view.snapshot("text-tutorial.png",1.5f,4,1,true),"shared text tutorial snapshot failed");
     }
+#ifndef EASY3D_HAS_VULKAN
+    {
+        // The shared presentation path owns HUD/application overlays on portable
+        // frames. Only an exact native fallback may still use OverlayRenderer.
+        struct RoutingView:Viewer {
+            using Viewer::Viewer;
+            using Viewer::draw;
+            using Viewer::post_draw;
+            void hide_logo() {show_easy3d_logo_=false;}
+            bool presented() const {return overlays_presented();}
+        };
+        RoutingView routed("Overlay routing",window_options(161,121,4,false,false,true));
+        routed.set_usage("");routed.hide_logo();
+        routed.set_overlays({d});frame(routed);
+        require(routed.presented(),"portable frame did not submit overlays through RenderDevice");
+        struct NativeDrawable:TrianglesDrawable {using TrianglesDrawable::TrianglesDrawable;};
+        auto native=std::make_shared<NativeDrawable>("native fallback");
+        native->update_vertex_buffer({vec3(0,0,0),vec3(1,0,0),vec3(0,1,0)});
+        native->set_uniform_coloring(vec4(1,0,0,1));
+        routed.add_drawable(native);routed.draw();routed.post_draw();
+        require(!routed.presented(),"native fallback frame claimed shared overlay presentation");
+        require(routed.validation_errors()==0,"overlay routing generated validation errors");
+    }
+#endif
 });}
