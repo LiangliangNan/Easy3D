@@ -2028,10 +2028,22 @@ namespace easy3d {
                                   "create transparent scene pipeline");
                             if (pass.kind == PassKind::color_ids) {
                                 // Order-independent methods blend the transparent surfaces in
-                                // their own targets, so the scene color stays masked here while
-                                // the depth test still records their IDs and depth for picking.
+                                // their own targets, so this pipeline leaves the scene color
+                                // unchanged while the depth test records their IDs and depth
+                                // for picking.
                                 VkPipelineColorBlendAttachmentState id_only[2] = {};
-                                id_only[0].colorWriteMask = 0;
+                                // A zero color-write mask is not portable: Mesa/lavapipe drops
+                                // the other attachment's writes as well. Write the color target
+                                // with a no-op blend and a non-zero mask instead, so only the ID
+                                // attachment changes.
+                                id_only[0].blendEnable = VK_TRUE;
+                                id_only[0].srcColorBlendFactor = VK_BLEND_FACTOR_ZERO;
+                                id_only[0].dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
+                                id_only[0].colorBlendOp = VK_BLEND_OP_ADD;
+                                id_only[0].srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+                                id_only[0].dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+                                id_only[0].alphaBlendOp = VK_BLEND_OP_ADD;
+                                id_only[0].colorWriteMask = 0xf;
                                 id_only[1].colorWriteMask = 0xf;
                                 blending.pAttachments = id_only;
                                 check(c_.vkCreateGraphicsPipelines(c_.device, VK_NULL_HANDLE, 1, &pi, nullptr,

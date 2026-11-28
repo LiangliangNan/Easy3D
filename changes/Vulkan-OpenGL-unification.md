@@ -1852,3 +1852,35 @@ trees. Focused reruns passed `opengl.multiview`, `opengl.renderdevice`, `opengl.
 state passed **OpenGL 130/130 in 146.73 seconds** (`build-opengl`) and **Vulkan 155/155 in 248.72
 seconds** (`build`), and `git diff --check` passed. These are local macOS results; hosted CI must
 be rerun after these fixes land.
+
+### 8.21 Hosted CI follow-up: OIT picking IDs on Mesa/lavapipe
+
+Hosted run `#98` on `decde548` passed every job except `VULKAN (ubuntu-24.04)`, where
+`vulkan.effectpresentation` reported `OIT composition changed per-cell scene IDs`: all four probes
+were `UINT32_MAX` (the clear value) for average, peeling, and linked-list transparency. The failure
+was reproduced locally with the Mesa/lavapipe ICD at
+`/opt/homebrew/Cellar/mesa/26.3.0/share/vulkan/icd.d/lvp_icd.aarch64.json`, so it was treated as an
+implementation defect rather than platform noise.
+
+The earlier section 8.20 explanation was incomplete. Moving the composite into the annotation
+subpass removed it from the ID-bearing subpass, but the IDs were still absent. Two candidate fixes
+were tested and rejected: declaring the integer attachment as a subpass input in later subpasses
+introduced layout-transition hazards and still lost the IDs, while giving the composite shader a
+dummy location-1 output with a zero color-write mask changed the probed IDs with the dummy value,
+proving that lavapipe does not honor that mask.
+
+A per-method trace isolated the actual defect: sorted transparency wrote IDs `10, 11, 10, 11`,
+while every OIT method left them at `UINT32_MAX`. The OIT picking pipeline (`oit_id_pipeline`) wrote
+the ID attachment at location 1 but set attachment 0's `colorWriteMask` to zero. Mesa/lavapipe
+treated the zero-masked draw as having no useful color output and dropped the ID write as well. The
+pipeline now uses a non-zero mask on attachment 0 with a no-op blend (`src = ZERO`, `dst = ONE` for
+color and alpha), so only the ID attachment changes while the scene color stays untouched. The OIT
+composite remains in the color-only annotation subpass; no test was weakened and no public API or
+class layout changed.
+
+After removing temporary diagnostics, focused `vulkan.effectpresentation` passed on both the default
+MoltenVK device and lavapipe. Final serial CTest passed **OpenGL 130/130 in 118.16 seconds**
+(`build-opengl`) and, after one transient `vulkan.pointselectionviewer` failure that passed on its
+own focused rerun, **Vulkan 155/155 in 209.73 seconds** (`build`); `git diff --check` passed. These
+are local macOS results. A hosted CI rerun is still required and has not been started without
+approval.
