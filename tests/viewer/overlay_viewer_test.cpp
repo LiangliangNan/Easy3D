@@ -145,7 +145,7 @@ int main(int argc,char**) {return test::run("shared annotations and image/text t
         auto native=std::make_shared<NativeDrawable>("native fallback");
         native->update_vertex_buffer({vec3(0,0,0),vec3(1,0,0),vec3(0,1,0)});
         native->set_uniform_coloring(vec4(1,0,0,1));
-        routed.add_drawable(native);routed.draw();routed.post_draw();
+        routed.add_drawable(native);frame(routed);
         require(!routed.presented(),"native fallback frame claimed shared overlay presentation");
         require(routed.validation_errors()==0,"overlay routing generated validation errors");
     }

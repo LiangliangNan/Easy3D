@@ -441,10 +441,11 @@ void MappleViewer::draw() const {
     } else if (transparency_) {
         // The transparency pass renders the surfaces itself; with no visible
         // triangles there is nothing to composite, so fall back to the scene.
-        if (!surfaces.empty())
+        if (!surfaces.empty()) {
             transparency_->draw(surfaces);
-        else
+        } else {
             Viewer::draw();
+        }
     } else if (ao_) {
         ao_->begin(models());
         Viewer::draw();

@@ -231,6 +231,14 @@ namespace easy3d {
         void end();
 
         /**
+         * \brief Returns the frame parameters published by begin() for the registered camera.
+         * \details The viewer uses this on both backends: Vulkan inserts the effect as a
+         *      command, while OpenGL defers overlays until this wrapper's end() composite.
+         */
+        static bool frame_params(const Camera* camera, float& radius_ratio, float& bias, float& intensity,
+                                 mat4& projection);
+
+        /**
          * \brief Generates the ambient occlusion texture
          * \details The models are drawn into an offscreen projection buffer (only its depth is
          *      used), and the ambient occlusion term is returned without compositing.

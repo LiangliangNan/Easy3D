@@ -2,11 +2,11 @@
 
 **Date:** 2026-11-27
 **Scope:** `easy3d::renderer`, the OpenGL `Viewer`, GUI pickers, effects, Mapple and its retired Mapple-Qt reference source, tutorials, tests, and Python bindings.
-**Status:** Architectural and caller audit, followed by the Milestone 2 compatibility repairs in section 8.11, the Milestone 3 declarative effect settings in section 8.12, the Milestone 4 host API and portable-scene/capture work in section 8.13, the Milestone 5 picking unification in section 8.14, the completed analytic-clipping follow-up in section 8.15, and the completed unified-effect-presentation follow-up in section 8.16. Sections 8.19–8.21 record gated retirement preparation and hosted-CI repairs; section 8.22 records the draw-path audit; section 8.23 records completed OpenGL HUD/application-overlay routing; section 8.24 records portable capture-framebuffer retirement. Exact fallback framebuffers and the remaining native presentation resources are still open.
+**Status:** Architectural and caller audit, followed by the Milestone 2 compatibility repairs in section 8.11, the Milestone 3 declarative effect settings in section 8.12, the Milestone 4 host API and portable-scene/capture work in section 8.13, the Milestone 5 picking unification in section 8.14, the completed analytic-clipping follow-up in section 8.15, and the completed unified-effect-presentation follow-up in section 8.16. Sections 8.19–8.21 record gated retirement preparation and hosted-CI repairs; section 8.22 records the draw-path audit; section 8.23 records completed OpenGL HUD/application-overlay routing; section 8.24 records portable capture-framebuffer retirement; section 8.25 records the deprecation-marker archive and legacy AO/EDL overlay presentation-state ownership. Exact fallback framebuffers and the remaining native presentation resources are still open.
 
 ## Executive summary
 
-The Vulkan/shared-device migration now renders ordinary portable OpenGL scenes, settings effects, transparency, and Viewer HUD/application overlays through `RenderDevice::present()`; portable in-memory captures use the device-owned `RenderDevice::render()` target. Native `OverlayRenderer` and a local capture framebuffer remain only for exact compatibility fallback frames, and the other compatibility fallback resources are still present. No major OpenGL rendering class is currently safe to delete as a unit.
+The Vulkan/shared-device migration now renders ordinary portable OpenGL scenes, settings effects, transparency, and Viewer HUD/application overlays through `RenderDevice::present()`; portable in-memory captures use the device-owned `RenderDevice::render()` target. Overlay presentation state is frame-owned: drivers reset it, successful device presenters mark it, and native compatibility presenters only read it. Legacy AO/EDL wrappers defer overlays until after their composite. Native `OverlayRenderer` remains for exact compatibility fallback frames and those post-composite legacy effects; a local capture framebuffer remains only for exact fallback frames. The other compatibility fallback resources are still present. No major OpenGL rendering class is currently safe to delete as a unit.
 
 The confirmed findings are:
 
@@ -54,7 +54,7 @@ The shared backend-neutral pieces are:
 - `graphics::DrawableRenderer`: converts a `Drawable` into shared commands.
 - `graphics::OpenGLDevice`: headless and live-window OpenGL realization borrowing the caller's current context.
 
-The OpenGL `Viewer` uses `RenderDevice::present()` for ordinary portable scenes, settings effects, and transparency. Its HUD and application overlays still use native `opengl::OverlayRenderer`; Vulkan assembles those overlays into the shared frame. Native drawable implementations remain the exact fallback for visible unsupported custom drawables, AO-textured drawables, application-owned legacy shadows, and other scenes that cannot be encoded as portable draw commands. Invisible or unassigned content does not select that fallback. The OpenGL fallback begins at [easy3d/viewer/viewer.cpp:2960](../easy3d/viewer/viewer.cpp#L2963) and uses:
+The OpenGL `Viewer` uses `RenderDevice::present()` for ordinary portable scenes, settings effects, transparency, and HUD/application overlays; Vulkan assembles every overlay into the shared frame. Native drawable implementations remain the exact fallback for visible unsupported custom drawables, AO-textured drawables, application-owned legacy shadows, and other scenes that cannot be encoded as portable draw commands. Invisible or unassigned content does not select that fallback. The OpenGL fallback begins at [easy3d/viewer/viewer.cpp:3102](../easy3d/viewer/viewer.cpp#L3102) and uses:
 
 - `LinesDrawable::draw()`.
 - `PointsDrawable::draw()`.
@@ -62,7 +62,7 @@ The OpenGL `Viewer` uses `RenderDevice::present()` for ordinary portable scenes,
 - Native shadow and clipping rendering.
 - Native overlay and effect rendering.
 
-Consequently, the shared device presents portable scene/effect/transparency commands on both backends. Native OpenGL rendering remains for compatibility cases the shared command model cannot represent and for HUD/application overlays until their migration is complete.
+Consequently, the shared device presents portable scene/effect/transparency and overlay commands on both backends. Native OpenGL rendering remains for compatibility cases the shared command model cannot represent; `OverlayRenderer` is retained for exact fallback frames and coordinated 3.0 removal, not for ordinary HUD/application overlays.
 
 ## 1. Confirmed unused in-tree
 
@@ -132,9 +132,9 @@ Recommended treatment for Python-only methods:
 | `Texture` / `TextureManager` | Native textured/scalar-field rendering; material handling; shared command extraction; Mapple UI and tutorials | Required. The shared device consumes CPU pixel data but does not replace live texture realization. |
 | `VertexArrayObject` | Native buffer creation, element buffers, `Drawable::buffer_data()` readback, screen-space lines, shape drawing | Required. |
 | Native `Drawable` storage | Live rendering and CPU snapshots used by `DrawableRenderer`/`OpenGLDevice` | Required. |
-| `ClippingPlane` | Viewer controls, native shader setup, clipping visualization, pickers, effects, Mapple, tutorials | Required. The live OpenGL guide is drawn at [easy3d/viewer/viewer.cpp:3182](../easy3d/viewer/viewer.cpp#L3184). |
+| `ClippingPlane` | Viewer controls, native shader setup, clipping visualization, pickers, effects, Mapple, tutorials | Required. The live OpenGL guide is drawn at [easy3d/viewer/viewer.cpp:3332](../easy3d/viewer/viewer.cpp#L3332). |
 | Shadow/AO/EDL/transparency | Viewer integration, Mapple, and rendering tutorials | Required as application/library functionality, even where base Viewer does not call every effect directly. |
-| `opengl::OverlayRenderer` | OpenGL HUD text and client overlays, including depth-tested overlays | Required today. OpenGL constructs its application overlay renderer at [easy3d/viewer/viewer.cpp:3337](../easy3d/viewer/viewer.cpp#L3339). |
+| `opengl::OverlayRenderer` | Exact OpenGL fallback frames that cannot be expressed as `DrawCommand`; deferred overlays after legacy AO/EDL composites | Required through 2.8 for compatibility. Ordinary HUD and application overlays use shared commands (sections 8.23 and 8.25); removal is gated for 3.0. |
 | `LinesDrawable2D` | Pivot marks, screen-space guides, `MultiViewer`, portable command extraction, tutorials | Required. |
 | Native `shape_draw` | Corner axes, fullscreen effect passes, manipulator visualization, and supported Mapple tools; retired Mapple-Qt reference code was updated for API consistency | Required for active rendering and compatibility fallbacks. |
 | GLEW, `OpenglUtil::init()`, capability checks, error logging | Context initialization and native backend support checks | Required. |
@@ -1316,11 +1316,11 @@ auto frame = device->render(256, 256, {command});
 
 #### Application integration and compatibility boundary
 
-- `Viewer`, `MultiViewer`, offscreen hosts, tutorials, and tests assemble portable commands for their ordinary rendering paths. Portable capture, point/line sizing, and corner axes use the shared device contract. Overlay commands are backend-neutral, but OpenGL Viewer still realizes HUD/application overlays through `OverlayRenderer`; Vulkan presents them in the shared frame.
+- `Viewer`, `MultiViewer`, offscreen hosts, tutorials, and tests assemble portable commands for their ordinary rendering paths. Portable capture, point/line sizing, and corner axes use the shared device contract. Overlay commands are backend-neutral; ordinary portable frames present them through the shared device on both backends, while exact OpenGL fallback frames and overlays deferred around legacy AO/EDL composites retain `OverlayRenderer`.
 - Viewer corner axes use camera-space material lighting and occupy a DPI-scaled, 100-logical-pixel square in the bottom-left corner. This widget placement does not change the top-left origin used by logical coordinates and portable command viewports.
-- The supported Mapple assembles its ordinary drawables and Viewer overlays as portable commands. Vulkan presents them through `RenderDevice`; OpenGL still realizes Viewer overlays through `OverlayRenderer`. Mapple's corner axes use the same camera-space orientation, normal transform, and lighting as Viewer axes. The retired Mapple-Qt is OpenGL-only, is not built or validated, and retains native calls only as a reference compatibility host.
+- The supported Mapple assembles its ordinary drawables and Viewer overlays as portable commands. Vulkan presents them through `RenderDevice`; ordinary portable OpenGL frames do the same, while exact fallback frames and overlays deferred around legacy AO/EDL composites retain `OverlayRenderer`. Mapple's corner axes use the same camera-space orientation, normal transform, and lighting as Viewer axes. The retired Mapple-Qt is OpenGL-only, is not built or validated, and retains native calls only as a reference compatibility host.
 - Mapple's custom drawables, custom `draw()` implementations, AO-texture handoff, and command-translation failures retain centralized native fallback where the shared contract cannot represent them. Flag-only AO drawables without a texture remain portable. `WalkThrough` exposes separate portable and native paths for compatibility hosts. Legacy effect facades remain application-owned compatibility paths after the settings-driven effect migration.
-- Native `Drawable::draw()`, `gl_draw()`, `vao()`, raw buffer handle getters, drawable-taking sphere/box helpers, `Manipulator::draw_frame(const Camera*)`, immediate keyframe camera/path drawing, and the concrete public `OpenGLDevice` class are deprecated in 2.8. Python retains the existing native rendering/handle bindings as deprecation-warning compatibility wrappers and also exposes `BufferData`/`buffer_data()`. Existing C++ declarations, virtual signatures, and bindings needed for source compatibility remain until the coordinated 3.0 removal.
+- Native `Drawable::draw()`, `gl_draw()`, `vao()`, raw buffer handle getters, drawable-taking sphere/box helpers, `Manipulator::draw_frame(const Camera*)`, immediate keyframe camera/path drawing, and the concrete public `OpenGLDevice` class are deprecated in 2.8. Python retains the existing native rendering/handle bindings as source-compatibility wrappers and also exposes `BufferData`/`buffer_data()`. Existing C++ declarations, virtual signatures, and bindings needed for source compatibility remain until the coordinated 3.0 removal.
 - Remaining native immediate drawing is confined to compatibility/effect/picking fallbacks and native shape helpers. It is not a second public rendering path for new portable clients. Public removal remains gated by the release and removal policy in section 8.8.
 
 #### Validation coverage
@@ -1929,7 +1929,7 @@ which is Vulkan-only and stays open in `ToDo.md`. The backend-dependent fields o
 Validation date: 2026-11-28.
 
 OpenGL `Viewer` and `MultiViewer` now submit built-in HUD and application overlays through the same
-`graphics::DrawCommand` presentation path used for portable scene commands. A private, nonvirtual
+`graphics::DrawCommand` presentation path used for portable scene commands. A protected, nonvirtual
 `Viewer::overlay_commands()` maps host framebuffer viewports to the active output (including tiled
 file snapshots), clips commands to the tile, and preserves the shared order: background application
 overlays, built-in HUD/interaction hints, then foreground application overlays. Scene-depth,
@@ -1940,8 +1940,9 @@ new public effect module, pipeline, surface, or virtual hook was introduced.
 `DrawCommand::overlay` before installing the legacy native copy. A private `overlays_presented` flag
 suppresses `post_draw()`/`draw_overlays()` duplication after a portable frame or device-scene
 capture. Native `OverlayRenderer` remains intact for exact fallback frames (visible custom
-drawables, AO textures, legacy shadows, and other states outside `DrawCommand`) and is cleared with
-the command copy by `clear_scene()`. File snapshots continue to exclude the built-in HUD while
+drawables, AO textures, legacy shadows, and other states outside `DrawCommand`) and for overlays
+deferred around legacy AO/EDL composites (section 8.25). It is cleared with the command copy by
+`clear_scene()`. File snapshots continue to exclude the built-in HUD while
 retaining application overlays; in-memory `capture()` honors `snapshot_hud_`, keeps depth/IDs
 scene-only, and still excludes presentation effects.
 
@@ -1990,3 +1991,55 @@ Both approved build trees rebuilt successfully. Final complete serial desktop CT
 **OpenGL 130/130 in 138.24 seconds** (`build-opengl`) and **Vulkan 155/155 in 237.52 seconds**
 (`build`); `git diff --check` was clean. No public signature, class layout, vtable, or CI
 configuration changed. Hosted CI rerun was not started without approval.
+
+### 8.25 Deprecation archive and legacy effect overlay presentation
+
+Validation date: 2026-11-28.
+
+**Deprecation archive.** The current `dev` compatibility state is now archived in code: the
+`EASY3D_DEPRECATED` macro and all of its uses are gone, and first-party Python bindings no longer
+emit runtime `DeprecationWarning`s. No deprecated C++ API, class, forwarding header, installed
+symbol, or Python callable was removed. The compatibility surface and the section 8.7/8.8 removal
+policy are unchanged; migration information stays in the migration guide and these change logs.
+`tests/python/rendering.py` now asserts that rendering the packaged bindings produces no
+first-party deprecation warning. The redundant `3rd_glfw` link entry for
+`easy3d_vulkan_corner_axes_test` was also removed so the Vulkan build no longer emits that duplicate
+library warning.
+
+**Overlay presentation ownership.** Section 8.23 introduced an `overlays_presented` flag that was
+reset only inside `Viewer::draw()`. Mapple's legacy transparency branch replaces `Viewer::draw()`
+rather than calling it, so a portable frame could leave the flag set and make `post_draw()` skip the
+whole ImGui chrome. The same class of bug affected legacy EDL/AO wrappers: their OpenGL `begin()`
+binds an offscreen projection framebuffer and `end()` overwrites the whole target, discarding
+overlays already submitted with the scene.
+
+The flag is now frame-owned. `Viewer::draw_frame()` calls the private
+`reset_overlay_presentation()` after `pre_draw()` and before virtual `draw()`, and the snapshot
+tile loop resets it before each tiled `draw()`, so a capture in `pre_draw()` cannot leak into the
+live frame. Only successful `RenderDevice` presenters call
+`mark_overlays_presented()`; native compatibility presenters only read the protected
+`overlays_presented()` query. Application code and `draw()` overrides no longer write it. Vulkan
+continues to compose every overlay into the device command stream and reports `false`.
+
+**Legacy compositing effects.** `EyeDomeLighting::frame_params()` and
+`AmbientOcclusion::frame_params()` now publish their parameters on OpenGL as well as Vulkan. The
+OpenGL `begin()`/`end()` pairs publish and retire those parameters, including on destruction.
+`Viewer::draw()` uses them to detect a legacy compositing effect and sets a private
+`overlays_deferred` flag: overlays are kept out of the scene command stream, then
+`draw_deferred_overlays()` draws them onto the final framebuffer from `post_draw()` or from each
+snapshot tile after `end()` has composited the scene. Foreground and background application
+overlays retain their ordering around the HUD. Mapple's `draw()` path contains no backend `#ifdef`
+or presentation-flag workaround; its existing Transparency and EDL paths inherit the same frame
+semantics as a plain frame.
+
+**Validation.** `tests/viewer/legacy_effect_overlay_test.cpp` installs a real application overlay
+and checks snapshot pixels for a portable frame, a replacement `draw()` that bypasses
+`Viewer::draw()`, EDL, and AO. It also checks foreground/background ordering and a deferred
+`draw_depth_texture()` overlay. The native-fallback check in
+`tests/viewer/overlay_viewer_test.cpp` now drives a full frame instead of manually calling
+`draw()`/`post_draw()`. Both approved trees rebuilt; the focused regressions passed; complete
+serial desktop CTest runs passed **OpenGL 131/131** (`build-opengl`) and **Vulkan 155/155**
+(`build`), with `vulkan.crosssection` explicitly confirmed. `git diff --check` was clean. No
+existing public signature, class layout, or vtable changed; the presentation helpers are private or
+protected and `frame_params()` is an additive static helper. Hosted CI was not rerun and no commit
+or push was created without approval.

@@ -345,7 +345,6 @@ void MultiViewer::draw() const {
     CellScissor clip;
     ivec4 viewport;
     glGetIntegerv(GL_VIEWPORT, viewport);
-    set_overlays_presented(false);
 
     const auto draw_native = [&]() {
         for (const auto& row : views_) {
@@ -426,7 +425,7 @@ void MultiViewer::draw() const {
             const unsigned layers = settings.transparency.enabled ? settings.transparency.layers : 4u;
             query_device().present(uint32_t(viewport[2]), uint32_t(viewport[3]), commands, background_color(), samples(),
                                    method, layers);
-            set_overlays_presented(true);
+            mark_overlays_presented();
             prune_drawable_cache();
             for (int r = 0; r < num_rows_; ++r) {
                 for (int c = 0; c < num_cols_; ++c) {

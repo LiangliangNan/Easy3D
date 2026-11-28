@@ -147,6 +147,13 @@ namespace easy3d {
          */
         void end();
 
+        /**
+         * \brief Returns the frame parameters published by begin() for the registered camera.
+         * \details The viewer uses this on both backends: Vulkan inserts the effect as a
+         *      command, while OpenGL defers overlays until this wrapper's end() composite.
+         */
+        static bool frame_params(const Camera* camera, float& z_near, float& z_far, float& scene_size);
+
     protected:
 
         // Create/resize the required framebuffer objects: projection (color + depth),

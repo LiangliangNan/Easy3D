@@ -328,8 +328,13 @@ namespace easy3d {
 
                 struct TileReset { ivec4& value;ivec4 old;~TileReset(){value=old;} } reset{overlay_tile_,overlay_tile_};
                 overlay_tile_=ivec4(i*sub_w,j*sub_h,w,h);
+                reset_overlay_presentation();
 				draw();
-                draw_overlays(true);
+                // A legacy AO/EDL wrapper owns this tile until draw() returns. Draw
+                // its deferred overlays on the final tile target; without such a
+                // wrapper, keep the historical native overlay tail.
+                if (!draw_deferred_overlays(false))
+                    draw_overlays(true);
 
 				fbo->release();
 

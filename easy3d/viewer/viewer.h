@@ -1216,6 +1216,23 @@ namespace easy3d {
         void backend_set_clipping_planes(const std::vector<vec4> &planes);
         //@}
 
+        // Read-only result of the current frame's presentation. The frame driver
+        // resets it and the device presenter marks it; native compatibility
+        // presenters only consume it. Vulkan always returns false because every
+        // overlay is composed into the command stream.
+        bool overlays_presented() const;
+
+    private:
+        // Called once by each frame driver, after pre_draw() and before the virtual
+        // draw(), so a capture performed in pre_draw() cannot leak into the live frame.
+        void reset_overlay_presentation() const;
+        // Called only after RenderDevice successfully presented a command stream containing
+        // every overlay intended for the current target.
+        void mark_overlays_presented() const;
+        // Draws overlays deferred by a legacy compositing effect (AO/EDL) onto the
+        // final framebuffer. Returns true when it consumed the deferred state.
+        bool draw_deferred_overlays(bool include_hud) const;
+
 #ifdef EASY3D_HAS_VULKAN
     private:
         struct Window;
@@ -1372,11 +1389,6 @@ namespace easy3d {
         // submission through graphics::RenderDevice. Viewports are mapped from the
         // host framebuffer to the active render target, including snapshot tiles.
         std::vector<graphics::DrawCommand> overlay_commands(bool include_hud, bool include_app) const;
-
-        // Records whether the last portable frame already submitted the HUD and
-        // application overlays, so the native compatibility path does not draw them twice.
-        void set_overlays_presented(bool value) const;
-        bool overlays_presented() const;
 
         float       dpi_scaling_;   // window content scale (framebuffer pixels / logical pixels)
 

@@ -31,13 +31,9 @@
 #include <easy3d/core/model.h>
 #include <easy3d/renderer/camera.h>
 
-#ifdef EASY3D_HAS_VULKAN
-
 #include <map>
 
-
 namespace easy3d {
-
     namespace {
         struct FrameParams {
             float radius_ratio;
@@ -51,6 +47,23 @@ namespace easy3d {
             return value;
         }
     }
+
+    bool AmbientOcclusion::frame_params(const Camera* camera, float& radius_ratio, float& bias, float& intensity,
+                                        mat4& projection) {
+        auto it = frames().find(camera);
+        if (it == frames().end())
+            return false;
+        radius_ratio = it->second.radius_ratio;
+        bias = it->second.bias;
+        intensity = it->second.intensity;
+        projection = it->second.projection;
+        return true;
+    }
+}
+
+#ifdef EASY3D_HAS_VULKAN
+
+namespace easy3d {
 
     AmbientOcclusion::AmbientOcclusion(Camera* cam)
         : camera_(cam)
@@ -79,18 +92,6 @@ namespace easy3d {
     void AmbientOcclusion::end() {
         if (camera_)
             frames().erase(camera_);
-    }
-
-    bool AmbientOcclusion::frame_params(const Camera* camera, float& radius_ratio, float& bias, float& intensity,
-                                        mat4& projection) {
-        auto it = frames().find(camera);
-        if (it == frames().end())
-            return false;
-        radius_ratio = it->second.radius_ratio;
-        bias = it->second.bias;
-        intensity = it->second.intensity;
-        projection = it->second.projection;
-        return true;
     }
 
 }
@@ -126,6 +127,8 @@ namespace easy3d {
 
 
     AmbientOcclusion::~AmbientOcclusion() {
+        if (camera_)
+            frames().erase(camera_);
         delete projection_fbo_;
         delete ao_fbo_;
 
@@ -163,12 +166,26 @@ namespace easy3d {
         glGetIntegerv(GL_VIEWPORT, viewport);
         init(viewport[2], viewport[3]);
 
+        // Publish the same frame parameters as Vulkan. OpenGL still composes AO in
+        // end(), but the viewer needs to know the effect owns the framebuffer so it
+        // can defer overlays until after the composite.
+        if (camera_) {
+            FrameParams p{};
+            p.radius_ratio = radius_ratio_;
+            p.bias = bias_;
+            p.intensity = std::max(0.0f, std::min(intensity_, 1.0f));
+            p.projection = camera_->projection_matrix();
+            frames()[camera_] = p;
+        }
+
         projection_fbo_->bind();
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     }
 
 
     void AmbientOcclusion::end() {
+        if (camera_)
+            frames().erase(camera_);
         if (!projection_fbo_)
             return;
 

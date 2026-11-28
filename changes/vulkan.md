@@ -12212,3 +12212,40 @@ configuration changed.
 native fallback states (custom drawables, AO textures, legacy effects, transparent
 drawable colors, and custom native draws). File snapshot tiling is unchanged.
 This is local macOS/MoltenVK evidence; hosted CI was not rerun without approval.
+
+### 2026-11-28 — Deprecation archive and legacy effect overlay presentation
+
+**Scope.** Compatibility markers/warnings and the overlay presentation state shared by
+OpenGL `Viewer`, `MultiViewer`, snapshots, Mapple, and the legacy AO/EDL wrappers. Vulkan's
+command-only overlay presentation remains the reference. See
+[section 8.25 of the unification report](Vulkan-OpenGL-unification.md#825-deprecation-archive-and-legacy-effect-overlay-presentation).
+
+**Corrections.** The `EASY3D_DEPRECATED` macro and all uses are removed, and the Python binding
+emitters that produced first-party `DeprecationWarning`s are gone; APIs, classes, symbols, and
+callables remain. `tests/python/rendering.py` now asserts a warning-free rendering pass. The
+duplicate `3rd_glfw` link entry on `easy3d_vulkan_corner_axes_test` was removed with the other
+warning cleanup.
+
+Overlay presentation state now has one owner per frame. `Viewer::draw_frame()` and the snapshot
+tile loop reset it before virtual `draw()`; only a successful device presentation marks overlays
+presented; native compatibility presenters only read the protected query. Private
+`reset_overlay_presentation()`, `mark_overlays_presented()`, and `draw_deferred_overlays()` replace
+the previous writable setter. `EyeDomeLighting::frame_params()` and
+`AmbientOcclusion::frame_params()` publish their frame parameters on OpenGL from `begin()` and
+retire them in `end()`/destruction, so `Viewer::draw()` can detect a wrapper whose `end()` composite
+overwrites the target and defer foreground/background overlays until `post_draw()` or the snapshot
+tile tail. Mapple's `draw()` path needs no backend-conditional presentation-state workaround.
+
+**Validation.** The pixel-level `opengl.legacyeffectoverlay` regression covers a portable frame,
+a `draw()` override that replaces `Viewer::draw()`, EDL and AO composites, foreground/background
+ordering, and a deferred depth-texture overlay. The native-fallback case in
+`overlay_viewer_test` now drives a full frame. Both approved build trees rebuilt, focused tests
+passed, and complete serial desktop suites passed **OpenGL 131/131** (`build-opengl`) and
+**Vulkan 155/155** (`build`), including an explicit `vulkan.crosssection` check. `git diff --check`
+was clean; no existing public signature, class layout, or vtable changed.
+
+**Limits.** Exact native fallback frames still own their local color target and use
+`OverlayRenderer`; overlays deferred around legacy AO/EDL composites also use it after the effect
+has finished. The `frame_params()` functions are public static compatibility helpers intended
+for internal Viewer/effect coordination, not a new public effect system. Hosted CI was not rerun
+and no commit or push was made without approval.

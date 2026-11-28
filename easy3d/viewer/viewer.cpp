@@ -129,6 +129,9 @@ namespace easy3d {
         std::vector<graphics::DrawCommand> overlays;
         bool overlays_foreground = false;
         mutable bool overlays_presented = false;
+        // True while a legacy AO/EDL wrapper owns the framebuffer. Its end() pass
+        // overwrites the whole target, so overlays must wait for post_draw().
+        mutable bool overlays_deferred = false;
     };
 
     Viewer::GraphicsResources &Viewer::graphics_resources() const {
@@ -370,6 +373,20 @@ namespace easy3d {
             (void)height;
 #endif
         }
+
+#ifndef EASY3D_HAS_VULKAN
+        // OpenGL's legacy AO/EDL wrappers render the scene into their own FBO and
+        // overwrite the whole framebuffer in end(). Any overlay submitted with the
+        // scene would be lost, so the viewer defers overlays to post_draw() instead.
+        bool legacy_compositing_effect_active(const Camera &cam) {
+            float radius_ratio, bias, intensity;
+            mat4 projection;
+            if (AmbientOcclusion::frame_params(&cam, radius_ratio, bias, intensity, projection))
+                return true;
+            float z_near, z_far, scene_size;
+            return EyeDomeLighting::frame_params(&cam, z_near, z_far, scene_size);
+        }
+#endif
     }
 
     void Viewer::validate_render_settings_for_presentation() const {
@@ -1146,6 +1163,10 @@ namespace easy3d {
 #ifdef EASY3D_HAS_VULKAN
         update_interaction_overlays();
 #endif
+        // A capture may run in pre_draw(); start a fresh presentation scope for the
+        // live frame after it. Overrides of draw() inherit a clean state even when
+        // they replace Viewer::draw() (Mapple's legacy transparency path, for example).
+        reset_overlay_presentation();
         draw();
         update_frame_rate();
         post_draw();
@@ -1155,6 +1176,59 @@ namespace easy3d {
         if (callback_error_)
             std::rethrow_exception(callback_error_);
         return true;
+    }
+
+    void Viewer::reset_overlay_presentation() const {
+#ifndef EASY3D_HAS_VULKAN
+        auto &resources = graphics_resources();
+        resources.overlays_presented = false;
+        resources.overlays_deferred = false;
+#endif
+    }
+
+    void Viewer::mark_overlays_presented() const {
+#ifndef EASY3D_HAS_VULKAN
+        graphics_resources().overlays_presented = true;
+#endif
+    }
+
+    bool Viewer::draw_deferred_overlays(bool include_hud) const {
+#ifndef EASY3D_HAS_VULKAN
+        auto &resources = graphics_resources();
+        if (!resources.overlays_deferred)
+            return false;
+        resources.overlays_deferred = false;
+        const bool foreground = resources.overlays_foreground;
+        if (!foreground)
+            draw_overlays(false);
+        if (include_hud) {
+            auto commands = overlay_commands(true, false);
+            if (!commands.empty()) {
+                if (!hud_overlay_renderer_)
+                    hud_overlay_renderer_.reset(new opengl::OverlayRenderer);
+                hud_overlay_renderer_->set(std::move(commands), true);
+                opengl::QueryState state;
+                state.prepare(framebuffer_width(), framebuffer_height());
+                hud_overlay_renderer_->draw(true, framebuffer_width(), framebuffer_height(), overlay_tile_, {});
+            } else if (hud_overlay_renderer_) {
+                hud_overlay_renderer_->set({}, true);
+            }
+        }
+        if (foreground)
+            draw_overlays(true);
+        return true;
+#else
+        (void)include_hud;
+        return false;
+#endif
+    }
+
+    bool Viewer::overlays_presented() const {
+#ifndef EASY3D_HAS_VULKAN
+        return graphics_resources().overlays_presented;
+#else
+        return false;
+#endif
     }
 
     int Viewer::run(bool see_all) {
@@ -1352,6 +1426,7 @@ namespace easy3d {
         resources.overlays.clear();
         resources.overlays_foreground = false;
         resources.overlays_presented = false;
+        resources.overlays_deferred = false;
 #endif
     }
 
@@ -2905,16 +2980,12 @@ namespace easy3d {
         return result;
     }
 
-    void Viewer::set_overlays_presented(bool value) const {
-        graphics_resources().overlays_presented = value;
-    }
-
-    bool Viewer::overlays_presented() const {
-        return graphics_resources().overlays_presented;
-    }
-
     void Viewer::post_draw() {
         if (overlays_presented())
+            return;
+        // A legacy AO/EDL composite owns the final framebuffer. Its overlays were
+        // deliberately kept out of the scene submission and are drawn here instead.
+        if (draw_deferred_overlays(true))
             return;
         auto commands = overlay_commands(true, false);
 
@@ -2995,8 +3066,12 @@ namespace easy3d {
 
     void Viewer::draw() const {
         auto &state = opengl_viewer_state(this);
-        set_overlays_presented(false);
         const RenderSettings &settings = state.render_settings;
+        // A legacy AO/EDL wrapper owns the framebuffer until its end() composite.
+        // Overlays submitted with the scene would be overwritten, so defer them to
+        // post_draw(). The frame driver already reset the presentation state.
+        const bool defer_overlays = legacy_compositing_effect_active(*camera());
+        graphics_resources().overlays_deferred = defer_overlays;
         // Settings values are checked before any fallback choice. Backend support
         // and fallback policy belong to RenderDevice; setters already validate, and
         // repeating it here keeps direct state edits honest too.
@@ -3146,9 +3221,12 @@ namespace easy3d {
                 if (!settings.eye_dome_lighting)
                     append_legacy_edl(commands, *camera(), width, height);
                 // File snapshots retain application overlays but exclude the built-in
-                // HUD, matching the historical post_draw() behavior.
-                const auto overlays = overlay_commands(!state.snapshot_active, true);
-                commands.insert(commands.end(), overlays.begin(), overlays.end());
+                // HUD, matching the historical post_draw() behavior. Legacy AO/EDL
+                // composites overwrite the target, so their overlays are deferred.
+                if (!defer_overlays) {
+                    const auto overlays = overlay_commands(!state.snapshot_active, true);
+                    commands.insert(commands.end(), overlays.begin(), overlays.end());
+                }
             } catch (const std::exception &e) {
                 LOG_N_TIMES(1, WARNING) << "native drawable fallback: command preparation failed: " << e.what();
                 portable = false;
@@ -3160,7 +3238,8 @@ namespace easy3d {
                 else
                     submit(std::move(commands), graphics::TransparencyMethod::sorted, 4);
                 graphics_resources().drawable_renderer->prune();
-                set_overlays_presented(true);
+                if (!defer_overlays)
+                    mark_overlays_presented();
             }
         }
 
@@ -3417,7 +3496,7 @@ namespace easy3d {
         update();
     }
     void Viewer::draw_overlays(bool foreground) const {
-        if (overlays_presented() || !overlay_renderer_)
+        if (overlays_presented() || graphics_resources().overlays_deferred || !overlay_renderer_)
             return;
         QueryState state;
         GLint viewport[4];
@@ -3463,7 +3542,7 @@ namespace easy3d {
     graphics::FrameImage Viewer::capture(unsigned count, graphics::FrameReadback readback) const {
         if (!count || count > 64 || (count & (count - 1)))
             throw std::invalid_argument("invalid capture sample count");
-        set_overlays_presented(false);
+        reset_overlay_presentation();
         QueryContext context(window_);
         QueryState state;
         GLint extent = 0;
@@ -3532,7 +3611,7 @@ namespace easy3d {
             options.samples = count;
             options.readback = graphics::FrameReadback::color;
             frame = query_device().render(uint32_t(w), uint32_t(h), color_commands, options);
-            set_overlays_presented(true);
+            mark_overlays_presented();
         } else {
             // Exact native fallback states cannot be expressed as DrawCommands, so they
             // still need a local target for draw_scene() and the native overlay passes.

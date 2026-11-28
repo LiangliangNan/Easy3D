@@ -79,6 +79,13 @@ endforeach()
         set_tests_properties(opengl.effectpresentation PROPERTIES TIMEOUT 120 LABELS desktop)
     endif()
 
+    if(NOT Easy3D_ENABLE_VULKAN)
+        add_executable(easy3d_legacy_effect_overlay_test legacy_effect_overlay_test.cpp)
+        target_link_libraries(easy3d_legacy_effect_overlay_test PRIVATE easy3d::viewer)
+        add_test(NAME opengl.legacyeffectoverlay COMMAND easy3d_legacy_effect_overlay_test)
+        set_tests_properties(opengl.legacyeffectoverlay PROPERTIES TIMEOUT 120 LABELS desktop)
+    endif()
+
     # Shared plain-line stroke parity: the same scene and the same expectations
     # run on both backends, each through its own capture path.
     add_executable(easy3d_plain_line_parity_test plain_line_parity_test.cpp)

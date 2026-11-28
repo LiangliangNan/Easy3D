@@ -28,12 +28,9 @@
 
 #include <easy3d/renderer/camera.h>
 
-#ifdef EASY3D_HAS_VULKAN
 #include <map>
 
-
 namespace easy3d {
-
     namespace {
         struct FrameParams {
             float z_near;
@@ -46,6 +43,21 @@ namespace easy3d {
             return value;
         }
     }
+
+    bool EyeDomeLighting::frame_params(const Camera* camera, float& z_near, float& z_far, float& scene_size) {
+        auto it = frames().find(camera);
+        if (it == frames().end())
+            return false;
+        z_near = it->second.z_near;
+        z_far = it->second.z_far;
+        scene_size = it->second.scene_size;
+        return true;
+    }
+}
+
+#ifdef EASY3D_HAS_VULKAN
+
+namespace easy3d {
 
     EyeDomeLighting::EyeDomeLighting(Camera* cam) : camera_(cam) {}
 
@@ -75,16 +87,6 @@ namespace easy3d {
     void EyeDomeLighting::end() {
         if (camera_)
             frames().erase(camera_);
-    }
-
-    bool EyeDomeLighting::frame_params(const Camera* camera, float& z_near, float& z_far, float& scene_size) {
-        auto it = frames().find(camera);
-        if (it == frames().end())
-            return false;
-        z_near = it->second.z_near;
-        z_far = it->second.z_far;
-        scene_size = it->second.scene_size;
-        return true;
     }
 
 }
@@ -128,6 +130,8 @@ namespace easy3d {
 
     EyeDomeLighting::~EyeDomeLighting()
     {
+        if (camera_)
+            frames().erase(camera_);
         clear();
     }
 
@@ -361,6 +365,23 @@ namespace easy3d {
         glGetIntegerv(GL_VIEWPORT, viewport);
         width_ = viewport[2];
         height_ = viewport[3];
+        // Publish the same frame parameters as Vulkan. OpenGL still composes EDL in
+        // end(), but the viewer needs to know the effect owns the framebuffer so it
+        // can defer overlays until after the composite.
+        if (camera_) {
+            FrameParams p{};
+            if (camera_->type() == Camera::PERSPECTIVE) {
+                p.z_near = camera_->z_near();
+                p.z_far = camera_->z_far();
+            }
+            else {
+                const float radius = camera_->scene_radius();
+                p.z_near = 2.0f * radius;
+                p.z_far = 10.0f * radius;
+            }
+            p.scene_size = 2.0f * camera_->scene_radius();
+            frames()[camera_] = p;
+        }
         if (camera_->type() == Camera::PERSPECTIVE) {
             z_near_ = camera_->z_near();
             z_far_ = camera_->z_far();
@@ -386,6 +407,8 @@ namespace easy3d {
 
     void EyeDomeLighting::end()
     {
+        if (camera_)
+            frames().erase(camera_);
         projection_fbo_->release();
 
         // full resolution pass

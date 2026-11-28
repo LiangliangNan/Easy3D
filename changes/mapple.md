@@ -3065,3 +3065,19 @@ history was found and filled during the ToDo review.
 - Validation: Mapple and the three affected test targets build with Vulkan Debug and
   OpenGL RelWithDebInfo. `camerapathgeneration`, `camerapathio` and `generatedpath` pass
   on both backends (3/3 each).
+
+### 2026-11-28 — Transparency and EDL keep the UI visible
+
+- Mapple's menus, toolbar, status bar, and ImGui panels remain visible when Transparency, AO, or EDL is
+  active. Its existing `draw()` paths do not manipulate Viewer presentation state: the frame driver
+  resets the state before the virtual `draw()`, and legacy composites defer their overlays until
+  after `end()` rather than marking overlays as already presented.
+- The transparency branch replaces `Viewer::draw()` and does not need an application-level backend
+  `#ifdef` or a manual `draw_overlays()` tail. EDL/AO wrappers publish their frame parameters through
+  the compatibility effect classes so the Viewer can defer the overlays that their offscreen
+  composite would otherwise discard.
+- Validation: Mapple builds in `build-opengl`; the pixel-level `opengl.legacyeffectoverlay`
+  regression covers replacement drawing, EDL, AO, foreground/background ordering, and a deferred
+  depth-texture overlay; complete serial suites passed OpenGL 131/131 and Vulkan 155/155.
+  Interactive panel clicks were not scripted. See
+  [section 8.25 of the unification report](Vulkan-OpenGL-unification.md#825-deprecation-archive-and-legacy-effect-overlay-presentation).
