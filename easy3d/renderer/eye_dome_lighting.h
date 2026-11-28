@@ -53,7 +53,7 @@ namespace easy3d {
      *              edl_->end();
      *          \endcode
      */
-    class EASY3D_DEPRECATED("use graphics::shape::draw_eye_dome_lighting() with RenderDevice") EyeDomeLighting
+    class EyeDomeLighting
     {
     public:
         /**
@@ -126,7 +126,7 @@ namespace easy3d {
      *              edl_->end();
      *          \endcode
      */
-    class EASY3D_DEPRECATED("use graphics::shape::draw_eye_dome_lighting() with RenderDevice") EyeDomeLighting
+    class EyeDomeLighting
     {
     public:
         /**

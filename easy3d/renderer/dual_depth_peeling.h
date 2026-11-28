@@ -50,7 +50,7 @@ namespace easy3d {
      * \class DualDepthPeeling easy3d/renderer/dual_depth_peeling.h
      * \sa Transparency, AverageColorBlending, PerPixelLinkedListsOIT
      */
-    class EASY3D_DEPRECATED("use RenderSettings transparency controls and portable graphics::shape commands with RenderDevice") DualDepthPeeling : public Transparency
+    class DualDepthPeeling : public Transparency
     {
     public:
         /**
@@ -120,7 +120,7 @@ namespace easy3d {
      * \class DualDepthPeeling easy3d/renderer/dual_depth_peeling.h
      * \sa Transparency, AverageColorBlending, PerPixelLinkedListsOIT
      */
-    class EASY3D_DEPRECATED("use RenderSettings transparency controls and portable graphics::shape commands with RenderDevice") DualDepthPeeling : public Transparency
+    class DualDepthPeeling : public Transparency
     {
     public:
         /**

@@ -52,7 +52,7 @@ namespace easy3d {
      *          fprintf(stdout, "\rTime: %2.4f ms    ", t.time());
      *      \endcode
      */
-    class EASY3D_DEPRECATED("use portable RenderDevice diagnostics and capture APIs") OpenGLTimer
+    class OpenGLTimer
     {
     public:
         /**

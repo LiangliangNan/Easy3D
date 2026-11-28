@@ -119,7 +119,7 @@ namespace easy3d {
      *   - modify the attach_color_texture() and attach_depth_texture() to use TextureFormat.
      *   - replace ColorAttachment by TextureFormat.
      */
-    class EASY3D_DEPRECATED("use RenderDevice framebuffer, texture, and capture APIs") FramebufferObject
+    class FramebufferObject
     {
     public:
         /**

@@ -1160,7 +1160,7 @@ The existing tree already contains most of the desired application and geometry 
 - A deprecated API must survive at least one complete 2.8.x release series. Removal is allowed in 3.0.0 only after every gate in section 8.8 passes.
 - The raw-pointer ownership migration is coordinated with, but not silently folded into, this API work. Its ownership-transfer overloads target 3.0.0 only if the separate modernization is complete; otherwise they remain deprecated until the next coordinated major release.
 
-Because Easy3D requires C++11, deprecations use one project macro rather than C++14 `[[deprecated]]` syntax. Define `EASY3D_DEPRECATED(message)` once in `easy3d/core/types.h`: use `[[deprecated(message)]]` for C++14+, `__declspec(deprecated(message))` on MSVC, `__attribute__((deprecated(message)))` on GCC/Clang, and an empty definition only on compilers with no supported diagnostic.
+In the compatibility archive, deprecations are documented in the migration guide rather than emitted as compiler warnings. No project deprecation macro is defined in `easy3d/core/types.h`.
 
 #### Exact C++ migrations
 
@@ -1185,7 +1185,7 @@ Because Easy3D requires C++11, deprecations use one project macro rather than C+
 | Public `FramebufferObject`, `ShaderProgram`, `ShaderManager`, `VertexArrayObject`, `opengl::read_color`/`read_depth` (including `_ms` and snapshot variants), `OpenGLTimer`, and `opengl::shape` helpers | `RenderDevice`, `DrawCommand`, shape command builders, and capture/diagnostics. Forwarding headers may remain deprecated in 2.8. | 2.8.0 | 3.0.0 |
 | `opengl::OverlayRenderer` | `DrawCommand` overlay lists through `set_overlays()`. | 2.8.0 | 3.0.0 |
 
-`Viewer::cleanup()` remains non-virtual in 2.8. In 3.0, a separately named virtual `on_cleanup()` may provide the symmetric subclass hook: `Viewer::~Viewer()` can call non-virtual `cleanup()`, which invokes `on_cleanup()` while the complete derived object is still alive. Simply making `cleanup()` virtual would not help destructor-time dispatch because the dynamic type has already changed. `RenderDevice::backend()` and `capabilities()` may likewise become virtual in 3.0, not in the 2.8 public vtable. Existing source-level deprecation warnings in 2.8 must not be accompanied by ABI-breaking class changes.
+`Viewer::cleanup()` remains non-virtual in 2.8. In 3.0, a separately named virtual `on_cleanup()` may provide the symmetric subclass hook: `Viewer::~Viewer()` can call non-virtual `cleanup()`, which invokes `on_cleanup()` while the complete derived object is still alive. Simply making `cleanup()` virtual would not help destructor-time dispatch because the dynamic type has already changed. `RenderDevice::backend()` and `capabilities()` may likewise become virtual in 3.0, not in the 2.8 public vtable. The archive documents compatibility status in migration docs rather than emitting compiler warnings; future removals must not be accompanied by ABI-breaking class changes.
 
 #### Exact Python migrations
 
@@ -1199,7 +1199,7 @@ Because Easy3D requires C++11, deprecations use one project macro rather than C+
 | Missing `OffScreen.capture()` / `FrameImage` | Add capture and NumPy-compatible read-only `rgba`, `depth`, and `ids` arrays. | n/a | n/a |
 | Flattened constructor keywords | Keep them and add optional `DeviceOptions`; do not break existing positional calls. | n/a | n/a |
 
-Python deprecations use `PyErr_WarnEx(PyExc_DeprecationWarning, message, 1)` while keeping the old callable binding. The warning names the exact replacement. Native-handle bindings are deleted in the same 3.0.0 change that removes their C++ declarations.
+Python compatibility bindings in the archive remain callable without runtime warnings; exact replacements are named in the migration guide. Native-handle bindings are deleted in the same 3.0.0 change that removes their C++ declarations.
 
 `FrameImage` Python arrays have these shapes and dtypes: `rgba` `(height, width, 4)` `uint8`, `depth` `(height, width)` `float32`, and `ids` `(height, width, 2)` `uint32`. Arrays are copies or read-only views with host-independent lifetime; they never expose internal vectors as mutable writable buffers.
 
@@ -1617,9 +1617,8 @@ The review corrected genuine deficiencies while preserving documented behavior:
   64-bit host; normalized depth-range endpoints occupy tail padding as two
   `std::uint16_t` values with an invalid sentinel. `Viewer::GraphicsResources`
   reuses the former point-selector pointer slot for the renderer/query device.
-- Kept legacy backend-options constructors and default arguments source-compatible,
-  marked them with `EASY3D_DEPRECATED(message)`, and delegated through non-deprecated
-  tagged constructors where applicable. OpenGL accepts and ignores only the native
+- Kept legacy backend-options constructors and default arguments source-compatible
+  and delegated through non-deprecated tagged constructors where applicable. OpenGL accepts and ignores only the native
   large-point preference; it rejects requested validation, synchronization
   validation, profiling, or device-name selection instead of silently dropping a
   hard requirement. No compiler-conditional warning suppression was added.

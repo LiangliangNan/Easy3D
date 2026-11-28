@@ -567,7 +567,6 @@ namespace easy3d {
              * \return Color, depth, and picking buffers for the rendered frame, as
              *         requested by \p readback.
              */
-            EASY3D_DEPRECATED("use render(width, height, commands, const RenderOptions&)")
             virtual FrameImage render(std::uint32_t width,
                                       std::uint32_t height,
                                       const std::vector<DrawCommand> &commands,
@@ -641,7 +640,6 @@ namespace easy3d {
              * \return False for a zero extent or out-of-date surface; unsupported
              *         headless presentation reports an error.
              */
-            EASY3D_DEPRECATED("window presentation belongs to the private host adapter")
             virtual bool present(std::uint32_t width,
                                  std::uint32_t height,
                                  const std::vector<DrawCommand> &commands,
@@ -703,7 +701,6 @@ namespace easy3d {
          * \throws std::runtime_error If no suitable current OpenGL context is available.
          * \details This factory is available only in Easy3D builds configured with OpenGL support.
          */
-        EASY3D_DEPRECATED("use create_device(const DeviceOptions&)")
         std::unique_ptr<RenderDevice> create_opengl_device();
 
         /**
@@ -732,7 +729,6 @@ namespace easy3d {
          * \see create_device()
          * \see backends::vulkan::create_vulkan_window_device()
          */
-        EASY3D_DEPRECATED("use create_device(const DeviceOptions&)")
         std::unique_ptr<RenderDevice> create_vulkan_device(bool validation = false,
                                                            bool sync_validation = false,
                                                            bool profiling = false,

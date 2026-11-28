@@ -36,7 +36,7 @@
 namespace easy3d {
     namespace opengl {
         // Per-context realization of immutable triangle annotations. Viewer owns GL state isolation.
-        class EASY3D_DEPRECATED("use Viewer::set_overlays() with graphics::DrawCommand") OverlayRenderer {
+        class OverlayRenderer {
         public:
             ~OverlayRenderer();
             void set(std::vector<graphics::DrawCommand> commands, bool foreground);

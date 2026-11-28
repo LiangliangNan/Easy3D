@@ -43,7 +43,7 @@ namespace easy3d {
          * \details Its definition remains in this namespace so the 2.8 factory keeps
          * its original ABI symbol. New code uses backends::vulkan::VulkanSurface.
          */
-        struct EASY3D_DEPRECATED("use graphics::backends::vulkan::VulkanSurface") VulkanSurface {
+        struct VulkanSurface {
             /// Instance extensions required by the callback to create the native surface.
             /// Every name must be supported by the Vulkan loader.
             std::vector<std::string> instance_extensions;
@@ -102,7 +102,6 @@ namespace easy3d {
          * device owns the VkSurfaceKHR, but not the native window or other toolkit
          * resources used by the callback.
          */
-        EASY3D_DEPRECATED("use graphics::backends::vulkan::create_vulkan_window_device(surface, DeviceOptions)")
         std::unique_ptr<RenderDevice> create_vulkan_window_device(const VulkanSurface &surface,
                                                                   bool validation = false,
                                                                   bool sync_validation = false,

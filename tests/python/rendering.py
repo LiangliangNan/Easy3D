@@ -52,7 +52,7 @@ def check_compatibility_wrappers(viewer):
                         "OpenGL-only" in str(error)), str(error)
                 result = None
                 unavailable = True
-        assert any(issubclass(w.category, DeprecationWarning) for w in caught)
+        assert not any(issubclass(w.category, DeprecationWarning) for w in caught)
         return result, unavailable
 
     data = faces.buffer_data()

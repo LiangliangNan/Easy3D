@@ -209,7 +209,7 @@ if(Easy3D_ENABLE_VULKAN)
         add_test(NAME vulkan.clippingplane COMMAND easy3d_vulkan_clipping_plane_test ${validation_args})
         set_tests_properties(vulkan.clippingplane PROPERTIES TIMEOUT 120 LABELS desktop)
         add_executable(easy3d_vulkan_corner_axes_test corner_axes_test.cpp)
-        target_link_libraries(easy3d_vulkan_corner_axes_test PRIVATE easy3d::viewer 3rd_glfw)
+        target_link_libraries(easy3d_vulkan_corner_axes_test PRIVATE easy3d::viewer)
         add_test(NAME vulkan.corneraxes COMMAND easy3d_vulkan_corner_axes_test ${validation_args})
         set_tests_properties(vulkan.corneraxes PROPERTIES TIMEOUT 120 LABELS desktop)
         add_executable(easy3d_vulkan_real_camera_test real_camera_test.cpp

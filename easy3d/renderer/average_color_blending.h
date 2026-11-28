@@ -48,7 +48,7 @@ namespace easy3d {
      * \class AverageColorBlending easy3d/renderer/average_color_blending.h
      * \sa Transparency, DualDepthPeeling, PerPixelLinkedListsOIT
      */
-    class EASY3D_DEPRECATED("use RenderSettings transparency controls and portable graphics::shape commands with RenderDevice") AverageColorBlending : public Transparency
+    class AverageColorBlending : public Transparency
     {
     public:
         /**
@@ -96,7 +96,7 @@ namespace easy3d {
      * \class AverageColorBlending easy3d/renderer/average_color_blending.h
      * \sa Transparency, DualDepthPeeling, PerPixelLinkedListsOIT
      */
-    class EASY3D_DEPRECATED("use RenderSettings transparency controls and portable graphics::shape commands with RenderDevice") AverageColorBlending : public Transparency
+    class AverageColorBlending : public Transparency
     {
     public:
         /**

@@ -333,7 +333,6 @@ namespace easy3d {
          * \brief Sets the AO texture.
          * \param tex The AO texture.
          */
-        EASY3D_DEPRECATED("use RenderSettings::ambient_occlusion through set_render_settings()")
         void set_ao_texture(unsigned int tex) { ao_texture_ = tex; }
 
         /**

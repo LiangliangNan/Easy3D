@@ -136,7 +136,7 @@ namespace easy3d {
      *
      * \sa Transparency, DualDepthPeeling, AverageColorBlending
      */
-    class EASY3D_DEPRECATED("use RenderSettings transparency controls and portable graphics::shape commands with RenderDevice") PerPixelLinkedListsOIT : public Transparency
+    class PerPixelLinkedListsOIT : public Transparency
     {
     public:
         /**
@@ -290,7 +290,7 @@ namespace easy3d {
      *
      * \sa Transparency, DualDepthPeeling, AverageColorBlending
      */
-    class EASY3D_DEPRECATED("use RenderSettings transparency controls and portable graphics::shape commands with RenderDevice") PerPixelLinkedListsOIT : public Transparency
+    class PerPixelLinkedListsOIT : public Transparency
     {
     public:
         /**

@@ -12080,9 +12080,8 @@ the same portable semantics and gains the shared silhouette resolve.
   method switch cannot reuse targets at the wrong extent.
 
 **Compatibility.** Public method names, `RenderSettings` controls, `set_max_peels()` and the legacy
-`DualDepthPeeling` API are unchanged. The class remains deprecated with
-`EASY3D_DEPRECATED(message)` from `easy3d/core/types.h`, without warning-suppression conditionals.
-Its former private `FramebufferObject*` storage is replaced by an equally sized opaque
+`DualDepthPeeling` API are unchanged. The class remains deprecated in the compatibility archive,
+without compiler warning annotations. Its former private `FramebufferObject*` storage is replaced by an equally sized opaque
 `Resources*`; the historical stage/target/counter/query members remain in their original order so
 the 2.8 class layout is preserved while the implementation owns the new targets.
 
@@ -12123,8 +12122,7 @@ findings and compatibility rationale are in
 
 **Corrections.** The audit restored the `Drawable` and `Viewer` layout guarantees,
 kept `DrawCommand` at 616 bytes with depth endpoints in tail padding, and retained
-legacy option constructors through `EASY3D_DEPRECATED(message)` and non-deprecated
-delegation. OpenGL now rejects unsupported hard device requirements. Temporary
+legacy option constructors with non-deprecated delegation. OpenGL now rejects unsupported hard device requirements. Temporary
 queries and snapshots restore native CGL/WGL/GLX/EGL context state, including
 separate GLFW copies, read/draw EGL surfaces, and Windows HDC changes. MultiViewer
 raw capture retains stable IDs and original drawable alpha. Native transparency

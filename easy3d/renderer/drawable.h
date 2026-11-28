@@ -177,7 +177,6 @@ namespace easy3d {
          * \details Pending model or callback updates are realized before returning.
          */
         const BufferData& buffer_data() const;
-        EASY3D_DEPRECATED("use buffer_data() const")
         const BufferData& buffer_data();
 
         /**
@@ -218,31 +217,26 @@ namespace easy3d {
          * \brief Returns the vertex buffer ID.
          * \return The vertex buffer ID.
          */
-        EASY3D_DEPRECATED("use buffer_data() const")
         unsigned int vertex_buffer() const;
         /**
          * \brief Returns the color buffer ID.
          * \return The color buffer ID.
          */
-        EASY3D_DEPRECATED("use buffer_data() const")
         unsigned int color_buffer() const;
         /**
          * \brief Returns the normal buffer ID.
          * \return The normal buffer ID.
          */
-        EASY3D_DEPRECATED("use buffer_data() const")
         unsigned int normal_buffer() const;
         /**
          * \brief Returns the texture coordinate buffer ID.
          * \return The texture coordinate buffer ID.
          */
-        EASY3D_DEPRECATED("use buffer_data() const")
         unsigned int texcoord_buffer() const;
         /**
          * \brief Returns the element buffer ID.
          * \return The element buffer ID.
          */
-        EASY3D_DEPRECATED("use buffer_data() const")
         unsigned int element_buffer() const;
 
         /**
@@ -310,7 +304,6 @@ namespace easy3d {
          * \brief Returns the vertex array object of this drawable.
          * \return The vertex array object.
          */
-        EASY3D_DEPRECATED("use DrawableRenderer and RenderDevice")
         VertexArrayObject *vao() {
             if (!vao_) throw std::logic_error("vao() is OpenGL-only");
 #ifndef EASY3D_HAS_VULKAN
@@ -322,7 +315,6 @@ namespace easy3d {
          * \brief Returns the vertex array object of this drawable (const version).
          * \return The vertex array object.
          */
-        EASY3D_DEPRECATED("use DrawableRenderer and RenderDevice")
         const VertexArrayObject *vao() const {
             if (!vao_) throw std::logic_error("vao() is OpenGL-only");
 #ifndef EASY3D_HAS_VULKAN
@@ -339,7 +331,6 @@ namespace easy3d {
          * \brief Draws the drawable.
          * \param camera The camera used for rendering.
          */
-        EASY3D_DEPRECATED("use DrawableRenderer::command() and RenderDevice")
         virtual void draw(const Camera *camera) const = 0;
 
         /**
@@ -347,7 +338,6 @@ namespace easy3d {
          * \details This function should be called when your shader program is in use,
          *          i.e., between glUseProgram(id) and glUseProgram(0).
          */
-        EASY3D_DEPRECATED("use DrawableRenderer::command() and RenderDevice")
         void gl_draw() const;
 
         /**

@@ -49,7 +49,7 @@ namespace easy3d {
 	 * \note This implementation is more than the standard VAO. It also provides functions
 	 *       for creating and managing other buffer objects (i.e., shader storage buffer).
 	 */
-	class EASY3D_DEPRECATED("use Drawable::buffer_data() and graphics::DrawableRenderer") VertexArrayObject
+	class VertexArrayObject
 	{
 	public:
 		/**

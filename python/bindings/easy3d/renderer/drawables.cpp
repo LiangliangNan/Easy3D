@@ -35,11 +35,6 @@ struct VertexArrayObjectDeleter {
 
 using VertexArrayObjectHolder = std::unique_ptr<easy3d::VertexArrayObject, VertexArrayObjectDeleter>;
 
-void warn_deprecated(const char *message) {
-    if (PyErr_WarnEx(PyExc_DeprecationWarning, message, 1) != 0)
-        throw pybind11::error_already_set();
-}
-
 }
 
 
@@ -222,23 +217,18 @@ void bind_easy3d_renderer_drawables(pybind11::module_& m)
         cl.def("state", (class easy3d::State & (easy3d::Drawable::*)()) &easy3d::Drawable::state, "C++: easy3d::Drawable::state() --> class easy3d::State &", pybind11::return_value_policy::automatic);
         cl.def("set_state", (void (easy3d::Drawable::*)(const class easy3d::State &)) &easy3d::Drawable::set_state, "C++: easy3d::Drawable::set_state(const class easy3d::State &) --> void", pybind11::arg("s"));
         cl.def("vertex_buffer", [](const easy3d::Drawable &self) {
-            warn_deprecated("vertex_buffer() is deprecated; use buffer_data().vertices");
             return self.vertex_buffer();
         });
         cl.def("color_buffer", [](const easy3d::Drawable &self) {
-            warn_deprecated("color_buffer() is deprecated; use buffer_data().colors");
             return self.color_buffer();
         });
         cl.def("normal_buffer", [](const easy3d::Drawable &self) {
-            warn_deprecated("normal_buffer() is deprecated; use buffer_data().normals");
             return self.normal_buffer();
         });
         cl.def("texcoord_buffer", [](const easy3d::Drawable &self) {
-            warn_deprecated("texcoord_buffer() is deprecated; use buffer_data().texcoords");
             return self.texcoord_buffer();
         });
         cl.def("element_buffer", [](const easy3d::Drawable &self) {
-            warn_deprecated("element_buffer() is deprecated; use buffer_data().indices");
             return self.element_buffer();
         });
         cl.def("buffer_data", (const easy3d::Drawable::BufferData &(easy3d::Drawable::*)() const) &easy3d::Drawable::buffer_data,
@@ -318,15 +308,12 @@ void bind_easy3d_renderer_drawables(pybind11::module_& m)
         cl.def("highlight_mask", (const class std::vector<float> & (easy3d::Drawable::*)() const) &easy3d::Drawable::highlight_mask, "Returns the per-primitive highlight mask currently in use (empty when nothing is highlighted).\n\nC++: easy3d::Drawable::highlight_mask() const --> const std::vector<float> &", pybind11::return_value_policy::automatic);
         cl.def("num_vertices", (std::size_t (easy3d::Drawable::*)() const) &easy3d::Drawable::num_vertices, "@}\n\nC++: easy3d::Drawable::num_vertices() const --> std::size_t");
         cl.def("draw", [](const easy3d::Drawable &self, const easy3d::Camera *camera) {
-            warn_deprecated("draw(camera) is deprecated; add the drawable to a host or use DrawableRenderer");
             self.draw(camera);
         }, pybind11::arg("camera"));
         cl.def("gl_draw", [](const easy3d::Drawable &self) {
-            warn_deprecated("gl_draw() is deprecated; use DrawableRenderer and RenderDevice");
             self.gl_draw();
         });
         cl.def("vao", [](easy3d::Drawable &self) {
-            warn_deprecated("vao() is deprecated; use DrawableRenderer and RenderDevice");
             return self.vao();
         }, pybind11::return_value_policy::reference_internal);
 
@@ -387,7 +374,6 @@ void bind_easy3d_renderer_drawables(pybind11::module_& m)
         cl.def(pybind11::init<const std::string &>(), pybind11::arg("name") = "");
         cl.def("type", &easy3d::LinesDrawable2D::type);
         cl.def("draw", [](easy3d::LinesDrawable2D &self, const easy3d::Camera *camera) {
-            warn_deprecated("draw(camera) is deprecated; use DrawableRenderer and RenderDevice");
             self.draw(camera);
         }, pybind11::arg("camera"));
 

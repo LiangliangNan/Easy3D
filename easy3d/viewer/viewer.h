@@ -225,7 +225,6 @@ namespace easy3d {
          *      A non-null handle does not by itself guarantee that its graphics
          *      context is current.
          */
-        EASY3D_DEPRECATED("native window handles are protected interop; use portable window methods")
         GLFWwindow *window() const override {
             return window_;
         }
@@ -507,7 +506,6 @@ namespace easy3d {
          *        new code.
          * \sa add_model(std::shared_ptr<Model>, bool, bool) for the shared-ownership form.
          */
-        EASY3D_DEPRECATED("use add_model(std::shared_ptr<Model>, bool, bool)")
         Model *add_model(Model *model, bool create_drawables = true, bool fit_scene = true) override;
 
         /**
@@ -579,7 +577,6 @@ namespace easy3d {
          *        for new code.
          * \sa add_drawable(std::shared_ptr<Drawable>) for the shared-ownership form.
          */
-        EASY3D_DEPRECATED("use add_drawable(std::shared_ptr<Drawable>)")
         Drawable *add_drawable(Drawable *drawable) override;
 
         /**
