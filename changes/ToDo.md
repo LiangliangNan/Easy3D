@@ -34,20 +34,21 @@
     - [x] Apply clipping planes in shared command/state assembly and verify point, line, and rendered capture results on both backends. OpenGL native effect paths still apply only the process-wide clipping plane; the shared adapter's analytic point/line clipping was completed in [section 8.15](Vulkan-OpenGL-unification.md#815-milestone-5-follow-up-implementation-and-validation).
     - [x] Keep temporary effect compatibility facades that translate existing controls into `RenderSettings`; retire them only after application and Python migration. The facades remain unchanged in this milestone, with settings taking precedence where both are active; their control translation is deferred to the Python/tutorial migration.
 
-  - [x] Milestone 4 — Unify Viewer, OffScreen, and MultiViewer
+  - [ ] Milestone 4 — Unify Viewer, OffScreen, and MultiViewer (core host API complete; OpenGL overlay routing and capture-framebuffer retirement remain open)
     - [x] Introduce common window/device construction with one public `easy3d::DeviceOptions` type for Viewer, OffScreen, and MultiViewer; its fields describe the configured backend. The temporary backend-option overloads and `DeviceOptionsTag` dispatch were removed on 2026-11-27 to keep the constructor signatures simple.
     - [x] Make `device()`, `draw_commands()`, overlays, clipping, render settings, and in-memory capture available consistently across `Viewer`, `OffScreen`, and `MultiViewer`.
     - [x] Preserve Viewer lifecycle/customization hooks and move custom drawing to backend-neutral commands; keep window-only operations out of the public `OffScreen` surface.
-    - [x] Unify overlay submission through `DrawCommand` lists with explicit foreground/background ordering; migrate HUD and application overlays while preserving depth testing, depth writing, transparency, and capture inclusion.
-    - [x] Implement presented frames and file snapshots behind the shared host/device contract with effects, overlays, HUD, and custom drawing; raw in-memory `capture()` intentionally remains a scene-command readback, with effect-bearing presented-capture parity tracked in section 8.16.
-    - [x] Remove Viewer's direct capture FBO path after offscreen and presented captures agree for color, depth, IDs, sample counts, resizing, and clipping in their documented raw/presented modes.
+    - [x] Unify overlay submission through `DrawCommand` lists with explicit foreground/background ordering; Vulkan routes HUD and application overlays through shared frame commands.
+    - [ ] Migrate OpenGL HUD and application overlays from native `OverlayRenderer` to shared presentation while preserving depth testing, depth writing, transparency, ordering, and capture inclusion.
+    - [x] Implement portable presented frames and file snapshots behind the shared host/device contract with effects and custom drawing; raw in-memory `capture()` intentionally remains a scene-command readback, with effect-bearing presented-capture parity tracked in section 8.16.
+    - [ ] Retire OpenGL's local presented-capture framebuffer after shared presentation includes native-equivalent HUD/application overlays and exact fallback output; color, depth, IDs, sample counts, resizing, clipping, and tiling must retain their documented semantics.
     - [x] Add grid-aware `MultiViewer` parity tests for assignment, layout changes, divisions, coordinate conversion, picking, overlays, and snapshots.
 
-  - [x] Milestone 5 — Unify picking and remaining exact fallbacks
+  - [ ] Milestone 5 — Unify picking and remaining exact fallbacks
     - [x] Route point, pixel, and region-ID queries through the shared `RenderDevice` contract, including clipping and model transforms, for the drawable states the shared command assembly supports.
     - [x] Preserve CPU/geometric selection helpers where deliberately backend-independent, and remove rendered native fallbacks once shared query behavior is equivalent. The last OpenGL analytic-clipping fallback was removed by the follow-up below.
     - [x] Retire picker-owned framebuffers and native picking shaders after visible-surface, occlusion, boundary, hidden-object, and empty-region tests pass on both backends.
-    - [ ] Search for `EASY3D_HAS_VULKAN` branches in public headers and remove client-visible backend selection from the unified host/device surface. `scan_visible_points()` was deleted (Vulkan-only, no production callers; test-only). In 2.8.x a `scan_visible_points()` tutorial demonstration will live in `Tutorial_405_VirtualScanner`, using public `Viewer`/`OffScreen` capture APIs rather than a `Viewer` member.
+    - [ ] Search for `EASY3D_HAS_VULKAN` branches in public headers and remove client-visible backend selection from the unified host/device surface. The 2026-11-28 audit classified all 15 headers as private/protected backend state or deliberately native compatibility APIs; `Viewer::set_samples()` remains the one client-visible unified-API gap. Backend-dependent `easy3d::DeviceOptions` fields are the documented construction decision. `scan_visible_points()` was deleted (Vulkan-only, no production callers; test-only). In 2.8.x a `scan_visible_points()` tutorial demonstration will live in `Tutorial_405_VirtualScanner`, using public `Viewer`/`OffScreen` capture APIs rather than a `Viewer` member.
 
   - [x] Milestone 5 follow-up — OpenGL analytic clipping and exact-query fallback removal
     - [x] Add normalized view-space clip-plane uniforms and actual-surface fragment tests to the OpenGL analytic point and line impostor shaders; remove the adapter rejection while keeping the existing CPU control cull for the whole-primitive policy. See [section 8.15](Vulkan-OpenGL-unification.md#815-milestone-5-follow-up-implementation-and-validation).
@@ -71,8 +72,9 @@
     - [x] Moved the remaining native framebuffer, shader, VAO, timer, readback, and utility implementation sources into the private OpenGL backend source tree; texture realization and immediate-mode shape were already private. Installed forwarding declarations remain until the coordinated 3.0 removal. See section 8.19.
     - [x] Consolidated the duplicated render-settings/clipping-plane accessors into backend-neutral implementations backed by private state accessors; validation, clipping-plane normalization, and the store sequence now live in one place. No public API, class layout, or vtable changed. See section 8.19.
     - [x] Fixed the effect API boundary as `RenderSettings` plus `graphics::DrawCommand`: no `EffectModule`, attachable module, or `RenderPipeline` layer. Settings drive built-in effects; `graphics::RenderDevice` executes the single command stream and owns fallback diagnostics; hosts remain portable presentation and convenience setters. See sections 7.4 and 8.19.
-    - [ ] Remove `OverlayRenderer` only after shared overlay presentation and capture parity are verified.
-    - [ ] Replace live OpenGL presentation, effect, texture, and drawable resource plumbing incrementally; do not delete `FramebufferObject`, shaders, or VAOs merely because offscreen `RenderDevice` no longer needs them.
+    - [x] Corrected OpenGL fallback selection so invisible drawables and unassigned MultiViewer content cannot disable portable rendering; command-preparation failures retain native fallback, while presentation failures no longer redraw natively over partial output. Added snapshot/selection regressions. See section 8.22.
+    - [ ] Remove `OverlayRenderer` only after OpenGL Viewer routes HUD/application overlays through shared presentation and overlay/capture parity is verified. `OpenGLDevice::present()` already exists; the routing and removal gates remain.
+    - [ ] Replace the remaining live OpenGL overlay, texture, and drawable resource plumbing incrementally, and isolate the exact native fallback from the shared frame orchestration. Ordinary portable scenes/effects/transparency already use `RenderDevice::present()`; do not delete `FramebufferObject`, shaders, or VAOs merely because offscreen `RenderDevice` no longer needs them.
     - [ ] Delete each deprecated declaration, definition, binding, install/export entry, and test dependency together in a coordinated release.
 
   - [ ] Milestone 7 — Bindings, documentation, validation, and release
@@ -88,7 +90,7 @@
 
   - After API unification, the OpenGL shader files should disappear?
   - After API unification, how will the tutorials' code look like, e.g., Tutorial_504_Transparency, Tutorial_505_EyeDomeLighting?
-  - [ ] Functions (like Viewer::draw_corner_axes()) have almost identical implementation code in the two backends. One should be removed at the end of the API unification.
+  - [ ] Functions (like Viewer::draw_corner_axes()) have almost identical implementation code in the two backends. Converge on one shared frame-assembly/submission path and remove duplicated corner-axis/HUD assembly at the end of the API unification; keep only private backend context/submission hooks and the isolated exact fallback.
 
 
 
@@ -96,3 +98,4 @@
   - [ ] Regarding raw pointers (vs shared_ptr), shared_ptr is preferred and it is modern C++. I want to discard the old raw pointer functions for add_model and add_drawable. Should they also return a shared_ptr (instead of raw pointer)? Relevant classes (not a complete list): SurfaceMeshIO, PolyMeshIO, GraphIO, PointCloudIO, ImageIO. and many other places.
   - [ ] Implement an application called "CloudExpert" that adapts potree for huge point cloud visualization (https://github.com/potree/potree) and editing (e.g., lasso selection, property management).
   - [x] Use a coding agent to *proofread* the code, documentation, and comments. Completed for the full API-unification branch on 2026-11-27; see [section 8.17](Vulkan-OpenGL-unification.md#817-independent-api-unification-audit-and-proofreading).
+  - [x] Proofread the OpenGL/Vulkan draw paths and current plan/status claims on 2026-11-28; fixed fallback selection, presentation exception handling, overlay/capture completion claims, stale CI status, and deleted-scan-test prose. Final complete serial suites passed Vulkan 155/155 and OpenGL 130/130. See [section 8.22](Vulkan-OpenGL-unification.md#822-draw-path-proofreading-and-fallback-selection-repairs).

@@ -9,38 +9,26 @@ been retired (the ImGui `applications/Mapple` now runs on both backends); the Qt
 viewer tutorials were retired; Python bindings deliberately cover the
 supported backend-neutral API rather than backend internals.
 
-**Current status (2026-11-28):** API-unification core work through Milestone 5 and
-its follow-ups is implemented and locally validated; one Milestone 5 public-header
-audit item and Milestones 6 and 7 remain open. Milestone 6 preparation completed a
-gated retirement audit, moved the remaining native OpenGL implementation sources
-into the private backend source tree without changing the installed API, deleted the
-Vulkan-only `scan_visible_points()` helper, enabled CI `.github/workflows/tests.yml`
-(converted from the inactive `tests.txt`), and consolidated the render-settings and
-clipping-plane accessors into backend-neutral implementations. The consolidation
-keeps one validation/normalization/store sequence behind private backend state
-accessors; no public API, class layout, or vtable changed. The first hosted CI run
-after enabling `.github/workflows/tests.yml` (2026-11-28) then failed, and both
-failures were fixed before the next run: the Windows build rejected the MSVC-reserved
-`far`/`near` overlay locals in `tests/viewer/effects_presentation_test.cpp` (renamed
-to `far_overlay`/`near_overlay`), and the Ubuntu build failed to link
-`easy3d_viewer_query_test` because the native-context probe referenced EGL while the
-OpenGL backend selected GLX (the probe now selects through the
-`EASY3D_OPENGL_X11`/`EASY3D_OPENGL_WAYLAND` macros that `OpenGLContextScope` uses, and
-links EGL only when Wayland is selected). A third display-class fix came from the same run:
-the OpenGL renderer tests `opengl.render` and `opengl.transparency` were missing the CTest
-`desktop` label, so display-less macOS/Ubuntu selections still attempted windowed GL context
-creation and failed (`NSGL` on macOS, missing `DISPLAY` on Ubuntu); both now carry `LABELS
-desktop`. The Windows build then failed in `tests/renderer` with MSVC error C2872: the local
-`DeviceCapabilities` (via `using namespace easy3d::graphics;`) collided with a WinGDI symbol
-(`DeviceCapabilitiesA`) from the Windows SDK headers, leaving `capabilities` unresolvable; the
-tests now qualify the type (`graphics::DeviceCapabilities`).
-The latest macOS serial suites passed Vulkan **157/157 in 256.18 seconds** and OpenGL
-**130/130 in 160.86 seconds**, and staged installed packages passed the installed
-offscreen, unified, and public-viewer consumer checks on both backends. See
-[section 8.17 of the unification report](Vulkan-OpenGL-unification.md#817-independent-api-unification-audit-and-proofreading)
-for the independent branch audit and
-[section 8.19](Vulkan-OpenGL-unification.md#819-milestone-6-preparation-gated-retirement-audit-and-private-opengl-sources)
-for the Milestone 6 gate state and remaining gaps.
+**Current status (2026-11-28):** ordinary portable scene rendering, settings effects,
+transparency, picking, and raw capture are implemented for both configured backends. The
+Milestone 4 OpenGL HUD/application-overlay migration and capture-framebuffer retirement, the
+Milestone 5 `Viewer::set_samples()` gap, and Milestones 6 and 7 remain open. Milestone 6 preparation completed
+a gated retirement audit, moved the remaining native OpenGL implementation sources into the private
+backend source tree without changing the installed API, deleted the Vulkan-only
+`scan_visible_points()` helper, enabled CI `.github/workflows/tests.yml` (converted from the inactive
+`tests.txt`), and consolidated render-settings/clipping-plane accessors. The first hosted CI run
+then exposed Windows macro/type collisions, an Ubuntu GLX/EGL link mismatch, and display-label
+issues; all were fixed. Hosted run `#98` then exposed the Mesa/lavapipe OIT ID-write defect, which
+was reproduced and fixed locally by keeping the composite out of the ID-bearing subpass and giving
+the OIT picking pipeline a non-zero color mask with no-op blending.
+
+The complete serial suites on the final draw-path repair passed Vulkan **155/155 in 248.31 seconds**
+and OpenGL **130/130 in 146.52 seconds**. The 2026-11-28 repair adds focused regressions for
+invisible/unassigned custom-drawable fallback selection and prevents a presentation exception from
+starting a native redraw over partial output. A hosted CI rerun remains pending approval. See
+[section 8.21](Vulkan-OpenGL-unification.md#821-hosted-ci-follow-up-oit-picking-ids-on-mesalavapipe)
+and [section 8.22](Vulkan-OpenGL-unification.md#822-draw-path-proofreading-and-fallback-selection-repairs)
+of the unification report.
 
 **Constructor simplification (2026-11-27):** all three rendering hosts now take
 `easy3d::DeviceOptions` directly, with backend-specific fields selected by the build. The
@@ -48,10 +36,12 @@ temporary `VulkanOptions`/`OpenGLOptions` overloads and `DeviceOptionsTag` dispa
 removed; the old type names and constructor symbols are not retained. Low-level
 render-device creation retains the separate backend-neutral `graphics::DeviceOptions`; see [section 8.18 of the unification report](Vulkan-OpenGL-unification.md#818-simplified-host-constructors).
 
-This is local macOS/MoltenVK evidence, not Linux, Windows, or hosted-CI validation.
-`.github/workflows/tests.yml` is now active and validates both backends on Ubuntu,
-Windows, and macOS, including package installation, consumer smoke tests, SPIR-V
-validation, and image-diff parity. The historical 2026-11-12 workflow run
+The serial-suite and installed-consumer evidence above is local macOS/MoltenVK evidence, not
+Linux/Mesa or Windows validation. `.github/workflows/tests.yml` has run on the current branch and
+exposed the defects recorded in sections 8.20–8.21 of the unification report; a successful hosted
+rerun after the fixes is still required. The workflow validates both backends on Ubuntu, Windows,
+and macOS, including package installation, consumer smoke tests, SPIR-V validation, and image-diff
+parity. The historical 2026-11-12 workflow run
 [#43315089551](https://github.com/LiangliangNan/Easy3D/actions/runs/43315089551) on
 `fcb7a23` predates the current branch.
 
@@ -559,26 +549,31 @@ outstanding migration ports.
 
 The API-unification work is **not yet validated complete**:
 
-* Final local macOS serial CTest after the constructor simplification passed Vulkan
-  **157/157 in 247.69 seconds** and OpenGL **130/130 in 153.36 seconds**, with zero failures. Fresh isolated Release
-  packages also passed installed offscreen, unified, and public-viewer consumer
-  checks on both backends. These runs do not establish Linux/Mesa or Windows
-  behavior.
+* The constructor-simplification baseline passed Vulkan **157/157 in 247.69 seconds** and OpenGL
+  **130/130 in 153.36 seconds**, with zero failures. Fresh isolated Release packages also passed
+  installed offscreen, unified, and public-viewer consumer checks on both backends. After deleting
+  the Vulkan-only scan tests and repairing hosted-CI defects, the latest completed suites passed
+  Vulkan **155/155 in 248.31 seconds** and OpenGL **130/130 in 146.52 seconds**. These runs do not
+  establish Linux/Mesa or Windows behavior.
 * Shared `viewer.offscreen`, picking, interaction, DPI, effect, transparency,
   capture, and MultiViewer regressions pass. The systematic cross-backend
   image-diff harness retains the explicit limits and measured differences recorded
   below; it is not an exact pixel-equality claim.
 * The historical workflow run
   [#43315089551](https://github.com/LiangliangNan/Easy3D/actions/runs/43315089551)
-  passed on `fcb7a23`, but that commit predates this branch. The current
-  `.github/workflows/tests.txt` is inactive, so the current branch still requires
-  a hosted workflow run and platform validation. Windows installed-package
+  passed on `fcb7a23`, but that commit predates this branch. The restored current workflow
+  `.github/workflows/tests.yml` has run on this branch: the first run exposed cross-platform build
+  and display-selection defects, and run `#98` exposed the Mesa/lavapipe OIT ID-write defect. Those
+  failures were fixed locally; a successful hosted rerun remains pending. Windows installed-package
   consumers remain unverified.
-* The Milestone 5 public-header `EASY3D_HAS_VULKAN` audit remains open in `ToDo.md`.
-  `scan_visible_points()` was deleted (Vulkan-only, no production callers). Milestone 6 API
-  removals and Milestone 7 binding, tutorial, migration-guide, and release work also remain
-  open. Compatibility wrappers and consumer coverage remain governed by the 2.8
-  policy in the unification report.
+* The Milestone 5 public-header `EASY3D_HAS_VULKAN` audit is complete: all 15 headers were
+  classified, and `Viewer::set_samples()` remains the client-visible unified-surface gap in `ToDo.md`.
+  `scan_visible_points()` was deleted (Vulkan-only, no production callers). OpenGL HUD/application
+  overlays still use native `OverlayRenderer`, and the local presented-capture framebuffer remains;
+  those Milestone 4 retirement items are carried into Milestones 6 and 7. Milestone 6 API removals
+  and Milestone 7 binding, tutorial, migration-guide, and release work also remain open.
+  Compatibility wrappers and consumer coverage remain governed by the 2.8 policy in the unification
+  report.
 
 The tracked Mac measurement of approximately 80 FPS for the native
 `largePoints` RealCamera path at 3200×1834, 4× MSAA, and zero validation errors

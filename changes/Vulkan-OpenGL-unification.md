@@ -2,11 +2,11 @@
 
 **Date:** 2026-11-27
 **Scope:** `easy3d::renderer`, the OpenGL `Viewer`, GUI pickers, effects, Mapple and its retired Mapple-Qt reference source, tutorials, tests, and Python bindings.
-**Status:** Architectural and caller audit, followed by the Milestone 2 compatibility repairs in section 8.11, the Milestone 3 declarative effect settings in section 8.12, the Milestone 4 host unification in section 8.13, the Milestone 5 picking unification in section 8.14, the completed analytic-clipping follow-up in section 8.15, and the completed unified-effect-presentation follow-up in section 8.16. Section 8.15 removed the remaining OpenGL analytic-impostor clipping limitation and its backend-specific picking/query fallbacks; section 8.16 moved settings-driven effects onto the shared command path and retired the remaining OpenGL effect-composition limitations.
+**Status:** Architectural and caller audit, followed by the Milestone 2 compatibility repairs in section 8.11, the Milestone 3 declarative effect settings in section 8.12, the Milestone 4 host API and portable-scene/capture work in section 8.13, the Milestone 5 picking unification in section 8.14, the completed analytic-clipping follow-up in section 8.15, and the completed unified-effect-presentation follow-up in section 8.16. Sections 8.19–8.21 record gated retirement preparation and hosted-CI repairs; section 8.22 records the current draw-path audit. OpenGL HUD/application-overlay routing and retirement of the remaining native presentation resources are still open.
 
 ## Executive summary
 
-The Vulkan/shared-device migration has replaced selected OpenGL offscreen query paths, but it has not replaced the live OpenGL renderer. No major OpenGL rendering class is currently safe to delete as a unit.
+The Vulkan/shared-device migration now renders ordinary portable OpenGL scenes, settings effects, and transparency through `RenderDevice::present()`. It has not yet replaced the OpenGL Viewer's native HUD/application overlays or its compatibility fallback resources. No major OpenGL rendering class is currently safe to delete as a unit.
 
 The confirmed findings are:
 
@@ -26,7 +26,7 @@ The confirmed findings are:
    - `opengl::OverlayRenderer`.
    - Native shape drawing and `LinesDrawable2D`.
 
-4. **The best future class-removal candidate is `OverlayRenderer`**, after `RenderDevice` gains a presentation/compositing path that preserves overlay ordering, depth testing, HiDPI behavior, capture behavior, and GL-state isolation.
+4. **`OverlayRenderer` remains the best future class-removal candidate.** `OpenGLDevice::present()` now exists; the remaining work is to route OpenGL Viewer HUD and application overlays through shared commands and verify overlay ordering, depth testing, HiDPI behavior, capture behavior, and GL-state isolation before removal.
 
 5. **Native picking/depth fallbacks were retired in Milestone 5 and its follow-up.** Section 8.15 removed the last OpenGL analytic-impostor clipping fallback. The `Viewer` exact pass remains only for drawable/effect states the shared query cannot serve (for example AO textures, non-opaque drawables, unsupported coloring, or custom draw calls), not for clipping or standard impostors.
 
@@ -49,12 +49,12 @@ Terms used in this report:
 
 The shared backend-neutral pieces are:
 
-- `graphics::RenderDevice`: offscreen rendering, capture metadata, picking, readback, and selection.
-- `graphics::DrawCommand`: backend-neutral draw description.
+- `graphics::RenderDevice`: offscreen rendering, presentation/composition, capture metadata, picking, readback, selection, capability fallback, and diagnostics.
+- `graphics::DrawCommand`: backend-neutral scene, effect, and overlay draw description.
 - `graphics::DrawableRenderer`: converts a `Drawable` into shared commands.
-- `graphics::OpenGLDevice`: headless OpenGL realization borrowing the caller's current context.
+- `graphics::OpenGLDevice`: headless and live-window OpenGL realization borrowing the caller's current context.
 
-The OpenGL `Viewer` now uses `RenderDevice::present()` for ordinary live presentation, including portable overlays, effects, and transparency. Native drawable implementations remain the exact fallback for unsupported custom drawables, application-owned legacy shadows, and other scenes that cannot be encoded as portable draw commands; that fallback begins at [easy3d/viewer/viewer.cpp:2953](../easy3d/viewer/viewer.cpp#L2953) and calls:
+The OpenGL `Viewer` uses `RenderDevice::present()` for ordinary portable scenes, settings effects, and transparency. Its HUD and application overlays still use native `opengl::OverlayRenderer`; Vulkan assembles those overlays into the shared frame. Native drawable implementations remain the exact fallback for visible unsupported custom drawables, AO-textured drawables, application-owned legacy shadows, and other scenes that cannot be encoded as portable draw commands. Invisible or unassigned content does not select that fallback. The OpenGL fallback begins at [easy3d/viewer/viewer.cpp:2960](../easy3d/viewer/viewer.cpp#L2963) and uses:
 
 - `LinesDrawable::draw()`.
 - `PointsDrawable::draw()`.
@@ -62,7 +62,7 @@ The OpenGL `Viewer` now uses `RenderDevice::present()` for ordinary live present
 - Native shadow and clipping rendering.
 - Native overlay and effect rendering.
 
-Consequently, the shared device provides the complete presentation path for portable scenes; native rendering remains available for compatibility cases the shared command model cannot represent.
+Consequently, the shared device presents portable scene/effect/transparency commands on both backends. Native OpenGL rendering remains for compatibility cases the shared command model cannot represent and for HUD/application overlays until their migration is complete.
 
 ## 1. Confirmed unused in-tree
 
@@ -127,14 +127,14 @@ Recommended treatment for Python-only methods:
 
 | Component | Production dependencies | Conclusion |
 |---|---|---|
-| `FramebufferObject` | Viewer capture and fallbacks; `MultiViewer`; GUI pickers; AO, EDL, shadows, transparency; `OverlayRenderer`; `OpenGLDevice` | Required. The adapter itself allocates targets with it at [easy3d/renderer/backends/opengl/render_device.cpp:796](../easy3d/renderer/backends/opengl/render_device.cpp#L796). |
-| `ShaderProgram` / `ShaderManager` | Native drawables, corner axes, picking fallbacks, overlays, and effects | Required. Viewer uses the manager directly at [easy3d/viewer/viewer.cpp:3044](../easy3d/viewer/viewer.cpp#L3044). |
+| `FramebufferObject` | Viewer capture and exact queries; `MultiViewer`; AO, EDL, shadows, transparency; `OverlayRenderer`; `OpenGLDevice` | Required. The adapter itself allocates targets with it at [easy3d/renderer/backends/opengl/render_device.cpp:1437](../easy3d/renderer/backends/opengl/render_device.cpp#L1437). Picker-owned framebuffers were retired in Milestone 5. |
+| `ShaderProgram` / `ShaderManager` | Native drawables, corner axes, exact picking, overlays, and effects | Required. Native line drawing obtains its program through `ShaderManager` at [easy3d/renderer/drawable_lines.cpp:90](../easy3d/renderer/drawable_lines.cpp#L90); Viewer no longer owns a direct shader-manager path for ordinary portable frames. |
 | `Texture` / `TextureManager` | Native textured/scalar-field rendering; material handling; shared command extraction; Mapple UI and tutorials | Required. The shared device consumes CPU pixel data but does not replace live texture realization. |
 | `VertexArrayObject` | Native buffer creation, element buffers, `Drawable::buffer_data()` readback, screen-space lines, shape drawing | Required. |
 | Native `Drawable` storage | Live rendering and CPU snapshots used by `DrawableRenderer`/`OpenGLDevice` | Required. |
-| `ClippingPlane` | Viewer controls, native shader setup, clipping visualization, pickers, effects, Mapple, tutorials | Required. See [easy3d/viewer/viewer.cpp:2628](../easy3d/viewer/viewer.cpp#L2628). |
+| `ClippingPlane` | Viewer controls, native shader setup, clipping visualization, pickers, effects, Mapple, tutorials | Required. The live OpenGL guide is drawn at [easy3d/viewer/viewer.cpp:3182](../easy3d/viewer/viewer.cpp#L3184). |
 | Shadow/AO/EDL/transparency | Viewer integration, Mapple, and rendering tutorials | Required as application/library functionality, even where base Viewer does not call every effect directly. |
-| `opengl::OverlayRenderer` | HUD text and client overlays, including depth-tested overlays | Required today. See [easy3d/viewer/viewer.cpp:2507](../easy3d/viewer/viewer.cpp#L2507). |
+| `opengl::OverlayRenderer` | OpenGL HUD text and client overlays, including depth-tested overlays | Required today. OpenGL constructs its application overlay renderer at [easy3d/viewer/viewer.cpp:3337](../easy3d/viewer/viewer.cpp#L3339). |
 | `LinesDrawable2D` | Pivot marks, screen-space guides, `MultiViewer`, portable command extraction, tutorials | Required. |
 | Native `shape_draw` | Corner axes, fullscreen effect passes, manipulator visualization, and supported Mapple tools; retired Mapple-Qt reference code was updated for API consistency | Required for active rendering and compatibility fallbacks. |
 | GLEW, `OpenglUtil::init()`, capability checks, error logging | Context initialization and native backend support checks | Required. |
@@ -158,7 +158,7 @@ Removing the class therefore requires either migrating all those users or introd
 
 ### 4.1 `OverlayRenderer`: best future class-removal candidate
 
-`OverlayRenderer` could be removed after `RenderDevice` gains a presentation/compositing operation and Viewer routes HUD and application overlays through it.
+`OverlayRenderer` can be removed only after Viewer routes the OpenGL HUD and application overlays through `RenderDevice` presentation commands. `OpenGLDevice::present()` already renders and blits portable commands to the current destination at [easy3d/renderer/backends/opengl/render_device.cpp:2827](../easy3d/renderer/backends/opengl/render_device.cpp#L2827); it still depends on the destination context being current.
 
 Required compatibility work:
 
@@ -170,26 +170,17 @@ Required compatibility work:
 - Text/image command upload and lifetime.
 - Exact interaction with corner axes and native scene rendering.
 
-The earlier headless blocker is resolved: `OpenGLDevice::present()` now renders and blits to the current destination at [easy3d/renderer/backends/opengl/render_device.cpp:1417](../easy3d/renderer/backends/opengl/render_device.cpp#L1417). It still depends on the destination context being current.
+The earlier headless blocker is resolved: `OpenGLDevice::present()` now renders and blits to the current destination at [easy3d/renderer/backends/opengl/render_device.cpp:2827](../easy3d/renderer/backends/opengl/render_device.cpp#L2827). It still depends on the destination context being current.
 
 **Assessment:** coherent future migration, but not a simple caller replacement.
 
 ### 4.2 Native picking and depth fallbacks
 
-The old FBO/shader fallback blocks and `Picker::fbo_` can be removed incrementally as shared-device support expands to:
+Milestone 5 retired the picker-owned FBO/shader fallback blocks and routed model, pixel, point, and region picks through the shared query. Section 8.15 completed that work: the shared OpenGL adapter now handles clipping for triangles, plain points/lines, wide plain lines, and analytic point/line impostors, and the last `PointCloudPicker` native fallback is gone.
 
-- Enabled clipping.
-- AO and non-opaque drawables.
-- Unsupported coloring or unavailable CPU texture data.
-- Point/line impostors.
-- Non-native line widths.
-- `MultiViewer`.
+The remaining `Viewer` exact pass is for visible drawable/effect states the shared query cannot represent, including AO textures, non-opaque drawables, unsupported coloring, custom drawables, and custom draw calls. Its capability gate is at [easy3d/viewer/viewer.cpp:3209](../easy3d/viewer/viewer.cpp#L3209).
 
-The capability gate is visible at [easy3d/viewer/viewer.cpp:2659](../easy3d/viewer/viewer.cpp#L2659).
-
-**Assessment:** retire individual fallback branches as parity is added. Do not remove the fallback system as one change.
-
-**Status update:** Milestone 5 retired the picker-owned fallback blocks and routed model, pixel, point, and region picks through the shared query. Section 8.15 completed that work: the shared OpenGL adapter now handles clipping for triangles, plain points/lines, wide plain lines, and analytic point/line impostors, and the last `PointCloudPicker` native fallback is gone. The `Viewer` exact pass remains necessary for unsupported drawable/effect states and custom draw calls.
+**Assessment:** retain the exact pass as a bounded compatibility path; do not recreate picker-owned fallbacks or remove exact behavior before command/query parity exists.
 
 ### 4.3 Viewer capture's local FBO usage
 
@@ -1325,21 +1316,21 @@ auto frame = device->render(256, 256, {command});
 
 #### Application integration and compatibility boundary
 
-- `Viewer`, `MultiViewer`, offscreen hosts, tutorials, and tests assemble portable commands for their ordinary rendering paths. Capture, overlays, point/line sizing, and corner axes use the shared device contract.
+- `Viewer`, `MultiViewer`, offscreen hosts, tutorials, and tests assemble portable commands for their ordinary rendering paths. Portable capture, point/line sizing, and corner axes use the shared device contract. Overlay commands are backend-neutral, but OpenGL Viewer still realizes HUD/application overlays through `OverlayRenderer`; Vulkan presents them in the shared frame.
 - Viewer corner axes use camera-space material lighting and occupy a DPI-scaled, 100-logical-pixel square in the bottom-left corner. This widget placement does not change the top-left origin used by logical coordinates and portable command viewports.
-- The supported Mapple renders its ordinary drawables and Viewer overlays through shared command assembly and presents them through `RenderDevice`. Its corner axes use the same camera-space orientation, normal transform, and lighting as Viewer axes. The retired Mapple-Qt is OpenGL-only, is not built or validated, and retains native calls only as a reference compatibility host.
+- The supported Mapple assembles its ordinary drawables and Viewer overlays as portable commands. Vulkan presents them through `RenderDevice`; OpenGL still realizes Viewer overlays through `OverlayRenderer`. Mapple's corner axes use the same camera-space orientation, normal transform, and lighting as Viewer axes. The retired Mapple-Qt is OpenGL-only, is not built or validated, and retains native calls only as a reference compatibility host.
 - Mapple's custom drawables, custom `draw()` implementations, AO-texture handoff, and command-translation failures retain centralized native fallback where the shared contract cannot represent them. Flag-only AO drawables without a texture remain portable. `WalkThrough` exposes separate portable and native paths for compatibility hosts. Legacy effect facades remain application-owned compatibility paths after the settings-driven effect migration.
-- Native `Drawable::draw()`, `gl_draw()`, `vao()`, raw buffer handle getters, drawable-taking sphere/box helpers, immediate keyframe camera/path drawing, and the concrete public `OpenGLDevice` class are deprecated in 2.8. Python retains the existing native rendering/handle bindings as deprecation-warning compatibility wrappers and also exposes `BufferData`/`buffer_data()`. Existing C++ declarations, virtual signatures, and bindings needed for source compatibility remain until the coordinated 3.0 removal.
+- Native `Drawable::draw()`, `gl_draw()`, `vao()`, raw buffer handle getters, drawable-taking sphere/box helpers, `Manipulator::draw_frame(const Camera*)`, immediate keyframe camera/path drawing, and the concrete public `OpenGLDevice` class are deprecated in 2.8. Python retains the existing native rendering/handle bindings as deprecation-warning compatibility wrappers and also exposes `BufferData`/`buffer_data()`. Existing C++ declarations, virtual signatures, and bindings needed for source compatibility remain until the coordinated 3.0 removal.
 - Remaining native immediate drawing is confined to compatibility/effect/picking fallbacks and native shape helpers. It is not a second public rendering path for new portable clients. Public removal remains gated by the release and removal policy in section 8.8.
 
 #### Validation coverage
 
 - `drawablecontract` runs unchanged in both builds and covers CPU realization, stable snapshot identity, standalone client-geometry preservation across `update()`, revision invalidation (including highlight-only changes), provenance, first-use provenance/highlight realization, dynamic resizing, element-buffer disabling, clearing, detachment, callback ordering, explicit-upload precedence, cache reuse, transactional callback rollback, non-mutating public-updater rejection at revision exhaustion, and point/line/triangle/screen-line command state. Primitive IDs remain ordinal through smooth, flat-shaded, and highlighted triangle expansion, including transparent OpenGL triangle splitting.
-- `render`, `renderdevice`, device contracts, multiview, snapshot effects, plain-line parity, picking/query paths, selection, screen lines, independent-depth HUDs, and offscreen queries exercise both adapters. `opengl.renderdevice` supplies additional adapter-specific readback, query, presentation, and sorting checks. `draw_commands()` retains its pre-existing virtual extension point on both backends; exact native fallback is limited to unsupported query states and custom draw calls.
+- `render`, `renderdevice`, device contracts, multiview, snapshot effects, plain-line parity, picking/query paths, selection, screen lines, independent-depth HUDs, and offscreen queries exercise both adapters. `opengl.renderdevice` supplies additional adapter-specific readback, query, presentation, and sorting checks. `draw_commands()` retains its pre-existing virtual extension point on both backends; exact native fallback is limited to visible unsupported drawables, unsupported query/effect states, legacy application-owned effects, and custom draw calls.
 - `opengl.render` and `vulkan.render` check color/depth/ID readback, depth ordering, depth-range remapping and validation, image orientation, MSAA IDs, transparency, textures, overlays, and point/line styles available to the shared suite. OpenGL analytic point/line shaders explicitly remap their written fragment depth through `DrawCommand::depth_range()`. Vulkan depth-texture, EDL, AO, and shadow regressions verify that image-overlay compensation does not invert native scene-depth/effect sampling. Backend-specific suites cover camera guides/path, corner axes, and OpenGL effect fallback.
 - Deterministic offscreen comparisons against the actual pre-unification baseline `727e163c` covered 20 OpenGL and 24 Vulkan scenes, including native drawable updates/refresh, textured native drawables, MSAA, overlays, transparency, and picking. Depth and object/primitive IDs matched exactly in every scene. RGBA matched exactly in 19/20 OpenGL scenes and 21/24 Vulkan scenes. The sole OpenGL difference was 115 overlay-MSAA pixels with a maximum channel delta of one and no delta greater than one. The three Vulkan differences were direct portable `graphics::Image` scenes intentionally corrected to honor the frozen top-row-first image contract; legacy native textured drawables remained byte-identical on both backends. The comparison also drove restoration of OpenGL's baseline ordinary draw order, polygon-offset factors, and native thin-line rasterization.
 - `opengl.corneraxes` and `vulkan.corneraxes` check bright front faces, bottom-left bounds, resize/DPI behavior, MSAA coverage, overlays, visibility, orientation-only transforms, and preserved scene depth/picking IDs. A nearer full-view occluder verifies that the axes retain independent HUD depth instead of being overwritten by the shared 3D-overlay defaults.
-- MultiViewer divisions are generated from integer framebuffer boundaries, not rescaled logical-window boundaries. OpenGL resets the internal target viewport and scissor before full-target overlays so a final cell viewport cannot clip portable divisions. File snapshots call the virtual `draw()` hook, preserving subclass custom drawing on both the portable and native paths; a counting subclass guards this behavior. The multiview regression checks every divider centerline pixel in portable and forced-native OpenGL snapshots and in Vulkan, and requires identical portable/native OpenGL divider masks. The forced-native fixture uploads and assigns a custom point drawable to an otherwise empty cell, then verifies its visible color, depth query, and picking source; representative native color probes ensure scene content survives as well as the black dividers. The RenderDevice regression checks that a full-width overlay covers adjacent scene viewports.
+- MultiViewer divisions are generated from integer framebuffer boundaries, not rescaled logical-window boundaries. OpenGL resets the internal target viewport and scissor before full-target overlays so a final cell viewport cannot clip portable divisions. File snapshots call the virtual `draw()` hook, preserving subclass custom drawing on both the portable and native paths; a counting subclass guards this behavior. The multiview regression checks every portable/Vulkan divider centerline pixel and requires invisible assigned and visible unassigned custom drawables to leave the portable frame byte-identical. A visible assigned custom point drawable still exercises exact native color, depth query, and picking. The RenderDevice regression checks that a full-width overlay covers adjacent scene viewports.
 - Native OpenGL EDL uses a `GL_DEPTH_COMPONENT32F` projection target compatible with RenderDevice scene depth. Its regression rejects black compositing output as well as checking darkening, preventing an empty depth texture from producing a false pass.
 - `PyEasy3D` compiled successfully, and the packaged rendering smoke test passed in both Vulkan-enabled and OpenGL-only builds. Coverage includes the deprecated `draw`, `gl_draw`, `vao`, raw buffer getters, and AO texture wrappers alongside `BufferData`/`buffer_data()` and highlight masks. The borrowed VAO binding uses a non-owning holder, preserving its historical pointer return without requiring the Vulkan-excluded native destructor. OpenGL checks positive vertex/element handles and the returned VAO ID; Vulkan checks zero native handles and the documented unavailability errors. The OpenGL `gl_draw()` wrapper is verified callable but not executed because the packaged Python API does not expose shader binding.
 - The supported Mapple built successfully in both backend configurations. Separate visual smoke runs launched `resources/data/sphere.obj` and confirmed intact menus, toolbars, rendering panels, canvas, Models panel, and visible geometry in each window, titled `Mapple - OpenGL - Debug Version` and `Mapple - Vulkan - Debug Version`, respectively. Both runs reported the same 42 vertices and 80 faces. These captures validate application startup and scene presentation, not identical per-pixel styling; snapshot, effects, picking, and high-DPI interaction still require dedicated UI coverage.
@@ -1377,7 +1368,7 @@ Status: complete. The final all-target builds succeeded, the new CPU and interac
 3. Resolved by section 8.16: OpenGL composes AO and EDL in the same stream order as Vulkan. The old EDL-precedence warning is retained only for the genuine native fallback path.
 4. Resolved by section 8.16 for settings-driven frames: `graphics::effective_clipping_planes()` resolves one plane set before command assembly, and the OpenGL device applies it to scene geometry, transparent/OIT passes, shadow casters, and AO/EDL depth inputs. A genuine native fallback for unsupported drawables or custom draw calls still applies only the process-wide `ClippingPlane` and warns; the clipping-plane guide remains an unclipped, depth-tested overlay.
 5. OpenGL analytic sphere/surfel and cylinder/cone clipping was initially a deviation because the proxy shaders could not use the CPU clip. Section 8.15 resolved it with fragment-side actual-surface tests; plain points and lines were already supported. Section 8.16 resolved the remaining effect-composition split described in deviation 4.
-6. Below OpenGL 4.3, linked-list transparency falls back to depth peeling. Sorted transparency falls back to native peeling for custom drawables, native AO textures, or adapter rejection. Both fallbacks are reported.
+6. Below OpenGL 4.3, linked-list transparency falls back to depth peeling. On the exact native fallback, sorted or unsupported average/linked-list transparency uses native peeling when no settings shadow/AO/EDL effect is active. If settings effects and transparency are both requested for an unrepresentable scene, the native path renders the effects, warns, and omits the settings transparency pass because those native effect objects cannot compose it. Both capability fallbacks and this residual limitation are reported.
 7. In-memory `capture()` remains a raw scene-command frame in both builds. Settings shadows, AO, EDL, and capability-supported transparency methods are applied to live frames and file snapshots; command-level transparent styling and clipping remain visible in capture. Section 8.16 records the presentation-parity validation; the raw in-memory semantics are unchanged.
 8. Legacy `Shadow`, `SoftShadow`, `AmbientOcclusion`, `EyeDomeLighting`, and transparency facades remain application-owned compatibility paths and emit precedence warnings where they conflict with settings. Their control-to-settings translation is deferred with the Python and tutorial migration.
 9. Vulkan reports dropped linked-list fragments through the device counter and a one-time warning. Section 8.16 also reports drops from the OpenGL `RenderDevice` linked-list path; the application-owned native facade still does not expose an equivalent counter.
@@ -1396,7 +1387,7 @@ Status: complete. The final all-target builds succeeded, the new CPU and interac
 
 Validation date: 2026-11-27.
 
-Status: complete with the documented backend limitations below. The final all-target builds succeeded, the new CPU and interactive regressions passed, and both complete serial CTest suites passed on the final tree.
+Status: the common host API, portable scene/effect presentation, raw capture, and MultiViewer command assembly are complete. OpenGL HUD/application-overlay routing and retirement of the local presented-capture framebuffer remain open and are tracked in Milestones 6 and 7. The final all-target builds succeeded, the new CPU and interactive regressions passed, and both complete serial CTest suites passed on the final tree.
 
 #### User-facing API
 
@@ -1414,9 +1405,9 @@ Status: complete with the documented backend limitations below. The final all-ta
 
 Overlay submission through `set_overlays(std::vector<graphics::DrawCommand>, bool foreground)` is consistent across `Viewer`, `OffScreen`, and `MultiViewer` — already public on all three hosts before this milestone. Clipping planes via `set_clipping_planes()`/`clipping_planes()` and render settings via `set_render_settings()`/`render_settings()` are likewise consistent across all three hosts.
 
-In-memory `capture()` (with overloads `capture()`, `capture(unsigned samples)`, `capture(unsigned samples, FrameReadback)`) is public on all three hosts and routes through the shared `RenderDevice` contract on both backends. `capture()` uses the host's effective sample count and full readback; `capture(1)` explicitly requests single-sample color; `capture(samples, FrameReadback::color)` skips depth/ID readback. `RenderOptions::readback` defaults to `FrameReadback::color_depth_ids`.
+In-memory `capture()` (with overloads `capture()`, `capture(unsigned samples)`, `capture(unsigned samples, FrameReadback)`) is public on all three hosts. Portable scene color, depth, and IDs route through the shared `RenderDevice` contract on both backends; unsupported states retain the exact OpenGL pass. `capture()` uses the host's effective sample count and full readback; `capture(1)` explicitly requests single-sample color; `capture(samples, FrameReadback::color)` skips depth/ID readback. `RenderOptions::readback` defaults to `FrameReadback::color_depth_ids`.
 
-Viewer's direct capture FBO path on OpenGL has been removed: file snapshots and in-memory captures now go through `RenderDevice::render()` via the shared command assembly path. Presented frames and file snapshots use that path with effects, overlays, HUD, and custom drawing; raw in-memory `capture()` intentionally excludes presentation effects. Section 8.16 records the completed parity validation for effect-bearing presented captures.
+OpenGL still allocates a local capture color target to combine shared scene presentation with native HUD/application overlays and exact fallback output. File snapshots likewise retain a destination framebuffer for native overlays and tiling. Vulkan assembles portable overlays into its presented frame. Raw in-memory `capture()` intentionally excludes presentation-only effects on both backends. Section 8.16 records the completed effect-bearing presented-capture parity validation; section 8.22 records the remaining shared-draw and overlay boundary.
 
 #### MultiViewer parity
 
@@ -1685,14 +1676,7 @@ occurrences are private storage or native compatibility fallbacks retained by th
 the backend-dependent fields of `easy3d::DeviceOptions`, `Viewer::set_samples()`. The Milestone 5
 header-audit item therefore remains open rather than being closed by the runtime tests.
 
-Remaining gates are explicit: this is local macOS/MoltenVK evidence, not a Linux,
-Windows, or hosted-CI result. `.github/workflows/tests.txt` is not an active workflow,
-so the current branch has no automated test-workflow validation; CI was left
-untouched as requested. The Milestone 5 public-header `EASY3D_HAS_VULKAN` audit
-item and Milestones 6 and 7 remain open, and the root package version is still
-`2.7.0` although the compatibility policy targets 2.8; release bookkeeping
-is not changed by this audit. No new interactive Mapple visual comparison is
-claimed by this pass.
+At the time of this audit, the evidence was local macOS/MoltenVK only and CI had not yet been enabled. CI was subsequently restored as `.github/workflows/tests.yml`; sections 8.20–8.21 record the hosted failures, fixes, and still-pending rerun. The Milestone 5 public-header `EASY3D_HAS_VULKAN` audit item and Milestones 6 and 7 remain open, and the root package version is still `2.7.0` although the compatibility policy targets 2.8; release bookkeeping is not changed by this audit. No new interactive Mapple visual comparison is claimed by this pass.
 
 ### 8.18 Simplified host constructors
 
@@ -1809,9 +1793,9 @@ The reconfigured all-target builds succeeded in both approved trees. Serial CTes
 **OpenGL 130/130 in 160.86 seconds** (`build-opengl`) and **Vulkan 157/157 in 256.18 seconds**
 (`build`), including both Python rendering tests. Staged installed-package consumers were also
 built and run: two OpenGL executables and three Vulkan executables passed, including the backend
-component checks. Vulkan scan tests (`vulkan.scan`, `vulkan.scanviewer`) pass. This is local
-macOS/MoltenVK evidence; it does not establish Linux/Windows or hosted-CI behavior.
-`git diff --check` passed.
+component checks. The Vulkan scan tests passed at that point and were subsequently deleted with
+`scan_visible_points()` as recorded above. This is local macOS/MoltenVK evidence; it does not
+establish Linux/Windows or hosted-CI behavior. `git diff --check` passed.
 
 ### 8.20 Hosted CI follow-up: cross-backend rendering defects
 
@@ -1884,3 +1868,59 @@ MoltenVK device and lavapipe. Final serial CTest passed **OpenGL 130/130 in 118.
 own focused rerun, **Vulkan 155/155 in 209.73 seconds** (`build`); `git diff --check` passed. These
 are local macOS results. A hosted CI rerun is still required and has not been started without
 approval.
+
+### 8.22 Draw-path proofreading and fallback-selection repairs
+
+Validation date: 2026-11-28.
+
+The OpenGL `Viewer::draw()` is longer than Vulkan's because it still combines portable command
+assembly, native compatibility effects and drawables, native clipping, and native HUD/application
+overlays. These are temporary implementation responsibilities, not different public rendering
+semantics. The final structure is **one shared frame-assembly/submission orchestration**, not two
+full copies:
+
+1. Obtain the physical frame size from a private backend hook.
+2. Assemble scene, HUD, application-overlay, effect, and clipping-guide commands in one explicit
+   order.
+3. Translate supported application-owned compatibility effects into commands.
+4. Submit through a private backend hook; only context/device binding and presentation belong to
+   that hook.
+5. Keep the exact native pass as a separately named compatibility path for visible custom
+   drawables, AO textures, legacy shadows, and other states outside `DrawCommand`.
+
+Vulkan's current `draw()` already has the declarative shape. OpenGL will converge on it after its
+HUD/application overlays enter `frame_commands()` and the remaining native fallback is isolated;
+duplicated corner-axis/HUD assembly should be removed at the same time. No additional public
+`EffectModule`, `RenderPipeline`, surface, or virtual hook is needed.
+
+The audit found and fixed two fallback-selection defects:
+
+- OpenGL `Viewer` treated an invisible custom or AO-textured drawable as a reason to abandon the
+  portable path, even though command assembly correctly omitted it.
+- OpenGL `MultiViewer` examined all owned content rather than assigned cell content. An invisible
+  assigned drawable or a visible unassigned custom drawable could therefore disable portable
+  effects for every cell. The scan now follows actual contributions: assigned models contribute
+  when their renderer and drawable are visible; explicitly assigned drawables contribute when
+  visible even under a hidden parent renderer; unassigned content contributes nothing.
+
+Both implementations also caught exceptions around `RenderDevice::present()`. A presentation
+failure after partial output could consequently start a native redraw over that output. The catch
+now covers command preparation only; presentation failures propagate without a second draw.
+
+Regressions compare an all-effects snapshot before and after adding an invisible custom drawable,
+and compare MultiViewer's portable frame with both invisible assigned and visible unassigned custom
+drawables. The visible assigned custom drawable still exercises exact native rendering and picking.
+Focused tests passed 3/3 on each backend. Both approved configurations rebuilt successfully, and the
+complete serial CTest rerun on the final source passed Vulkan **155/155 in 248.31 seconds** and OpenGL
+**130/130 in 146.52 seconds**. No public signature, class layout, vtable, CI configuration, or
+native-overlay ownership changed in this repair.
+
+The public-header `EASY3D_HAS_VULKAN` audit was also completed across all 15 installed headers. Five
+contain only private/protected backend storage or hooks (`Drawable`, `LinesDrawable2D`, `Viewer`,
+`OffScreen`, and `MultiViewer`). Ten expose native compatibility surfaces (`Shadow`, `SoftShadow`,
+`AmbientOcclusion`, `EyeDomeLighting`, the four transparency classes, native `shape` functions, and
+the native `Manipulator::draw_frame(const Camera*)` overload); these are deliberately unavailable in
+Vulkan and are not the portable API. The missing deprecation annotation on the native manipulator
+overload was corrected. The remaining client-visible unified-surface gap is `Viewer::set_samples()`,
+which is Vulkan-only and stays open in `ToDo.md`. The backend-dependent fields of
+`easy3d::DeviceOptions` are the documented host-construction decision, not runtime backend switching.

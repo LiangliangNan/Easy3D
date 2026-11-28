@@ -92,6 +92,7 @@ namespace easy3d {
 #ifndef EASY3D_HAS_VULKAN
         /// Draw the manipulated frame with OpenGL's native line rendering.
         /// \param cam Camera used for rendering.
+        EASY3D_DEPRECATED("use draw_frame(camera, width, height) and Viewer::set_overlays()")
         void draw_frame(const Camera* cam) const;
 #endif
         /**

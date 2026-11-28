@@ -91,6 +91,11 @@ namespace {
     void clear_settings(Viewer &viewer) {
         viewer.set_render_settings(RenderSettings{});
     }
+
+    class HiddenNativePoints final : public PointsDrawable {
+    public:
+        using PointsDrawable::PointsDrawable;
+    };
 } // namespace
 
 int main(int argc, char **argv) {
@@ -216,8 +221,16 @@ int main(int argc, char **argv) {
             viewer.set_render_settings(settings);
             require(viewer.capture(1).rgba == raw_capture.rgba,
                     "in-memory capture applied the combined shadow+AO+EDL+peeling presentation effects");
-            require(snapshot(settings, "render-settings-all-effects.png") != plain,
+            const auto all_effects = snapshot(settings, "render-settings-all-effects.png");
+            require(all_effects != plain,
                     "shadow, AO, EDL, and transparency did not compose in one settings frame");
+
+            auto hidden = std::make_shared<HiddenNativePoints>("hidden custom points");
+            hidden->update_vertex_buffer({vec3(0)});
+            hidden->set_visible(false);
+            viewer.add_drawable(hidden);
+            require(snapshot(settings, "render-settings-hidden-custom.png") == all_effects,
+                    "an invisible custom drawable changed portable effect rendering");
         }
         {
             Viewer viewer("Render settings clipping", window_options(181, 141, 1, false, false, true), options);

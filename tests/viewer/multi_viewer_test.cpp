@@ -52,6 +52,9 @@ struct Grid : MultiViewer {
     }
     using MultiViewer::active_row_;
     using MultiViewer::active_col_;
+#ifndef EASY3D_HAS_VULKAN
+    using MultiViewer::supports_portable_rendering;
+#endif
     mutable int draw_calls = 0;
     int custom_draw_calls() const { return draw_calls; }
 protected:
@@ -262,8 +265,20 @@ int main(int argc,char**) {
 #ifndef EASY3D_HAS_VULKAN
         auto fallback=std::make_shared<NativeFallbackPoints>("native fallback");grid.add_drawable(fallback);
         fallback->update_vertex_buffer({vec3(0)});fallback->set_point_size(23);fallback->set_lighting(false);fallback->set_uniform_coloring(vec4(1,1,0,1));
-        grid.assign(0,2,fallback.get());fallback->set_visible(false);
-        require(grid.snapshot("multiview-native-divider.png",1,4,0),"native fallback grid snapshot failed");
+        fallback->set_visible(true);
+        require(grid.supports_portable_rendering(),"an unassigned custom drawable disabled portable rendering");
+        require(grid.snapshot("multiview-unassigned-custom.png",1,4,0),"unassigned custom drawable snapshot failed");
+        std::vector<unsigned char> unassigned;int uw,uh,uc;
+        require(ImageIO::load("multiview-unassigned-custom.png",unassigned,uw,uh,uc,4,false),"unassigned custom snapshot unreadable");
+        require(uw==pw && uh==ph && unassigned==portable,"an unassigned custom drawable changed the portable frame");
+        grid.assign(0,2,fallback.get());
+        require(!grid.supports_portable_rendering(),"a visible assigned custom drawable did not select native fallback");
+        fallback->set_visible(false);
+        require(grid.supports_portable_rendering(),"an invisible assigned custom drawable disabled portable rendering");
+        require(grid.snapshot("multiview-hidden-custom.png",1,4,0),"hidden custom drawable snapshot failed");
+        std::vector<unsigned char> hidden;int hw,hh,hc;
+        require(ImageIO::load("multiview-hidden-custom.png",hidden,hw,hh,hc,4,false),"hidden custom snapshot unreadable");
+        require(hw==pw && hh==ph && hidden==portable,"an invisible custom drawable changed the portable frame");
         fallback->set_visible(true);
         require(grid.snapshot("multiview-native-fallback.png",1,4,0),"visible native fallback snapshot failed");
         std::vector<unsigned char> visible;int vw,vh,vc;
@@ -275,18 +290,6 @@ int main(int argc,char**) {
         const auto fallback_hit=grid.pick_cell(grid.bounds(0,2));
         require(fallback_hit.drawable.get()==fallback.get(),"native fallback picking lost its source drawable");
         fallback->set_visible(false);
-        std::vector<unsigned char> native;int nw,nh,nc;
-        require(ImageIO::load("multiview-native-divider.png",native,nw,nh,nc,4,false),"native fallback snapshot unreadable");
-        require_dividers(native,nw,nh);
-        require(nw==pw && nh==ph && native.size()==portable.size(),"native and portable divider extents differ");
-        color_at(native,nw,nw/6,nh/4,vec4(1,0,0,1));color_at(native,nw,nw/2,nh/4,vec4(0,0,1,1));
-        color_at(native,nw,5*nw/6,nh/4,vec4(1));color_at(native,nw,nw/6,3*nh/4,vec4(1,0,0,1));
-        color_at(native,nw,nw/2,3*nh/4,vec4(0,1,0,1));color_at(native,nw,5*nw/6,3*nh/4,vec4(1,0,1,1));
-        for(size_t p=0;p<portable.size();p+=4) {
-            const bool portable_black=portable[p]<5 && portable[p+1]<5 && portable[p+2]<5;
-            const bool native_black=native[p]<5 && native[p+1]<5 && native[p+2]<5;
-            require(portable_black==native_black,"native and portable divider masks differ");
-        }
         require(grid.delete_drawable(fallback.get()),"native fallback fixture removal failed");
 #endif
         grid.set_division_visible(false);

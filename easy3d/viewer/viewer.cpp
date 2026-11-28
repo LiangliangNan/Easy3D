@@ -2957,12 +2957,13 @@ namespace easy3d {
         // is produced by Shadow::draw().
         const bool legacy_shadow = !settings.shadow.enabled && active_shadow;
 
-        // Only scenes that cannot be encoded as DrawCommand use the exact native
-        // pass. The device owns every settings effect and every transparency method.
+        // Only visible content that cannot be encoded as DrawCommand uses the exact
+        // native pass. Invisible drawables do not contribute to command assembly.
+        // The device owns every settings effect and every transparency method.
         bool portable = width > 0 && height > 0 && !legacy_shadow;
         const auto supported = [&](const std::shared_ptr<Drawable> &d) {
-            if (!d)
-                return false;
+            if (!d || !d->is_visible())
+                return true;
             if (d->is_ao_enabled() && d->has_ao_texture()) {
                 LOG_N_TIMES(1, WARNING) << "native drawable fallback: AO on '" << d->name() << "'";
                 return false;
@@ -3072,21 +3073,25 @@ namespace easy3d {
         };
 
         if (portable) {
+            std::vector<graphics::DrawCommand> commands;
             try {
-                auto commands = draw_commands(*camera(), width, height);
+                commands = draw_commands(*camera(), width, height);
                 build_settings_effects(commands, *camera(), width, height, settings);
                 if (!settings.ambient_occlusion.enabled)
                     append_legacy_ao(commands, *camera(), width, height);
                 if (!settings.eye_dome_lighting)
                     append_legacy_edl(commands, *camera(), width, height);
+            } catch (const std::exception &e) {
+                LOG_N_TIMES(1, WARNING) << "native drawable fallback: command preparation failed: " << e.what();
+                portable = false;
+            }
+            // Presentation may already have updated the destination; never redraw natively after it starts.
+            if (portable) {
                 if (transparency_enabled)
                     submit(std::move(commands), settings.transparency.method, settings.transparency.layers);
                 else
                     submit(std::move(commands), graphics::TransparencyMethod::sorted, 4);
                 graphics_resources().drawable_renderer->prune();
-            } catch (const std::exception &e) {
-                LOG_N_TIMES(1, WARNING) << "native drawable fallback: " << e.what();
-                portable = false;
             }
         }
 

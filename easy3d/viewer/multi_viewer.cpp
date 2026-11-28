@@ -307,25 +307,37 @@ std::vector<graphics::DrawCommand> MultiViewer::draw_commands(const Camera& cam,
 }
 #ifndef EASY3D_HAS_VULKAN
 bool MultiViewer::supports_portable_rendering() const {
-    const auto supported = [](const std::shared_ptr<Drawable> &d) {
-        if (!d || (d->is_ao_enabled() && d->has_ao_texture()))
+    // Match actual cell drawing: invisible or unassigned content cannot affect the frame.
+    const auto supported = [](const Drawable *d) {
+        if (!d || !d->is_visible())
+            return true;
+        if (d->is_ao_enabled() && d->has_ao_texture())
             return false;
         const Drawable &drawable = *d;
         return typeid(drawable) == typeid(TrianglesDrawable) || typeid(drawable) == typeid(LinesDrawable) ||
                typeid(drawable) == typeid(PointsDrawable) || typeid(drawable) == typeid(LinesDrawable2D);
     };
-    for (const auto &model : models_) {
+    const auto supported_model = [&](const Model *model) {
         if (!model->renderer() || !model->renderer()->is_visible())
-            continue;
+            return true;
         for (const auto &d : model->renderer()->triangles_drawables())
-            if (!supported(d)) return false;
+            if (!supported(d.get())) return false;
         for (const auto &d : model->renderer()->lines_drawables())
-            if (!supported(d)) return false;
+            if (!supported(d.get())) return false;
         for (const auto &d : model->renderer()->points_drawables())
-            if (!supported(d)) return false;
+            if (!supported(d.get())) return false;
+        return true;
+    };
+    for (const auto &row : views_) {
+        for (const auto &view : row) {
+            if (view.viewport.z <= 0 || view.viewport.w <= 0)
+                continue;
+            for (const auto *model : view.models)
+                if (!supported_model(model)) return false;
+            for (const auto *drawable : view.drawables)
+                if (!supported(drawable)) return false;
+        }
     }
-    for (const auto &d : drawables_)
-        if (!supported(d)) return false;
     return true;
 }
 
@@ -389,38 +401,43 @@ void MultiViewer::draw() const {
 
     bool portable = supports_portable_rendering();
     if (portable) {
+        std::vector<graphics::DrawCommand> commands;
         try {
             const int fw = viewport[2], fh = viewport[3];
             const auto &settings = render_settings();
-            std::vector<graphics::DrawCommand> commands = draw_commands(*camera(), fw, fh, nullptr, false);
+            commands = draw_commands(*camera(), fw, fh, nullptr, false);
             // configure_cell() gives every cell the parent projection/model-view. One
             // full-frame effect composition is therefore valid for all cells and keeps
             // the single shadow map, AO image and effect UVs consistent on both
             // backends (per-cell effect quads sample the wrong Vulkan UV region).
             Viewer::append_settings_effects(commands, *camera(), fw, fh);
+        } catch (const std::exception &e) {
+            LOG_N_TIMES(1, WARNING) << "portable MultiViewer command preparation failed; using native fallback: " << e.what();
+            portable = false;
+        }
+        // A presentation failure can leave partial output, so it must not trigger a native redraw.
+        if (portable) {
+            const auto &settings = render_settings();
             const auto method = settings.transparency.enabled ? settings.transparency.method
                                                               : graphics::TransparencyMethod::sorted;
             const unsigned layers = settings.transparency.enabled ? settings.transparency.layers : 4u;
-            query_device().present(uint32_t(fw), uint32_t(fh), commands, background_color(), samples(),
+            query_device().present(uint32_t(viewport[2]), uint32_t(viewport[3]), commands, background_color(), samples(),
                                    method, layers);
             prune_drawable_cache();
             for (int r = 0; r < num_rows_; ++r) {
                 for (int c = 0; c < num_cols_; ++c) {
-                    const auto physical = cell_bounds(r, c, num_rows_, num_cols_, fw, fh);
+                    const auto physical = cell_bounds(r, c, num_rows_, num_cols_, viewport[2], viewport[3]);
                     if (physical.z <= 0 || physical.w <= 0)
                         continue;
                     const auto logical = cell_bounds(r, c, num_rows_, num_cols_, width(), height());
                     Camera cell(*camera());
                     cell.frame()->set_pivot_point(camera()->pivot_point());
                     configure_cell(cell, *camera(), logical.z, logical.w);
-                    glViewport(physical.x, fh - physical.y - physical.w, physical.z, physical.w);
-                    glScissor(physical.x, fh - physical.y - physical.w, physical.z, physical.w);
+                    glViewport(physical.x, viewport[3] - physical.y - physical.w, physical.z, physical.w);
+                    glScissor(physical.x, viewport[3] - physical.y - physical.w, physical.z, physical.w);
                     ClippingPlane::instance()->draw(&cell);
                 }
             }
-        } catch (const std::exception &e) {
-            LOG_N_TIMES(1, WARNING) << "portable MultiViewer rendering failed; using native fallback: " << e.what();
-            portable = false;
         }
     }
     if (!portable) {
