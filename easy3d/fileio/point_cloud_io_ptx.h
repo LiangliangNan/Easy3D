@@ -27,8 +27,9 @@
 #ifndef EASY3D_FILEIO_POINT_CLOUD_IO_PTX_H
 #define EASY3D_FILEIO_POINT_CLOUD_IO_PTX_H
 
-#include <string>
 #include <fstream>
+#include <memory>
+#include <string>
 
 namespace easy3d {
 
@@ -116,9 +117,8 @@ namespace easy3d {
          *  Example usage:
 		 *      \code
 		 *		PointCloudIO_ptx serializer(file_name);
-		 *		PointCloud* model = nullptr;
-		 *		while (model = serializer.load_next()) {
-		 *			addModel(model);
+		 *		for (auto model = serializer.load_next(); model; model = serializer.load_next()) {
+		 *		add_model(model);
 		 *		}
 		 *		\endcode
 		 */
@@ -138,17 +138,20 @@ namespace easy3d {
 
 			/**
              * \brief Read the next scan from the PTX file.
-             * \return Newly allocated point cloud owned by the caller, or nullptr at end of file, for a scan
+             * \return Newly allocated point cloud with shared ownership, or nullptr at end of file, for a scan
              *         with at most one point, or on an open, parse, or cancellation failure.
              *
              * Each successful call returns one scan, with its stored transform applied to point coordinates.
              * Call repeatedly until nullptr is returned.
              */
-			PointCloud* load_next();
+			std::shared_ptr<PointCloud> load_next();
+
+            PointCloudIO_ptx(const PointCloudIO_ptx&) = delete;
+            PointCloudIO_ptx& operator=(const PointCloudIO_ptx&) = delete;
 
 		private:
-			std::ifstream*		input_;
-			LineInputStream*	in_;
+			std::unique_ptr<std::ifstream> input_;
+			std::unique_ptr<LineInputStream> in_;
 
 			std::string			file_name_;
 			int					cloud_index_;

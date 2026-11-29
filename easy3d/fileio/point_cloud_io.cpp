@@ -34,9 +34,9 @@
 namespace easy3d {
 
 
-	PointCloud* PointCloudIO::load(const std::string& file_name)
+	std::shared_ptr<PointCloud> PointCloudIO::load(const std::string& file_name)
 	{
-		auto cloud = new PointCloud;
+		auto cloud = std::make_shared<PointCloud>();
 		cloud->set_name(file_name);
 
 		StopWatch w;
@@ -44,19 +44,19 @@ namespace easy3d {
 
         const std::string &ext = file_system::extension(file_name, true);
         if (ext == "ply")
-            success = io::load_ply(file_name, cloud);
+            success = io::load_ply(file_name, cloud.get());
         else if (ext == "bin")
-            success = io::load_bin(file_name, cloud);
+            success = io::load_bin(file_name, cloud.get());
         else if (ext == "xyz")
-            success = io::load_xyz(file_name, cloud);
+            success = io::load_xyz(file_name, cloud.get());
         else if (ext == "bxyz")
-            success = io::load_bxyz(file_name, cloud);
+            success = io::load_bxyz(file_name, cloud.get());
         else if (ext == "las" || ext == "laz")
-            success = io::load_las(file_name, cloud);
+            success = io::load_las(file_name, cloud.get());
         else if (ext == "vg")
-            success = io::PointCloudIO_vg::load_vg(file_name, cloud);
+            success = io::PointCloudIO_vg::load_vg(file_name, cloud.get());
         else if (ext == "bvg")
-            success = io::PointCloudIO_vg::load_bvg(file_name, cloud);
+            success = io::PointCloudIO_vg::load_bvg(file_name, cloud.get());
 
         else if (ext.empty()) {
             LOG(ERROR) << "unknown file format: no extension";
@@ -68,7 +68,6 @@ namespace easy3d {
 
 		if (!success || cloud->n_vertices() == 0) {
             LOG(WARNING) << "load point cloud failed: " << file_name;
-			delete cloud;
 			return nullptr;
 		}
 

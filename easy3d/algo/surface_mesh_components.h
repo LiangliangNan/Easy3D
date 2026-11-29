@@ -11,6 +11,7 @@
 #ifndef EASY3D_ALGO_SURFACE_MESH_COMPONENTS_H
 #define EASY3D_ALGO_SURFACE_MESH_COMPONENTS_H
 
+#include <memory>
 #include <vector>
 
 #include <easy3d/core/surface_mesh.h>
@@ -144,9 +145,9 @@ namespace easy3d {
 
         /**
          * \brief Constructs a surface mesh from this component.
-         * \return A pointer to the constructed surface mesh.
+         * \return Shared ownership of the constructed surface mesh.
          */
-        SurfaceMesh *to_mesh() const;
+        std::shared_ptr<SurfaceMesh> to_mesh() const;
 
     private:
         SurfaceMesh *mesh_;

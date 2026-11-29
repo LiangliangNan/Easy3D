@@ -24,6 +24,16 @@
 struct PyCallBack_easy3d_Viewer : public easy3d::Viewer {
 	using easy3d::Viewer::Viewer;
 
+	easy3d::Model* add_model(const std::string& file_name, bool create_drawables, bool fit_scene) override {
+		PYBIND11_OVERRIDE(easy3d::Model*, easy3d::Viewer, add_model, file_name, create_drawables, fit_scene);
+	}
+	easy3d::Model* add_model(std::shared_ptr<easy3d::Model> model, bool create_drawables, bool fit_scene) override {
+		PYBIND11_OVERRIDE(easy3d::Model*, easy3d::Viewer, add_model, model, create_drawables, fit_scene);
+	}
+	easy3d::Drawable* add_drawable(std::shared_ptr<easy3d::Drawable> drawable) override {
+		PYBIND11_OVERRIDE(easy3d::Drawable*, easy3d::Viewer, add_drawable, drawable);
+	}
+
 	void exit() override {
 		pybind11::gil_scoped_acquire gil;
 		pybind11::function overload = pybind11::get_overload(static_cast<const easy3d::Viewer *>(this), "exit");
@@ -499,8 +509,10 @@ void bind_easy3d_viewer_viewer(pybind11::module_& m)
                     The viewer and the returned Python object share ownership.
                 )doc");
 
-		cl.def("models", &easy3d::Viewer::models, pybind11::return_value_policy::reference_internal);
-		cl.def("drawables", &easy3d::Viewer::drawables, pybind11::return_value_policy::reference_internal);
+        cl.def("models", [](const easy3d::Viewer& self) { return self.models(); },
+               pybind11::return_value_policy::automatic);
+        cl.def("drawables", [](const easy3d::Viewer& self) { return self.drawables(); },
+               pybind11::return_value_policy::automatic);
         cl.def("current_model", [](const easy3d::Viewer& self) { return self.current_model(); },
                pybind11::return_value_policy::reference_internal);
         cl.def("set_current_model", [](easy3d::Viewer& self, easy3d::Model* model) {

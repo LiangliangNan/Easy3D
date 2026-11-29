@@ -34,9 +34,9 @@
 namespace easy3d {
 
 
-    Graph* GraphIO::load(const std::string& file_name)
+    std::shared_ptr<Graph> GraphIO::load(const std::string& file_name)
 	{
-        auto graph = new Graph;
+        auto graph = std::make_shared<Graph>();
         graph->set_name(file_name);
 
         StopWatch w;
@@ -44,7 +44,7 @@ namespace easy3d {
 
         const std::string& ext = file_system::extension(file_name, true);
         if (ext == "ply")
-            success = io::load_ply(file_name, graph);
+            success = io::load_ply(file_name, graph.get());
         else if (ext.empty()){
             LOG(ERROR) << "unknown file format: no extension" << ext;
             success = false;
@@ -56,7 +56,6 @@ namespace easy3d {
 
         if (!success || graph->n_vertices() == 0) {
             LOG(WARNING) << "load graph failed: " << file_name;
-            delete graph;
             return nullptr;
         }
 

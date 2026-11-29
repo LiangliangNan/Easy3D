@@ -11,6 +11,7 @@
 #ifndef EASY3D_ALGO_SURFACE_MESH_TETRAHEDRALIZATION_H
 #define EASY3D_ALGO_SURFACE_MESH_TETRAHEDRALIZATION_H
 
+#include <memory>
 #include <string>
 
 
@@ -92,13 +93,13 @@ namespace easy3d {
         /**
          * \brief Performs tetrahedralization on the input mesh.
          * \param mesh The surface mesh to be tetrahedralized.
-         * \return A pointer to the generated polyhedral mesh.
+         * \return Shared ownership of the generated polyhedral mesh, or nullptr on failure.
          */
-        PolyMesh* apply(SurfaceMesh *mesh);
+        std::shared_ptr<PolyMesh> apply(SurfaceMesh *mesh);
 
     protected:
-        tetgenio* to_tetgen_surface(SurfaceMesh* mesh) const;
-        PolyMesh* to_easy3d_poly_mesh(tetgenio* volume) const;
+        std::unique_ptr<tetgenio> to_tetgen_surface(SurfaceMesh *mesh) const;
+        std::shared_ptr<PolyMesh> to_easy3d_poly_mesh(tetgenio* volume) const;
 
     private:
         bool allow_steiner_points_on_boundary_;

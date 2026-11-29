@@ -48,9 +48,9 @@
  * vertex positions and face indices (and optionally normals/texture coordinates). On load, Easy3D
  * reconstructs the halfedge connectivity from those faces — building a consistent, orientable
  * 2-manifold — so the result is immediately ready for the adjacency queries of Tutorial_105.
- * Two ownership/return conventions matter: load() returns a heap-allocated SurfaceMesh* (nullptr
- * on failure) that the caller must delete, and save() returns a bool telling you whether the
- * write succeeded. The output extension determines the format written.
+ * Two ownership/return conventions matter: load() returns std::shared_ptr<SurfaceMesh> (nullptr
+ * on failure), and save() returns a bool telling you whether the write succeeded. The output
+ * extension determines the format written.
  *
  * <b>Easy3D API</b>
  *
@@ -76,9 +76,9 @@ int main(int argc, char **argv) {
     initialize();
 
     // Read a mesh specified by its file name. The ".obj" extension selects the format; load()
-    // returns a heap-allocated mesh (nullptr on failure) that we own and must delete later.
+    // returns a shared-ownership handle (nullptr on failure).
     const std::string file_name = resource::directory() + "/data/sphere.obj";
-    SurfaceMesh *mesh = SurfaceMeshIO::load(file_name);
+    auto mesh = SurfaceMeshIO::load(file_name);
     if (!mesh) {
         std::cerr << "failed to load model. Please make sure the file exists and format is correct" << std::endl;
         return EXIT_FAILURE;
@@ -95,13 +95,10 @@ int main(int argc, char **argv) {
     // Write the mesh to a new file. The ".obj" extension picks the output format; save() returns
     // true on success so we can report whether the copy was actually written.
     const std::string save_file_name = "./sphere-copy.obj";
-    if (SurfaceMeshIO::save(save_file_name, mesh))
+    if (SurfaceMeshIO::save(save_file_name, mesh.get()))
         std::cout << "mesh saved to \'" << save_file_name << "\'" << std::endl;
     else
         std::cerr << "failed create the new file" << std::endl;
-
-    // delete the mesh (i.e., release memory)
-    delete mesh;
 
     return EXIT_SUCCESS;
 }

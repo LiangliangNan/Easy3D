@@ -91,12 +91,12 @@ Texture *WidgetDrawable::colormapTexture(int idx, bool discrete, int num_stripes
 
     viewer_->makeCurrent();
     if (colormaps_[idx].name.find("color_table") != std::string::npos)
-        return TextureManager::request(num_stripes, 256/num_stripes, Texture::CLAMP_TO_EDGE, Texture::LINEAR);
+        return TextureManager::request(num_stripes, 256/num_stripes, Texture::CLAMP_TO_EDGE, Texture::LINEAR).get();
     else {
         if (discrete)
-            return TextureManager::request(colormaps_[idx].file, num_stripes,Texture::CLAMP_TO_EDGE, Texture::LINEAR);
+            return TextureManager::request(colormaps_[idx].file, num_stripes,Texture::CLAMP_TO_EDGE, Texture::LINEAR).get();
         else
-            return TextureManager::request(colormaps_[idx].file, Texture::CLAMP_TO_EDGE, Texture::LINEAR);
+            return TextureManager::request(colormaps_[idx].file, Texture::CLAMP_TO_EDGE, Texture::LINEAR).get();
     }
     viewer_->doneCurrent();
 }

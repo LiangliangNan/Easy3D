@@ -28,6 +28,8 @@
 #ifndef EASY3D_ALGO_EXTRUSION_H
 #define EASY3D_ALGO_EXTRUSION_H
 
+#include <memory>
+
 #include <easy3d/core/types.h>
 
 
@@ -42,9 +44,9 @@ namespace easy3d {
      *      - CCW contours defining the outer boundary and CW contours defining holes.
      *      Simple contours can be obtained using the tessellator.
      * \param height The height (in the Z direction) of the extruded 3D model.
-     * \return The extruded surface mesh model. NULL on failure.
+     * \return Shared ownership of the extruded surface mesh model, or nullptr on failure.
      */
-    SurfaceMesh *extrude(const std::vector<Polygon2> &contours, float height);
+    std::shared_ptr<SurfaceMesh> extrude(const std::vector<Polygon2> &contours, float height);
 
     /**
      * \brief Extrudes a 3D surface mesh from a set of simple contours.

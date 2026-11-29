@@ -111,7 +111,7 @@ namespace easy3d {
     namespace internal {
 
         template<class Vertex>
-        SurfaceMesh *
+        std::shared_ptr<SurfaceMesh>
         convert_to_mesh(CoredFileMeshData<Vertex> &mesh, const XForm4x4<REAL> &iXForm,
                         const std::string &density_attr_name,
                         bool has_colors) {
@@ -123,7 +123,7 @@ namespace easy3d {
                 return nullptr;
             }
 
-            auto result = new SurfaceMesh;
+            auto result = std::make_shared<SurfaceMesh>();
             SurfaceMesh::VertexProperty<float> density = result->add_vertex_property<float>(density_attr_name);
             SurfaceMesh::VertexProperty<vec3> color;
             if (has_colors)
@@ -190,7 +190,7 @@ namespace easy3d {
     }
     // \endcond
 
-    SurfaceMesh *PoissonReconstruction::apply(const PointCloud *cloud, const std::string &density_attr_name) const {
+    std::shared_ptr<SurfaceMesh> PoissonReconstruction::apply(const PointCloud *cloud, const std::string &density_attr_name) const {
         if (!cloud) {
             LOG(ERROR) << "nullptr point cloud";
             return nullptr;
@@ -476,7 +476,9 @@ namespace easy3d {
         //////////////////////////////////////////////////////////////////////////
 
         PointCloud::VertexProperty<vec3> colors = cloud->get_vertex_property<vec3>("v:color");
-        SurfaceMesh *result = internal::convert_to_mesh(mesh, iXForm, density_attr_name, colors);
+        auto result = internal::convert_to_mesh(mesh, iXForm, density_attr_name, colors);
+        if (!result)
+            return nullptr;
         const std::string &file_name = file_system::name_less_extension(cloud->name()) + "_Poisson.ply";
         result->set_name(file_name);
         LOG(INFO) << "total reconstruction time: " << w.time_string();
@@ -485,7 +487,7 @@ namespace easy3d {
     }
 
 
-    SurfaceMesh *PoissonReconstruction::trim(
+    std::shared_ptr<SurfaceMesh> PoissonReconstruction::trim(
             SurfaceMesh *mesh,
             float trim_value,
             float area_ratio,
@@ -540,7 +542,7 @@ namespace easy3d {
 
         //////////////////////////////////////////////////////////////////////////
 
-        auto trimmed_mesh = new SurfaceMesh;
+        auto trimmed_mesh = std::make_shared<SurfaceMesh>();
         const std::string &file_name = file_system::name_less_extension(mesh->name()) + "_trimmed.ply";
         trimmed_mesh->set_name(file_name);
 

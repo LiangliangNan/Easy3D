@@ -34,11 +34,11 @@
 namespace easy3d {
 
     std::mutex TextureManager::mutex_;
-    std::unordered_map<std::string, Texture *>    TextureManager::textures_;
+    std::unordered_map<std::string, std::shared_ptr<Texture>> TextureManager::textures_;
     std::unordered_map<std::string, bool>        TextureManager::attempt_load_texture_; // avoid multiple attempt
 
 
-    Texture* TextureManager::request_white() {
+    std::shared_ptr<Texture> TextureManager::request_white() {
         std::lock_guard<std::mutex> lock(mutex_);
         const std::string name = "<easy3d:white-fallback>";
         auto found = textures_.find(name);
@@ -46,28 +46,28 @@ namespace easy3d {
             return found->second;
 
         const std::vector<unsigned char> rgba(4, 255);
-        Texture* texture = Texture::create(rgba, 1, 1, 4, Texture::CLAMP_TO_EDGE, Texture::NEAREST);
+        auto texture = Texture::create(rgba, 1, 1, 4, Texture::CLAMP_TO_EDGE, Texture::NEAREST);
         if (texture)
             textures_[name] = texture;
         return texture;
     }
 
 
-    Texture* TextureManager::request(const std::string& file, Texture::WrapMode wrap, Texture::FilterMode filter) {
+    std::shared_ptr<Texture> TextureManager::request(const std::string& file, Texture::WrapMode wrap, Texture::FilterMode filter) {
         std::lock_guard<std::mutex> lock(mutex_);
         const auto key = std::string("default|")+file+"|"+std::to_string(int(wrap))+"|"+std::to_string(int(filter));
         auto found = textures_.find(key);
         if (found != textures_.end()) return found->second;
         auto attempted = attempt_load_texture_.find(key);
         if (attempted != attempt_load_texture_.end() && !attempted->second) return nullptr;
-        Texture* texture = Texture::create(file,wrap,filter);
+        auto texture = Texture::create(file,wrap,filter);
         attempt_load_texture_[key] = texture != nullptr;
         if (texture) textures_[key] = texture;
         return texture;
     }
 
 
-    Texture* TextureManager::request(const std::string &file_name, int num_stripes, Texture::WrapMode wrap, Texture::FilterMode filter) {
+    std::shared_ptr<Texture> TextureManager::request(const std::string &file_name, int num_stripes, Texture::WrapMode wrap, Texture::FilterMode filter) {
         std::lock_guard<std::mutex> lock(mutex_);
         if (!file_system::is_file(file_name)) {
             LOG(ERROR) << "file does not exist: " << file_name;
@@ -94,7 +94,7 @@ namespace easy3d {
 
             discretize_image(data, width, height, comp, num_stripes);
 
-            Texture *texture = Texture::create(data, width, height, comp, wrap, filter);
+            auto texture = Texture::create(data, width, height, comp, wrap, filter);
             if (!texture) {
                 LOG_N_TIMES(3, ERROR) << "failed to create texture from " << file_name << ". " << COUNTER;
                 attempt_load_texture_[file_name] = false;
@@ -108,7 +108,7 @@ namespace easy3d {
     }
 
 
-    Texture* TextureManager::request(int num_stripes, int stride, Texture::WrapMode wrap, Texture::FilterMode filter) {
+    std::shared_ptr<Texture> TextureManager::request(int num_stripes, int stride, Texture::WrapMode wrap, Texture::FilterMode filter) {
         std::lock_guard<std::mutex> lock(mutex_);
         const std::string texture_name = "color_table|" + std::to_string(num_stripes) + "|" + std::to_string(stride) + "|" + std::to_string(int(wrap)) + "|" + std::to_string(int(filter));
         auto pos = textures_.find(texture_name);
@@ -129,7 +129,7 @@ namespace easy3d {
                 }
             }
 
-            Texture *texture = Texture::create(data, num_stripes * stride, 1, 3, wrap, filter);
+            auto texture = Texture::create(data, num_stripes * stride, 1, 3, wrap, filter);
             if (!texture) {
                 LOG(ERROR) << "failed creating texture from image data";
                 return nullptr;
@@ -147,10 +147,9 @@ namespace easy3d {
     void TextureManager::release(const Texture* texture) {
         std::lock_guard<std::mutex> lock(mutex_);
         for (auto it = textures_.begin(); it != textures_.end(); ++it) {
-            if (it->second == texture) {
+            if (it->second.get() == texture) {
                 attempt_load_texture_.erase(it->first);
                 textures_.erase(it);
-                delete texture;
                 return;
             }
         }
@@ -159,8 +158,6 @@ namespace easy3d {
 
     void TextureManager::terminate() {
         std::lock_guard<std::mutex> lock(mutex_);
-        for (const auto& p : textures_)
-            delete p.second;
         textures_.clear();
         attempt_load_texture_.clear();
     }

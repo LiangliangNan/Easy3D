@@ -28,6 +28,7 @@
 #define EASY3D_ALGO_POISSON_RECONSTRUCTION_H
 
 
+#include <memory>
 #include <string>
 
 
@@ -75,9 +76,9 @@ namespace easy3d {
          * \brief Perform Poisson surface reconstruction.
          * \param cloud The input point cloud.
          * \param density_attr_name The name of the density attribute. Default is "v:density".
-         * \return A pointer to the reconstructed surface mesh.
+         * \return Shared ownership of the reconstructed surface mesh, or nullptr on failure.
          */
-        SurfaceMesh *apply(const PointCloud *cloud, const std::string &density_attr_name = "v:density") const;
+        std::shared_ptr<SurfaceMesh> apply(const PointCloud *cloud, const std::string &density_attr_name = "v:density") const;
 
         /**
         * \brief Trim the reconstructed surface model based on the density attribute.
@@ -86,9 +87,9 @@ namespace easy3d {
         * \param area_ratio The area ratio used for trimming.
         * \param triangulate Whether to triangulate the trimmed surface.
         * \param density_attr_name The name of the density attribute. Default is "v:density".
-        * \return A pointer to the trimmed surface mesh.
+        * \return Shared ownership of the trimmed surface mesh, or nullptr on failure.
         */
-        static SurfaceMesh *trim(
+        static std::shared_ptr<SurfaceMesh> trim(
                 SurfaceMesh *mesh,
                 float trim_value,
                 float area_ratio,

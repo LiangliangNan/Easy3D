@@ -137,17 +137,14 @@ namespace easy3d {
     }
 
 
-    SurfaceMesh *extrude(const std::vector<Polygon2> &simple_contours, float height) {
+    std::shared_ptr<SurfaceMesh> extrude(const std::vector<Polygon2> &simple_contours, float height) {
         if (simple_contours.empty())
             return nullptr;
         else {
-            auto mesh = new SurfaceMesh;
-            if (extrude(mesh, simple_contours, height))
+            auto mesh = std::make_shared<SurfaceMesh>();
+            if (extrude(mesh.get(), simple_contours, height))
                 return mesh;
-            else {
-                delete mesh;
-                return nullptr;
-            }
+            return nullptr;
         }
     }
 

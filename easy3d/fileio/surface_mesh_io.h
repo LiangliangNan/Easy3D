@@ -28,6 +28,7 @@
 #define EASY3D_FILEIO_SURFACE_MESH_IO_H
 
 
+#include <memory>
 #include <string>
 
 
@@ -49,11 +50,11 @@ namespace easy3d {
 
         /**
          * \brief Reads a surface mesh from a file.
-         * \details The extension determines the format. The returned mesh is owned by the caller.
+         * \details The extension determines the format. The returned mesh has shared ownership.
          * \param file_name Input path.
          * \return Newly allocated mesh, or nullptr if the extension is unsupported or loading fails.
          */
-		static SurfaceMesh* load(const std::string& file_name);
+		static std::shared_ptr<SurfaceMesh> load(const std::string& file_name);
 
         /**
          * \brief Saves a surface mesh to a file.

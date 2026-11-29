@@ -28,6 +28,7 @@
 #define EASY3D_FILEIO_GRAPH_IO_H
 
 
+#include <memory>
 #include <string>
 
 
@@ -43,10 +44,10 @@ namespace easy3d {
         /**
          * \brief Reads a graph from file \p file_name.
          * \param file_name Input PLY path.
-         * \return Newly allocated graph owned by the caller, or nullptr if loading fails.
+         * \return Newly allocated graph with shared ownership, or nullptr if loading fails.
          * \details The PLY extension is matched case-insensitively.
          */
-        static Graph* load(const std::string& file_name);
+        static std::shared_ptr<Graph> load(const std::string& file_name);
 
         /**
          * \brief Saves \p graph to file \p file_name.

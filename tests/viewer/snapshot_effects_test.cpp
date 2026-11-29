@@ -325,9 +325,9 @@ int main(int argc,char** argv) {
         texcoords[b]=texcoords[f]=vec2(1,0);
         texcoords[c]=texcoords[g]=vec2(1,1);
         texcoords[d]=texcoords[h]=vec2(0,1);
-        std::unique_ptr<Texture> texture(Texture::create(
+        auto texture=Texture::create(
             {255,0,0,255, 0,255,0,128, 0,0,255,64, 255,255,0,255},
-            2,2,4,Texture::CLAMP_TO_EDGE,Texture::NEAREST));
+            2,2,4,Texture::CLAMP_TO_EDGE,Texture::NEAREST);
         require(texture!=nullptr,"textured transparency image could not be created");
         require(v.add_model(mesh)!=nullptr,"textured transparency mesh could not be added");
         auto* faces=mesh->renderer()->get_triangles_drawable("faces");

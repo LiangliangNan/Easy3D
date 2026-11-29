@@ -45,7 +45,7 @@ using namespace easy3d;
 
 bool test_algo_point_cloud_normal_estimation() {
     const std::string file = resource::directory() + "/data/bunny.bin";
-    PointCloud *cloud = PointCloudIO::load(file);
+    auto cloud = PointCloudIO::load(file);
     if (!cloud) {
         std::cerr << "Error: failed to load model. Please make sure the file exists and format is correct." << std::endl;
         return false;
@@ -54,32 +54,28 @@ bool test_algo_point_cloud_normal_estimation() {
     PointCloudNormals algo;
 
     std::cout << "estimating point cloud normals..." << std::endl;
-    if (!algo.estimate(cloud, 16)) {
-        delete cloud;
+    if (!algo.estimate(cloud.get(), 16)) {
         return false;
     }
     const auto normals = cloud->get_vertex_property<vec3>("v:normal");
     if (!normals) {
-        delete cloud;
         return false;
     }
     for (auto v : cloud->vertices()) {
         if (!(std::isfinite(normals[v].length()) && std::abs(normals[v].length() - 1) < 1e-3f)) {
-            delete cloud;
             return false;
         }
     }
 
     std::cout << "reorienting point cloud normals..." << std::endl;
-    const bool reoriented = algo.reorient(cloud, 16);
-    delete cloud;
+    const bool reoriented = algo.reorient(cloud.get(), 16);
     return reoriented;
 }
 
 
 bool test_algo_point_cloud_plane_extraction() {
     const std::string file = resource::directory() + "/data/polyhedron.bin";
-    PointCloud *cloud = PointCloudIO::load(file);
+    auto cloud = PointCloudIO::load(file);
     if (!cloud) {
         std::cerr << "Error: failed to load model. Please make sure the file exists and format is correct."
                   << std::endl;
@@ -97,8 +93,7 @@ bool test_algo_point_cloud_plane_extraction() {
     std::cout << "detecting planes using RANSAC..." << std::endl;
 
     // you can try different parameters of RANSAC (usually you don't need to tune them)
-    const int num = algo.detect(cloud, 200, 0.005f, 0.02f, 0.8f, 0.001f);
-    delete cloud;
+    const int num = algo.detect(cloud.get(), 200, 0.005f, 0.02f, 0.8f, 0.001f);
 
     if (num > 0) {
         std::cout << num << " primitives extracted" << std::endl;
@@ -111,7 +106,7 @@ bool test_algo_point_cloud_plane_extraction() {
 
 bool test_algo_point_cloud_poisson_reconstruction() {
     const std::string file = resource::directory() + "/data/polyhedron.bin";
-    PointCloud *cloud = PointCloudIO::load(file);
+    auto cloud = PointCloudIO::load(file);
     if (!cloud) {
         std::cerr << "Error: failed to load model. Please make sure the file exists and format is correct."
                   << std::endl;
@@ -128,10 +123,9 @@ bool test_algo_point_cloud_poisson_reconstruction() {
     PoissonReconstruction algo;
     algo.set_depth(depth);
     std::cout << "Poisson surface reconstruction (depth = " << depth << ")..." << std::endl;
-    Model *surface = algo.apply(cloud);
-    delete cloud;
+    auto surface = algo.apply(cloud.get());
 
-    if (surface) { test::require(!surface->empty(),"Poisson reconstruction was empty");delete surface;return true; }
+    if (surface) { test::require(!surface->empty(),"Poisson reconstruction was empty");return true; }
 
     return false;
 }
@@ -139,7 +133,7 @@ bool test_algo_point_cloud_poisson_reconstruction() {
 
 bool test_algo_point_cloud_delaunay_triangulation_2D() {
     const std::string file = resource::directory() + "/data/bunny.bin";
-    PointCloud *cloud = PointCloudIO::load(file);
+    auto cloud = PointCloudIO::load(file);
     if (!cloud) {
         std::cerr << "Error: failed to load model. Please make sure the file exists and format is correct." << std::endl;
         return false;
@@ -157,14 +151,13 @@ bool test_algo_point_cloud_delaunay_triangulation_2D() {
     delaunay.set_vertices(points);
     test::require(delaunay.nb_cells()>0,"Delaunay produced no cells");
 
-    delete cloud;
     return true;
 }
 
 
 bool test_algo_point_cloud_delaunay_triangulation_3D() {
     const std::string file = resource::directory() + "/data/bunny.bin";
-    PointCloud *cloud = PointCloudIO::load(file);
+    auto cloud = PointCloudIO::load(file);
     if (!cloud) {
         std::cerr << "Error: failed to load model. Please make sure the file exists and format is correct." << std::endl;
         return false;
@@ -177,14 +170,13 @@ bool test_algo_point_cloud_delaunay_triangulation_3D() {
     delaunay.set_vertices(points);
     test::require(delaunay.nb_cells()>0,"Delaunay produced no cells");
 
-    delete cloud;
     return true;
 }
 
 
 bool test_algo_point_cloud_downsampling() {
     const std::string file = resource::directory() + "/data/bunny.bin";
-    PointCloud *cloud = PointCloudIO::load(file);
+    auto cloud = PointCloudIO::load(file);
     if (!cloud) {
         std::cerr << "Error: failed to load model. Please make sure the file exists and format is correct." << std::endl;
         return false;
@@ -227,7 +219,6 @@ bool test_algo_point_cloud_downsampling() {
         std::cout << " " << total_num << " -> " << pcd.n_vertices() << std::endl;
     }
 
-    delete cloud;
     return true;
 }
 

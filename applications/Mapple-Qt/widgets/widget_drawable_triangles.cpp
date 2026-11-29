@@ -485,12 +485,12 @@ void WidgetTrianglesDrawable::setTextureFile() {
 
     const std::string &file_name = fileName.toStdString();
     viewer_->makeCurrent();
-    Texture* tex = TextureManager::request(file_name, Texture::REPEAT);
+    auto tex = TextureManager::request(file_name, Texture::REPEAT);
     viewer_->doneCurrent();
 
     if (tex) {
         auto d = drawable();
-        d->set_texture(tex);
+        d->set_texture(tex.get());
         viewer_->update();
         const std::string& simple_name = file_system::simple_name(file_name);
         ui_->lineEditTextureFile->setText(QString::fromStdString(simple_name));

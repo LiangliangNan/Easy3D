@@ -10,6 +10,7 @@
 #include <cmath>
 #include <iostream>
 #include <limits>
+#include <memory>
 #include <stdexcept>
 #include <thread>
 using namespace easy3d;
@@ -34,7 +35,7 @@ void probe_color(const OffScreen& renderer, const graphics::FrameImage& frame, f
 void tests(const DeviceOptions& options) {
     // Public texture data uses bottom-first rows, including file-decoded data.
     std::vector<unsigned char> rgba = {255,0,0,255, 0,255,0,255, 0,0,255,255, 255,255,0,255};
-    std::unique_ptr<Texture> texture(Texture::create(rgba,2,2,4,Texture::CLAMP_TO_EDGE,Texture::NEAREST));
+    auto texture = Texture::create(rgba,2,2,4,Texture::CLAMP_TO_EDGE,Texture::NEAREST);
     rgba[0] = 0;
     require(texture && texture->width() == 2 && texture->height() == 2 && texture->channels() == 4, "CPU texture has unexpected dimensions");
     require(texture->pixels() && texture->pixels()->bytes[0] == 255, "CPU texture borrowed mutable pixels");
@@ -48,21 +49,27 @@ void tests(const DeviceOptions& options) {
     require(ImageIO::load("vulkan-rgb-source.png",converted,decoded_width,decoded_height,source_channels,4,false) &&
             source_channels==3 && converted==std::vector<unsigned char>({255,0,0,255,0,255,0,255}),
             "RGB-to-RGBA decode truncated converted pixels");
-    auto* cached = TextureManager::request("vulkan-texture-source.png",Texture::CLAMP_TO_EDGE,Texture::NEAREST);
-    auto* repeat = TextureManager::request("vulkan-texture-source.png",Texture::REPEAT,Texture::NEAREST);
-    auto* linear = TextureManager::request("vulkan-texture-source.png",Texture::CLAMP_TO_EDGE,Texture::LINEAR);
+    auto cached = TextureManager::request("vulkan-texture-source.png",Texture::CLAMP_TO_EDGE,Texture::NEAREST);
+    auto repeat = TextureManager::request("vulkan-texture-source.png",Texture::REPEAT,Texture::NEAREST);
+    auto linear = TextureManager::request("vulkan-texture-source.png",Texture::CLAMP_TO_EDGE,Texture::LINEAR);
     require(cached && repeat && linear && cached != repeat && cached != linear,"sampler variants shared a texture cache entry");
     require(cached->pixels()->bytes == texture->pixels()->bytes,"file texture flipped rows or changed channels");
     require(cached == TextureManager::request("vulkan-texture-source.png",Texture::CLAMP_TO_EDGE,Texture::NEAREST),
             "CPU texture cache did not reuse a matching request");
-    TextureManager::release(cached);
-    std::vector<Texture*> concurrent(4,nullptr);
+    std::weak_ptr<Texture> released_lifetime=cached;
+    auto retained=cached;
+    TextureManager::release(cached.get());
+    cached.reset();
+    require(!released_lifetime.expired() && retained->pixels(),"release destroyed a caller-owned texture");
+    retained.reset();
+    require(released_lifetime.expired(),"release left a manager reference behind");
+    std::vector<std::shared_ptr<Texture>> concurrent(4);
     std::vector<std::thread> workers;
     for (size_t i=0;i<concurrent.size();++i)
         workers.emplace_back([&,i] { concurrent[i]=TextureManager::request("vulkan-texture-source.png",Texture::CLAMP_TO_EDGE,Texture::NEAREST); });
     for (auto& worker:workers) worker.join();
     cached=concurrent[0];
-    for (auto* result:concurrent) require(result && result==cached,"concurrent CPU cache requests created distinct textures");
+    for (auto& result:concurrent) require(result && result==cached,"concurrent CPU cache requests created distinct textures");
     OffScreen renderer(129,97,options);
     renderer.camera()->set_type(Camera::ORTHOGRAPHIC);
     renderer.camera()->set_view_direction(vec3(0,0,-1));
@@ -78,14 +85,14 @@ void tests(const DeviceOptions& options) {
     const auto image = renderer.capture();
     probe_color(renderer,image,-0.6f,-0.4f,255,0,0); probe_color(renderer,image,0.6f,-0.4f,0,255,0);
     probe_color(renderer,image,-0.6f,0.4f,0,0,255); probe_color(renderer,image,0.6f,0.4f,255,255,0);
-    quad->set_texture(cached);
+    quad->set_texture(cached.get());
     require(renderer.capture().rgba == image.rgba,"file and raw texture orientation differ");
-    quad->set_texture(repeat); quad->set_texture_repeat(2);
+    quad->set_texture(repeat.get()); quad->set_texture_repeat(2);
     auto repeated = renderer.capture();
     probe_color(renderer,repeated,-0.6f,-0.7f,255,0,0); probe_color(renderer,repeated,0.4f,-0.7f,255,0,0);
     quad->set_texture_repeat(1); quad->set_texture_fractional_repeat(100);
     require(renderer.capture().rgba == repeated.rgba,"fractional texture repeat changed its unit convention");
-    quad->set_texture_fractional_repeat(0); quad->set_texture(linear);
+    quad->set_texture_fractional_repeat(0); quad->set_texture(linear.get());
     auto filtered = renderer.capture();
     const auto center = pixel(renderer,filtered,0,0);
     require(filtered.rgba[4*center] > 90 && filtered.rgba[4*center] < 170 &&
@@ -93,7 +100,7 @@ void tests(const DeviceOptions& options) {
             "linear filtering did not blend neighboring texels");
     quad->set_uniform_coloring(vec4(1,0,1,1));
     probe_color(renderer,renderer.capture(),0,0,255,0,255);
-    quad->set_texture_coloring(State::VERTEX,"v:texcoord",cached);
+    quad->set_texture_coloring(State::VERTEX,"v:texcoord",cached.get());
     require(renderer.capture().rgba == image.rgba,"switching coloring modes retained stale texture state");
     if (renderer.device().supported_sample_counts() & 4) {
         const auto aa = renderer.capture(4);
@@ -113,17 +120,17 @@ void tests(const DeviceOptions& options) {
     auto* faces=mesh->renderer()->get_triangles_drawable("faces");
     require(faces->coloring_method() == State::TEXTURED && faces->texture() && faces->texture()->pixels(),
             "CPU model defaults did not select a texture");
-    faces->set_texture(cached); faces->set_texture_repeat(1); faces->set_lighting(false);
+    faces->set_texture(cached.get()); faces->set_texture_repeat(1); faces->set_lighting(false);
     renderer.fit_screen();
     probe_color(renderer,renderer.capture(),-0.6f,0.4f,0,0,255);
     auto halfedge_uv=mesh->add_halfedge_property<vec2>("h:texcoord");
     for (auto h:mesh->halfedges())
         halfedge_uv[h]=mesh->face(h)==f1 ? vec2(0.1f,0.1f) : uv[mesh->target(h)];
-    faces->set_texture_coloring(State::HALFEDGE,"h:texcoord",cached); mesh->renderer()->update();
+    faces->set_texture_coloring(State::HALFEDGE,"h:texcoord",cached.get()); mesh->renderer()->update();
     const auto seam=renderer.capture();
     probe_color(renderer,seam,-0.6f,0.4f,255,0,0); probe_color(renderer,seam,0.6f,-0.4f,0,255,0);
     // Face fields and constant scalar fields use an explicit two-color palette.
-    std::unique_ptr<Texture> palette(Texture::create({0,0,255,255, 255,0,0,255},2,1,4,Texture::CLAMP_TO_EDGE,Texture::LINEAR));
+    auto palette = Texture::create({0,0,255,255, 255,0,0,255},2,1,4,Texture::CLAMP_TO_EDGE,Texture::LINEAR);
     auto scalar=mesh->add_face_property<float>("f:scalar"); scalar[f0]=0; scalar[f1]=1;
     faces->set_scalar_coloring(State::FACE,"f:scalar",palette.get(),0,0); mesh->renderer()->update();
     const auto field=renderer.capture();
@@ -152,7 +159,7 @@ void tests(const DeviceOptions& options) {
     // CPU image caches may outlive the GPU binding. Replacing one drawable's
     // texture must retire old GPU descriptors even while all CPU snapshots live.
     renderer.clear_scene(); renderer.resize(16,16); renderer.add_drawable(quad); renderer.fit_screen();
-    std::vector<std::unique_ptr<Texture>> snapshots;
+    std::vector<std::shared_ptr<Texture>> snapshots;
     for (unsigned i=0;i<1030;++i) {
         std::vector<unsigned char> stripe(4,0); stripe[i%2]=stripe[3]=255;
         snapshots.emplace_back(Texture::create(stripe,1,1,4));
@@ -161,8 +168,11 @@ void tests(const DeviceOptions& options) {
         require(frame.ids[8*16+8].object != UINT32_MAX && frame.rgba[(8*16+8)*4+i%2]==255,
                 "replacing CPU texture snapshots exhausted descriptors or retained stale data");
     }
-    quad->set_texture(cached);
-    TextureManager::release(linear); TextureManager::release(repeat);
+    quad->set_texture(cached.get());
+    std::weak_ptr<Texture> cached_lifetime=cached,repeat_lifetime=repeat,linear_lifetime=linear;
+    TextureManager::release(linear.get()); TextureManager::release(repeat.get());
+    require(!cached_lifetime.expired() && !repeat_lifetime.expired() && !linear_lifetime.expired() &&
+            repeat->pixels() && linear->pixels(),"release destroyed textures still used by rendering");
     require(renderer.device().validation_errors()==0,"texture/scalar rendering reported validation errors");
 }
 int main(int argc,char**) {

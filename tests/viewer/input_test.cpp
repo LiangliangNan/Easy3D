@@ -125,8 +125,8 @@ int main(int argc,char**) {
         // Two distinct in-memory meshes: the file overload deduplicates by name on OpenGL,
         // while add_model(shared_ptr) deduplicates by pointer identity on both backends.
         const std::string bunny=resource::directory()+"/data/bunny.ply";
-        std::shared_ptr<Model> mesh_a(SurfaceMeshIO::load(bunny));
-        std::shared_ptr<Model> mesh_b(SurfaceMeshIO::load(bunny));
+        auto mesh_a=SurfaceMeshIO::load(bunny);
+        auto mesh_b=SurfaceMeshIO::load(bunny);
         auto* first=v.add_model(mesh_a);
         auto* second=v.add_model(mesh_b);
         require(first && second && first!=second && v.current_model()==second,"model setup failed");

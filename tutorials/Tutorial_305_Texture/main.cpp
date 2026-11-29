@@ -97,7 +97,7 @@ int main(int argc, char **argv) {
 
     // TextureManager loads the image and caches the CPU-side texture by file path.
     const std::string texture_file = resource::directory() + "/images/logo.jpg";
-    Texture *tex = TextureManager::request(texture_file);
+    auto tex = TextureManager::request(texture_file);
     if (!tex) {
         std::cerr << "failed to create texture. Please make sure the file exists and format is correct" << std::endl;
         return EXIT_FAILURE;
@@ -134,8 +134,8 @@ int main(int argc, char **argv) {
     // set_texture_coloring() switches the drawable from plain coloring to texture sampling:
     // State::VERTEX says the UVs come from the per-vertex property "v:texcoord".
     auto drawable = mesh->renderer()->get_triangles_drawable("faces");
-    drawable->set_texture(tex);
-    drawable->set_texture_coloring(easy3d::State::VERTEX, "v:texcoord", tex);
+    drawable->set_texture(tex.get());
+    drawable->set_texture_coloring(easy3d::State::VERTEX, "v:texcoord", tex.get());
 
     // -------------------------------------------------------------------------------
 

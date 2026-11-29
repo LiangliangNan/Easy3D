@@ -35,9 +35,9 @@
 namespace easy3d {
 
 
-    PointCloud *SurfaceMeshSampler::apply(const SurfaceMesh *input_mesh, int expected_num /* = 1000000 */) {
-        auto func = [](const SurfaceMesh *mesh, int num) -> PointCloud * {
-            auto cloud = new PointCloud;
+    std::shared_ptr<PointCloud> SurfaceMeshSampler::apply(const SurfaceMesh *input_mesh, int expected_num /* = 1000000 */) {
+        auto func = [](const SurfaceMesh *mesh, int num) -> std::shared_ptr<PointCloud> {
+            auto cloud = std::make_shared<PointCloud>();
             const std::string &name = file_system::name_less_extension(mesh->name()) + "_sampled.ply";
             cloud->set_name(name);
 
@@ -108,7 +108,6 @@ namespace easy3d {
             for (std::size_t idx = 0; idx < triangle_num; ++idx) {
                 if (progress.is_canceled()) {
                     LOG(WARNING) << "sampling surface mesh cancelled";
-                    delete cloud;
                     return nullptr;
                 }
 

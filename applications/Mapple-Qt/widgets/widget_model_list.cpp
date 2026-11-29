@@ -857,7 +857,7 @@ void WidgetModelList::decomposeModel(Model *model) {
             return;
         }
 
-        std::shared_ptr<SurfaceMesh> new_mesh(components[i].to_mesh());
+        auto new_mesh = components[i].to_mesh();
         new_mesh->set_name(base_name + std::to_string(i + 1));
         viewer()->addModel(new_mesh);
         progress.next();

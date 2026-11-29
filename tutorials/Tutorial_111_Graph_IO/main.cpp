@@ -47,9 +47,9 @@
  * is a flexible, self-describing format: a header declares the elements and their properties,
  * followed by the data, in ASCII or binary. For a graph it stores the vertex positions and the
  * edge list (pairs of vertex indices), which is exactly the 1D connectivity a Graph needs. As
- * with the other loaders, load() returns a heap-allocated Graph* (nullptr on failure) that the
- * caller owns and must delete, and save() returns a bool indicating success. Because only PLY is
- * supported, both the input and output files use the ".ply" extension.
+ * with the other loaders, load() returns std::shared_ptr<Graph> (nullptr on failure), and save()
+ * returns a bool indicating success. Because only PLY is supported, both the input and output
+ * files use the ".ply" extension.
  *
  * <b>Easy3D API</b>
  *
@@ -74,9 +74,9 @@ int main(int argc, char **argv) {
     initialize();
 
     // Read a graph specified by its file name. GraphIO supports only PLY, so the file is ".ply";
-    // load() returns a heap-allocated graph (nullptr on failure) that we own and must delete.
+    // load() returns a shared-ownership handle (nullptr on failure).
     const std::string file_name = resource::directory() + "/data/graph.ply";
-    Graph *graph = GraphIO::load(file_name);
+    auto graph = GraphIO::load(file_name);
     if (!graph) {
         std::cerr << "failed to load model. Please make sure the file exists and format is correct" << std::endl;
         return EXIT_FAILURE;
@@ -92,13 +92,10 @@ int main(int argc, char **argv) {
     // Write the graph to a new PLY file. save() returns true on success, letting us confirm the
     // copy was written (the ".ply" extension is required since PLY is the only supported format).
     const std::string save_file_name = "./graph-copy.ply";
-    if (GraphIO::save(save_file_name, graph))
+    if (GraphIO::save(save_file_name, graph.get()))
         std::cout << "graph saved to \'" << save_file_name << "\'" << std::endl;
     else
         std::cerr << "failed create the new file" << std::endl;
-
-    // delete the graph (i.e., release memory)
-    delete graph;
 
     return EXIT_SUCCESS;
 }

@@ -2,6 +2,7 @@
 #include <tests/test.h>
 #include <cmath>
 #include <map>
+#include <memory>
 #include <functional>
 /** \cond LICENSE
  * Copyright (C) 2015 Liangliang Nan <liangliang.nan@gmail.com>
@@ -63,14 +64,14 @@ using namespace easy3d;
 
 bool test_algo_surface_mesh_components() {
     const std::string file = resource::directory() + "/data/house/house.obj";
-    SurfaceMesh *mesh = SurfaceMeshIO::load(file);
+    auto mesh = SurfaceMeshIO::load(file);
     if (!mesh) {
         std::cerr << "Error: failed to load model. Please make sure the file exists and format is correct."
                   << std::endl;
         return false;
     }
 
-    const std::vector<SurfaceMeshComponent> &components = SurfaceMeshComponent::extract(mesh);
+    const std::vector<SurfaceMeshComponent> &components = SurfaceMeshComponent::extract(mesh.get());
     std::cout << "mesh has " << components.size() << " components." << std::endl;
 
     const std::size_t num = 5;
@@ -82,16 +83,23 @@ bool test_algo_surface_mesh_components() {
         std::cout << "        " << i << ": " << comp.n_faces() << " faces, " << comp.n_vertices() << " vertices, " << comp.n_edges() << " edges, surface area " << comp.area() << ", border_length " << comp.border_length() << "\n";
     }
 
+    test::require(!components.empty(),"the loaded mesh has no components");
+    auto component_mesh=components.front().to_mesh();
+    test::require(component_mesh && component_mesh->n_faces()==components.front().n_faces(),"component mesh conversion failed");
+    std::weak_ptr<SurfaceMesh> component_lifetime=component_mesh;
+    auto retained_component=component_mesh;
+    component_mesh.reset();
+    test::require(!component_lifetime.expired() && retained_component->n_faces()==components.front().n_faces(),"component mesh conversion did not return shared ownership");
+
     test::require(mesh->n_vertices()>0 && mesh->n_faces()>0,"algorithm produced an empty surface");
     for(const auto& p:mesh->points()) test::require(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z),"algorithm produced non-finite geometry");
-    delete mesh;
     return true;
 }
 
 
 bool test_algo_surface_mesh_topology() {
     const std::string file = resource::directory() + "/data/house/house.obj";
-    SurfaceMesh *mesh = SurfaceMeshIO::load(file);
+    auto mesh = SurfaceMeshIO::load(file);
     if (!mesh) {
         std::cerr << "Error: failed to load model. Please make sure the file exists and format is correct."
                   << std::endl;
@@ -100,7 +108,7 @@ bool test_algo_surface_mesh_topology() {
 
     std::cout << "computing surface mesh topology..." << std::endl;
 
-    const auto &components = SurfaceMeshComponent::extract(mesh);
+    const auto &components = SurfaceMeshComponent::extract(mesh.get());
     std::cout << "model has " << components.size() << " connected components" << std::endl;
 
     const std::size_t num = 5;
@@ -134,7 +142,6 @@ bool test_algo_surface_mesh_topology() {
 
     test::require(mesh->n_vertices()>0 && mesh->n_faces()>0,"algorithm produced an empty surface");
     for(const auto& p:mesh->points()) test::require(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z),"algorithm produced non-finite geometry");
-    delete mesh;
     return true;
 }
 
@@ -197,14 +204,14 @@ static void require_manifold_and_clean(SurfaceMesh *mesh) {
 
 bool test_algo_surface_mesh_curvature() {
     const std::string file = resource::directory() + "/data/mannequin.ply";
-    SurfaceMesh *mesh = SurfaceMeshIO::load(file);
+    auto mesh = SurfaceMeshIO::load(file);
     if (!mesh) {
         std::cerr << "Error: failed to load model. Please make sure the file exists and format is correct."
                   << std::endl;
         return false;
     }
 
-    SurfaceMeshCurvature analyzer(mesh);
+    SurfaceMeshCurvature analyzer(mesh.get());
 
     std::cout << "computing surface mesh principle curvatures..." << std::endl;
     analyzer.analyze_tensor(2, true);
@@ -220,14 +227,13 @@ bool test_algo_surface_mesh_curvature() {
 
     test::require(mesh->n_vertices()>0 && mesh->n_faces()>0,"algorithm produced an empty surface");
     for(const auto& p:mesh->points()) test::require(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z),"algorithm produced non-finite geometry");
-    delete mesh;
     return true;
 }
 
 
 bool test_algo_surface_mesh_enumerator() {
     const std::string file = resource::directory() + "/data/house/house.obj";
-    SurfaceMesh *mesh = SurfaceMeshIO::load(file);
+    auto mesh = SurfaceMeshIO::load(file);
     if (!mesh) {
         std::cerr << "Error: failed to load model. Please make sure the file exists and format is correct."
                   << std::endl;
@@ -236,19 +242,18 @@ bool test_algo_surface_mesh_enumerator() {
 
     std::cout << "enumerating connected components..." << std::endl;
     auto connected_components = mesh->face_property<int>("f:connected_component", -1);
-    SurfaceMeshEnumerator::enumerate_connected_components(mesh, connected_components);
+    SurfaceMeshEnumerator::enumerate_connected_components(mesh.get(), connected_components);
 
     std::cout << "enumerating planar components..." << std::endl;
     auto planar_segments = mesh->face_property<int>("f:planar_partition", -1);
-    SurfaceMeshEnumerator::enumerate_planar_components(mesh, planar_segments, 1.0f);
+    SurfaceMeshEnumerator::enumerate_planar_components(mesh.get(), planar_segments, 1.0f);
 
     test::require(mesh->n_vertices()>0 && mesh->n_faces()>0,"algorithm produced an empty surface");
     for(const auto& p:mesh->points()) test::require(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z),"algorithm produced non-finite geometry");
-    delete mesh;
 
     // A degenerate face without a non-degenerate edge neighbor keeps id -1 (documented contract); the
     // polygonizer removes it (it encloses no area) instead of indexing per-patch arrays with that id.
-    auto* synthetic = new SurfaceMesh;
+    auto synthetic = std::unique_ptr<SurfaceMesh>(new SurfaceMesh);
     auto a = synthetic->add_vertex(vec3(0,0,0));
     auto b = synthetic->add_vertex(vec3(1,0,0));
     auto c = synthetic->add_vertex(vec3(0,1,0));
@@ -258,22 +263,21 @@ bool test_algo_surface_mesh_enumerator() {
     auto g = synthetic->add_vertex(vec3(11,0,0));
     auto degenerate = synthetic->add_triangle(d,e,g); // collapsed edge and isolated: degenerate
     auto synthetic_ids = synthetic->face_property<int>("f:planar_partition", -1);
-    const int synthetic_num = SurfaceMeshEnumerator::enumerate_planar_components(synthetic, synthetic_ids, 1.0f);
+    const int synthetic_num = SurfaceMeshEnumerator::enumerate_planar_components(synthetic.get(), synthetic_ids, 1.0f);
     test::require(synthetic_ids[regular]>=0 && synthetic_ids[regular]<synthetic_num,
                   "a non-degenerate face must belong to a planar patch");
     test::require(synthetic_ids[degenerate]==-1,
                   "an isolated degenerate component must keep the unassigned id -1");
     SurfaceMeshPolygonization polygonizer;
-    polygonizer.apply(synthetic);
+    polygonizer.apply(synthetic.get());
     test::require(synthetic->n_faces()==1,"polygonization must keep the regular face and drop the degenerate one");
-    delete synthetic;
     return true;
 }
 
 
 bool test_algo_surface_mesh_fairing() {
     const std::string file = resource::directory() + "/data/hemisphere.ply";
-    SurfaceMesh *mesh = SurfaceMeshIO::load(file);
+    auto mesh = SurfaceMeshIO::load(file);
     if (!mesh) {
         std::cerr << "Error: failed to load model. Please make sure the file exists and format is correct."
                   << std::endl;
@@ -282,32 +286,31 @@ bool test_algo_surface_mesh_fairing() {
 
     std::cout << "fairing by minimizing area ..." << std::endl;
     {
-        SurfaceMeshFairing fair(mesh);
+        SurfaceMeshFairing fair(mesh.get());
         fair.minimize_area(); // Minimize Area
     }
 
     std::cout << "fairing by minimizing curvature ..." << std::endl;
     {
-        SurfaceMeshFairing fair(mesh);
+        SurfaceMeshFairing fair(mesh.get());
         fair.minimize_curvature();
     }
 
     std::cout << "fairing by minimizing curvature variation..." << std::endl;
     {
-        SurfaceMeshFairing fair(mesh);
+        SurfaceMeshFairing fair(mesh.get());
         fair.fair(3);
     }
 
     test::require(mesh->n_vertices()>0 && mesh->n_faces()>0,"algorithm produced an empty surface");
     for(const auto& p:mesh->points()) test::require(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z),"algorithm produced non-finite geometry");
-    delete mesh;
     return true;
 }
 
 
 bool test_algo_surface_mesh_geodesic() {
     const std::string file = resource::directory() + "/data/mannequin.ply";
-    SurfaceMesh *mesh = SurfaceMeshIO::load(file);
+    auto mesh = SurfaceMeshIO::load(file);
     if (!mesh) {
         std::cerr << "Error: failed to load model. Please make sure the file exists and format is correct."
                   << std::endl;
@@ -318,19 +321,18 @@ bool test_algo_surface_mesh_geodesic() {
     std::vector<SurfaceMesh::Vertex> seeds(1, SurfaceMesh::Vertex(0));
 
     // compute geodesic distance
-    SurfaceMeshGeodesic geodist(mesh);
+    SurfaceMeshGeodesic geodist(mesh.get());
     geodist.compute(seeds);
 
     test::require(mesh->n_vertices()>0 && mesh->n_faces()>0,"algorithm produced an empty surface");
     for(const auto& p:mesh->points()) test::require(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z),"algorithm produced non-finite geometry");
-    delete mesh;
     return true;
 }
 
 
 bool test_algo_surface_mesh_fill_holes() {
     const std::string file = resource::directory() + "/data/bunny.ply";
-    SurfaceMesh *mesh = SurfaceMeshIO::load(file);
+    auto mesh = SurfaceMeshIO::load(file);
     if (!mesh) {
         std::cerr << "Error: failed to load model. Please make sure the file exists and format is correct."
                   << std::endl;
@@ -368,7 +370,7 @@ bool test_algo_surface_mesh_fill_holes() {
     // close holes whose sizes are smaller than the min allowed boundary size
     int num_closed = 0;
     for (const auto &hole : holes) {
-        SurfaceMeshHoleFilling hf(mesh);
+        SurfaceMeshHoleFilling hf(mesh.get());
         hf.fill_hole(hole.first);
         ++num_closed;
     }
@@ -376,21 +378,20 @@ bool test_algo_surface_mesh_fill_holes() {
 
     test::require(mesh->n_vertices()>0 && mesh->n_faces()>0,"algorithm produced an empty surface");
     for(const auto& p:mesh->points()) test::require(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z),"algorithm produced non-finite geometry");
-    delete mesh;
     return true;
 }
 
 
 bool test_algo_surface_mesh_parameterization() {
     const std::string file = resource::directory() + "/data/mannequin.ply";
-    SurfaceMesh *mesh = SurfaceMeshIO::load(file);
+    auto mesh = SurfaceMeshIO::load(file);
     if (!mesh) {
         std::cerr << "Error: failed to load model. Please make sure the file exists and format is correct."
                   << std::endl;
         return false;
     }
 
-    SurfaceMeshParameterization para(mesh);
+    SurfaceMeshParameterization para(mesh.get());
 
     std::cout << "parameterization (least squares conformal map) ..." << std::endl;
     para.lscm();
@@ -400,14 +401,13 @@ bool test_algo_surface_mesh_parameterization() {
 
     test::require(mesh->n_vertices()>0 && mesh->n_faces()>0,"algorithm produced an empty surface");
     for(const auto& p:mesh->points()) test::require(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z),"algorithm produced non-finite geometry");
-    delete mesh;
     return true;
 }
 
 
 bool test_algo_surface_mesh_polygonization() {
     const std::string file = resource::directory() + "/data/fandisk.off";
-    SurfaceMesh *mesh = SurfaceMeshIO::load(file);
+    auto mesh = SurfaceMeshIO::load(file);
     if (!mesh) {
         std::cerr << "Error: failed to load model. Please make sure the file exists and format is correct."
                   << std::endl;
@@ -418,47 +418,44 @@ bool test_algo_surface_mesh_polygonization() {
 
 #ifdef HAS_CGAL
     // stitch first: to encourage large polyons
-    Surfacer::stitch_borders(mesh);
-    Surfacer::merge_reversible_connected_components(mesh);
+    Surfacer::stitch_borders(mesh.get());
+    Surfacer::merge_reversible_connected_components(mesh.get());
 #endif
 
     // polygonization
     SurfaceMeshPolygonization polygonizer;
-    polygonizer.apply(mesh);
+    polygonizer.apply(mesh.get());
 
 #ifdef HAS_CGAL
     // stitch again (the "merge-edge" edge operation in polygonization may result in some borders)
-    Surfacer::stitch_borders(mesh);
-    Surfacer::merge_reversible_connected_components(mesh);
+    Surfacer::stitch_borders(mesh.get());
+    Surfacer::merge_reversible_connected_components(mesh.get());
 #endif
 
     test::require(mesh->n_vertices()>0 && mesh->n_faces()>0,"algorithm produced an empty surface");
     for(const auto& p:mesh->points()) test::require(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z),"algorithm produced non-finite geometry");
-    require_manifold_and_clean(mesh);
-    delete mesh;
+    require_manifold_and_clean(mesh.get());
 
     // house.obj is a non-manifold polygon soup with degenerate faces; the result must be a clean manifold.
-    SurfaceMesh *house = SurfaceMeshIO::load(resource::directory() + "/data/house/house.obj");
+    auto house = SurfaceMeshIO::load(resource::directory() + "/data/house/house.obj");
     test::require(house != nullptr, "failed to load house.obj");
     const unsigned int house_faces = house->n_faces();
     SurfaceMeshPolygonization house_polygonizer;
-    house_polygonizer.apply(house);
+    house_polygonizer.apply(house.get());
     test::require(house->n_faces() > 0 && house->n_faces() < house_faces, "house.obj was not polygonized");
-    require_manifold_and_clean(house);
-    delete house;
+    require_manifold_and_clean(house.get());
 
     // A textured closed mesh with borders and no degeneracies.
-    SurfaceMesh *domik = SurfaceMeshIO::load(resource::directory() + "/data/domik/domik.obj");
+    auto domik = SurfaceMeshIO::load(resource::directory() + "/data/domik/domik.obj");
     test::require(domik != nullptr, "failed to load domik.obj");
     const unsigned int domik_faces = domik->n_faces();
     SurfaceMeshPolygonization domik_polygonizer;
-    domik_polygonizer.apply(domik);
+    domik_polygonizer.apply(domik.get());
     test::require(domik->n_faces() > 0 && domik->n_faces() < domik_faces, "domik.obj was not polygonized");
-    require_manifold_and_clean(domik);
-    delete domik;
+    require_manifold_and_clean(domik.get());
 
     // A coplanar patch with two holes must be merged without filling the holes.
-    auto* ring = new SurfaceMesh;
+    auto ring = std::unique_ptr<SurfaceMesh>(new SurfaceMesh);
     SurfaceMesh::Vertex grid[7][7];
     for (int y = 0; y < 7; ++y)
         for (int x = 0; x < 7; ++x)
@@ -478,7 +475,7 @@ bool test_algo_surface_mesh_polygonization() {
     test::require(ring->n_faces() == 66, "unexpected synthetic annulus");
 
     SurfaceMeshPolygonization ring_polygonizer;
-    ring_polygonizer.apply(ring);
+    ring_polygonizer.apply(ring.get());
     test::require(ring->n_faces() > 0 && ring->n_faces() < 66,
                   "a planar patch with holes was not merged");
 
@@ -517,12 +514,11 @@ bool test_algo_surface_mesh_polygonization() {
     }
     ring->remove_halfedge_property(visited);
     test::require(loops == 3, "the outer boundary and the two holes must remain");
-    require_manifold_and_clean(ring);
-    delete ring;
+    require_manifold_and_clean(ring.get());
 
     // A self-touching boundary loop must be normalized rather than handed to the mesh builder as a polygon
     // with a repeated vertex (bunny.ply contains such a patch), otherwise the patch is silently dropped.
-    SurfaceMesh *bunny = SurfaceMeshIO::load(resource::directory() + "/data/bunny.ply");
+    auto bunny = SurfaceMeshIO::load(resource::directory() + "/data/bunny.ply");
     test::require(bunny != nullptr, "failed to load bunny.ply");
     auto mesh_area = [](SurfaceMesh *m) {
         double sum = 0.0;
@@ -538,22 +534,21 @@ bool test_algo_surface_mesh_polygonization() {
         return sum;
     };
     const int bunny_faces = static_cast<int>(bunny->n_faces());
-    const double bunny_area = mesh_area(bunny);
+    const double bunny_area = mesh_area(bunny.get());
     SurfaceMeshPolygonization bunny_polygonizer;
-    bunny_polygonizer.apply(bunny);
+    bunny_polygonizer.apply(bunny.get());
     test::require(bunny->n_faces() > 0 && bunny->n_faces() < bunny_faces,
                   "bunny.ply was not polygonized");
-    test::require(std::fabs(mesh_area(bunny) - bunny_area) < 1e-3 * bunny_area,
+    test::require(std::fabs(mesh_area(bunny.get()) - bunny_area) < 1e-3 * bunny_area,
                   "polygonization dropped a self-touching patch of bunny.ply");
-    require_manifold_and_clean(bunny);
-    delete bunny;
+    require_manifold_and_clean(bunny.get());
     return true;
 }
 
 
 bool test_algo_surface_mesh_remeshing() {
     const std::string file = resource::directory() + "/data/bunny.ply";
-    SurfaceMesh *mesh = SurfaceMeshIO::load(file);
+    auto mesh = SurfaceMeshIO::load(file);
     if (!mesh) {
         std::cerr << "Error: failed to load model. Please make sure the file exists and format is correct."
                   << std::endl;
@@ -561,7 +556,7 @@ bool test_algo_surface_mesh_remeshing() {
     }
 
     { // detect features
-        SurfaceMeshFeatures sf(mesh);
+        SurfaceMeshFeatures sf(mesh.get());
         sf.clear();
         sf.detect_angle(60.0f);
         sf.detect_boundary();
@@ -574,13 +569,13 @@ bool test_algo_surface_mesh_remeshing() {
             len += distance(mesh->position(mesh->vertex(eit, 0)),
                             mesh->position(mesh->vertex(eit, 1)));
         len /= static_cast<float>(mesh->n_edges());
-        SurfaceMeshRemeshing(mesh).uniform_remeshing(len);
+        SurfaceMeshRemeshing(mesh.get()).uniform_remeshing(len);
     }
 
     std::cout << "adaptive remeshing..." << std::endl;
     {
         auto bb = mesh->bounding_box().diagonal_length();
-        SurfaceMeshRemeshing(mesh).adaptive_remeshing(
+        SurfaceMeshRemeshing(mesh.get()).adaptive_remeshing(
                 0.001f * bb,  // min length
                 0.100f * bb,  // max length
                 0.001f * bb); // approx. error
@@ -588,14 +583,13 @@ bool test_algo_surface_mesh_remeshing() {
 
     test::require(mesh->n_vertices()>0 && mesh->n_faces()>0,"algorithm produced an empty surface");
     for(const auto& p:mesh->points()) test::require(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z),"algorithm produced non-finite geometry");
-    delete mesh;
     return true;
 }
 
 
 bool test_algo_surface_mesh_sampler() {
     const std::string file = resource::directory() + "/data/bunny.ply";
-    SurfaceMesh *mesh = SurfaceMeshIO::load(file);
+    auto mesh = SurfaceMeshIO::load(file);
     if (!mesh) {
         std::cerr << "Error: failed to load model. Please make sure the file exists and format is correct."
                   << std::endl;
@@ -604,13 +598,17 @@ bool test_algo_surface_mesh_sampler() {
 
     std::cout << "sampling surface mesh..." << std::endl;
     SurfaceMeshSampler sampler;
-    PointCloud *cloud = sampler.apply(mesh, 100000);
+    auto cloud = sampler.apply(mesh.get(), 100000);
     test::require(mesh->n_vertices()>0 && mesh->n_faces()>0,"algorithm produced an empty surface");
     for(const auto& p:mesh->points()) test::require(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z),"algorithm produced non-finite geometry");
-    delete mesh;
 
     if (cloud) {
-        delete cloud;
+        std::weak_ptr<PointCloud> cloud_lifetime=cloud;
+        auto retained=cloud;
+        cloud.reset();
+        test::require(!cloud_lifetime.expired() && retained->n_vertices()>0,"sampler did not return shared ownership");
+        retained.reset();
+        test::require(cloud_lifetime.expired(),"sampled cloud ownership leaked");
         return true;
     }
     return false;
@@ -619,7 +617,7 @@ bool test_algo_surface_mesh_sampler() {
 
 bool test_algo_surface_mesh_simplification() {
     const std::string file = resource::directory() + "/data/bunny.ply";
-    SurfaceMesh *mesh = SurfaceMeshIO::load(file);
+    auto mesh = SurfaceMeshIO::load(file);
     if (!mesh) {
         std::cerr << "Error: failed to load model. Please make sure the file exists and format is correct."
                   << std::endl;
@@ -631,20 +629,19 @@ bool test_algo_surface_mesh_simplification() {
     const float aspect_ratio = 10.0f;
 
     const unsigned int expected_vertex_number = static_cast<unsigned int>(mesh->n_vertices() * 0.5f);
-    SurfaceMeshSimplification ss(mesh);
+    SurfaceMeshSimplification ss(mesh.get());
     ss.initialize(aspect_ratio, 0.0f, 0.0f, normal_deviation, 0.0f);
     ss.simplify(expected_vertex_number);
 
     test::require(mesh->n_vertices()>0 && mesh->n_faces()>0,"algorithm produced an empty surface");
     for(const auto& p:mesh->points()) test::require(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z),"algorithm produced non-finite geometry");
-    delete mesh;
     return true;
 }
 
 
 bool test_algo_surface_mesh_smoothing() {
     const std::string file = resource::directory() + "/data/bunny.ply";
-    SurfaceMesh *mesh = SurfaceMeshIO::load(file);
+    auto mesh = SurfaceMeshIO::load(file);
     if (!mesh) {
         std::cerr << "Error: failed to load model. Please make sure the file exists and format is correct."
                   << std::endl;
@@ -653,7 +650,7 @@ bool test_algo_surface_mesh_smoothing() {
 
     std::cout << "explicit smoothing..." << std::endl;
     {
-        SurfaceMeshSmoothing smoother(mesh);
+        SurfaceMeshSmoothing smoother(mesh.get());
         smoother.explicit_smoothing(2, true);
     }
 
@@ -670,20 +667,19 @@ bool test_algo_surface_mesh_smoothing() {
         // only re-scale if we don't have a (fixed) boundary
         const bool rescale = !has_boundary;
 
-        SurfaceMeshSmoothing smoother(mesh);
+        SurfaceMeshSmoothing smoother(mesh.get());
         smoother.implicit_smoothing(timestep, true, rescale);
     }
 
     test::require(mesh->n_vertices()>0 && mesh->n_faces()>0,"algorithm produced an empty surface");
     for(const auto& p:mesh->points()) test::require(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z),"algorithm produced non-finite geometry");
-    delete mesh;
     return true;
 }
 
 
 bool test_algo_surface_mesh_stitching() {
     const std::string file = resource::directory() + "/data/house/house.obj";
-    SurfaceMesh *mesh = SurfaceMeshIO::load(file);
+    auto mesh = SurfaceMeshIO::load(file);
     if (!mesh) {
         std::cerr << "Error: failed to load model. Please make sure the file exists and format is correct."
                   << std::endl;
@@ -693,23 +689,22 @@ bool test_algo_surface_mesh_stitching() {
     std::cout << "stitching surface mesh..." << std::endl;
 
 #ifdef HAS_CGAL
-    Surfacer::stitch_borders(mesh);
-    Surfacer::merge_reversible_connected_components(mesh);
+    Surfacer::stitch_borders(mesh.get());
+    Surfacer::merge_reversible_connected_components(mesh.get());
 #else
-    SurfaceMeshStitching stitch(mesh);
+    SurfaceMeshStitching stitch(mesh.get());
     stitch.apply();
 #endif
 
     test::require(mesh->n_vertices()>0 && mesh->n_faces()>0,"algorithm produced an empty surface");
     for(const auto& p:mesh->points()) test::require(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z),"algorithm produced non-finite geometry");
-    delete mesh;
     return true;
 }
 
 
 bool test_algo_surface_mesh_subdivision() {
     const std::string file = resource::directory() + "/data/sphere.obj";
-    SurfaceMesh *mesh = SurfaceMeshIO::load(file);
+    auto mesh = SurfaceMeshIO::load(file);
     if (!mesh) {
         std::cerr << "Error: failed to load model. Please make sure the file exists and format is correct."
                   << std::endl;
@@ -717,39 +712,35 @@ bool test_algo_surface_mesh_subdivision() {
     }
 
     std::cout << "Loop subdivision..." << std::endl;
-    if (!SurfaceMeshSubdivision::loop(mesh)) {
+    if (!SurfaceMeshSubdivision::loop(mesh.get())) {
         test::require(mesh->n_vertices()>0 && mesh->n_faces()>0,"algorithm produced an empty surface");
     for(const auto& p:mesh->points()) test::require(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z),"algorithm produced non-finite geometry");
-    delete mesh;
         return false;
     }
 
     std::cout << "Sqrt3 subdivision..." << std::endl;
-    if (!SurfaceMeshSubdivision::catmull_clark(mesh)) {
+    if (!SurfaceMeshSubdivision::catmull_clark(mesh.get())) {
         test::require(mesh->n_vertices()>0 && mesh->n_faces()>0,"algorithm produced an empty surface");
     for(const auto& p:mesh->points()) test::require(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z),"algorithm produced non-finite geometry");
-    delete mesh;
         return false;
     }
 
     std::cout << "CatmullClark subdivision..." << std::endl;
-    if (!SurfaceMeshSubdivision::catmull_clark(mesh)) {
+    if (!SurfaceMeshSubdivision::catmull_clark(mesh.get())) {
         test::require(mesh->n_vertices()>0 && mesh->n_faces()>0,"algorithm produced an empty surface");
     for(const auto& p:mesh->points()) test::require(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z),"algorithm produced non-finite geometry");
-    delete mesh;
         return false;
     }
 
     test::require(mesh->n_vertices()>0 && mesh->n_faces()>0,"algorithm produced an empty surface");
     for(const auto& p:mesh->points()) test::require(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z),"algorithm produced non-finite geometry");
-    delete mesh;
     return true;
 }
 
 
 bool test_algo_surface_mesh_tetrahedralization() {
     const std::string file = resource::directory() + "/data/sphere.obj";
-    SurfaceMesh *mesh = SurfaceMeshIO::load(file);
+    auto mesh = SurfaceMeshIO::load(file);
     if (!mesh) {
         std::cerr << "Error: failed to load model. Please make sure the file exists and format is correct."
                   << std::endl;
@@ -758,14 +749,12 @@ bool test_algo_surface_mesh_tetrahedralization() {
 
     std::cout << "tetrehedralization..." << std::endl;
     SurfaceMeshTetrehedralization tetra;
-    PolyMesh* result = tetra.apply(mesh);
+    auto result = tetra.apply(mesh.get());
     test::require(mesh->n_vertices()>0 && mesh->n_faces()>0,"algorithm produced an empty surface");
     for(const auto& p:mesh->points()) test::require(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z),"algorithm produced non-finite geometry");
-    delete mesh;
 
     if (result) {
         test::require(result->n_cells()>0,"tetrahedralization produced no cells");
-        delete result;
         return true;
     }
 
@@ -775,7 +764,7 @@ bool test_algo_surface_mesh_tetrahedralization() {
 
 bool test_algo_surface_mesh_triangulation() {
     const std::string file = resource::directory() + "/data/girl_face.ply";
-    SurfaceMesh *mesh = SurfaceMeshIO::load(file);
+    auto mesh = SurfaceMeshIO::load(file);
     if (!mesh) {
         std::cerr << "Error: failed to load model. Please make sure the file exists and format is correct."
                   << std::endl;
@@ -784,12 +773,11 @@ bool test_algo_surface_mesh_triangulation() {
 
     std::cout << "triangulating surface mesh..." << std::endl;
 
-    SurfaceMeshTriangulation triangulator(mesh);
+    SurfaceMeshTriangulation triangulator(mesh.get());
     triangulator.triangulate(SurfaceMeshTriangulation::MIN_AREA);
 
     test::require(mesh->n_vertices()>0 && mesh->n_faces()>0,"algorithm produced an empty surface");
     for(const auto& p:mesh->points()) test::require(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z),"algorithm produced non-finite geometry");
-    delete mesh;
     return true;
 }
 
@@ -798,7 +786,7 @@ bool test_algo_surface_mesh_triangulation() {
 
 bool test_surface_mesh_remesh_self_intersections() {
     const std::string file = resource::directory() + "/data/repair/self_intersection/two_spheres.obj";
-    SurfaceMesh *mesh = SurfaceMeshIO::load(file);
+    auto mesh = SurfaceMeshIO::load(file);
     if (!mesh) {
         std::cerr << "Error: failed to load model. Please make sure the file exists and format is correct."
                   << std::endl;
@@ -807,17 +795,15 @@ bool test_surface_mesh_remesh_self_intersections() {
     std::cout << "remeshing self intersections..." << std::endl;
 
     auto size = mesh->n_faces();
-    if (Surfacer::remesh_self_intersections(mesh, true)) {
+    if (Surfacer::remesh_self_intersections(mesh.get(), true)) {
         std::cout << "done. #faces " << size << " -> " << mesh->n_faces() << ". " << std::endl;
         test::require(mesh->n_vertices()>0 && mesh->n_faces()>0,"algorithm produced an empty surface");
     for(const auto& p:mesh->points()) test::require(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z),"algorithm produced non-finite geometry");
-    delete mesh;
         return true;
     }
 
     test::require(mesh->n_vertices()>0 && mesh->n_faces()>0,"algorithm produced an empty surface");
     for(const auto& p:mesh->points()) test::require(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z),"algorithm produced non-finite geometry");
-    delete mesh;
     return false;
 }
 
@@ -836,22 +822,22 @@ bool test_surface_mesh_remove_overlapping_faces() {
     // before the timeout. Here the duplicate pair sits at the origin, the folding pair
     // (two coplanar triangles sharing the edge from (5,0,0) to (6,0,0), apexes on the same
     // side) at x = 5, and nothing overlaps with the last two faces.
-    SurfaceMesh *mesh = new SurfaceMesh();
-    add_triangle(mesh, vec3(0, 0, 0), vec3(1, 0, 0), vec3(0, 1, 0));
-    add_triangle(mesh, vec3(0, 0, 0), vec3(1, 0, 0), vec3(0, 1, 0));
-    add_triangle(mesh, vec3(5, 0, 0), vec3(6, 0, 0), vec3(5, 1, 0));
-    add_triangle(mesh, vec3(5, 0, 0), vec3(6, 0, 0), vec3(6, 1, 0));
-    add_triangle(mesh, vec3(0, 10, 0), vec3(1, 10, 0), vec3(0, 11, 0));
-    add_triangle(mesh, vec3(10, 10, 0), vec3(11, 10, 0), vec3(10, 11, 0));
+    auto mesh = std::unique_ptr<SurfaceMesh>(new SurfaceMesh());
+    add_triangle(mesh.get(), vec3(0, 0, 0), vec3(1, 0, 0), vec3(0, 1, 0));
+    add_triangle(mesh.get(), vec3(0, 0, 0), vec3(1, 0, 0), vec3(0, 1, 0));
+    add_triangle(mesh.get(), vec3(5, 0, 0), vec3(6, 0, 0), vec3(5, 1, 0));
+    add_triangle(mesh.get(), vec3(5, 0, 0), vec3(6, 0, 0), vec3(6, 1, 0));
+    add_triangle(mesh.get(), vec3(0, 10, 0), vec3(1, 10, 0), vec3(0, 11, 0));
+    add_triangle(mesh.get(), vec3(10, 10, 0), vec3(11, 10, 0), vec3(10, 11, 0));
     std::cout << "removing overlapping faces from " << mesh->n_faces() << " triangles..." << std::endl;
 
     std::vector<std::pair<SurfaceMesh::Face, SurfaceMesh::Face> > duplicates, foldings;
-    Surfacer::detect_overlapping_faces(mesh, duplicates, foldings);
+    Surfacer::detect_overlapping_faces(mesh.get(), duplicates, foldings);
     test::require(!duplicates.empty() && !foldings.empty(), "the test case has nothing to remove");
     test::require(duplicates.size() == 1 && foldings.size() == 1, "the overlapping faces were misclassified");
 
-    const unsigned int num_degenerate = Surfacer::remove_degenerate_faces(mesh, 1e-5f);
-    const unsigned int num_overlapping = Surfacer::remove_overlapping_faces(mesh);
+    const unsigned int num_degenerate = Surfacer::remove_degenerate_faces(mesh.get(), 1e-5f);
+    const unsigned int num_overlapping = Surfacer::remove_overlapping_faces(mesh.get());
     std::cout << "done. " << num_degenerate << " degenerate, " << num_overlapping << " overlapping faces removed"
               << std::endl;
 
@@ -861,20 +847,19 @@ bool test_surface_mesh_remove_overlapping_faces() {
 
     duplicates.clear();
     foldings.clear();
-    Surfacer::detect_overlapping_faces(mesh, duplicates, foldings);
+    Surfacer::detect_overlapping_faces(mesh.get(), duplicates, foldings);
     test::require(duplicates.empty() && foldings.empty(), "overlapping faces survived the removal");
 
     test::require(mesh->n_vertices() > 0 && mesh->n_faces() > 0, "algorithm produced an empty surface");
     for (const auto &p: mesh->points())
         test::require(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z), "algorithm produced non-finite geometry");
-    delete mesh;
     return true;
 }
 
 
 bool test_surface_mesh_clip() {
     const std::string file = resource::directory() + "/data/bunny.ply";
-    SurfaceMesh *mesh = SurfaceMeshIO::load(file);
+    auto mesh = SurfaceMeshIO::load(file);
     if (!mesh) {
         std::cerr << "Error: failed to load model. Please make sure the file exists and format is correct."
                   << std::endl;
@@ -884,23 +869,21 @@ bool test_surface_mesh_clip() {
     Plane3 plane(mesh->bounding_box().center(), vec3(0, 0, 1));
 
     std::cout << "clipping surface mesh..." << std::endl;
-    if (Surfacer::clip(mesh, plane, false)) {
+    if (Surfacer::clip(mesh.get(), plane, false)) {
         test::require(mesh->n_vertices()>0 && mesh->n_faces()>0,"algorithm produced an empty surface");
     for(const auto& p:mesh->points()) test::require(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z),"algorithm produced non-finite geometry");
-    delete mesh;
         return true;
     }
 
     test::require(mesh->n_vertices()>0 && mesh->n_faces()>0,"algorithm produced an empty surface");
     for(const auto& p:mesh->points()) test::require(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z),"algorithm produced non-finite geometry");
-    delete mesh;
     return false;
 }
 
 
 bool test_surface_mesh_split() {
     const std::string file = resource::directory() + "/data/bunny.ply";
-    SurfaceMesh *mesh = SurfaceMeshIO::load(file);
+    auto mesh = SurfaceMeshIO::load(file);
     if (!mesh) {
         std::cerr << "Error: failed to load model. Please make sure the file exists and format is correct."
                   << std::endl;
@@ -910,18 +893,17 @@ bool test_surface_mesh_split() {
     Plane3 plane(mesh->bounding_box().center(), vec3(0, 0, 1));
 
     std::cout << "splitting surface mesh..." << std::endl;
-    Surfacer::split(mesh, plane);
+    Surfacer::split(mesh.get(), plane);
 
     test::require(mesh->n_vertices()>0 && mesh->n_faces()>0,"algorithm produced an empty surface");
     for(const auto& p:mesh->points()) test::require(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z),"algorithm produced non-finite geometry");
-    delete mesh;
     return true;
 }
 
 
 bool test_surface_mesh_slice() {
     const std::string file = resource::directory() + "/data/bunny.ply";
-    SurfaceMesh *mesh = SurfaceMeshIO::load(file);
+    auto mesh = SurfaceMeshIO::load(file);
     if (!mesh) {
         std::cerr << "Error: failed to load model. Please make sure the file exists and format is correct."
                   << std::endl;
@@ -940,17 +922,15 @@ bool test_surface_mesh_slice() {
     for (unsigned int i=0; i<num; ++i)
         planes[i] = Plane3(vec3(0, 0, minz + i * step), vec3(0, 0, 1));
 
-    const std::vector< std::vector<Surfacer::Polyline> >& all_polylines = Surfacer::slice(mesh, planes);
+    const std::vector< std::vector<Surfacer::Polyline> >& all_polylines = Surfacer::slice(mesh.get(), planes);
     if (!all_polylines.empty()) {
         test::require(mesh->n_vertices()>0 && mesh->n_faces()>0,"algorithm produced an empty surface");
     for(const auto& p:mesh->points()) test::require(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z),"algorithm produced non-finite geometry");
-    delete mesh;
         return true;
     }
 
     test::require(mesh->n_vertices()>0 && mesh->n_faces()>0,"algorithm produced an empty surface");
     for(const auto& p:mesh->points()) test::require(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z),"algorithm produced non-finite geometry");
-    delete mesh;
     return false;
 }
 

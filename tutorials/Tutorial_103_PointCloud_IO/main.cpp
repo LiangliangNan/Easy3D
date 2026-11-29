@@ -55,8 +55,8 @@
  *
  * <b>Easy3D API</b>
  *
- * - PointCloudIO::load(file): reads a cloud, returning a heap-allocated PointCloud* (nullptr on
- *   failure); the caller owns it and must delete it.
+ * - PointCloudIO::load(file): reads a cloud, returning std::shared_ptr<PointCloud> (nullptr on
+ *   failure); the returned handle shares ownership with any other holder.
  * - resource::directory(): locates Easy3D's bundled data folder so the example file is found.
  * - PointCloud::get_vertex_property<T>(name): fetches "v:point", "v:normal", "v:color".
  * - PointCloud::vertices(): the range of point handles to iterate when writing each line.
@@ -79,7 +79,7 @@ int main(int argc, char **argv) {
     initialize();
 
     // Read the point cloud from a known file.
-    PointCloud *cloud = PointCloudIO::load(resource::directory() + "/data/bunny.bin");
+    auto cloud = PointCloudIO::load(resource::directory() + "/data/bunny.bin");
     if (!cloud) {
         std::cerr << "failed to load model. Please make sure the file exists and format is correct" << std::endl;
         return EXIT_FAILURE;
@@ -110,9 +110,6 @@ int main(int argc, char **argv) {
         }
         std::cout << "point cloud saved to './bunny-copy.txt'" << std::endl;
     }
-
-    // Delete the point cloud (i.e., release memory)
-    delete cloud;
 
     return EXIT_SUCCESS;
 }

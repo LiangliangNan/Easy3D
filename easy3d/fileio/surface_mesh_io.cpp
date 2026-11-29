@@ -34,8 +34,8 @@
 namespace easy3d {
 
 
-    SurfaceMesh *SurfaceMeshIO::load(const std::string &file_name) {
-        auto mesh = new SurfaceMesh;
+    std::shared_ptr<SurfaceMesh> SurfaceMeshIO::load(const std::string &file_name) {
+        auto mesh = std::make_shared<SurfaceMesh>();
         mesh->set_name(file_name);
 
         StopWatch w;
@@ -43,19 +43,19 @@ namespace easy3d {
 
         const std::string &ext = file_system::extension(file_name, true);
         if (ext == "ply")
-            success = io::load_ply(file_name, mesh);
+            success = io::load_ply(file_name, mesh.get());
         else if (ext == "sm")
-            success = io::load_sm(file_name, mesh);
+            success = io::load_sm(file_name, mesh.get());
         else if (ext == "obj")
-            success = io::load_obj(file_name, mesh);
+            success = io::load_obj(file_name, mesh.get());
         else if (ext == "off")
-            success = io::load_off(file_name, mesh);
+            success = io::load_off(file_name, mesh.get());
         else if (ext == "stl")
-            success = io::load_stl(file_name, mesh);
+            success = io::load_stl(file_name, mesh.get());
         else if (ext == "trilist")
-            success = io::load_trilist(file_name, mesh);
+            success = io::load_trilist(file_name, mesh.get());
         else if (ext == "geojson")
-            success = io::load_geojson(file_name, mesh);
+            success = io::load_geojson(file_name, mesh.get());
 
         else if (ext.empty()) {
             LOG(ERROR) << "unknown file format: no extension" << ext;
@@ -67,7 +67,6 @@ namespace easy3d {
 
         if (!success || mesh->n_vertices() == 0 || mesh->n_faces() == 0) {
             LOG(INFO) << "load surface mesh failed: " << file_name;
-            delete mesh;
             return nullptr;
         }
 

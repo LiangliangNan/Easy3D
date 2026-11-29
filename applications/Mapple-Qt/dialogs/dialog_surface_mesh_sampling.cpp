@@ -59,7 +59,7 @@ void DialogSurfaceMeshSampling::apply() {
         return;
     }
 
-    std::shared_ptr<PointCloud> cloud(SurfaceMeshSampler::apply(mesh, num));
+    auto cloud = SurfaceMeshSampler::apply(mesh, num);
     if (cloud) {
         viewer_->addModel(cloud);
         window_->updateUi();

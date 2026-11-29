@@ -37,8 +37,9 @@ int main() { return test::run("graph connectivity, properties and I/O",[] {
         for(auto e:graph.edges()) {length[e]=graph.edge_length(e);test::require(length[e]>0,"invalid edge length");}
         for(auto v:graph.vertices()) {size_t degree=0;for(auto other:graph.vertices(v)) {test::require(other!=v,"self edge created");++degree;}test::require(degree==2,"vertex adjacency differs");}
         test::require(GraphIO::save("graph.ply",&graph),"graph save failed");
-        std::unique_ptr<Graph> loaded(GraphIO::load("graph.ply"));
+        auto loaded=GraphIO::load("graph.ply");
         test::require(loaded && loaded->n_vertices()==3 && loaded->n_edges()==3,"graph round trip failed");
+        test::require(!GraphIO::load("__easy3d_missing__/graph.ply"),"failed graph load did not return null");
     }
 
     Fixture f;

@@ -28,6 +28,8 @@
 #define EASY3D_ALGO_MESH_SAMPLER_H
 
 
+#include <memory>
+
 namespace easy3d {
 
     class PointCloud;
@@ -42,9 +44,9 @@ namespace easy3d {
          * \param mesh The surface mesh to be sampled.
          * \param num The expected number of points. Must be greater than the number of vertices of the surface mesh.
          *      Default: 1000000.
-         * \return A pointer to the generated point cloud.
+         * \return Shared ownership of the generated point cloud, or nullptr on failure.
          */
-        static PointCloud *apply(const SurfaceMesh *mesh, int num = 1000000);
+        static std::shared_ptr<PointCloud> apply(const SurfaceMesh *mesh, int num = 1000000);
     };
 
 } // namespace easy3d

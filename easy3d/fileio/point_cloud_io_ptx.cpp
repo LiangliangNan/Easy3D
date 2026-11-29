@@ -40,29 +40,24 @@ namespace easy3d {
         /// TODO: Translator not implemented
 
 		PointCloudIO_ptx::PointCloudIO_ptx(const std::string& file_name)
-			: input_(nullptr)
-			, in_(nullptr)
-			, file_name_(file_name)
+			: file_name_(file_name)
 			, cloud_index_(0)
 		{
 		}
 
 
-        PointCloudIO_ptx::~PointCloudIO_ptx() {
-            delete input_;
-            delete in_;
-        }
+        PointCloudIO_ptx::~PointCloudIO_ptx() = default;
 
 
 		// read a single point from the file
-		PointCloud* PointCloudIO_ptx::load_next() {
+		std::shared_ptr<PointCloud> PointCloudIO_ptx::load_next() {
 			if (in_ == nullptr) {
-				input_ = new std::ifstream(file_name_.c_str());
+				input_.reset(new std::ifstream(file_name_.c_str()));
 				if (input_->fail()) {
 				    LOG(ERROR) << "could not open file: " << file_name_;
 					return nullptr;
 				}
-				in_ = new LineInputStream(*input_);
+				in_.reset(new LineInputStream(*input_));
 			}
 
 			unsigned int num = 0;
@@ -127,7 +122,7 @@ namespace easy3d {
 			}
 
 			//now we can read the grid cells
-			auto cloud = new PointCloud;
+			auto cloud = std::make_shared<PointCloud>();
             const std::string& cloud_name = file_system::name_less_extension(file_name_) + "-#" + std::to_string(cloud_index_);
 			cloud->set_name(cloud_name);
 
@@ -140,7 +135,6 @@ namespace easy3d {
 			in >> p >> intensity;
 			if (in.fail()) {
                 LOG_N_TIMES(3, ERROR) << "failed reading the first point. " << COUNTER;
-				delete cloud;
 				return nullptr;
 			}
 			PointCloud::Vertex v = cloud->add_vertex(cloudTransD * p);// apply the transformation
@@ -158,7 +152,7 @@ namespace easy3d {
 			for (unsigned int i = 1; i < num; ++i) {
                 if (progress.is_canceled()) {
                     LOG(WARNING) << "loading point cloud file cancelled";
-                    delete cloud;
+
                     return nullptr;
                 }
                 progress.notify(i);
@@ -169,7 +163,7 @@ namespace easy3d {
                     v = cloud->add_vertex(cloudTransD * p);
                 else {
                     LOG_N_TIMES(3, ERROR) << "failed reading the " << i << "_th point. " << COUNTER;
-                    delete cloud;
+
                     return nullptr;
                 }
 
@@ -180,7 +174,7 @@ namespace easy3d {
                         colors[v] = c / 255.0f;
                     else {
                         LOG_N_TIMES(3, ERROR) << "failed reading color of the " << i << "_th point. " << COUNTER;
-                        delete cloud;
+
                         return nullptr;
                     }
 				}
@@ -191,7 +185,6 @@ namespace easy3d {
 				return cloud;
 			}
 			else {
-				delete cloud;
 				return nullptr;
 			}
 		}

@@ -279,20 +279,17 @@ namespace easy3d {
     }
 
 
-    SurfaceMesh *
+    std::shared_ptr<SurfaceMesh>
     TextMesher::generate(const std::string &text, float x, float y, int font_size, float height, bool collision_free) {
         if (!ready_)
             return nullptr;
 
-        auto mesh = new SurfaceMesh;
-        if (generate(mesh, text, x, y, font_size, height, collision_free)) {
+        auto mesh = std::make_shared<SurfaceMesh>();
+        if (generate(mesh.get(), text, x, y, font_size, height, collision_free)) {
             mesh->set_name(text);
             return mesh;
         }
-        else {
-            delete mesh;
-            return nullptr;
-        }
+        return nullptr;
     }
 
 }

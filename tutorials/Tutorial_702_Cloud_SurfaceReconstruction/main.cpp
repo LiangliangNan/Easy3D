@@ -98,10 +98,10 @@ bool reconstruction(Viewer *viewer, Model *model) {
     algo.set_depth(depth);
     std::cout << "reconstruction depth: " << depth << std::endl;
     // apply() solves the Poisson equation and extracts an isosurface as a new SurfaceMesh.
-    Model *surface = algo.apply(cloud);
+    auto surface = algo.apply(cloud);
     if (surface != nullptr) {
         // Show the reconstructed mesh, then remove the original cloud.
-        viewer->add_model(std::shared_ptr<Model>(surface), true);
+        viewer->add_model(surface, true);
         // Draw the surface in a single uniform color.
         auto faces = surface->renderer()->get_triangles_drawable("faces");
         faces->set_coloring_method(State::UNIFORM_COLOR);

@@ -28,6 +28,7 @@
 #define EASY3D_FILEIO_POLY_MESH_IO_H
 
 
+#include <memory>
 #include <string>
 
 
@@ -48,9 +49,9 @@ namespace easy3d {
         /**
          * \brief Reads a polyhedral mesh from a file.
          * \param file_name Input \c .plm path.
-         * \return Newly allocated mesh owned by the caller, or nullptr if loading fails.
+         * \return Newly allocated mesh with shared ownership, or nullptr if loading fails.
          */
-		static PolyMesh* load(const std::string& file_name);
+		static std::shared_ptr<PolyMesh> load(const std::string& file_name);
 
         /**
          * \brief Saves a polyhedral mesh to a file.

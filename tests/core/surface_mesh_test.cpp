@@ -13,7 +13,14 @@ int main() { return test::run("surface mesh builder, topology, properties and I/
     mesh.update_face_normals();auto normals=mesh.get_face_property<vec3>("f:normal");
     for(auto f:mesh.faces()) {size_t n=0;for(auto v:mesh.vertices(f)) {test::require(!mesh.is_border(v),"closed tetrahedron has a border");++n;}test::require(n==3 && normals[f].length()>.99f,"invalid face/normal");}
     test::require(SurfaceMeshIO::save("mesh.off",&mesh),"surface mesh save failed");
-    std::unique_ptr<SurfaceMesh> loaded(SurfaceMeshIO::load("mesh.off"));
+    auto loaded=SurfaceMeshIO::load("mesh.off");
     test::require(loaded && loaded->n_faces()==4 && loaded->n_edges()==6,"mesh round trip failed");
+    std::weak_ptr<SurfaceMesh> loaded_lifetime=loaded;
+    auto retained=loaded;
+    loaded.reset();
+    test::require(!loaded_lifetime.expired() && retained->n_faces()==4,"load did not return shared ownership");
+    retained.reset();
+    test::require(loaded_lifetime.expired(),"loaded mesh ownership leaked");
+    test::require(!SurfaceMeshIO::load("__easy3d_missing__/mesh.off"),"failed mesh load did not return null");
     mesh.delete_face(SurfaceMesh::Face(0));mesh.collect_garbage();test::require(mesh.n_faces()==3,"face deletion failed");
 }); }

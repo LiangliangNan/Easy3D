@@ -100,14 +100,15 @@ int main(int argc, char **argv) {
     // Generate a surface mesh for "Easy3D".
     // Arguments: text, start position (x, y) in the text plane, font size, extrusion height
     // along Z, and collision_free (unite overlapping characters into one clean solid).
-    SurfaceMesh *mesh = mesher.generate("Easy3D", 0, 0, 48, 15, true);
+    auto mesh = mesher.generate("Easy3D", 0, 0, 48, 15, true);
     if (mesh)
-        viewer.add_model(std::shared_ptr<SurfaceMesh>(mesh)); // Add the mesh to the viewer.
+        viewer.add_model(mesh); // Add the mesh to the viewer.
     // Generate a surface mesh for "Makes 3D Easy!".
     // Switch to a second font, then APPEND the second string to the same mesh (note the
     // mesh-first overload of generate), offset in x so the two lines sit side by side.
     mesher.set_font(resource::directory() + "/fonts/en_Roboto-Regular.ttf");
-    mesher.generate(mesh, "Makes 3D Easy!", 350, 0, 25, 15, true);
+    if (mesh)
+        mesher.generate(mesh.get(), "Makes 3D Easy!", 350, 0, 25, 15, true);
 
 #else // extract and visualize the 2D contours of the text
     // Alternative view: no triangulation/extrusion — just the raw glyph outlines.

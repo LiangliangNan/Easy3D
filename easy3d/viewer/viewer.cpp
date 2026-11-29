@@ -1280,25 +1280,25 @@ namespace easy3d {
         const auto ext = file_system::extension(file_name, true);
         std::shared_ptr<Model> model;
         if (ext == "ply" && io::PlyReader::num_instances(file_name, "face") > 0)
-            model.reset(SurfaceMeshIO::load(file_name));
+            model = SurfaceMeshIO::load(file_name);
         else if (ext == "ply" && io::PlyReader::num_instances(file_name, "edge") > 0)
-            model.reset(GraphIO::load(file_name));
+            model = GraphIO::load(file_name);
         else if (ext == "obj" || ext == "off" || ext == "stl" || ext == "sm" || ext == "geojson" || ext == "trilist")
-            model.reset(SurfaceMeshIO::load(file_name));
+            model = SurfaceMeshIO::load(file_name);
         else if (ext == "plm" || ext == "pm" || ext == "mesh")
-            model.reset(PolyMeshIO::load(file_name));
+            model = PolyMeshIO::load(file_name);
         else if (ext == "ptx") {
             // A PTX file may store several scans; each becomes its own model.
             io::PointCloudIO_ptx serializer(file_name);
-            PointCloud *cloud = nullptr;
+            std::shared_ptr<PointCloud> cloud;
             Model *last = nullptr;
             while ((cloud = serializer.load_next())) {
-                last = add_model(std::shared_ptr<PointCloud>(cloud), create_drawables, fit_scene);
+                last = add_model(cloud, create_drawables, fit_scene);
                 update();
             }
             return last; // the last cloud in the file
         } else
-            model.reset(PointCloudIO::load(file_name));
+            model = PointCloudIO::load(file_name);
         if (model) {
             model->set_name(file_name);
             return add_model(model, create_drawables, fit_scene);

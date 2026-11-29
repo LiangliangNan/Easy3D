@@ -107,7 +107,7 @@ void DialogSurfaceMeshFromText::apply() {
         mesher.generate(mesh, text, 0, 0, font_size, extrusion, collision_free);
         mesh->renderer()->update();
     } else {
-        std::shared_ptr<SurfaceMesh> new_mesh(mesher.generate(text, 0, 0, font_size, extrusion, collision_free));
+        auto new_mesh = mesher.generate(text, 0, 0, font_size, extrusion, collision_free);
         if (new_mesh) {
             new_mesh->set_name(text);
             viewer_->addModel(new_mesh);

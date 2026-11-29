@@ -28,6 +28,7 @@
 #define EASY3D_FILEIO_POINT_CLOUD_IO_H
 
 #include <iostream>
+#include <memory>
 #include <vector>
 
 
@@ -49,10 +50,10 @@ namespace easy3d {
          * \brief Reads a point cloud from file \p file_name.
          * \details The extension determines the format. Loading an empty or unsupported file fails.
          * \param file_name Path to the input file.
-         * \return Newly allocated point cloud owned by the caller, or nullptr if the extension is unsupported,
+         * \return Newly allocated point cloud with shared ownership, or nullptr if the extension is unsupported,
          *         loading fails, or the file contains no vertices.
          */
-		static PointCloud* load(const std::string& file_name);
+		static std::shared_ptr<PointCloud> load(const std::string& file_name);
 
         /**
          * \brief Saves a point cloud to a file.

@@ -46,6 +46,25 @@ remove host membership; they do not invalidate an independently retained
 `shared_ptr`. `device()` returns a borrowed reference valid only while the host
 lives. `DrawableRenderer` owns CPU caches only, not scene objects or devices.
 
+Owning factories now express ownership in their return type:
+`SurfaceMeshIO::load`, `PolyMeshIO::load`, `GraphIO::load`,
+`PointCloudIO::load`, and `PointCloudIO_ptx::load_next` return
+`std::shared_ptr` and null on failure. Texture creation and every
+`TextureManager::request` overload return `std::shared_ptr<Texture>`.
+Surface sampling, Poisson reconstruction/trimming, tetrahedralization,
+component-to-mesh conversion, text-mesh generation, and the owning extrusion
+overload also return `std::shared_ptr`; destination-taking overloads still
+borrow their output object. `BasePropertyArray::clone()` and `empty_clone()`
+return `std::unique_ptr`. Format-specific loaders still fill a
+caller-provided destination and return `bool`; their destination and const save
+arguments are borrowed raw pointers. `ImageIO` continues to use owning pixel
+vectors. Host/model/drawable getters and `Drawable::model()` remain borrowed raw
+observers and must not be used to extend or transfer ownership.
+`TextureManager::release()` and `terminate()` release only manager references;
+an independently retained texture handle keeps the texture alive.
+`PointCloudIO_ptx` is non-copyable and non-assignable because it owns its input
+stream.
+
 ## Exact C++ replacements
 
 All removals in this table have happened in the preview. “No wrapper” means no
@@ -69,6 +88,10 @@ old declaration, forwarding header, or Python callable is retained.
 | `Shadow`, `SoftShadow`, `AmbientOcclusion`, `EyeDomeLighting`, `AverageColorBlending`, `DualDepthPeeling`, `PerPixelLinkedListsOIT` and their `draw()`/`generate()` methods | `RenderSettings` plus `graphics::DrawCommand` effect factories in [shape.h](../easy3d/renderer/shape.h) | All public effect facades removed; no wrapper. |
 | `Viewer::window()` / `ViewerBase::window()` | `set_title()`, `set_position()`, `resize()`, and other portable window methods | Public native-window accessor removed; native integration is not a normal host API. |
 | Raw-pointer ownership-transfer `add_model(Model*, ...)` / `add_drawable(Drawable*)` | `std::shared_ptr` overloads | Raw-pointer overloads removed; return types remain raw observers. |
+| Owning raw returns from model I/O factories and `PointCloudIO_ptx::load_next()` | `std::shared_ptr<SurfaceMesh>`, `std::shared_ptr<PolyMesh>`, `std::shared_ptr<Graph>`, `std::shared_ptr<PointCloud>` | Old raw return signatures removed; null failure semantics retained. |
+| Owning raw returns from `Texture::create` and `TextureManager::request*()` | `std::shared_ptr<Texture>` | Cache release no longer destroys independently retained textures. |
+| Owning raw returns from sampling, reconstruction/trimming, tetrahedralization, component conversion, text generation, and owning extrusion | Corresponding `std::shared_ptr` result | Destination-taking overloads remain borrowed raw-pointer APIs. |
+| Raw owning returns from `BasePropertyArray::clone()` / `empty_clone()` | `std::unique_ptr<BasePropertyArray>` | Old raw return signatures removed; property containers remain sole owners. |
 | Public `FramebufferObject`, `ShaderProgram`, `ShaderManager`, `VertexArrayObject`, `OpenGLTimer` | Private backend targets/shaders/layouts; `RenderDevice` diagnostics | Public classes and forwarding headers removed. |
 | `opengl::read_color`, `read_depth`, `_ms` variants, `snapshot_color`, `snapshot_depth` | `RenderDevice::render()`, `FrameImage`, `sample_pixel()`, `sample_ids()` | Native readback helpers removed. |
 | `opengl::OverlayRenderer` | `Viewer::set_overlays(std::vector<graphics::DrawCommand>, bool foreground)` | Public class removed; OpenGL overlay implementation is private. |
@@ -118,6 +141,12 @@ Host constructor options use `easy3d.DeviceOptions`. Low-level
 collision, and `graphics::create_device()` is bound as
 `easy3d.create_graphics_device()`. OpenGL low-level creation requires a current
 context; create an `OffScreen` host first, as in the example below.
+
+Owning Python factories return shared model handles or exclusive property-array
+objects. Host collection getters return shared handles, while `current_model()`,
+renderers, drawables, and manipulators are borrowed observers. Retaining a
+`shared_ptr` in C++ or keeping the corresponding Python model object alive keeps
+it valid after `delete_model()` or `delete_drawable()` removes it from its host.
 
 | Old Python API | 3.0 preview replacement | Status |
 |---|---|---|

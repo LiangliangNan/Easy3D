@@ -868,8 +868,8 @@ Texture *texture_from_style(const std::string &file, bool discrete, int stripes)
         return nullptr;
     if (discrete)
         return TextureManager::request(file, std::max(2, std::min(stripes, 64)),
-                                       Texture::REPEAT, Texture::LINEAR);
-    return TextureManager::request(file, Texture::REPEAT, Texture::LINEAR);
+                                       Texture::REPEAT, Texture::LINEAR).get();
+    return TextureManager::request(file, Texture::REPEAT, Texture::LINEAR).get();
 }
 
 // The location at which a drawable samples a vector field: points on vertices,
@@ -948,10 +948,10 @@ Texture *MappleViewer::scalar_texture(const ScalarFieldStyle &style) const {
     const ColormapEntry &entry = entries[index];
     const int stripes = std::max(1, std::min(style.stripes, 256));
     if (entry.name == "color_table")
-        return TextureManager::request(stripes, 256 / stripes, Texture::CLAMP_TO_EDGE, Texture::LINEAR);
+        return TextureManager::request(stripes, 256 / stripes, Texture::CLAMP_TO_EDGE, Texture::LINEAR).get();
     if (style.discrete)
-        return TextureManager::request(entry.file, stripes, Texture::CLAMP_TO_EDGE, Texture::LINEAR);
-    return TextureManager::request(entry.file, Texture::CLAMP_TO_EDGE, Texture::LINEAR);
+        return TextureManager::request(entry.file, stripes, Texture::CLAMP_TO_EDGE, Texture::LINEAR).get();
+    return TextureManager::request(entry.file, Texture::CLAMP_TO_EDGE, Texture::LINEAR).get();
 }
 
 void MappleViewer::apply_scalar_style(Drawable *drawable, State::Location location,
@@ -1660,7 +1660,7 @@ void MappleViewer::decompose_selected_models() {
                                  file_system::base_name(model_name) + "_part_";
         std::vector<Model *> created;
         for (std::size_t i = 0; i < components.size(); ++i) {
-            std::shared_ptr<SurfaceMesh> part(components[i].to_mesh());
+            auto part = components[i].to_mesh();
             part->set_name(base + std::to_string(i + 1));
             if (Model *added = add_model(part, true, false))
                 created.push_back(added);

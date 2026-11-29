@@ -45,8 +45,8 @@ namespace easy3d {
      * \class TextureManager easy3d/renderer/texture_manager.h
      *
      * \details A texture can be shared by multiple models, so it is wise to have a single instance of a texture.
-     * TextureManager manages the texture creation and memories. It ensures no duplication.
-     * GPU realization is owned by the rendering backend.
+     * TextureManager manages texture creation and memory. It ensures no duplication.
+     * Request methods return shared ownership; GPU realization is owned by the rendering backend.
      *
      * \details Wrap/filter choices have separate cache entries.
      */
@@ -55,10 +55,11 @@ namespace easy3d {
         /**
          * \brief Request a cached 1x1 white texture for inactive surface samplers.
          * \details Some drivers validate samplers even when their shader branches
-         * are disabled. The texture is released by terminate(), like other cached textures.
+         * are disabled. The manager releases its reference by terminate(); separately
+         * retained shared pointers keep the texture alive.
          * \return The texture, or nullptr if allocation fails.
          */
-        static Texture* request_white();
+        static std::shared_ptr<Texture> request_white();
 
         /**
          * \brief Request a texture from the image file.
@@ -69,7 +70,7 @@ namespace easy3d {
          * \param filter The filter mode.
          * \return The texture created from the image.
          */
-        static Texture *request(const std::string &image_file,
+        static std::shared_ptr<Texture> request(const std::string &image_file,
                                 Texture::WrapMode wrap = Texture::CLAMP_TO_EDGE,
                                 Texture::FilterMode filter = Texture::LINEAR);
 
@@ -86,7 +87,7 @@ namespace easy3d {
          * \param filter The filter mode.
          * \return The texture created from the image.
          */
-        static Texture *request(const std::string &image_file, int num_stripes,
+        static std::shared_ptr<Texture> request(const std::string &image_file, int num_stripes,
                                 Texture::WrapMode wrap = Texture::CLAMP_TO_EDGE,
                                 Texture::FilterMode filter = Texture::LINEAR);
 
@@ -109,19 +110,20 @@ namespace easy3d {
          * \param filter The filter mode.
          * \return The texture created.
          */
-        static Texture *request(int num_stripes, int stride,
+        static std::shared_ptr<Texture> request(int num_stripes, int stride,
                                 Texture::WrapMode wrap = Texture::CLAMP_TO_EDGE,
                                 Texture::FilterMode filter = Texture::LINEAR);
 
         /**
-         * \brief Release a texture (deallocate its memory).
-         * \param texture The texture to be released.
+         * \brief Release the manager's reference to a texture.
+         * \details Separately retained shared pointers keep the texture alive.
+         * \param texture The cached texture to release.
          */
         static void release(const Texture *texture);
 
         /**
-         * \brief Destroy all textures and release their memory.
-         * \note Call only when all consumers have finished.
+         * \brief Release all textures held by the manager.
+         * \details Separately retained shared pointers keep their textures alive.
          */
         static void terminate();
 
@@ -129,7 +131,7 @@ namespace easy3d {
         static std::mutex mutex_;
         // maps of std::string can be super slow when calling find with a string literal or const char*
         // as find forces construction/copy/destruction of a std::sting copy of the const char*.
-        static std::unordered_map<std::string, Texture *> textures_;
+        static std::unordered_map<std::string, std::shared_ptr<Texture>> textures_;
         static std::unordered_map<std::string, bool> attempt_load_texture_; // avoid multiple attempt
     };
 

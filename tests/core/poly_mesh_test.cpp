@@ -11,6 +11,7 @@ int main() { return test::run("polyhedral mesh cells, incidence and I/O",[] {
     for(auto cell:mesh.cells()) {size_t n=0;for(auto v:mesh.vertices(cell)) {test::require(mesh.is_valid(v),"invalid incident vertex");++n;}test::require(n==4,"cell incidence differs");}
     auto labels=mesh.add_cell_property<int>("c:label",7);for(auto cell:mesh.cells()) test::require(labels[cell]==7,"cell property default differs");
     test::require(PolyMeshIO::save("tetra.plm",&mesh),"polyhedral mesh save failed");
-    std::unique_ptr<PolyMesh> loaded(PolyMeshIO::load("tetra.plm"));
+    auto loaded=PolyMeshIO::load("tetra.plm");
     test::require(loaded && loaded->n_cells()==1 && loaded->n_faces()==4,"polyhedral mesh round trip failed");
+    test::require(!PolyMeshIO::load("__easy3d_missing__/tetra.plm"),"failed polyhedral mesh load did not return null");
 }); }

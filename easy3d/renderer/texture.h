@@ -61,10 +61,10 @@ namespace easy3d {
          * \param image_file Path to the image file.
          * \param wrap Texture-coordinate wrap mode.
          * \param filter Texture filtering mode.
-         * \return The created texture, or nullptr if the image cannot be loaded
+         * \return The created texture with shared ownership, or nullptr if the image cannot be loaded
          *         or the image format is unsupported.
          */
-        static Texture* create(const std::string &image_file, WrapMode wrap = CLAMP_TO_EDGE, FilterMode filter = LINEAR);
+        static std::shared_ptr<Texture> create(const std::string &image_file, WrapMode wrap = CLAMP_TO_EDGE, FilterMode filter = LINEAR);
 
         /**
          * \brief Create a texture from interleaved image data.
@@ -75,10 +75,10 @@ namespace easy3d {
          * \param comp Number of components per pixel.
          * \param wrap Texture-coordinate wrap mode.
          * \param filter Texture filtering mode.
-         * \return The created texture, or nullptr for invalid dimensions,
+         * \return The created texture with shared ownership, or nullptr for invalid dimensions,
          *         unsupported component counts, or an incorrectly sized buffer.
          */
-        static Texture *create(const std::vector<unsigned char> &rgb_data, int width, int height, int comp,
+        static std::shared_ptr<Texture> create(const std::vector<unsigned char> &rgb_data, int width, int height, int comp,
                                WrapMode wrap = CLAMP_TO_EDGE, FilterMode filter = LINEAR);
 
         /**

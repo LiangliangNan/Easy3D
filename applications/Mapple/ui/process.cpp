@@ -826,10 +826,10 @@ void MappleViewer::run_process_algorithm(Model *model) {
                                      << ") out of density range [" << min_density << ", " << max_density
                                      << "]; trim skipped";
                     else {
-                        SurfaceMesh *trimmed = PoissonReconstruction::trim(
+                        auto trimmed = PoissonReconstruction::trim(
                                 result.get(), p.poisson_trim_value, p.poisson_island_ratio, false);
                         if (trimmed)
-                            result.reset(trimmed);
+                            result = std::move(trimmed);
                     }
                 }
                 result->set_name(file_system::name_less_extension(cloud->name()) + "_poisson.ply");
@@ -1561,8 +1561,7 @@ void MappleViewer::run_process_algorithm(Model *model) {
                 if (target->manipulator())
                     target->manipulator()->reset();                LOG(INFO) << "text mesh rebuilt: '" << text << "' (" << target->n_faces() << " faces)";
             } else {
-                std::shared_ptr<SurfaceMesh> created(
-                        mesher.generate(text, 0, 0, font_size, extrusion, p.text_collision_free));
+                auto created = mesher.generate(text, 0, 0, font_size, extrusion, p.text_collision_free);
                 if (!created) {
                     LOG(WARNING) << "failed to generate a mesh from the text";
                     break;

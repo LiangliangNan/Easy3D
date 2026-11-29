@@ -13,6 +13,12 @@ struct PyOffScreen : easy3d::OffScreen {
     easy3d::Model* add_model(const std::string& file, bool create, bool fit_scene) override {
         PYBIND11_OVERRIDE(easy3d::Model*, easy3d::OffScreen, add_model, file, create, fit_scene);
     }
+    easy3d::Model* add_model(std::shared_ptr<easy3d::Model> model, bool create, bool fit_scene) override {
+        PYBIND11_OVERRIDE(easy3d::Model*, easy3d::OffScreen, add_model, model, create, fit_scene);
+    }
+    easy3d::Drawable* add_drawable(std::shared_ptr<easy3d::Drawable> drawable) override {
+        PYBIND11_OVERRIDE(easy3d::Drawable*, easy3d::OffScreen, add_drawable, drawable);
+    }
 };
 }
 
@@ -41,20 +47,19 @@ void bind_easy3d_viewer_offscreen(py::module_& m) {
             }, py::arg("file_name"), py::arg("create_drawables") = true, py::arg("fit_scene") = true)
             .def("add_model", [](OffScreen& self, std::shared_ptr<Model> model, bool create, bool fit_scene) {
                 return self.add_model(model, create, fit_scene) ? model : nullptr;
-            }, py::arg("model"), py::arg("create_drawables") = true, py::arg("fit_scene") = true,
-               py::return_value_policy::reference_internal)
+            }, py::arg("model"), py::arg("create_drawables") = true, py::arg("fit_scene") = true)
             .def("delete_model", [](OffScreen& self, Model* model) { return self.delete_model(model); }, py::arg("model"))
-            .def("models", [](const OffScreen& self) -> const std::vector<std::shared_ptr<Model>>& { return self.models(); },
-                 py::return_value_policy::reference_internal)
+            .def("models", [](const OffScreen& self) { return self.models(); },
+                 py::return_value_policy::automatic)
             .def("current_model", [](const OffScreen& self) { return self.current_model(); },
                  py::return_value_policy::reference_internal)
             .def("add_drawable", [](OffScreen& self, std::shared_ptr<Drawable> drawable) {
                 return self.add_drawable(drawable) ? drawable : nullptr;
-            }, py::arg("drawable"), py::return_value_policy::reference_internal)
+            }, py::arg("drawable"), py::return_value_policy::automatic)
             .def("delete_drawable", [](OffScreen& self, Drawable* drawable) { return self.delete_drawable(drawable); },
                  py::arg("drawable"))
-            .def("drawables", [](const OffScreen& self) -> const std::vector<std::shared_ptr<Drawable>>& { return self.drawables(); },
-                 py::return_value_policy::reference_internal)
+            .def("drawables", [](const OffScreen& self) { return self.drawables(); },
+                 py::return_value_policy::automatic)
             .def("clear_scene", [](OffScreen& self) { self.clear_scene(); })
             .def("fit_screen", [](OffScreen& self, const Model* model) { self.fit_screen(model); }, py::arg("model") = nullptr)
             .def("world_to_window", [](const OffScreen& self, const vec3& point) { return self.world_to_window(point); }, py::arg("point"))

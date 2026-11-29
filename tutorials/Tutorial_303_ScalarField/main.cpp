@@ -123,12 +123,12 @@ int main(int argc, char **argv) {
     //    // A default scalar texture is automatically created.
     //    // However, you can choose a more suitable one using the code below:
     //    const std::string texture_file = resource::directory() + "/colormaps/rainbow.png";
-    //    Texture *texture = TextureManager::request(texture_file);
+    //    auto texture = TextureManager::request(texture_file);
     //    if (!texture) {
     //        std::cerr << "failed to create texture" << std::endl;
     //        return EXIT_FAILURE;
     //    }
-    //    drawable->set_texture(texture); // Use the texture
+    //    drawable->set_texture(texture.get()); // Use the texture
 
     // Enter the interactive loop (returns when the window is closed).
     return viewer.run();

@@ -34,8 +34,8 @@
 namespace easy3d {
 
 
-    PolyMesh *PolyMeshIO::load(const std::string &file_name) {
-        auto mesh = new PolyMesh;
+    std::shared_ptr<PolyMesh> PolyMeshIO::load(const std::string &file_name) {
+        auto mesh = std::make_shared<PolyMesh>();
         mesh->set_name(file_name);
 
         StopWatch w;
@@ -43,11 +43,11 @@ namespace easy3d {
 
         const std::string &ext = file_system::extension(file_name, true);
         if (ext == "plm")
-            success = io::load_plm(file_name, mesh);
+            success = io::load_plm(file_name, mesh.get());
         else if (ext == "pm")
-            success = io::load_pm(file_name, mesh);
+            success = io::load_pm(file_name, mesh.get());
         else if (ext == "mesh")
-            success = io::load_mesh(file_name, mesh);
+            success = io::load_mesh(file_name, mesh.get());
         else if (ext.empty()) {
             LOG(ERROR) << "unknown file format: no extension" << ext;
             success = false;
@@ -58,7 +58,6 @@ namespace easy3d {
 
         if (!success || mesh->n_vertices() == 0 || mesh->n_faces() == 0 || mesh->n_cells() == 0) {
             LOG(WARNING) << "load surface mesh failed: " << file_name;
-            delete mesh;
             return nullptr;
         }
 

@@ -45,13 +45,13 @@
  * Persisting geometry means serializing both the element coordinates and the connectivity (which
  * vertices form each face, which faces bound each cell). Easy3D provides a dedicated PolyMeshIO
  * helper for this. The file extension selects the format: ".plm" is Easy3D's built-in ASCII
- * polyhedral format (".pm" is the binary counterpart). load() returns a heap-allocated mesh, or
- * nullptr if the file is missing or malformed — so the result must always be checked. save()
- * returns true on success. Because the caller owns the loaded mesh, it must delete it when done.
+ * polyhedral format (".pm" is the binary counterpart). load() returns std::shared_ptr<PolyMesh>,
+ * or nullptr if the file is missing or malformed — so the result must always be checked. save()
+ * returns true on success. The returned handle shares ownership with any other holder.
  *
  * <b>Easy3D API</b>
  *
- * - PolyMeshIO::load(file_name): reads a polyhedral mesh; returns PolyMesh* (nullptr on failure).
+ * - PolyMeshIO::load(file_name): reads a polyhedral mesh; returns shared ownership (nullptr on failure).
  * - PolyMeshIO::save(file_name, mesh): writes the mesh; returns bool.
  * - PolyMesh::n_vertices() / n_edges() / n_faces() / n_cells(): element counts for the four
  *   element types of a volumetric mesh.
@@ -61,7 +61,7 @@
  *
  * Console-only. It prints "mesh loaded." followed by the four element counts, then
  * "mesh saved to './sphere-copy.plm'". A copy of the sphere is written to the current working
- * directory. The mesh is explicitly deleted before exit.
+ * directory. The shared mesh handle is released automatically at exit.
  *
  * \include{lineno} Tutorial_115_PolyMesh_IO/main.cpp
  *
@@ -75,9 +75,9 @@ int main(int argc, char **argv) {
     initialize();
 
     // Read a mesh specified by its file name. The ".plm" extension selects Easy3D's ASCII
-    // polyhedral format. load() returns nullptr on failure, so we must check the result.
+    // polyhedral format. load() returns a shared-ownership handle (nullptr on failure).
     const std::string file_name = resource::directory() + "/data/sphere.plm";
-    PolyMesh *mesh = PolyMeshIO::load(file_name);
+    auto mesh = PolyMeshIO::load(file_name);
     if (!mesh) {
         std::cerr << "failed to load model. Please make sure the file exists and format is correct" << std::endl;
         return EXIT_FAILURE;
@@ -96,13 +96,10 @@ int main(int argc, char **argv) {
     // Write the mesh to a new file. save() returns true on success; the ".plm" extension again
     // selects the ASCII format. The copy lands in the current working directory.
     const std::string save_file_name = "./sphere-copy.plm";
-    if (PolyMeshIO::save(save_file_name, mesh))
+    if (PolyMeshIO::save(save_file_name, mesh.get()))
         std::cout << "mesh saved to \'" << save_file_name << "\'" << std::endl;
     else
         std::cerr << "failed create the new file" << std::endl;
-
-    // Delete the mesh (i.e., release memory). The caller owns what load() returned.
-    delete mesh;
 
     return EXIT_SUCCESS;
 }

@@ -53,7 +53,7 @@ void bind_easy3d_renderer_state(pybind11::module_& m)
         cl.def("set_texture", [](easy3d::State &self, const std::string &texture_file, bool repeat = false) -> void {
                    auto tex = easy3d::TextureManager::request(texture_file, repeat ? easy3d::Texture::REPEAT : easy3d::Texture::CLAMP_TO_EDGE);
                    if (tex)
-                       self.set_texture(tex);
+                       self.set_texture(tex.get());
                    else
                        LOG(ERROR) << "failed to create texture from " << texture_file;
                },

@@ -129,8 +129,8 @@ void DialogPoissonReconstruction::trim() {
             return;
         }
 
-        std::shared_ptr<SurfaceMesh> trimmed_mesh(PoissonReconstruction::trim(mesh, trim_value, area_ratio,
-                                                                             triangulate, density_attr_name_));
+        auto trimmed_mesh = PoissonReconstruction::trim(mesh, trim_value, area_ratio,
+                                                         triangulate, density_attr_name_);
         if (trimmed_mesh) {
             viewer_->addModel(trimmed_mesh);
             window_->updateUi();

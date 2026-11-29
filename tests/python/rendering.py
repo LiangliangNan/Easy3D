@@ -1,4 +1,5 @@
 """Exercise the same packaged viewer APIs with either configured backend."""
+import copy
 import gc
 import math
 from pathlib import Path
@@ -38,6 +39,101 @@ def add_triangle(host, path):
     faces.set_uniform_coloring(easy3d.vec4(1, 0, 0, 1))
     host.fit_screen()
     return model
+
+
+def check_ownership(directory):
+    assert easy3d.PropertyContainer().arrays() == []
+
+    mesh_file = directory / "ownership.off"
+    mesh_file.write_text("OFF\n3 1 0\n0 -1 -1\n0 1 -1\n0 0 1\n3 0 1 2\n")
+    mesh = easy3d.SurfaceMeshIO.load(str(mesh_file))
+    assert mesh is not None and mesh.n_vertices() == 3
+    assert easy3d.SurfaceMeshIO.load(str(directory / "missing.off")) is None
+
+    array = easy3d.PropertyArray_easy3d_Vec_3_float_t("points", easy3d.vec3(1, 2, 3))
+    array.resize(3)
+    clone = array.clone()
+    empty = array.empty_clone()
+    assert clone.name() == "points" and len(clone.vector()) == 3
+    assert empty.name() == "points" and len(empty.vector()) == 0
+    del array
+    gc.collect()
+    assert clone.name() == "points" and len(clone.vector()) == 3
+
+    class PythonOwnedArray(easy3d.PropertyArray_easy3d_Vec_3_float_t):
+        def clone(self):
+            result = easy3d.PropertyArray_easy3d_Vec_3_float_t("python clone", easy3d.vec3(4, 5, 6))
+            result.resize(2)
+            return result
+
+    owned = PythonOwnedArray("source", easy3d.vec3(1, 2, 3))
+    owned.resize(2)
+    python_clone = owned.clone()
+    assert python_clone.name() == "python clone" and len(python_clone.vector()) == 2
+
+    observed = easy3d.PropertyArray_easy3d_Vec_3_float_t("observed", easy3d.vec3(1, 2, 3))
+    observed.resize(2)
+    borrowed = easy3d.Property_easy3d_Vec_3_float_t(observed)
+    view = borrowed.array()
+    view[0].x = 7
+    assert observed[0].x == 7 and borrowed[0].x == 7
+    first = borrowed.data()
+    first.x = 8
+    assert observed[0].x == 8
+    del borrowed, first
+    gc.collect()
+    assert view[0].x == 8 and len(observed.vector()) == 2
+
+    sampled = easy3d.SurfaceMeshSampler.apply(mesh, 100)
+    assert sampled is not None and sampled.n_vertices() == 100
+
+    ptx_file = directory / "scan.ptx"
+    ptx_file.write_text("2\n1\n0 0 0\n1 0 0\n0 1 0\n0 0 1\n"
+                        "1 0 0 0\n0 1 0 0\n0 0 1 0\n0 0 0 1\n"
+                        "0 0 0 0.5 255 0 0\n1 0 0 0.5 0 255 0\n")
+    reader = easy3d.PointCloudIO_ptx(str(ptx_file))
+    scan = reader.load_next()
+    assert scan is not None and scan.n_vertices() == 2
+    assert reader.load_next() is None
+    try:
+        copy.copy(reader)
+    except TypeError:
+        pass
+    else:
+        raise AssertionError("PTX reader must be non-copyable")
+    retained_scan = scan
+    del scan
+    gc.collect()
+    assert retained_scan.n_vertices() == 2
+
+    host = easy3d.OffScreen(32, 24)
+    added = host.add_model(mesh)
+    assert added is not None and host.models()[0] is added and host.current_model() is added
+    assert host.delete_model(added)
+    gc.collect()
+    assert mesh.n_vertices() == 3 and host.current_model() is None
+
+    class TrackingOffScreen(easy3d.OffScreen):
+        def __init__(self):
+            super().__init__(16, 12)
+            self.model_calls = []
+            self.drawable_calls = []
+
+        def add_model(self, model, create_drawables=True, fit_scene=True):
+            self.model_calls.append(model)
+            return None
+
+        def add_drawable(self, drawable):
+            self.drawable_calls.append(drawable)
+            return None
+
+    tracking = TrackingOffScreen()
+    assert tracking.add_model(str(mesh_file)) is None
+    assert tracking.add_model(mesh) is None
+    drawable = easy3d.PointsDrawable("virtual dispatch")
+    assert tracking.add_drawable(drawable) is None
+    assert tracking.model_calls[0] == str(mesh_file) and tracking.model_calls[1] is mesh
+    assert tracking.drawable_calls == [drawable]
 
 
 def check_compatibility_wrappers(viewer):
@@ -797,6 +893,7 @@ with tempfile.TemporaryDirectory(prefix="easy3d-python-") as directory:
     check_mesh_states(root)
     check_raster_states(root)
     check_point_line_states(root)
+    check_ownership(root)
 
     override = DrawOverride()
     override.set_usage("")

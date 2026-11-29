@@ -97,7 +97,7 @@ struct PyCallBack_easy3d_Property_easy3d_Vec_3_float_t : public easy3d::Property
 
 
 // easy3d::BasePropertyArray file:easy3d/core/property.h line:40
-struct PyCallBack_easy3d_BasePropertyArray : public easy3d::BasePropertyArray {
+struct PyCallBack_easy3d_BasePropertyArray : public easy3d::BasePropertyArray, public pybind11::trampoline_self_life_support {
 	using easy3d::BasePropertyArray::BasePropertyArray;
 
 	void reserve(size_t a0) override {
@@ -217,29 +217,29 @@ struct PyCallBack_easy3d_BasePropertyArray : public easy3d::BasePropertyArray {
 		}
 		pybind11::pybind11_fail("Tried to call pure virtual function \"BasePropertyArray::copy\"");
 	}
-	class easy3d::BasePropertyArray * clone() const override {
+	class std::unique_ptr<class easy3d::BasePropertyArray> clone() const override {
 		pybind11::gil_scoped_acquire gil;
 		pybind11::function overload = pybind11::get_overload(static_cast<const easy3d::BasePropertyArray *>(this), "clone");
 		if (overload) {
 			auto o = overload.operator()<pybind11::return_value_policy::reference>();
-			if (pybind11::detail::cast_is_temporary_value_reference<class easy3d::BasePropertyArray *>::value) {
-				static pybind11::detail::override_caster_t<class easy3d::BasePropertyArray *> caster;
-				return pybind11::detail::cast_ref<class easy3d::BasePropertyArray *>(std::move(o), caster);
+			if (pybind11::detail::cast_is_temporary_value_reference<class std::unique_ptr<class easy3d::BasePropertyArray>>::value) {
+				static pybind11::detail::override_caster_t<class std::unique_ptr<class easy3d::BasePropertyArray>> caster;
+				return pybind11::detail::cast_ref<class std::unique_ptr<class easy3d::BasePropertyArray>>(std::move(o), caster);
 			}
-			return pybind11::detail::cast_safe<class easy3d::BasePropertyArray *>(std::move(o));
+			return pybind11::detail::cast_safe<class std::unique_ptr<class easy3d::BasePropertyArray>>(std::move(o));
 		}
 		pybind11::pybind11_fail("Tried to call pure virtual function \"BasePropertyArray::clone\"");
 	}
-	class easy3d::BasePropertyArray * empty_clone() const override {
+	class std::unique_ptr<class easy3d::BasePropertyArray> empty_clone() const override {
 		pybind11::gil_scoped_acquire gil;
 		pybind11::function overload = pybind11::get_overload(static_cast<const easy3d::BasePropertyArray *>(this), "empty_clone");
 		if (overload) {
 			auto o = overload.operator()<pybind11::return_value_policy::reference>();
-			if (pybind11::detail::cast_is_temporary_value_reference<class easy3d::BasePropertyArray *>::value) {
-				static pybind11::detail::override_caster_t<class easy3d::BasePropertyArray *> caster;
-				return pybind11::detail::cast_ref<class easy3d::BasePropertyArray *>(std::move(o), caster);
+			if (pybind11::detail::cast_is_temporary_value_reference<class std::unique_ptr<class easy3d::BasePropertyArray>>::value) {
+				static pybind11::detail::override_caster_t<class std::unique_ptr<class easy3d::BasePropertyArray>> caster;
+				return pybind11::detail::cast_ref<class std::unique_ptr<class easy3d::BasePropertyArray>>(std::move(o), caster);
 			}
-			return pybind11::detail::cast_safe<class easy3d::BasePropertyArray *>(std::move(o));
+			return pybind11::detail::cast_safe<class std::unique_ptr<class easy3d::BasePropertyArray>>(std::move(o));
 		}
 		pybind11::pybind11_fail("Tried to call pure virtual function \"BasePropertyArray::empty_clone\"");
 	}
@@ -259,7 +259,7 @@ struct PyCallBack_easy3d_BasePropertyArray : public easy3d::BasePropertyArray {
 };
 
 // easy3d::PropertyArray file:easy3d/core/property.h line:110
-struct PyCallBack_easy3d_PropertyArray_bool_t : public easy3d::PropertyArray<bool> {
+struct PyCallBack_easy3d_PropertyArray_bool_t : public easy3d::PropertyArray<bool>, public pybind11::trampoline_self_life_support {
     using easy3d::PropertyArray<bool>::PropertyArray;
 
     void reserve(size_t a0) override {
@@ -379,29 +379,29 @@ struct PyCallBack_easy3d_PropertyArray_bool_t : public easy3d::PropertyArray<boo
         }
         return PropertyArray::copy(a0, a1);
     }
-    class easy3d::BasePropertyArray * clone() const override {
+    class std::unique_ptr<class easy3d::BasePropertyArray> clone() const override {
         pybind11::gil_scoped_acquire gil;
         pybind11::function overload = pybind11::get_overload(static_cast<const easy3d::PropertyArray<bool> *>(this), "clone");
         if (overload) {
             auto o = overload.operator()<pybind11::return_value_policy::reference>();
-            if (pybind11::detail::cast_is_temporary_value_reference<class easy3d::BasePropertyArray *>::value) {
-                static pybind11::detail::override_caster_t<class easy3d::BasePropertyArray *> caster;
-                return pybind11::detail::cast_ref<class easy3d::BasePropertyArray *>(std::move(o), caster);
+            if (pybind11::detail::cast_is_temporary_value_reference<class std::unique_ptr<class easy3d::BasePropertyArray>>::value) {
+                static pybind11::detail::override_caster_t<class std::unique_ptr<class easy3d::BasePropertyArray>> caster;
+                return pybind11::detail::cast_ref<class std::unique_ptr<class easy3d::BasePropertyArray>>(std::move(o), caster);
             }
-            return pybind11::detail::cast_safe<class easy3d::BasePropertyArray *>(std::move(o));
+            return pybind11::detail::cast_safe<class std::unique_ptr<class easy3d::BasePropertyArray>>(std::move(o));
         }
         return PropertyArray::clone();
     }
-    class easy3d::BasePropertyArray * empty_clone() const override {
+    class std::unique_ptr<class easy3d::BasePropertyArray> empty_clone() const override {
         pybind11::gil_scoped_acquire gil;
         pybind11::function overload = pybind11::get_overload(static_cast<const easy3d::PropertyArray<bool> *>(this), "empty_clone");
         if (overload) {
             auto o = overload.operator()<pybind11::return_value_policy::reference>();
-            if (pybind11::detail::cast_is_temporary_value_reference<class easy3d::BasePropertyArray *>::value) {
-                static pybind11::detail::override_caster_t<class easy3d::BasePropertyArray *> caster;
-                return pybind11::detail::cast_ref<class easy3d::BasePropertyArray *>(std::move(o), caster);
+            if (pybind11::detail::cast_is_temporary_value_reference<class std::unique_ptr<class easy3d::BasePropertyArray>>::value) {
+                static pybind11::detail::override_caster_t<class std::unique_ptr<class easy3d::BasePropertyArray>> caster;
+                return pybind11::detail::cast_ref<class std::unique_ptr<class easy3d::BasePropertyArray>>(std::move(o), caster);
             }
-            return pybind11::detail::cast_safe<class easy3d::BasePropertyArray *>(std::move(o));
+            return pybind11::detail::cast_safe<class std::unique_ptr<class easy3d::BasePropertyArray>>(std::move(o));
         }
         return PropertyArray::empty_clone();
     }
@@ -442,7 +442,7 @@ struct PyCallBack_easy3d_Property_std_vector_easy3d_Vec_3_float_t : public easy3
 };
 
 // easy3d::PropertyArray file:easy3d/core/property.h line:110
-struct PyCallBack_easy3d_PropertyArray_easy3d_Vec_3_float_t : public easy3d::PropertyArray<easy3d::Vec<3, float>> {
+struct PyCallBack_easy3d_PropertyArray_easy3d_Vec_3_float_t : public easy3d::PropertyArray<easy3d::Vec<3, float>>, public pybind11::trampoline_self_life_support {
     using easy3d::PropertyArray<easy3d::Vec<3, float>>::PropertyArray;
 
     void reserve(size_t a0) override {
@@ -562,29 +562,29 @@ struct PyCallBack_easy3d_PropertyArray_easy3d_Vec_3_float_t : public easy3d::Pro
         }
         return PropertyArray::copy(a0, a1);
     }
-    class easy3d::BasePropertyArray * clone() const override {
+    class std::unique_ptr<class easy3d::BasePropertyArray> clone() const override {
         pybind11::gil_scoped_acquire gil;
         pybind11::function overload = pybind11::get_overload(static_cast<const easy3d::PropertyArray<easy3d::Vec<3, float>> *>(this), "clone");
         if (overload) {
             auto o = overload.operator()<pybind11::return_value_policy::reference>();
-            if (pybind11::detail::cast_is_temporary_value_reference<class easy3d::BasePropertyArray *>::value) {
-                static pybind11::detail::override_caster_t<class easy3d::BasePropertyArray *> caster;
-                return pybind11::detail::cast_ref<class easy3d::BasePropertyArray *>(std::move(o), caster);
+            if (pybind11::detail::cast_is_temporary_value_reference<class std::unique_ptr<class easy3d::BasePropertyArray>>::value) {
+                static pybind11::detail::override_caster_t<class std::unique_ptr<class easy3d::BasePropertyArray>> caster;
+                return pybind11::detail::cast_ref<class std::unique_ptr<class easy3d::BasePropertyArray>>(std::move(o), caster);
             }
-            return pybind11::detail::cast_safe<class easy3d::BasePropertyArray *>(std::move(o));
+            return pybind11::detail::cast_safe<class std::unique_ptr<class easy3d::BasePropertyArray>>(std::move(o));
         }
         return PropertyArray::clone();
     }
-    class easy3d::BasePropertyArray * empty_clone() const override {
+    class std::unique_ptr<class easy3d::BasePropertyArray> empty_clone() const override {
         pybind11::gil_scoped_acquire gil;
         pybind11::function overload = pybind11::get_overload(static_cast<const easy3d::PropertyArray<easy3d::Vec<3, float>> *>(this), "empty_clone");
         if (overload) {
             auto o = overload.operator()<pybind11::return_value_policy::reference>();
-            if (pybind11::detail::cast_is_temporary_value_reference<class easy3d::BasePropertyArray *>::value) {
-                static pybind11::detail::override_caster_t<class easy3d::BasePropertyArray *> caster;
-                return pybind11::detail::cast_ref<class easy3d::BasePropertyArray *>(std::move(o), caster);
+            if (pybind11::detail::cast_is_temporary_value_reference<class std::unique_ptr<class easy3d::BasePropertyArray>>::value) {
+                static pybind11::detail::override_caster_t<class std::unique_ptr<class easy3d::BasePropertyArray>> caster;
+                return pybind11::detail::cast_ref<class std::unique_ptr<class easy3d::BasePropertyArray>>(std::move(o), caster);
             }
-            return pybind11::detail::cast_safe<class easy3d::BasePropertyArray *>(std::move(o));
+            return pybind11::detail::cast_safe<class std::unique_ptr<class easy3d::BasePropertyArray>>(std::move(o));
         }
         return PropertyArray::empty_clone();
     }
@@ -612,9 +612,9 @@ void bind_easy3d_core_property(pybind11::module_& m)
 
         cl.def( pybind11::init( [](easy3d::Property<bool> const &o){ return new easy3d::Property<bool>(o); } ) );
         cl.def("reset", (void (easy3d::Property<bool>::*)()) &easy3d::Property<bool>::reset, "C++: easy3d::Property<bool>::reset() --> void");
-        cl.def("data", (const bool * (easy3d::Property<bool>::*)() const) &easy3d::Property<bool>::data, "C++: easy3d::Property<bool>::data() const --> const bool *", pybind11::return_value_policy::automatic);
-        cl.def("vector", (class std::vector<bool> & (easy3d::Property<bool>::*)()) &easy3d::Property<bool>::vector, "C++: easy3d::Property<bool>::vector() --> class std::vector<bool> &", pybind11::return_value_policy::automatic);
-        cl.def("array", (class easy3d::PropertyArray<bool> & (easy3d::Property<bool>::*)()) &easy3d::Property<bool>::array, "C++: easy3d::Property<bool>::array() --> class easy3d::PropertyArray<bool> &", pybind11::return_value_policy::automatic);
+        cl.def("data", (const bool * (easy3d::Property<bool>::*)() const) &easy3d::Property<bool>::data, "C++: easy3d::Property<bool>::data() const --> const bool *", pybind11::return_value_policy::reference_internal);
+        cl.def("vector", (class std::vector<bool> & (easy3d::Property<bool>::*)()) &easy3d::Property<bool>::vector, "C++: easy3d::Property<bool>::vector() --> class std::vector<bool> &", pybind11::return_value_policy::reference_internal);
+        cl.def("array", (class easy3d::PropertyArray<bool> & (easy3d::Property<bool>::*)()) &easy3d::Property<bool>::array, "C++: easy3d::Property<bool>::array() --> class easy3d::PropertyArray<bool> &", pybind11::return_value_policy::reference_internal);
         cl.def("name", (const std::string & (easy3d::Property<bool>::*)() const) &easy3d::Property<bool>::name, "C++: easy3d::Property<bool>::name() const --> const std::string &", pybind11::return_value_policy::automatic);
         cl.def("set_name", (void (easy3d::Property<bool>::*)(const std::string &)) &easy3d::Property<bool>::set_name, "C++: easy3d::Property<bool>::set_name(const std::string &) --> void", pybind11::arg("n"));
         cl.def("assign", (class easy3d::Property<bool> & (easy3d::Property<bool>::*)(const class easy3d::Property<bool> &)) &easy3d::Property<bool>::operator=, "C++: easy3d::Property<bool>::operator=(const class easy3d::Property<bool> &) --> class easy3d::Property<bool> &", pybind11::return_value_policy::automatic, pybind11::arg(""));
@@ -627,10 +627,10 @@ void bind_easy3d_core_property(pybind11::module_& m)
         cl.def( pybind11::init( [](PyCallBack_easy3d_Property_easy3d_Vec_3_float_t const &o){ return new PyCallBack_easy3d_Property_easy3d_Vec_3_float_t(o); } ) );
         cl.def( pybind11::init( [](easy3d::Property<easy3d::Vec<3, float>> const &o){ return new easy3d::Property<easy3d::Vec<3, float>>(o); } ) );
         cl.def("reset", (void (easy3d::Property<easy3d::Vec<3, float>>::*)()) &easy3d::Property<easy3d::Vec<3, float>>::reset, "C++: easy3d::Property<easy3d::Vec<3, float>>::reset() --> void");
-        cl.def("__getitem__", (class easy3d::Vec<3, float> & (easy3d::Property<easy3d::Vec<3, float>>::*)(size_t)) &easy3d::Property<easy3d::Vec<3, float>>::operator[], "C++: easy3d::Property<easy3d::Vec<3, float>>::operator[](size_t) --> class easy3d::Vec<3, float> &", pybind11::return_value_policy::automatic, pybind11::arg("i"));
-        cl.def("data", (const class easy3d::Vec<3, float> * (easy3d::Property<easy3d::Vec<3, float>>::*)() const) &easy3d::Property<easy3d::Vec<3, float>>::data, "C++: easy3d::Property<easy3d::Vec<3, float>>::data() const --> const class easy3d::Vec<3, float> *", pybind11::return_value_policy::automatic);
-        cl.def("vector", (class std::vector<class easy3d::Vec<3, float> > & (easy3d::Property<easy3d::Vec<3, float>>::*)()) &easy3d::Property<easy3d::Vec<3, float>>::vector, "C++: easy3d::Property<easy3d::Vec<3, float>>::vector() --> class std::vector<class easy3d::Vec<3, float> > &", pybind11::return_value_policy::automatic);
-        cl.def("array", (class easy3d::PropertyArray<class easy3d::Vec<3, float> > & (easy3d::Property<easy3d::Vec<3, float>>::*)()) &easy3d::Property<easy3d::Vec<3, float>>::array, "C++: easy3d::Property<easy3d::Vec<3, float>>::array() --> class easy3d::PropertyArray<class easy3d::Vec<3, float> > &", pybind11::return_value_policy::automatic);
+        cl.def("__getitem__", (class easy3d::Vec<3, float> & (easy3d::Property<easy3d::Vec<3, float>>::*)(size_t)) &easy3d::Property<easy3d::Vec<3, float>>::operator[], "C++: easy3d::Property<easy3d::Vec<3, float>>::operator[](size_t) --> class easy3d::Vec<3, float> &", pybind11::return_value_policy::reference_internal, pybind11::arg("i"));
+        cl.def("data", (const class easy3d::Vec<3, float> * (easy3d::Property<easy3d::Vec<3, float>>::*)() const) &easy3d::Property<easy3d::Vec<3, float>>::data, "C++: easy3d::Property<easy3d::Vec<3, float>>::data() const --> const class easy3d::Vec<3, float> *", pybind11::return_value_policy::reference_internal);
+        cl.def("vector", (class std::vector<class easy3d::Vec<3, float> > & (easy3d::Property<easy3d::Vec<3, float>>::*)()) &easy3d::Property<easy3d::Vec<3, float>>::vector, "C++: easy3d::Property<easy3d::Vec<3, float>>::vector() --> class std::vector<class easy3d::Vec<3, float> > &", pybind11::return_value_policy::reference_internal);
+        cl.def("array", (class easy3d::PropertyArray<class easy3d::Vec<3, float> > & (easy3d::Property<easy3d::Vec<3, float>>::*)()) &easy3d::Property<easy3d::Vec<3, float>>::array, "C++: easy3d::Property<easy3d::Vec<3, float>>::array() --> class easy3d::PropertyArray<class easy3d::Vec<3, float> > &", pybind11::return_value_policy::reference_internal);
         cl.def("name", (const std::string & (easy3d::Property<easy3d::Vec<3, float>>::*)() const) &easy3d::Property<easy3d::Vec<3, float>>::name, "C++: easy3d::Property<easy3d::Vec<3, float>>::name() const --> const std::string &", pybind11::return_value_policy::automatic);
         cl.def("set_name", (void (easy3d::Property<easy3d::Vec<3, float>>::*)(const std::string &)) &easy3d::Property<easy3d::Vec<3, float>>::set_name, "C++: easy3d::Property<easy3d::Vec<3, float>>::set_name(const std::string &) --> void", pybind11::arg("n"));
         cl.def("assign", (class easy3d::Property<class easy3d::Vec<3, float> > & (easy3d::Property<easy3d::Vec<3, float>>::*)(const class easy3d::Property<class easy3d::Vec<3, float> > &)) &easy3d::Property<easy3d::Vec<3, float>>::operator=, "C++: easy3d::Property<easy3d::Vec<3, float>>::operator=(const class easy3d::Property<class easy3d::Vec<3, float> > &) --> class easy3d::Property<class easy3d::Vec<3, float> > &", pybind11::return_value_policy::automatic, pybind11::arg(""));
@@ -644,10 +644,10 @@ void bind_easy3d_core_property(pybind11::module_& m)
         cl.def( pybind11::init( [](PyCallBack_easy3d_Property_float_t const &o){ return new PyCallBack_easy3d_Property_float_t(o); } ) );
         cl.def( pybind11::init( [](easy3d::Property<float> const &o){ return new easy3d::Property<float>(o); } ) );
         cl.def("reset", (void (easy3d::Property<float>::*)()) &easy3d::Property<float>::reset, "C++: easy3d::Property<float>::reset() --> void");
-        cl.def("__getitem__", (float & (easy3d::Property<float>::*)(size_t)) &easy3d::Property<float>::operator[], "C++: easy3d::Property<float>::operator[](size_t) --> float &", pybind11::return_value_policy::automatic, pybind11::arg("i"));
-        cl.def("data", (const float * (easy3d::Property<float>::*)() const) &easy3d::Property<float>::data, "C++: easy3d::Property<float>::data() const --> const float *", pybind11::return_value_policy::automatic);
-        cl.def("vector", (class std::vector<float> & (easy3d::Property<float>::*)()) &easy3d::Property<float>::vector, "C++: easy3d::Property<float>::vector() --> class std::vector<float> &", pybind11::return_value_policy::automatic);
-        cl.def("array", (class easy3d::PropertyArray<float> & (easy3d::Property<float>::*)()) &easy3d::Property<float>::array, "C++: easy3d::Property<float>::array() --> class easy3d::PropertyArray<float> &", pybind11::return_value_policy::automatic);
+        cl.def("__getitem__", (float & (easy3d::Property<float>::*)(size_t)) &easy3d::Property<float>::operator[], "C++: easy3d::Property<float>::operator[](size_t) --> float &", pybind11::return_value_policy::reference_internal, pybind11::arg("i"));
+        cl.def("data", (const float * (easy3d::Property<float>::*)() const) &easy3d::Property<float>::data, "C++: easy3d::Property<float>::data() const --> const float *", pybind11::return_value_policy::reference_internal);
+        cl.def("vector", (class std::vector<float> & (easy3d::Property<float>::*)()) &easy3d::Property<float>::vector, "C++: easy3d::Property<float>::vector() --> class std::vector<float> &", pybind11::return_value_policy::reference_internal);
+        cl.def("array", (class easy3d::PropertyArray<float> & (easy3d::Property<float>::*)()) &easy3d::Property<float>::array, "C++: easy3d::Property<float>::array() --> class easy3d::PropertyArray<float> &", pybind11::return_value_policy::reference_internal);
         cl.def("name", (const std::string & (easy3d::Property<float>::*)() const) &easy3d::Property<float>::name, "C++: easy3d::Property<float>::name() const --> const std::string &", pybind11::return_value_policy::automatic);
         cl.def("set_name", (void (easy3d::Property<float>::*)(const std::string &)) &easy3d::Property<float>::set_name, "C++: easy3d::Property<float>::set_name(const std::string &) --> void", pybind11::arg("n"));
         cl.def("assign", (class easy3d::Property<float> & (easy3d::Property<float>::*)(const class easy3d::Property<float> &)) &easy3d::Property<float>::operator=, "C++: easy3d::Property<float>::operator=(const class easy3d::Property<float> &) --> class easy3d::Property<float> &", pybind11::return_value_policy::automatic, pybind11::arg(""));
@@ -658,10 +658,10 @@ void bind_easy3d_core_property(pybind11::module_& m)
         cl.def( pybind11::init<class easy3d::PropertyArray<double> *>(), pybind11::arg("p") );
 
         cl.def("reset", (void (easy3d::Property<double>::*)()) &easy3d::Property<double>::reset, "C++: easy3d::Property<double>::reset() --> void");
-        cl.def("__getitem__", (double & (easy3d::Property<double>::*)(size_t)) &easy3d::Property<double>::operator[], "C++: easy3d::Property<double>::operator[](size_t) --> double &", pybind11::return_value_policy::automatic, pybind11::arg("i"));
-        cl.def("data", (const double * (easy3d::Property<double>::*)() const) &easy3d::Property<double>::data, "C++: easy3d::Property<double>::data() const --> const double *", pybind11::return_value_policy::automatic);
-        cl.def("vector", (class std::vector<double> & (easy3d::Property<double>::*)()) &easy3d::Property<double>::vector, "C++: easy3d::Property<double>::vector() --> class std::vector<double> &", pybind11::return_value_policy::automatic);
-        cl.def("array", (class easy3d::PropertyArray<double> & (easy3d::Property<double>::*)()) &easy3d::Property<double>::array, "C++: easy3d::Property<double>::array() --> class easy3d::PropertyArray<double> &", pybind11::return_value_policy::automatic);
+        cl.def("__getitem__", (double & (easy3d::Property<double>::*)(size_t)) &easy3d::Property<double>::operator[], "C++: easy3d::Property<double>::operator[](size_t) --> double &", pybind11::return_value_policy::reference_internal, pybind11::arg("i"));
+        cl.def("data", (const double * (easy3d::Property<double>::*)() const) &easy3d::Property<double>::data, "C++: easy3d::Property<double>::data() const --> const double *", pybind11::return_value_policy::reference_internal);
+        cl.def("vector", (class std::vector<double> & (easy3d::Property<double>::*)()) &easy3d::Property<double>::vector, "C++: easy3d::Property<double>::vector() --> class std::vector<double> &", pybind11::return_value_policy::reference_internal);
+        cl.def("array", (class easy3d::PropertyArray<double> & (easy3d::Property<double>::*)()) &easy3d::Property<double>::array, "C++: easy3d::Property<double>::array() --> class easy3d::PropertyArray<double> &", pybind11::return_value_policy::reference_internal);
         cl.def("name", (const std::string & (easy3d::Property<double>::*)() const) &easy3d::Property<double>::name, "C++: easy3d::Property<double>::name() const --> const std::string &", pybind11::return_value_policy::automatic);
         cl.def("set_name", (void (easy3d::Property<double>::*)(const std::string &)) &easy3d::Property<double>::set_name, "C++: easy3d::Property<double>::set_name(const std::string &) --> void", pybind11::arg("n"));
         cl.def("assign", (class easy3d::Property<double> & (easy3d::Property<double>::*)(const class easy3d::Property<double> &)) &easy3d::Property<double>::operator=, "C++: easy3d::Property<double>::operator=(const class easy3d::Property<double> &) --> class easy3d::Property<double> &", pybind11::return_value_policy::automatic, pybind11::arg(""));
@@ -674,10 +674,10 @@ void bind_easy3d_core_property(pybind11::module_& m)
         cl.def( pybind11::init( [](PyCallBack_easy3d_Property_int_t const &o){ return new PyCallBack_easy3d_Property_int_t(o); } ) );
         cl.def( pybind11::init( [](easy3d::Property<int> const &o){ return new easy3d::Property<int>(o); } ) );
         cl.def("reset", (void (easy3d::Property<int>::*)()) &easy3d::Property<int>::reset, "C++: easy3d::Property<int>::reset() --> void");
-        cl.def("__getitem__", (int & (easy3d::Property<int>::*)(size_t)) &easy3d::Property<int>::operator[], "C++: easy3d::Property<int>::operator[](unsigned long) --> int &", pybind11::return_value_policy::automatic, pybind11::arg("i"));
-        cl.def("data", (const int * (easy3d::Property<int>::*)() const) &easy3d::Property<int>::data, "C++: easy3d::Property<int>::data() const --> const int *", pybind11::return_value_policy::automatic);
-        cl.def("vector", (class std::vector<int> & (easy3d::Property<int>::*)()) &easy3d::Property<int>::vector, "C++: easy3d::Property<int>::vector() --> class std::vector<int> &", pybind11::return_value_policy::automatic);
-        cl.def("array", (class easy3d::PropertyArray<int> & (easy3d::Property<int>::*)()) &easy3d::Property<int>::array, "C++: easy3d::Property<int>::array() --> class easy3d::PropertyArray<int> &", pybind11::return_value_policy::automatic);
+        cl.def("__getitem__", (int & (easy3d::Property<int>::*)(size_t)) &easy3d::Property<int>::operator[], "C++: easy3d::Property<int>::operator[](unsigned long) --> int &", pybind11::return_value_policy::reference_internal, pybind11::arg("i"));
+        cl.def("data", (const int * (easy3d::Property<int>::*)() const) &easy3d::Property<int>::data, "C++: easy3d::Property<int>::data() const --> const int *", pybind11::return_value_policy::reference_internal);
+        cl.def("vector", (class std::vector<int> & (easy3d::Property<int>::*)()) &easy3d::Property<int>::vector, "C++: easy3d::Property<int>::vector() --> class std::vector<int> &", pybind11::return_value_policy::reference_internal);
+        cl.def("array", (class easy3d::PropertyArray<int> & (easy3d::Property<int>::*)()) &easy3d::Property<int>::array, "C++: easy3d::Property<int>::array() --> class easy3d::PropertyArray<int> &", pybind11::return_value_policy::reference_internal);
         cl.def("name", (const std::string & (easy3d::Property<int>::*)() const) &easy3d::Property<int>::name, "C++: easy3d::Property<int>::name() const --> const std::string &", pybind11::return_value_policy::automatic);
         cl.def("set_name", (void (easy3d::Property<int>::*)(const std::string &)) &easy3d::Property<int>::set_name, "C++: easy3d::Property<int>::set_name(const std::string &) --> void", pybind11::arg("n"));
         cl.def("assign", (class easy3d::Property<int> & (easy3d::Property<int>::*)(const class easy3d::Property<int> &)) &easy3d::Property<int>::operator=, "C++: easy3d::Property<int>::operator=(const class easy3d::Property<int> &) --> class easy3d::Property<int> &", pybind11::return_value_policy::automatic, pybind11::arg(""));
@@ -707,7 +707,13 @@ void bind_easy3d_core_property(pybind11::module_& m)
 		cl.def("swap", (void (easy3d::PropertyContainer::*)(size_t, size_t) const) &easy3d::PropertyContainer::swap, "C++: easy3d::PropertyContainer::swap(size_t, size_t) const --> void", pybind11::arg("i0"), pybind11::arg("i1"));
 		cl.def("swap", (void (easy3d::PropertyContainer::*)(class easy3d::PropertyContainer &)) &easy3d::PropertyContainer::swap, "C++: easy3d::PropertyContainer::swap(class easy3d::PropertyContainer &) --> void", pybind11::arg("other"));
 		cl.def("copy", (void (easy3d::PropertyContainer::*)(unsigned long, unsigned long) const) &easy3d::PropertyContainer::copy, "C++: easy3d::PropertyContainer::copy(unsigned long, unsigned long) const --> void", pybind11::arg("from"), pybind11::arg("to"));
-		cl.def("arrays", (class std::vector<class easy3d::BasePropertyArray *> & (easy3d::PropertyContainer::*)()) &easy3d::PropertyContainer::arrays, "C++: easy3d::PropertyContainer::arrays() --> class std::vector<class easy3d::BasePropertyArray *> &", pybind11::return_value_policy::automatic);
+		cl.def("arrays", [](pybind11::object self) {
+			auto& container = self.cast<easy3d::PropertyContainer&>();
+			pybind11::list arrays;
+			for (auto* array : container.arrays())
+				arrays.append(pybind11::cast(array, pybind11::return_value_policy::reference_internal, self));
+			return arrays;
+		}, "Returns non-owning views of the property arrays managed by this container.");
 	}
 
     { // easy3d::Property file:easy3d/core/property.h line:252
@@ -716,17 +722,17 @@ void bind_easy3d_core_property(pybind11::module_& m)
         cl.def( pybind11::init<class easy3d::PropertyArray<class std::vector<class easy3d::Vec<3, float> > > *>(), pybind11::arg("p") );
 
         cl.def("reset", (void (easy3d::Property<std::vector<easy3d::Vec<3, float> >>::*)()) &easy3d::Property<std::vector<easy3d::Vec<3, float>>>::reset, "C++: easy3d::Property<std::vector<easy3d::Vec<3, float>>>::reset() --> void");
-        cl.def("__getitem__", (class std::vector<class easy3d::Vec<3, float> > & (easy3d::Property<std::vector<easy3d::Vec<3, float> >>::*)(size_t)) &easy3d::Property<std::vector<easy3d::Vec<3, float>>>::operator[], "C++: easy3d::Property<std::vector<easy3d::Vec<3, float>>>::operator[](size_t) --> class std::vector<class easy3d::Vec<3, float> > &", pybind11::return_value_policy::automatic, pybind11::arg("i"));
-        cl.def("data", (const class std::vector<class easy3d::Vec<3, float> > * (easy3d::Property<std::vector<easy3d::Vec<3, float> >>::*)() const) &easy3d::Property<std::vector<easy3d::Vec<3, float>>>::data, "C++: easy3d::Property<std::vector<easy3d::Vec<3, float>>>::data() const --> const class std::vector<class easy3d::Vec<3, float> > *", pybind11::return_value_policy::automatic);
-        cl.def("vector", (class std::vector<class std::vector<class easy3d::Vec<3, float> > > & (easy3d::Property<std::vector<easy3d::Vec<3, float> >>::*)()) &easy3d::Property<std::vector<easy3d::Vec<3, float>>>::vector, "C++: easy3d::Property<std::vector<easy3d::Vec<3, float>>>::vector() --> class std::vector<class std::vector<class easy3d::Vec<3, float> > > &", pybind11::return_value_policy::automatic);
-        cl.def("array", (class easy3d::PropertyArray<class std::vector<class easy3d::Vec<3, float> > > & (easy3d::Property<std::vector<easy3d::Vec<3, float> >>::*)()) &easy3d::Property<std::vector<easy3d::Vec<3, float>>>::array, "C++: easy3d::Property<std::vector<easy3d::Vec<3, float>>>::array() --> class easy3d::PropertyArray<class std::vector<class easy3d::Vec<3, float> > > &", pybind11::return_value_policy::automatic);
+        cl.def("__getitem__", (class std::vector<class easy3d::Vec<3, float> > & (easy3d::Property<std::vector<easy3d::Vec<3, float> >>::*)(size_t)) &easy3d::Property<std::vector<easy3d::Vec<3, float>>>::operator[], "C++: easy3d::Property<std::vector<easy3d::Vec<3, float>>>::operator[](size_t) --> class std::vector<class easy3d::Vec<3, float> > &", pybind11::return_value_policy::reference_internal, pybind11::arg("i"));
+        cl.def("data", (const class std::vector<class easy3d::Vec<3, float> > * (easy3d::Property<std::vector<easy3d::Vec<3, float> >>::*)() const) &easy3d::Property<std::vector<easy3d::Vec<3, float>>>::data, "C++: easy3d::Property<std::vector<easy3d::Vec<3, float>>>::data() const --> const class std::vector<class easy3d::Vec<3, float> > *", pybind11::return_value_policy::reference_internal);
+        cl.def("vector", (class std::vector<class std::vector<class easy3d::Vec<3, float> > > & (easy3d::Property<std::vector<easy3d::Vec<3, float> >>::*)()) &easy3d::Property<std::vector<easy3d::Vec<3, float>>>::vector, "C++: easy3d::Property<std::vector<easy3d::Vec<3, float>>>::vector() --> class std::vector<class std::vector<class easy3d::Vec<3, float> > > &", pybind11::return_value_policy::reference_internal);
+        cl.def("array", (class easy3d::PropertyArray<class std::vector<class easy3d::Vec<3, float> > > & (easy3d::Property<std::vector<easy3d::Vec<3, float> >>::*)()) &easy3d::Property<std::vector<easy3d::Vec<3, float>>>::array, "C++: easy3d::Property<std::vector<easy3d::Vec<3, float>>>::array() --> class easy3d::PropertyArray<class std::vector<class easy3d::Vec<3, float> > > &", pybind11::return_value_policy::reference_internal);
         cl.def("name", (const std::string & (easy3d::Property<std::vector<easy3d::Vec<3, float> >>::*)() const) &easy3d::Property<std::vector<easy3d::Vec<3, float>>>::name, "C++: easy3d::Property<std::vector<easy3d::Vec<3, float>>>::name() const --> const std::string &", pybind11::return_value_policy::automatic);
         cl.def("set_name", (void (easy3d::Property<std::vector<easy3d::Vec<3, float> >>::*)(const std::string &)) &easy3d::Property<std::vector<easy3d::Vec<3, float>>>::set_name, "C++: easy3d::Property<std::vector<easy3d::Vec<3, float>>>::set_name(const std::string &) --> void", pybind11::arg("n"));
         cl.def("assign", (class easy3d::Property<class std::vector<class easy3d::Vec<3, float> > > & (easy3d::Property<std::vector<easy3d::Vec<3, float> >>::*)(const class easy3d::Property<class std::vector<class easy3d::Vec<3, float> > > &)) &easy3d::Property<std::vector<easy3d::Vec<3, float>>>::operator=, "C++: easy3d::Property<std::vector<easy3d::Vec<3, float>>>::operator=(const class easy3d::Property<class std::vector<class easy3d::Vec<3, float> > > &) --> class easy3d::Property<class std::vector<class easy3d::Vec<3, float> > > &", pybind11::return_value_policy::automatic, pybind11::arg(""));
     }
 
     { // easy3d::BasePropertyArray file:easy3d/core/property.h line:40
-        pybind11::class_<easy3d::BasePropertyArray, std::shared_ptr<easy3d::BasePropertyArray>, PyCallBack_easy3d_BasePropertyArray> cl(m, "BasePropertyArray", "Base class for a property array.\n \n");
+        pybind11::class_<easy3d::BasePropertyArray, pybind11::smart_holder, PyCallBack_easy3d_BasePropertyArray> cl(m, "BasePropertyArray", "Base class for a property array.\n \n");
         cl.def( pybind11::init<const std::string &>(), pybind11::arg("name") );
 
         cl.def(pybind11::init<PyCallBack_easy3d_BasePropertyArray const &>());
@@ -739,8 +745,8 @@ void bind_easy3d_core_property(pybind11::module_& m)
         cl.def("transfer", (bool (easy3d::BasePropertyArray::*)(const class easy3d::BasePropertyArray &, std::size_t, std::size_t)) &easy3d::BasePropertyArray::transfer, "Copy the property[from] of  to this->property[to].\n\nC++: easy3d::BasePropertyArray::transfer(const class easy3d::BasePropertyArray &, std::size_t, std::size_t) --> bool", pybind11::arg("other"), pybind11::arg("from"), pybind11::arg("to"));
         cl.def("swap", (void (easy3d::BasePropertyArray::*)(unsigned long, unsigned long)) &easy3d::BasePropertyArray::swap, "Let two elements swap their storage place.\n\nC++: easy3d::BasePropertyArray::swap(unsigned long, unsigned long) --> void", pybind11::arg("i0"), pybind11::arg("i1"));
         cl.def("copy", (void (easy3d::BasePropertyArray::*)(unsigned long, unsigned long)) &easy3d::BasePropertyArray::copy, "Let copy 'from' -> 'to'.\n\nC++: easy3d::BasePropertyArray::copy(unsigned long, unsigned long) --> void", pybind11::arg("from"), pybind11::arg("to"));
-        cl.def("clone", (class easy3d::BasePropertyArray * (easy3d::BasePropertyArray::*)() const) &easy3d::BasePropertyArray::clone, "Return a deep copy of self.\n\nC++: easy3d::BasePropertyArray::clone() const --> class easy3d::BasePropertyArray *", pybind11::return_value_policy::automatic);
-        cl.def("empty_clone", (class easy3d::BasePropertyArray * (easy3d::BasePropertyArray::*)() const) &easy3d::BasePropertyArray::empty_clone, "Return a empty copy of self.\n\nC++: easy3d::BasePropertyArray::empty_clone() const --> class easy3d::BasePropertyArray *", pybind11::return_value_policy::automatic);
+        cl.def("clone", (class std::unique_ptr<class easy3d::BasePropertyArray> (easy3d::BasePropertyArray::*)() const) &easy3d::BasePropertyArray::clone, "Return a deep copy of self.\n\nC++: easy3d::BasePropertyArray::clone() const --> class std::unique_ptr<class easy3d::BasePropertyArray>", pybind11::return_value_policy::automatic);
+        cl.def("empty_clone", (class std::unique_ptr<class easy3d::BasePropertyArray> (easy3d::BasePropertyArray::*)() const) &easy3d::BasePropertyArray::empty_clone, "Return a empty copy of self.\n\nC++: easy3d::BasePropertyArray::empty_clone() const --> class std::unique_ptr<class easy3d::BasePropertyArray>", pybind11::return_value_policy::automatic);
         cl.def("type", (const class std::type_info & (easy3d::BasePropertyArray::*)() const) &easy3d::BasePropertyArray::type, "Return the type_info of the property\n\nC++: easy3d::BasePropertyArray::type() const --> const class std::type_info &", pybind11::return_value_policy::automatic);
         cl.def("name", (const std::string & (easy3d::BasePropertyArray::*)() const) &easy3d::BasePropertyArray::name, "Return the name of the property\n\nC++: easy3d::BasePropertyArray::name() const --> const std::string &", pybind11::return_value_policy::automatic);
         cl.def("set_name", (void (easy3d::BasePropertyArray::*)(const std::string &)) &easy3d::BasePropertyArray::set_name, "Set the name of the property\n\nC++: easy3d::BasePropertyArray::set_name(const std::string &) --> void", pybind11::arg("n"));
@@ -749,7 +755,7 @@ void bind_easy3d_core_property(pybind11::module_& m)
     }
 
     { // easy3d::PropertyArray file:easy3d/core/property.h line:110
-        pybind11::class_<easy3d::PropertyArray<easy3d::Vec<3, float>>, std::shared_ptr<easy3d::PropertyArray<easy3d::Vec<3, float>>>, PyCallBack_easy3d_PropertyArray_easy3d_Vec_3_float_t, easy3d::BasePropertyArray> cl(m, "PropertyArray_easy3d_Vec_3_float_t", "");
+        pybind11::class_<easy3d::PropertyArray<easy3d::Vec<3, float>>, pybind11::smart_holder, PyCallBack_easy3d_PropertyArray_easy3d_Vec_3_float_t, easy3d::BasePropertyArray> cl(m, "PropertyArray_easy3d_Vec_3_float_t", "");
         cl.def( pybind11::init( [](const std::string & a0){ return new easy3d::PropertyArray<easy3d::Vec<3, float>>(a0); }, [](const std::string & a0){ return new PyCallBack_easy3d_PropertyArray_easy3d_Vec_3_float_t(a0); } ), "doc");
         cl.def( pybind11::init<const std::string &, class easy3d::Vec<3, float>>(), pybind11::arg("name"), pybind11::arg("t") );
 
@@ -764,12 +770,12 @@ void bind_easy3d_core_property(pybind11::module_& m)
         cl.def("shrink_to_fit", (void (easy3d::PropertyArray<easy3d::Vec<3, float>>::*)()) &easy3d::PropertyArray<easy3d::Vec<3, float>>::shrink_to_fit, "C++: easy3d::PropertyArray<easy3d::Vec<3, float>>::shrink_to_fit() --> void");
         cl.def("swap", (void (easy3d::PropertyArray<easy3d::Vec<3, float>>::*)(unsigned long, unsigned long)) &easy3d::PropertyArray<easy3d::Vec<3, float>>::swap, "C++: easy3d::PropertyArray<easy3d::Vec<3, float>>::swap(unsigned long, unsigned long) --> void", pybind11::arg("i0"), pybind11::arg("i1"));
         cl.def("copy", (void (easy3d::PropertyArray<easy3d::Vec<3, float>>::*)(unsigned long, unsigned long)) &easy3d::PropertyArray<easy3d::Vec<3, float>>::copy, "C++: easy3d::PropertyArray<easy3d::Vec<3, float>>::copy(unsigned long, unsigned long) --> void", pybind11::arg("from"), pybind11::arg("to"));
-        cl.def("clone", (class easy3d::BasePropertyArray * (easy3d::PropertyArray<easy3d::Vec<3, float>>::*)() const) &easy3d::PropertyArray<easy3d::Vec<3, float>>::clone, "C++: easy3d::PropertyArray<easy3d::Vec<3, float>>::clone() const --> class easy3d::BasePropertyArray *", pybind11::return_value_policy::automatic);
-        cl.def("empty_clone", (class easy3d::BasePropertyArray * (easy3d::PropertyArray<easy3d::Vec<3, float>>::*)() const) &easy3d::PropertyArray<easy3d::Vec<3, float>>::empty_clone, "C++: easy3d::PropertyArray<easy3d::Vec<3, float>>::empty_clone() const --> class easy3d::BasePropertyArray *", pybind11::return_value_policy::automatic);
+        cl.def("clone", (class std::unique_ptr<class easy3d::BasePropertyArray> (easy3d::PropertyArray<easy3d::Vec<3, float>>::*)() const) &easy3d::PropertyArray<easy3d::Vec<3, float>>::clone, "C++: easy3d::PropertyArray<easy3d::Vec<3, float>>::clone() const --> class std::unique_ptr<class easy3d::BasePropertyArray>", pybind11::return_value_policy::automatic);
+        cl.def("empty_clone", (class std::unique_ptr<class easy3d::BasePropertyArray> (easy3d::PropertyArray<easy3d::Vec<3, float>>::*)() const) &easy3d::PropertyArray<easy3d::Vec<3, float>>::empty_clone, "C++: easy3d::PropertyArray<easy3d::Vec<3, float>>::empty_clone() const --> class std::unique_ptr<class easy3d::BasePropertyArray>", pybind11::return_value_policy::automatic);
         cl.def("type", (const class std::type_info & (easy3d::PropertyArray<easy3d::Vec<3, float>>::*)() const) &easy3d::PropertyArray<easy3d::Vec<3, float>>::type, "C++: easy3d::PropertyArray<easy3d::Vec<3, float>>::type() const --> const class std::type_info &", pybind11::return_value_policy::automatic);
-        cl.def("data", (const class easy3d::Vec<3, float> * (easy3d::PropertyArray<easy3d::Vec<3, float>>::*)() const) &easy3d::PropertyArray<easy3d::Vec<3, float>>::data, "C++: easy3d::PropertyArray<easy3d::Vec<3, float>>::data() const --> const class easy3d::Vec<3, float> *", pybind11::return_value_policy::automatic);
-        cl.def("vector", (class std::vector<class easy3d::Vec<3, float> > & (easy3d::PropertyArray<easy3d::Vec<3, float>>::*)()) &easy3d::PropertyArray<easy3d::Vec<3, float>>::vector, "C++: easy3d::PropertyArray<easy3d::Vec<3, float>>::vector() --> class std::vector<class easy3d::Vec<3, float> > &", pybind11::return_value_policy::automatic);
-        cl.def("__getitem__", (class easy3d::Vec<3, float> & (easy3d::PropertyArray<easy3d::Vec<3, float>>::*)(size_t)) &easy3d::PropertyArray<easy3d::Vec<3, float>>::operator[], "C++: easy3d::PropertyArray<easy3d::Vec<3, float>>::operator[](size_t) --> class easy3d::Vec<3, float> &", pybind11::return_value_policy::automatic, pybind11::arg("_idx"));
+        cl.def("data", (const class easy3d::Vec<3, float> * (easy3d::PropertyArray<easy3d::Vec<3, float>>::*)() const) &easy3d::PropertyArray<easy3d::Vec<3, float>>::data, "C++: easy3d::PropertyArray<easy3d::Vec<3, float>>::data() const --> const class easy3d::Vec<3, float> *", pybind11::return_value_policy::reference_internal);
+        cl.def("vector", (class std::vector<class easy3d::Vec<3, float> > & (easy3d::PropertyArray<easy3d::Vec<3, float>>::*)()) &easy3d::PropertyArray<easy3d::Vec<3, float>>::vector, "C++: easy3d::PropertyArray<easy3d::Vec<3, float>>::vector() --> class std::vector<class easy3d::Vec<3, float> > &", pybind11::return_value_policy::reference_internal);
+        cl.def("__getitem__", (class easy3d::Vec<3, float> & (easy3d::PropertyArray<easy3d::Vec<3, float>>::*)(size_t)) &easy3d::PropertyArray<easy3d::Vec<3, float>>::operator[], "C++: easy3d::PropertyArray<easy3d::Vec<3, float>>::operator[](size_t) --> class easy3d::Vec<3, float> &", pybind11::return_value_policy::reference_internal, pybind11::arg("_idx"));
         cl.def("assign", (class easy3d::PropertyArray<class easy3d::Vec<3, float> > & (easy3d::PropertyArray<easy3d::Vec<3, float>>::*)(const class easy3d::PropertyArray<class easy3d::Vec<3, float> > &)) &easy3d::PropertyArray<easy3d::Vec<3, float>>::operator=, "C++: easy3d::PropertyArray<easy3d::Vec<3, float>>::operator=(const class easy3d::PropertyArray<class easy3d::Vec<3, float> > &) --> class easy3d::PropertyArray<class easy3d::Vec<3, float> > &", pybind11::return_value_policy::automatic, pybind11::arg(""));
         cl.def("reserve", (void (easy3d::BasePropertyArray::*)(unsigned long)) &easy3d::BasePropertyArray::reserve, "Reserve memory for n elements.\n\nC++: easy3d::BasePropertyArray::reserve(unsigned long) --> void", pybind11::arg("n"));
         cl.def("resize", (void (easy3d::BasePropertyArray::*)(unsigned long)) &easy3d::BasePropertyArray::resize, "Resize storage to hold n elements.\n\nC++: easy3d::BasePropertyArray::resize(unsigned long) --> void", pybind11::arg("n"));
@@ -780,8 +786,8 @@ void bind_easy3d_core_property(pybind11::module_& m)
         cl.def("transfer", (bool (easy3d::BasePropertyArray::*)(const class easy3d::BasePropertyArray &, std::size_t, std::size_t)) &easy3d::BasePropertyArray::transfer, "Copy the property[from] of  to this->property[to].\n\nC++: easy3d::BasePropertyArray::transfer(const class easy3d::BasePropertyArray &, std::size_t, std::size_t) --> bool", pybind11::arg("other"), pybind11::arg("from"), pybind11::arg("to"));
         cl.def("swap", (void (easy3d::BasePropertyArray::*)(unsigned long, unsigned long)) &easy3d::BasePropertyArray::swap, "Let two elements swap their storage place.\n\nC++: easy3d::BasePropertyArray::swap(unsigned long, unsigned long) --> void", pybind11::arg("i0"), pybind11::arg("i1"));
         cl.def("copy", (void (easy3d::BasePropertyArray::*)(unsigned long, unsigned long)) &easy3d::BasePropertyArray::copy, "Let copy 'from' -> 'to'.\n\nC++: easy3d::BasePropertyArray::copy(unsigned long, unsigned long) --> void", pybind11::arg("from"), pybind11::arg("to"));
-        cl.def("clone", (class easy3d::BasePropertyArray * (easy3d::BasePropertyArray::*)() const) &easy3d::BasePropertyArray::clone, "Return a deep copy of self.\n\nC++: easy3d::BasePropertyArray::clone() const --> class easy3d::BasePropertyArray *", pybind11::return_value_policy::automatic);
-        cl.def("empty_clone", (class easy3d::BasePropertyArray * (easy3d::BasePropertyArray::*)() const) &easy3d::BasePropertyArray::empty_clone, "Return a empty copy of self.\n\nC++: easy3d::BasePropertyArray::empty_clone() const --> class easy3d::BasePropertyArray *", pybind11::return_value_policy::automatic);
+        cl.def("clone", (class std::unique_ptr<class easy3d::BasePropertyArray> (easy3d::BasePropertyArray::*)() const) &easy3d::BasePropertyArray::clone, "Return a deep copy of self.\n\nC++: easy3d::BasePropertyArray::clone() const --> class std::unique_ptr<class easy3d::BasePropertyArray>", pybind11::return_value_policy::automatic);
+        cl.def("empty_clone", (class std::unique_ptr<class easy3d::BasePropertyArray> (easy3d::BasePropertyArray::*)() const) &easy3d::BasePropertyArray::empty_clone, "Return a empty copy of self.\n\nC++: easy3d::BasePropertyArray::empty_clone() const --> class std::unique_ptr<class easy3d::BasePropertyArray>", pybind11::return_value_policy::automatic);
         cl.def("type", (const class std::type_info & (easy3d::BasePropertyArray::*)() const) &easy3d::BasePropertyArray::type, "Return the type_info of the property\n\nC++: easy3d::BasePropertyArray::type() const --> const class std::type_info &", pybind11::return_value_policy::automatic);
         cl.def("name", (const std::string & (easy3d::BasePropertyArray::*)() const) &easy3d::BasePropertyArray::name, "Return the name of the property\n\nC++: easy3d::BasePropertyArray::name() const --> const std::string &", pybind11::return_value_policy::automatic);
         cl.def("set_name", (void (easy3d::BasePropertyArray::*)(const std::string &)) &easy3d::BasePropertyArray::set_name, "Set the name of the property\n\nC++: easy3d::BasePropertyArray::set_name(const std::string &) --> void", pybind11::arg("n"));
@@ -790,7 +796,7 @@ void bind_easy3d_core_property(pybind11::module_& m)
     }
 
     { // easy3d::PropertyArray file:easy3d/core/property.h line:110
-        pybind11::class_<easy3d::PropertyArray<bool>, std::shared_ptr<easy3d::PropertyArray<bool>>, PyCallBack_easy3d_PropertyArray_bool_t, easy3d::BasePropertyArray> cl(m, "PropertyArray_bool_t", "");
+        pybind11::class_<easy3d::PropertyArray<bool>, pybind11::smart_holder, PyCallBack_easy3d_PropertyArray_bool_t, easy3d::BasePropertyArray> cl(m, "PropertyArray_bool_t", "");
         cl.def( pybind11::init( [](const std::string & a0){ return new easy3d::PropertyArray<bool>(a0); }, [](const std::string & a0){ return new PyCallBack_easy3d_PropertyArray_bool_t(a0); } ), "doc");
         cl.def( pybind11::init<const std::string &, bool>(), pybind11::arg("name"), pybind11::arg("t") );
 
@@ -805,11 +811,11 @@ void bind_easy3d_core_property(pybind11::module_& m)
         cl.def("shrink_to_fit", (void (easy3d::PropertyArray<bool>::*)()) &easy3d::PropertyArray<bool>::shrink_to_fit, "C++: easy3d::PropertyArray<bool>::shrink_to_fit() --> void");
         cl.def("swap", (void (easy3d::PropertyArray<bool>::*)(unsigned long, unsigned long)) &easy3d::PropertyArray<bool>::swap, "C++: easy3d::PropertyArray<bool>::swap(unsigned long, unsigned long) --> void", pybind11::arg("i0"), pybind11::arg("i1"));
         cl.def("copy", (void (easy3d::PropertyArray<bool>::*)(unsigned long, unsigned long)) &easy3d::PropertyArray<bool>::copy, "C++: easy3d::PropertyArray<bool>::copy(unsigned long, unsigned long) --> void", pybind11::arg("from"), pybind11::arg("to"));
-        cl.def("clone", (class easy3d::BasePropertyArray * (easy3d::PropertyArray<bool>::*)() const) &easy3d::PropertyArray<bool>::clone, "C++: easy3d::PropertyArray<bool>::clone() const --> class easy3d::BasePropertyArray *", pybind11::return_value_policy::automatic);
-        cl.def("empty_clone", (class easy3d::BasePropertyArray * (easy3d::PropertyArray<bool>::*)() const) &easy3d::PropertyArray<bool>::empty_clone, "C++: easy3d::PropertyArray<bool>::empty_clone() const --> class easy3d::BasePropertyArray *", pybind11::return_value_policy::automatic);
+        cl.def("clone", (class std::unique_ptr<class easy3d::BasePropertyArray> (easy3d::PropertyArray<bool>::*)() const) &easy3d::PropertyArray<bool>::clone, "C++: easy3d::PropertyArray<bool>::clone() const --> class std::unique_ptr<class easy3d::BasePropertyArray>", pybind11::return_value_policy::automatic);
+        cl.def("empty_clone", (class std::unique_ptr<class easy3d::BasePropertyArray> (easy3d::PropertyArray<bool>::*)() const) &easy3d::PropertyArray<bool>::empty_clone, "C++: easy3d::PropertyArray<bool>::empty_clone() const --> class std::unique_ptr<class easy3d::BasePropertyArray>", pybind11::return_value_policy::automatic);
         cl.def("type", (const class std::type_info & (easy3d::PropertyArray<bool>::*)() const) &easy3d::PropertyArray<bool>::type, "C++: easy3d::PropertyArray<bool>::type() const --> const class std::type_info &", pybind11::return_value_policy::automatic);
-        cl.def("data", (const bool * (easy3d::PropertyArray<bool>::*)() const) &easy3d::PropertyArray<bool>::data, "C++: easy3d::PropertyArray<bool>::data() const --> const bool *", pybind11::return_value_policy::automatic);
-        cl.def("vector", (class std::vector<bool> & (easy3d::PropertyArray<bool>::*)()) &easy3d::PropertyArray<bool>::vector, "C++: easy3d::PropertyArray<bool>::vector() --> class std::vector<bool> &", pybind11::return_value_policy::automatic);
+        cl.def("data", (const bool * (easy3d::PropertyArray<bool>::*)() const) &easy3d::PropertyArray<bool>::data, "C++: easy3d::PropertyArray<bool>::data() const --> const bool *", pybind11::return_value_policy::reference_internal);
+        cl.def("vector", (class std::vector<bool> & (easy3d::PropertyArray<bool>::*)()) &easy3d::PropertyArray<bool>::vector, "C++: easy3d::PropertyArray<bool>::vector() --> class std::vector<bool> &", pybind11::return_value_policy::reference_internal);
         cl.def("assign", (class easy3d::PropertyArray<bool> & (easy3d::PropertyArray<bool>::*)(const class easy3d::PropertyArray<bool> &)) &easy3d::PropertyArray<bool>::operator=, "C++: easy3d::PropertyArray<bool>::operator=(const class easy3d::PropertyArray<bool> &) --> class easy3d::PropertyArray<bool> &", pybind11::return_value_policy::automatic, pybind11::arg(""));
         cl.def("reserve", (void (easy3d::BasePropertyArray::*)(unsigned long)) &easy3d::BasePropertyArray::reserve, "Reserve memory for n elements.\n\nC++: easy3d::BasePropertyArray::reserve(unsigned long) --> void", pybind11::arg("n"));
         cl.def("resize", (void (easy3d::BasePropertyArray::*)(unsigned long)) &easy3d::BasePropertyArray::resize, "Resize storage to hold n elements.\n\nC++: easy3d::BasePropertyArray::resize(unsigned long) --> void", pybind11::arg("n"));
@@ -820,8 +826,8 @@ void bind_easy3d_core_property(pybind11::module_& m)
         cl.def("transfer", (bool (easy3d::BasePropertyArray::*)(const class easy3d::BasePropertyArray &, std::size_t, std::size_t)) &easy3d::BasePropertyArray::transfer, "Copy the property[from] of  to this->property[to].\n\nC++: easy3d::BasePropertyArray::transfer(const class easy3d::BasePropertyArray &, std::size_t, std::size_t) --> bool", pybind11::arg("other"), pybind11::arg("from"), pybind11::arg("to"));
         cl.def("swap", (void (easy3d::BasePropertyArray::*)(unsigned long, unsigned long)) &easy3d::BasePropertyArray::swap, "Let two elements swap their storage place.\n\nC++: easy3d::BasePropertyArray::swap(unsigned long, unsigned long) --> void", pybind11::arg("i0"), pybind11::arg("i1"));
         cl.def("copy", (void (easy3d::BasePropertyArray::*)(unsigned long, unsigned long)) &easy3d::BasePropertyArray::copy, "Let copy 'from' -> 'to'.\n\nC++: easy3d::BasePropertyArray::copy(unsigned long, unsigned long) --> void", pybind11::arg("from"), pybind11::arg("to"));
-        cl.def("clone", (class easy3d::BasePropertyArray * (easy3d::BasePropertyArray::*)() const) &easy3d::BasePropertyArray::clone, "Return a deep copy of self.\n\nC++: easy3d::BasePropertyArray::clone() const --> class easy3d::BasePropertyArray *", pybind11::return_value_policy::automatic);
-        cl.def("empty_clone", (class easy3d::BasePropertyArray * (easy3d::BasePropertyArray::*)() const) &easy3d::BasePropertyArray::empty_clone, "Return a empty copy of self.\n\nC++: easy3d::BasePropertyArray::empty_clone() const --> class easy3d::BasePropertyArray *", pybind11::return_value_policy::automatic);
+        cl.def("clone", (class std::unique_ptr<class easy3d::BasePropertyArray> (easy3d::BasePropertyArray::*)() const) &easy3d::BasePropertyArray::clone, "Return a deep copy of self.\n\nC++: easy3d::BasePropertyArray::clone() const --> class std::unique_ptr<class easy3d::BasePropertyArray>", pybind11::return_value_policy::automatic);
+        cl.def("empty_clone", (class std::unique_ptr<class easy3d::BasePropertyArray> (easy3d::BasePropertyArray::*)() const) &easy3d::BasePropertyArray::empty_clone, "Return a empty copy of self.\n\nC++: easy3d::BasePropertyArray::empty_clone() const --> class std::unique_ptr<class easy3d::BasePropertyArray>", pybind11::return_value_policy::automatic);
         cl.def("type", (const class std::type_info & (easy3d::BasePropertyArray::*)() const) &easy3d::BasePropertyArray::type, "Return the type_info of the property\n\nC++: easy3d::BasePropertyArray::type() const --> const class std::type_info &", pybind11::return_value_policy::automatic);
         cl.def("name", (const std::string & (easy3d::BasePropertyArray::*)() const) &easy3d::BasePropertyArray::name, "Return the name of the property\n\nC++: easy3d::BasePropertyArray::name() const --> const std::string &", pybind11::return_value_policy::automatic);
         cl.def("set_name", (void (easy3d::BasePropertyArray::*)(const std::string &)) &easy3d::BasePropertyArray::set_name, "Set the name of the property\n\nC++: easy3d::BasePropertyArray::set_name(const std::string &) --> void", pybind11::arg("n"));

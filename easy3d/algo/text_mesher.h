@@ -28,6 +28,7 @@
 #ifndef EASY3D_ALGO_TEXT_MESHER_H
 #define EASY3D_ALGO_TEXT_MESHER_H
 
+#include <memory>
 #include <string>
 
 #include <easy3d/core/types.h>
@@ -69,9 +70,9 @@ namespace easy3d {
          * \param font_size The size of the font.
          * \param height The height (in the Z direction) of the 3D model.
          * \param collision_free If true, the final mesh will be free of intersections between characters.
-         * \return The generated triangular surface mesh.
+         * \return Shared ownership of the generated triangular surface mesh, or nullptr on failure.
          */
-        SurfaceMesh *
+        std::shared_ptr<SurfaceMesh>
         generate(const std::string &text, float x, float y, int font_size, float height, bool collision_free = false);
 
         /**

@@ -37,7 +37,7 @@ Texture::Texture() : wrap_mode_(CLAMP_TO_EDGE), filter_mode_(LINEAR) {
     sizes_[0] = sizes_[1] = sizes_[2] = 0;
 }
 Texture::~Texture() = default;
-Texture* Texture::create(const std::vector<unsigned char>& data, int width, int height, int comp,
+std::shared_ptr<Texture> Texture::create(const std::vector<unsigned char>& data, int width, int height, int comp,
                          WrapMode wrap, FilterMode filter) {
     if (width <= 0 || height <= 0 || comp < 1 || comp > 4 ||
         uint64_t(width)*height > std::numeric_limits<size_t>::max()/unsigned(comp) ||
@@ -55,13 +55,13 @@ Texture* Texture::create(const std::vector<unsigned char>& data, int width, int 
     texture->pixels_ = pixels;
     texture->sizes_[0] = width; texture->sizes_[1] = height; texture->sizes_[2] = comp;
     texture->wrap_mode_ = wrap; texture->filter_mode_ = filter;
-    return texture.release();
+    return std::shared_ptr<Texture>(std::move(texture));
 }
-Texture* Texture::create(const std::string& file, WrapMode wrap, FilterMode filter) {
+std::shared_ptr<Texture> Texture::create(const std::string& file, WrapMode wrap, FilterMode filter) {
     int width=0,height=0,comp=0;
     std::vector<unsigned char> data;
     if (!ImageIO::load(file,data,width,height,comp,0,true) || data.empty()) return nullptr;
-    auto* texture = create(data,width,height,comp,wrap,filter);
+    auto texture = create(data,width,height,comp,wrap,filter);
     if (texture) texture->name_ = file;
     return texture;
 }

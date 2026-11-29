@@ -124,11 +124,12 @@
     - [x] Add or update regressions for overlay ordering, corner-axis depth/placement, DPI, snapshots, and MultiViewer cells.
     - [x] Compare both backends against the pre-change rendering baseline and run both complete test suites. All 23 artifacts are byte-identical; Vulkan 155/155 and OpenGL 127/127 passed after complete builds of both backend trees.
 
-  - [ ] Modernize the remaining raw-pointer ownership and return APIs; the raw-pointer `add_model`/`add_drawable` ownership-transfer overloads were already removed in the 3.0 preview.
-    - [ ] Audit remaining raw-pointer ownership/return APIs, including `SurfaceMeshIO`, `PolyMeshIO`, `GraphIO`, `PointCloudIO`, `ImageIO`, and their callers.
-    - [ ] Decide and document which APIs should return `shared_ptr` and which should retain non-owning observers.
-    - [ ] Migrate declarations, definitions, callers, Python bindings, tests, and documentation together.
-    - [ ] Validate ownership/lifetime behavior and run both complete backend suites.
+  - [x] Modernize the remaining raw-pointer ownership and return APIs; the raw-pointer `add_model`/`add_drawable` ownership-transfer overloads were already removed in the 3.0 preview.
+    - [x] Audit remaining raw-pointer ownership/return APIs, including `SurfaceMeshIO`, `PolyMeshIO`, `GraphIO`, `PointCloudIO`, `ImageIO`, and their callers.
+    - [x] Decide and document which APIs should return `shared_ptr` and which should retain non-owning observers.
+    - [x] Migrate declarations, definitions, callers, Python bindings, tests, and documentation together.
+    - [x] Validate ownership/lifetime behavior and run both complete backend suites. Vulkan 155/155 and OpenGL 127/127 passed after complete builds of both backend trees.
+
   - [ ] Implement CloudExpert, adapting Potree for huge point-cloud visualization and editing.
     - [ ] Define the application scope, architecture, and Easy3D/Potree integration boundary.
     - [ ] Implement huge point-cloud rendering and level-of-detail handling.

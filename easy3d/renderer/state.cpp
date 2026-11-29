@@ -152,14 +152,14 @@ namespace easy3d {
 
     Texture* State::create_color_texture() {
         const std::string file = resource::directory()+"/textures/checkerboard.png";
-        auto* texture = TextureManager::request(file,Texture::REPEAT);
+        auto texture = TextureManager::request(file,Texture::REPEAT);
         if (!texture) throw std::runtime_error("could not load default texture: "+file);
-        return texture;
+        return texture.get();
     }
     Texture* State::create_scalar_texture() {
         const std::string file = resource::directory()+"/colormaps/default.png";
-        auto* texture = TextureManager::request(file);
+        auto texture = TextureManager::request(file);
         if (!texture) throw std::runtime_error("could not load default colormap: "+file);
-        return texture;
+        return texture.get();
     }
 }

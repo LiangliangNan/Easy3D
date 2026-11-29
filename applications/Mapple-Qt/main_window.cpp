@@ -538,25 +538,23 @@ std::shared_ptr<Model> MainWindow::open(const std::string& file_name) {
 
     std::shared_ptr<Model> model;
     if ((ext == "ply" && is_ply_mesh) || ext == "obj" || ext == "off" || ext == "stl" || ext == "sm" || ext == "geojson" || ext == "trilist") { // mesh
-        model.reset(SurfaceMeshIO::load(file_name));
+        model = SurfaceMeshIO::load(file_name);
     }
     else if (ext == "ply" && io::PlyReader::num_instances(file_name, "edge") > 0) {
-        model.reset(GraphIO::load(file_name));
+        model = GraphIO::load(file_name);
     } else if (ext == "plm" || ext == "pm" || ext == "mesh") {
-        model.reset(PolyMeshIO::load(file_name));
+        model = PolyMeshIO::load(file_name);
     }
     else { // point cloud
         if (ext == "ptx") {
             io::PointCloudIO_ptx serializer(file_name);
-            std::shared_ptr<PointCloud> cloud(serializer.load_next());
-            while (cloud) {
+            for (auto cloud = serializer.load_next(); cloud; cloud = serializer.load_next()) {
                 viewer_->addModel(cloud);
                 ui->treeWidgetModels->addModel(cloud.get(), true);
-                cloud.reset(serializer.load_next());
             }
         }
         else
-            model.reset(PointCloudIO::load(file_name));
+            model = PointCloudIO::load(file_name);
     }
 
     if (model) {

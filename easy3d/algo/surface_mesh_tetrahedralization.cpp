@@ -26,7 +26,7 @@ namespace easy3d {
     }
 
 
-    PolyMesh *SurfaceMeshTetrehedralization::apply(SurfaceMesh *mesh) {
+    std::shared_ptr<PolyMesh> SurfaceMeshTetrehedralization::apply(SurfaceMesh *mesh) {
         if (!mesh) {
             LOG(WARNING) << "input mesh is nullptr";
             return nullptr;
@@ -42,7 +42,7 @@ namespace easy3d {
         StopWatch w;
         LOG(INFO) << "tetrahedralizing...";
 
-        auto *tetgen_args = new tetgenbehavior;
+        std::unique_ptr<tetgenbehavior> tetgen_args(new tetgenbehavior);
         // Create tetgen argument string from options.
         if (command_line_.empty()) {
             std::ostringstream s;
@@ -86,22 +86,22 @@ namespace easy3d {
             tetgen_args->parse_commandline(const_cast<char *>(command_line_.c_str()));
         }
 
-        tetgenio *tetgen_surface = to_tetgen_surface(mesh);
-        auto *tetgen_volume = new tetgenio;
+        std::unique_ptr<tetgenio> tetgen_surface = to_tetgen_surface(mesh);
+        std::unique_ptr<tetgenio> tetgen_volume(new tetgenio);
 
         try {
-            ::tetrahedralize(tetgen_args, tetgen_surface, tetgen_volume);
+            ::tetrahedralize(tetgen_args.get(), tetgen_surface.get(), tetgen_volume.get());
         } catch (...) {
             LOG(ERROR) << "tetgen encountered an error, relaunching in diagnose mode";
             tetgen_args->parse_commandline(const_cast<char *>("pd"));
             try {
-                ::tetrahedralize(tetgen_args, tetgen_surface, tetgen_volume);
+                ::tetrahedralize(tetgen_args.get(), tetgen_surface.get(), tetgen_volume.get());
             } catch (const std::exception& e) {
                 LOG(ERROR) << e.what() << " Result may not be valid.";
             }
         }
 
-        PolyMesh *result = to_easy3d_poly_mesh(tetgen_volume);
+        auto result = to_easy3d_poly_mesh(tetgen_volume.get());
 
         if (result) {
             LOG(INFO) << "done. "
@@ -113,16 +113,12 @@ namespace easy3d {
         } else
             LOG(WARNING) << "tetrehedralization failed. " << w.time_string();
 
-        delete tetgen_args;
-        delete tetgen_surface;
-        delete tetgen_volume;
-
         return result;
     }
 
 
-    tetgenio *SurfaceMeshTetrehedralization::to_tetgen_surface(SurfaceMesh *mesh) const{
-        auto *tetgen_surface = new tetgenio;
+    std::unique_ptr<tetgenio> SurfaceMeshTetrehedralization::to_tetgen_surface(SurfaceMesh *mesh) const {
+        std::unique_ptr<tetgenio> tetgen_surface(new tetgenio);
         tetgen_surface->initialize();
 
         tetgen_surface->firstnumber = 0;
@@ -159,11 +155,11 @@ namespace easy3d {
     }
 
 
-    PolyMesh *SurfaceMeshTetrehedralization::to_easy3d_poly_mesh(tetgenio *volume) const {
+    std::shared_ptr<PolyMesh> SurfaceMeshTetrehedralization::to_easy3d_poly_mesh(tetgenio *volume) const {
         if (volume->numberofpoints <= 0 || volume->numberoftetrahedra <= 0)
             return nullptr;
 
-        auto mesh = new PolyMesh;
+        auto mesh = std::make_shared<PolyMesh>();
 
         PolyMesh::CellProperty<double> region;
         if (tag_regions_)

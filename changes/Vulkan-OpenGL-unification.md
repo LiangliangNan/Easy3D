@@ -2497,3 +2497,51 @@ Final serial CTest validation passed **155/155 Vulkan tests** and **127/127
 OpenGL tests** after complete all-target builds of both `build/` and
 `build-opengl/`. The restored version header is clean in Git, and
 `git diff --check` passes.
+
+## 8.35 Explicit ownership in factory returns
+
+Implementation date: 2026-11-29.
+
+The ownership audit separates factories that transfer a new object from APIs
+that observe an object owned elsewhere:
+
+| API family | Return/parameter contract |
+|---|---|
+| `SurfaceMeshIO::load`, `PolyMeshIO::load`, `GraphIO::load`, `PointCloudIO::load`, `PointCloudIO_ptx::load_next` | Return `std::shared_ptr` of a new model; return null on the existing failure paths. |
+| `Texture::create`, all `TextureManager::request` overloads | Return `std::shared_ptr<Texture>`; cache hits return shared handles. Null retains the existing creation/load-failure meaning. |
+| `SurfaceMeshSampler::apply`, `PoissonReconstruction::apply`/`trim`, `SurfaceMeshTetrehedralization::apply`, `SurfaceMeshComponent::to_mesh`, owning `TextMesher::generate`, owning `extrude(contours, height)` | Return `std::shared_ptr` of the newly created result; null retains the existing failure/cancellation meaning. Destination-taking algorithm overloads remain borrowed raw-pointer APIs. |
+| `BasePropertyArray::clone`, `empty_clone` | Return `std::unique_ptr` because each call creates exactly one new property array. |
+| Format-specific loaders with caller-provided destinations, format-specific savers, and `ImageIO` | Retain borrowed/const raw pointers and owning vectors; no signature change. |
+| `add_model`, `add_drawable`, `current_model`, drawable/renderer/manipulator getters, `delete_model`, `delete_drawable`, picker results, and `Drawable::model()` | Retain raw non-owning observers; accepting `shared_ptr` does not imply returning one. |
+| `Drawable::model_`, `Property`, property data, element iterators/circulators | Retain borrowed storage/back-references. A `shared_ptr<Model>` back-reference would cycle through `Model`/`Renderer`/`Drawable`. |
+
+The 3.0 preview removes the old owning raw-pointer factory signatures rather
+than adding forwarding overloads. `std::shared_ptr` is used for public model
+factories because host scene storage and ordinary retained-model use already
+share ownership. Failed and empty loads still return null. Property-container
+copy operations release their `unique_ptr` clones into existing sole-owner
+storage. `PointCloudIO_ptx` uses `unique_ptr` for its stream resources and is no
+longer implicitly copyable or assignable. `TextureManager::release()` and
+`terminate()` release manager-held references; independently retained texture
+handles keep their textures alive. Internal sole-owner resources use `unique_ptr`
+with C++11-compatible construction.
+
+C++ callers use `auto` or an explicit smart pointer; call `.get()` only when an
+API explicitly borrows the object. Python binds the actual smart-pointer factory
+results directly and uses explicit reference policies for borrowed observers.
+Property-array bindings use `pybind11::smart_holder` with exclusive ownership so
+`unique_ptr<BasePropertyArray>` results and Python overrides can transfer derived
+instances safely. Borrowed property-array views, data, vectors, and class-valued
+element views use `reference_internal` to preserve their borrowed lifetime. Model factories and
+host collections use shared holders. Host collection getters return shared-handle
+vectors; `current_model()` remains a borrowed raw observer. Format loaders retain
+their caller-owned destination and non-transactional failure behavior.
+
+Validation covers failed loads, shared retained-handle lifetime, exclusive
+property clones and Python overrides, texture cache release, PTX shared lifetime
+and non-copyability, borrowed Python property views, and Viewer/OffScreen virtual
+dispatch. Both approved trees passed complete all-target builds and focused
+Python ownership regressions. Final serial CTest runs passed **Vulkan 155/155 in
+209.21 seconds** and **OpenGL 127/127 in 136.00 seconds**. All 443 Python files
+parsed with Python's `ast` module, and `git diff --check` was clean. No rendering
+assertions were changed. No commit, push, or CI modification was made.

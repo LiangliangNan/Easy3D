@@ -28,6 +28,7 @@
 #include <vector>
 #include <string>
 #include <algorithm>
+#include <memory>
 #include <typeinfo>
 #include <cassert>
 
@@ -108,15 +109,15 @@ namespace easy3d {
 
         /**
          * \brief Returns a deep copy of the property array.
-         * \return A pointer to the deep copy of the property array.
+         * \return Exclusive ownership of a deep copy of the property array.
          */
-        virtual BasePropertyArray* clone() const = 0;
+        virtual std::unique_ptr<BasePropertyArray> clone() const = 0;
 
         /**
          * \brief Returns an empty copy of the property array.
-         * \return A pointer to the empty copy of the property array.
+         * \return Exclusive ownership of an empty copy of the property array.
          */
-        virtual BasePropertyArray* empty_clone() const = 0;
+        virtual std::unique_ptr<BasePropertyArray> empty_clone() const = 0;
 
         /**
          * \brief Returns the type information of the property.
@@ -239,17 +240,16 @@ namespace easy3d {
             data_[to]=data_[from];
         }
 
-        BasePropertyArray* clone() const override
+        std::unique_ptr<BasePropertyArray> clone() const override
         {
-            auto p = new PropertyArray<T>(name_, value_);
+            std::unique_ptr<PropertyArray<T>> p(new PropertyArray<T>(name_, value_));
             p->data_ = data_;
             return p;
         }
 
-        BasePropertyArray* empty_clone() const override
+        std::unique_ptr<BasePropertyArray> empty_clone() const override
         {
-            auto p = new PropertyArray<T>(this->name_, this->value_);
-            return p;
+            return std::unique_ptr<BasePropertyArray>(new PropertyArray<T>(this->name_, this->value_));
         }
 
         const std::type_info& type() const override { return typeid(T); }
@@ -337,7 +337,7 @@ namespace easy3d {
     public:
         /**
          * \brief Constructor.
-         * \param p A pointer to the property array.
+         * \param p A borrowed pointer to a property array owned by a property container.
          */
         explicit Property(PropertyArray<T> *p = nullptr) : parray_(p) {}
 
@@ -495,7 +495,7 @@ namespace easy3d {
                 parrays_.resize(_rhs.n_properties());
                 size_ = _rhs.size();
                 for (size_t i=0; i<parrays_.size(); ++i)
-                    parrays_[i] = _rhs.parrays_[i]->clone();
+                    parrays_[i] = _rhs.parrays_[i]->clone().release();
             }
             return *this;
         }
@@ -535,7 +535,7 @@ namespace easy3d {
                 if (property_already_exists)
                     continue;
 
-                parrays_.push_back(rpa->empty_clone());
+                parrays_.push_back(rpa->empty_clone().release());
                 parrays_.back()->resize(size_);
             }
         }

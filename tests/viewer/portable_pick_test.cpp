@@ -151,7 +151,7 @@ void sphere_snapshots(Viewer& v) {
     auto points=std::make_shared<PointsDrawable>("snapshot sphere");
     points->set_point_size(40);points->set_impostor_type(PointsDrawable::SPHERE);
     points->set_lighting(false);points->update_texcoord_buffer({vec2(.5f)});v.add_drawable(points);
-    std::unique_ptr<Texture> texture(Texture::create({255,0,0,255},1,1,4));
+    auto texture=Texture::create({255,0,0,255},1,1,4);
     require(bool(texture),"sphere texture creation failed");
     for (auto projection:{Camera::PERSPECTIVE,Camera::ORTHOGRAPHIC}) {
         v.camera()->set_type(projection);v.camera()->set_scene_bounding_box(vec3(-1),vec3(1));v.camera()->show_entire_scene();
