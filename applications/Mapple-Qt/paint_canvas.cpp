@@ -47,6 +47,7 @@
 #include <easy3d/renderer/drawable_triangles.h>
 #include <easy3d/renderer/drawable_renderer.h>
 #include <easy3d/renderer/render_device.h>
+#include <easy3d/renderer/backends/opengl/opengl_util.h>
 #include <easy3d/renderer/render_settings.h>
 #include <easy3d/renderer/renderer.h>
 #include <easy3d/renderer/shape.h>
@@ -90,21 +91,26 @@ namespace {
     public:
         explicit CurrentContextGuard(QOpenGLWidget *widget)
             : widget_(widget), previous_(QOpenGLContext::currentContext()),
+              previous_surface_(previous_ ? previous_->surface() : nullptr),
               acquired_(previous_ != widget_->context()) {
-            if (acquired_ && !widget_->makeCurrent())
-                throw std::runtime_error("could not make the Qt OpenGL context current");
+            if (acquired_) {
+                widget_->makeCurrent();
+                if (QOpenGLContext::currentContext() != widget_->context())
+                    throw std::runtime_error("could not make the Qt OpenGL context current");
+            }
         }
 
         ~CurrentContextGuard() {
             if (acquired_)
                 widget_->doneCurrent();
-            if (previous_ && QOpenGLContext::currentContext() != previous_)
-                previous_->makeCurrent();
+            if (previous_ && previous_surface_ && QOpenGLContext::currentContext() != previous_)
+                previous_->makeCurrent(previous_surface_);
         }
 
     private:
         QOpenGLWidget *widget_;
         QOpenGLContext *previous_;
+        QSurface *previous_surface_;
         bool acquired_;
     };
 
@@ -373,6 +379,13 @@ void PaintCanvas::init() {
 void PaintCanvas::initializeGL() {
     QOpenGLWidget::initializeGL();
     initializeOpenGLFunctions();
+
+    // Qt initializes QOpenGLFunctions for this widget, but Easy3D's OpenGL
+    // backend uses GLEW's global function pointers. Load them while the
+    // widget's context is current; otherwise the first device render calls a
+    // null function pointer.
+    if (!OpenglUtil::init())
+        throw std::runtime_error("failed to load OpenGL functions for Easy3D");
 
     if (!hasOpenGLFeature(QOpenGLFunctions::Multisample))
         throw std::runtime_error("Multisample not supported on this machine!!! Mapple may not run properly");
@@ -1367,10 +1380,13 @@ void PaintCanvas::appendCornerAxes(std::vector<graphics::DrawCommand> &commands,
     command.normal_matrix = mat3(view);
     command.model = view;
     command.eye = vec3(0);
-    command.light = normalize(transform::normal_matrix(inverse(camera_->model_view_matrix())) *
-                              vec3(setting::light_position));
+    // The HUD is shaded in view space: model/normal_matrix are the view matrix and
+    // setting::light_position is already a view-space direction. Transforming it to
+    // world space made the lit side depend on the camera orientation.
+    command.light = vec3(setting::light_position);
     command.lighting = true;
     command.lighting_two_sides = false;
+    command.distinct_back_color = false;
     command.ambient = setting::material_ambient;
     command.specular = setting::material_specular;
     command.shininess = setting::material_shininess;
@@ -1811,10 +1827,12 @@ void PaintCanvas::restoreState(std::istream &input) {
                     if (Qt::WindowState(state) == Qt::WindowNoState) {
                         int w = 0, h = 0, x = 0, y = 0;
                         in.get_line();
-                        if (in >> dummy >> w >> h && w > 0 && h > 0)
+                        in >> dummy >> w >> h;
+                        if (!in.fail() && w > 0 && h > 0)
                             window()->resize(w, h);
                         in.get_line();
-                        if (in >> dummy >> x >> y)
+                        in >> dummy >> x >> y;
+                        if (!in.fail())
                             window()->move(QPoint(x, y));
                         camera()->set_screen_width_and_height(this->width(), this->height());
                     }

@@ -98,10 +98,12 @@ void main() { fragment = texture(image, texcoord); })");
             return false;
         }
         vertex_array_->bind();
+        vertex_buffer_->bind();
         program_->bind();
         program_->enableAttributeArray(0);
         program_->setAttributeBuffer(0, GL_FLOAT, 0, 2, 0);
         program_->release();
+        vertex_buffer_->release();
         vertex_array_->release();
         return true;
     }

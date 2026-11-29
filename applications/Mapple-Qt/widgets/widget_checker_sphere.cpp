@@ -185,6 +185,7 @@ void WidgetCheckerSphere::createSpheres() {
     checkerSphere_->update_color_buffer(colors);
     checkerSphere_->set_property_coloring(State::VERTEX);
     checkerSphere_->set_lighting(true);
+    checkerSphere_->set_smooth_shading(true);
 
     // light
     vertices.clear();
@@ -197,6 +198,7 @@ void WidgetCheckerSphere::createSpheres() {
     lightSphere_->update_color_buffer(colors);
     lightSphere_->set_property_coloring(State::VERTEX);
     lightSphere_->set_lighting(true);
+    lightSphere_->set_smooth_shading(true);
 }
 
 
@@ -207,13 +209,21 @@ void WidgetCheckerSphere::paintGL() {
     GLint viewport[4];
     glGetIntegerv(GL_VIEWPORT, viewport);
     std::vector<graphics::DrawCommand> commands;
-    commands.push_back(drawable_renderer_->command(checkerSphere_, 0, *camera_, {}));
+    auto checker = drawable_renderer_->command(checkerSphere_, 0, *camera_, {});
     auto light = drawable_renderer_->command(lightSphere_, 1, *camera_, {});
+    // This widget uses an orthographic camera. The shading shader derives its view
+    // direction from eye - position, which is only correct for a finite perspective
+    // eye; near the silhouette it misclassifies front faces as back faces. Use a
+    // distant eye on the viewing axis so the view direction is effectively constant.
+    const vec3 eye = camera_->position() - 1000.0f * camera_->view_direction();
+    checker.eye = eye;
+    light.eye = eye;
     const mat4 manip = mat4::translation(lightPos_.xyz());
     light.model = manip;
     light.model_view = camera_->model_view_matrix() * manip;
     light.model_view_projection = camera_->model_view_projection_matrix() * manip;
     light.normal_matrix = mat3::identity();
+    commands.push_back(std::move(checker));
     commands.push_back(std::move(light));
 
     GLint samples = 1;
