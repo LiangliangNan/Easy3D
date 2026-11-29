@@ -2134,9 +2134,9 @@ closed: `Viewer` has a backend-neutral opaque `Impl`, ordinary public headers an
 contain no backend-layout macro, and installed consumers verify `device().backend()` at runtime. The
 installed Vulkan `backends/vulkan/surface.h` intentionally remains an explicit advanced-interop
 exception requiring native Vulkan headers; ordinary clients do not include it. Gates 5 and 6 remain
-open: no published migration guide/release notes name this removal, and no complete 2.8.x deprecation
-release has shipped. The hosted CI rerun remains pending approval. These are release gates, not local
-build or test failures.
+open: the migration guide and downstream preview notes are prepared but not published, and no complete
+2.8.x deprecation release has shipped. Hosted run `#118` passed all six jobs; see section 8.33.
+These are release gates, not local build or test failures.
 
 ### 8.28 Independent 3.0-preview audit and corrective validation
 
@@ -2315,8 +2315,8 @@ as `struct` but defined as `class`; the forward declaration now matches the defi
 test-only portability fixes; no production API or CI workflow changed. Both approved trees rebuilt,
 and the five affected regressions passed on each backend (`opengl.devicecontract`,
 `opengl.rendersettings`, `opengl.rendersettingseffects`, `opengl.portableselection`,
-`gui.scenepicker`, and their Vulkan counterparts). A hosted Windows rerun is still required to
-confirm the MSVC fix.
+`gui.scenepicker`, and their Vulkan counterparts). Hosted run `#118` subsequently confirmed
+the MSVC fix; see section 8.33.
 
 ### 8.31 Milestone 7 Python, tutorials, and migration documentation
 
@@ -2392,6 +2392,48 @@ The audit found no `EASY3D_HAS_VULKAN` under `easy3d/**/*.h`. `graphics::backend
 - Fresh isolated 3.0.0 packages installed into `/tmp/easy3d-pimpl-vulkan.EItAs4` and `/tmp/easy3d-pimpl-opengl.5caCth`. Their offscreen consumers passed; the Vulkan native and public Viewer consumers also passed.
 - A program including only the installed `viewer.h` reported identical record layout for both packages: Vulkan `sizeof(Viewer) = 560`, `alignof(Viewer) = 8`; OpenGL `sizeof(Viewer) = 560`, `alignof(Viewer) = 8`.
 - Public-header macro scan, focused Viewer/OffScreen/MultiViewer/capture regressions, and the Python smoke coverage in both complete suites passed. The common resize hook is protected and virtual; no public virtual method was added.
-- `git diff --check` passed. Hosted CI, Windows installed consumers, and the separate release gates remain outside this local validation.
+- `git diff --check` passed. Hosted CI and Windows installed consumers were outside this local validation at the time; hosted run `#118` later passed the complete matrix, as recorded in section 8.33.
 
 The duplicated corner-axis/HUD assembly noted in the tracker remains a separate convergence task; this change deliberately confines itself to ownership and layout rather than refactoring frame assembly.
+
+### 8.33 Python tutorial and downstream release-note follow-up
+
+Implementation date: 2026-11-29. The Python tutorial audit found no remaining
+deleted API calls. Two new offscreen examples,
+[`tutorial_209_render_settings.py`](../python/tutorials/tutorial_209_render_settings.py)
+and [`tutorial_210_render_device.py`](../python/tutorials/tutorial_210_render_device.py),
+demonstrate portable `RenderSettings`, `FrameImage`, CPU `Geometry`,
+`DrawCommand`, `RenderDevice`, ID queries, and color-only readback. Tutorial 205
+now writes only to a writable temporary directory; tutorials 203/209/210 describe
+CPU updates and independent array storage without implying immediate native
+uploads.
+
+The audit also corrected migration-facing wording: `PointData` consumes
+caller/host-provided CPU snapshots rather than native OpenGL buffers; the
+`OffScreen` headers no longer mention deleted raw-pointer ownership-transfer
+overloads; and Python `add_model`/`add_drawable` docstrings describe shared Python
+ownership rather than raw pointers. The Python README links the tutorials and
+uses the 3.0.0 wheel name.
+
+[`20261129_release_3.0.0.md`](20261129_release_3.0.0.md) is the downstream-facing
+preview note. It records the rebuild/ABI requirement, removed APIs and exact
+replacement families, Python naming differences, behavioral changes, runtime
+requirements, capability fallbacks, and validation limits. It explicitly says
+the preview is not a stable release and does not close the 2.8.x deprecation-release
+gate. Publication remains a release task.
+
+Validation after these edits: both all-target builds succeeded; tutorials 205,
+209, and 210 and `python.rendering` passed against both Python modules. The
+low-level tutorial checked object/primitive IDs and empty color-only depth/ID
+arrays on each backend. The complete local suites remain the results recorded in
+section 8.32; these follow-up changes are documentation, tutorial code, and binding
+docstrings only.
+
+**Hosted validation (2026-11-29).** [Run `#118`](https://github.com/LiangliangNan/Easy3D/actions/runs/46296004138)
+on commit `9b6b145` passed all six jobs: Vulkan and OpenGL on Windows, macOS,
+and Ubuntu. This confirms the Windows/MSVC `DeviceCapabilitiesA` and
+`TestWindowAccess` fixes, Mesa/lavapipe OIT behavior, display-less test selection,
+package installation, Windows installed consumers, Python smoke tests, SPIR-V
+validation, and image-diff parity. The workflow installs NumPy on all three
+platforms, and every Python smoke test passed. No platform failure remains from
+this matrix. The run validates `9b6b145`; later release candidates must rerun CI.

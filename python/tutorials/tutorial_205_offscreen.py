@@ -14,7 +14,10 @@ The script includes steps for changing the camera position to get different view
 # a local build directory. For building and installing Python bindings of Easy3D,
 # please refer to: https://github.com/LiangliangNan/Easy3D/blob/main/README.md
 # -------------------------------------------------------------------------------
+from pathlib import Path
 import sys
+import tempfile
+
 sys.path.append("../../cmake-build-release/lib/python")  # Update this path to point to your Easy3D build directory.
 
 # -------------------------------------------------------------------------------
@@ -42,10 +45,12 @@ renderer = easy3d.OffScreen()
 # Add the model to the renderer.
 model = renderer.add_model(file_name)
 
-# Render the model to a PNG file.
-image_file = file_name + "_1.png"
-renderer.render(image_file)
-print("image saved to " + image_file)
+# Render the model to a writable temporary directory.
+output_directory = Path(tempfile.mkdtemp(prefix="easy3d_offscreen_"))
+image_file = output_directory / "bunny_1.png"
+if not renderer.render(str(image_file)):
+    raise RuntimeError("Offscreen rendering failed")
+print("image saved to", image_file)
 
 # -------------------------------------------------------------------------------
 # Modifying Camera Position
@@ -61,6 +66,7 @@ pos = camera.position() + easy3d.vec3(0.2, 0.2, 0.2)
 camera.set_position(pos)
 
 # Render the model again with the new camera position.
-image_file = file_name + "_2.png"
-renderer.render(image_file)
-print("image saved to " + image_file)
+image_file = output_directory / "bunny_2.png"
+if not renderer.render(str(image_file)):
+    raise RuntimeError("Offscreen rendering failed")
+print("image saved to", image_file)

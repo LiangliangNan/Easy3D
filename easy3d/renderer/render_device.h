@@ -44,10 +44,10 @@ namespace easy3d {
 
         /**
          * \brief Immutable point positions in draw order, mapped to original source slots.
-         * \details Both backend adapters consume CPU-backed snapshots. OpenGL creates
-         * them by reading the drawable's native vertex buffer; deleted or otherwise
-         * nonfinite positions are retained and skipped during selection. Devices cache
-         * the position resource independently of vertex attributes and transforms.
+         * \details Both backend adapters consume CPU-backed snapshots supplied by the
+         * caller or host. Deleted or otherwise nonfinite positions are retained and
+         * skipped during selection. Devices cache the position resource independently
+         * of vertex attributes and transforms.
          */
         class PointData {
         public:

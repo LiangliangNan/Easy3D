@@ -27,7 +27,11 @@ viewer tests for Vulkan. The final local serial runs on 2026-11-29 passed the fu
 inventories: OpenGL **126/126 in 119.35 seconds** and Vulkan **155/155 in 224.86
 seconds**. Fresh isolated 3.0.0 packages and their installed consumers passed on
 both backends, as did `Tutorial_313_RenderDevice`. These are local macOS/arm64
-results, not a hosted Linux/Windows CI result.
+results, not a hosted Linux/Windows CI result. Hosted
+[run #118](https://github.com/LiangliangNan/Easy3D/actions/runs/46296004138)
+on `9b6b145` subsequently passed all six Linux/Windows/macOS backend jobs,
+including Python smoke tests, installed consumers, SPIR-V validation, and
+cross-backend image comparisons.
 
 `viewer.apismoke` compiles and links the API smoke functions but its `main()`
 does not invoke them. `devicecontract`, `rendersettings`, and `drawablecontract`
@@ -46,7 +50,7 @@ are CPU-only; a backend prefix on those names does not imply GPU execution.
 | Capture and file output | `viewer.offscreen`, `capture`, `offscreenqueries`, `snapshoteffects` | Backend capture paths selected internally | `FrameImage` color is top-row-first RGBA8, depth is `[0,1]`, background IDs are `UINT32_MAX`. In-memory capture includes submitted scene/overlay commands but excludes presentation-only effects; file snapshots include supported effects. `python.rendering` checks read-only array shapes, dtypes, values, and host-independent storage. |
 | Resize, DPI, viewports | `viewer.offscreen`, `query`, `offscreenqueries`, `plainlineparity` | `vulkan.window`; `opengl.counterparts` checks concrete OpenGL resize behavior | Logical/framebuffer size, DPI scale, camera dimensions, top-left viewport/scissor coordinates, and resized capture extents are checked. This is not a full resize × effect × MSAA matrix. |
 | MultiViewer | `multiview`, `snapshoteffects` | `opengl.counterparts` checks a minimal concrete grid | Assignment, layout changes, divisions, coordinate conversion, per-cell picking, overlays, and snapshots are covered. Full numeric effect matrices in every cell and every OffScreen/resize/sample combination are not. |
-| Python | `python.rendering` | Same script intended for each configured backend's packaged module | Covers Viewer/MultiViewer/OffScreen snapshots and capture arrays, picking, model/drawable state and highlights, render settings, overlays, clipping state, low-level rendering/selection, and basic raster behavior. Array checks require NumPy. Low-level OpenGL creation is exercised with an `OffScreen` host supplying the current context. It does not cover every native-interop path or every Python subclass override. |
+| Python | `python.rendering`; tutorials [209](../python/tutorials/tutorial_209_render_settings.py) and [210](../python/tutorials/tutorial_210_render_device.py) | Same scripts intended for each configured backend's packaged module | `python.rendering` covers Viewer/MultiViewer/OffScreen snapshots and capture arrays, picking, model/drawable state and highlights, render settings, overlays, clipping state, low-level rendering/selection, and basic raster behavior. Tutorials 209/210 demonstrate settings and low-level commands and passed against both local Python modules. Array checks require NumPy. Low-level OpenGL creation is exercised with an `OffScreen` host supplying the current context. These checks do not cover every native-interop path or every Python subclass override. |
 | Installed consumers | [tests/viewer/installed](../tests/viewer/installed) | Separate Vulkan and OpenGL package builds | Consumers use public headers and installed packages without private backend headers or native handles. The Vulkan interop consumer intentionally includes native Vulkan headers. These are package-build checks, not ordinary CTest entries. |
 
 ## Cross-backend image comparison

@@ -9,7 +9,7 @@ https://github.com/LiangliangNan/Easy3D
 Prebuilt Python bindings are available for download on the [Releases](https://github.com/LiangliangNan/Easy3D/releases) page. 
 Simply download the appropriate wheel file for your platform and Python version, and install it using `pip`:
 ```bash
-pip install easy3d-2.6.0-py3-none-any.whl  # <-- Use your actual wheel file name
+pip install easy3d-3.0.0-py3-none-any.whl  # <-- Use your actual wheel file name
 ```
 
 #### Build from source
@@ -41,6 +41,26 @@ viewer.run()
 ```
 
 **Note**: the Python version used for running your code should match the version used for building the bindings.
+
+### Tutorials
+
+The [tutorials](tutorials) use the portable 3.0-preview API. In particular:
+
+- [201](tutorials/tutorial_201_viewer.py): windowed `Viewer` and model loading.
+- [202](tutorials/tutorial_202_multiviewer.py): multi-view model assignment.
+- [205](tutorials/tutorial_205_offscreen.py): headless rendering to a file.
+- [209](tutorials/tutorial_209_render_settings.py): effects and transparency through
+  `RenderSettings`, plus `FrameImage` capture.
+- [210](tutorials/tutorial_210_render_device.py): CPU `Geometry`, `DrawCommand`,
+  `RenderDevice`, and ID queries without native handles.
+
+Tutorials 205, 209, and 210 use `OffScreen` and can run without interactive input.
+Adjust the build path in the tutorial or install the wheel first. Low-level OpenGL
+device creation requires a current context, so construct an `OffScreen` host
+before calling `easy3d.create_graphics_device()`.
+
+See the [3.0 preview notes](../changes/20261129_release_3.0.0.md) and
+[migration guide](../changes/Migration-guide.md) before migrating 2.x code.
 
 ### (Optional) Create distributable installer for Easy3D Python bindings
 

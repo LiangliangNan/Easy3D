@@ -1,6 +1,7 @@
 # Migrating to Easy3D 3.0 preview
 
 This guide covers the current **3.0 preview**, not the 2.8 compatibility archive.
+See the [3.0 preview release notes](20261129_release_3.0.0.md) for a downstream-facing summary.
 Native public handles and the legacy effect facades have already been deleted;
 there is no source-compatibility layer that restores them. The historical policy
 and removal gates remain in
@@ -248,9 +249,11 @@ naming signatures and differences; at least one complete 2.8.x release; and
 coordinated removal of declarations, definitions, bindings, forwarding headers,
 CMake/install entries, and test dependencies.
 
-Current release gates are not all closed: downstream-facing release notes, the
-2.8.x deprecation-release gate, and a fresh successful hosted CI run remain
-outstanding. The native-interop exception is documented: optional
+Current release gates are not all closed: publication of the downstream-facing
+[3.0 preview release notes](20261129_release_3.0.0.md) and the 2.8.x
+deprecation-release gate remain outstanding. Hosted
+[run #118](https://github.com/LiangliangNan/Easy3D/actions/runs/46296004138)
+passed all six backend/platform jobs on `9b6b145`. The native-interop exception is documented: optional
 `graphics::backends::vulkan::VulkanSurface` requires native Vulkan headers,
 while ordinary hosts and installed consumers are backend-neutral. The final
 local Viewer-layout validation is recorded in

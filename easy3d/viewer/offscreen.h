@@ -148,9 +148,7 @@ namespace easy3d {
          *      model after adding it. As in Viewer, adding installs a *new* Renderer
          *      (replacing any existing renderer and drawables, so add custom drawables
          *      afterwards) and returns the existing entry unchanged if the same model is
-         *      added again. The legacy raw-pointer form (exposed via Viewer::add_model)
-         *      instead transfers ownership to the host; after passing a raw Model* you must
-         *      not delete it or wrap it in another shared_ptr.
+         *      added again.
          */
         Model *add_model(std::shared_ptr<Model> model, bool create = true, bool fit_scene = true) override;
 
@@ -163,9 +161,7 @@ namespace easy3d {
          *      shared_ptr, so the drawable stays alive until both you and the host release
          *      it. Use this form to keep the drawable alive independently in your own
          *      code. Unlike add_model, this creates no renderer and does not fit the
-         *      camera; an already-managed drawable is returned unchanged. The legacy
-         *      raw-pointer form (exposed via Viewer::add_drawable) transfers ownership to
-         *      the host, so the caller must not delete it afterwards.
+         *      camera; an already-managed drawable is returned unchanged.
          */
         Drawable *add_drawable(std::shared_ptr<Drawable> drawable) override;
 

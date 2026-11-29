@@ -12,8 +12,8 @@ supported backend-neutral API rather than backend internals.
 **Current status (2026-11-29):** ordinary portable scene rendering, settings effects,
 transparency, picking, and raw capture are implemented for both configured backends. The 3.0.0
 removal preview deleted the section 8.7 deprecated public surface; the exact native fallback and
-its local capture framebuffer are gone. The full backend-neutral `Viewer` layout decision remains
-open. Milestone 6 preparation completed a gated retirement audit, moved the remaining native OpenGL
+its local capture framebuffer are gone. The full backend-neutral `Viewer` PIMPL/layout decision is
+complete, with identical public `Viewer` layout in both builds. Milestone 6 preparation completed a gated retirement audit, moved the remaining native OpenGL
 implementation sources into the private backend source tree without changing the installed API,
 deleted the Vulkan-only
 `scan_visible_points()` helper, enabled CI `.github/workflows/tests.yml` (converted from the inactive
@@ -26,7 +26,8 @@ the OIT picking pipeline a non-zero color mask with no-op blending.
 The complete serial suites on the final draw-path repair passed Vulkan **155/155 in 248.31 seconds**
 and OpenGL **130/130 in 146.52 seconds**. The 2026-11-28 repair adds focused regressions for
 invisible/unassigned custom-drawable fallback selection and prevents a presentation exception from
-starting a native redraw over partial output. A hosted CI rerun remains pending approval. See
+starting a native redraw over partial output. Hosted run `#118` later passed all six
+Linux/Windows/macOS backend jobs. See
 [section 8.21](Vulkan-OpenGL-unification.md#821-hosted-ci-follow-up-oit-picking-ids-on-mesalavapipe)
 and [section 8.22](Vulkan-OpenGL-unification.md#822-draw-path-proofreading-and-fallback-selection-repairs)
 of the unification report.

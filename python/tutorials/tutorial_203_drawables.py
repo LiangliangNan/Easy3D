@@ -52,7 +52,7 @@ viewer.set_usage("") # Optional. Just to hide the lengthy manual in console wind
 # -------------------------------------------------------------------------------
 points = [(random.uniform(-0.5, 0.5), random.uniform(-0.5, 0.5), random.uniform(-0.5, 0.5)) for _ in range(10000)] # Generate 10,000 random 3D points
 points_drawable = easy3d.PointsDrawable("points")   # Create a `PointsDrawable` named "points"
-points_drawable.update_vertex_buffer(points);       # Upload vertex positions
+points_drawable.update_vertex_buffer(points);       # Update CPU vertex positions
 viewer.add_drawable(points_drawable)                # Add the drawable to the viewer.
 viewer.assign(0, 0, points_drawable)                # Assign the drawable to the top-left view (0, 0).
 # The three lines below can change the rendering style of PointsDrawable.
@@ -83,11 +83,11 @@ cube_indices = numpy.array([    # Indices for the 12 triangles (2 per face).
 ])
 
 triangles_drawable = easy3d.TrianglesDrawable("cube")     # Create a `TrianglesDrawable` named "cube"
-triangles_drawable.update_vertex_buffer(cube_vertices)    # Upload vertex positions
-triangles_drawable.update_element_buffer(cube_indices)    # Upload the vertex indices of the cube faces
+triangles_drawable.update_vertex_buffer(cube_vertices)    # Update CPU vertex positions
+triangles_drawable.update_element_buffer(cube_indices)    # Update CPU vertex indices of the cube faces
 # [To try]: uncomment the following two lines to feed data of a bunny to the buffers, so you will see a bunny :-)
-# triangles_drawable.update_vertex_buffer(easy3d.bunny_vertices)    # Upload vertex positions
-# triangles_drawable.update_element_buffer(easy3d.bunny_indices)    # Upload the vertex indices of bunny faces
+# triangles_drawable.update_vertex_buffer(easy3d.bunny_vertices)    # Update CPU vertex positions
+# triangles_drawable.update_element_buffer(easy3d.bunny_indices)    # Update CPU vertex indices of bunny faces
 viewer.add_drawable(triangles_drawable)  # Add the cube to the viewer
 viewer.assign(0, 1, triangles_drawable)  # Assign the cube to the top-right view (0, 1).
 
@@ -96,7 +96,7 @@ viewer.assign(0, 1, triangles_drawable)  # Assign the cube to the top-right view
 # -------------------------------------------------------------------------------
 # In this tutorial, we show the wireframe of the above cube.
 wireframe = easy3d.LinesDrawable("wireframe")   # Create a `LinesDrawable` named "wireframe"
-wireframe.update_vertex_buffer(cube_vertices)   # Upload vertex positions
+wireframe.update_vertex_buffer(cube_vertices)   # Update CPU vertex positions
 # Similar to the TrianglesDrawable explained above, you can avoid using an element/index buffer by
 # explicitly duplicating the vertices so that each line/edge has its own set of two unique vertices.
 wireframe_indices = numpy.array([  # Indices for the 12 edges of the cube
@@ -105,7 +105,7 @@ wireframe_indices = numpy.array([  # Indices for the 12 edges of the cube
     4, 5,   5, 6,   6, 7,   7, 4,       # Top face edges
     0, 4,   1, 5,   2, 6,   3, 7        # Vertical edges connecting top and bottom faces
 ])
-wireframe.update_element_buffer(wireframe_indices)  # Upload the vertex indices of the cube edges
+wireframe.update_element_buffer(wireframe_indices)  # Update CPU vertex indices of the cube edges
 viewer.add_drawable(wireframe)  # Add the cube to the viewer
 viewer.assign(1, 0, wireframe)  # Assign the wireframe to the bottom-left view (1, 0).
 
@@ -117,14 +117,14 @@ star_vertices = numpy.array([   # The vertices of the star shape (each vertex is
     [350, 351], [411, 402], [376, 245], [447, 245], [473, 351]
     ], dtype=numpy.float32)
 star = easy3d.LinesDrawable2D("star")   # Create a `LinesDrawable2D` named "star"
-star.update_vertex_buffer(star_vertices, viewer.width(), viewer.height())  # Upload vertex positions
+star.update_vertex_buffer(star_vertices, viewer.width(), viewer.height())  # Update CPU vertex positions
 # Similar to the TrianglesDrawable explained above, you can avoid using an element/index buffer by
 # explicitly duplicating the vertices so that each line/edge has its own set of two unique vertices.
 star_indices = numpy.array(     # Indices for the edges of the star.
     # each consecutive two indices denote the vertex indices of a single line/edge.
     [0, 6,   6, 2,   2, 5,   5, 4,   4, 7,   7, 1,   1, 8,   8, 3,   3, 9,   9, 0]
 )
-star.update_element_buffer(star_indices)  # Upload vertex indices of the star edges
+star.update_element_buffer(star_indices)  # Update CPU vertex indices of the star edges
 viewer.add_drawable(star)  # Add the star to the viewer
 viewer.assign(1, 1, star)  # Assign the star to the bottom-right view (1, 1).
 star.set_uniform_coloring(easy3d.vec4(0.0, 0.0, 1.0, 1.0))  # Set color (RGBA).

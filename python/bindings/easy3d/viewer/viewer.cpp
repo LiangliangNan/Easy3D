@@ -481,9 +481,10 @@ void bind_easy3d_viewer_viewer(pybind11::module_& m)
                R"doc(
                     Add an existing model to the viewer to be visualized.
                     Parameters:
-                        model (Model): The pointer to the model.
+                        model (Model): The model to add.
                     Returns:
-                        Model: The pointer of the model added to the viewer.
+                        Model or None: The model, or None if it could not be added.
+                    The viewer and the returned Python object share ownership.
                 )doc");
 
         cl.def("add_drawable", [](easy3d::Viewer &self, std::shared_ptr<easy3d::Drawable> drawable) {
@@ -492,9 +493,10 @@ void bind_easy3d_viewer_viewer(pybind11::module_& m)
                R"doc(
                     Add a drawable to the viewer to be visualized.
                     Parameters:
-                        drawable (Drawable): The pointer to the drawable.
+                        drawable (Drawable): The drawable to add.
                     Returns:
-                        Drawable: The pointer of the drawable added to the viewer.
+                        Drawable or None: The drawable, or None if it could not be added.
+                    The viewer and the returned Python object share ownership.
                 )doc");
 
 		cl.def("models", &easy3d::Viewer::models, pybind11::return_value_policy::reference_internal);
