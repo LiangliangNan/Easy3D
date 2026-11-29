@@ -13,8 +13,12 @@ For current test coverage and limitations, see the
 Choose the backend at configure time (`Easy3D_ENABLE_VULKAN=ON` or `OFF`), not
 in application code. Use `easy3d::Viewer`, `OffScreen`, `MultiViewer`,
 `graphics::RenderDevice`, `graphics::DrawCommand`, and `RenderSettings`. Their
-public signatures do not require backend selection macros. `viewer.h` still has
-a private/protected layout conditional, so avoid depending on its layout.
+public signatures do not require backend selection macros. `viewer.h` uses one
+opaque `Impl`, so `Viewer` has the same public class layout in either backend.
+Optional native Vulkan surface interop is the documented exception. Subclasses
+use the common protected extension points such as `draw_commands()` and
+`callback_event_resize()`; backend-specific protected members are now private
+implementation details and are not a portable subclass contract.
 
 ```cpp
 #include <easy3d/viewer/offscreen.h>
@@ -244,9 +248,11 @@ naming signatures and differences; at least one complete 2.8.x release; and
 coordinated removal of declarations, definitions, bindings, forwarding headers,
 CMake/install entries, and test dependencies.
 
-Current release gates are not all closed: the full `Viewer` layout/PIMPL
-decision, documented native-interop exception, published release notes, the
+Current release gates are not all closed: downstream-facing release notes, the
 2.8.x deprecation-release gate, and a fresh successful hosted CI run remain
-outstanding. The final local Milestone 7 validation is recorded in
-[unification §8.31](Vulkan-OpenGL-unification.md#831-milestone-7-python-tutorials-and-migration-documentation);
+outstanding. The native-interop exception is documented: optional
+`graphics::backends::vulkan::VulkanSurface` requires native Vulkan headers,
+while ordinary hosts and installed consumers are backend-neutral. The final
+local Viewer-layout validation is recorded in
+[unification §8.32](Vulkan-OpenGL-unification.md#832-backend-neutral-viewer-pimpl-and-layout);
 it does not certify those release gates.

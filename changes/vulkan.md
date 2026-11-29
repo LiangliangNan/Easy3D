@@ -595,11 +595,15 @@ Milestone 7 implementation and local validation are complete, but the release is
   failures were fixed locally; a successful hosted rerun remains pending. Windows installed-package
   consumers remain unverified. NumPy is a documented external Python/test prerequisite and is
   not explicitly installed by the workflow.
-* The Milestone 5 public-header `EASY3D_HAS_VULKAN` audit classified all 15 headers.
-  `Viewer::set_samples()` is now unified, but `viewer.h` still uses the macro for
-  private/protected class layout; full closure needs a backend-neutral `Viewer`
-  PIMPL/layout decision and a documented exception for the advanced native interop
-  header. `scan_visible_points()` was deleted (Vulkan-only, no production callers).
+* The Milestone 5 public-header `EASY3D_HAS_VULKAN` audit is complete. `Viewer`
+  now keeps backend-owned state behind one opaque `Impl`, so its public layout
+  is identical in both builds; protected resize/offscreen hooks, Python resize
+  trampolines, and installed-consumer backend checks are also backend-neutral.
+  OpenGL's global per-viewer state map is removed. No macro remains under
+  `easy3d/**/*.h`; `backends/vulkan/surface.h` is the documented optional native
+  interop exception. Fresh installed-header probes measured `Viewer` as
+  560 bytes with alignment 8 on both backends. See section 8.32 of the
+  unification report.
   The 3.0 preview removed the remaining native overlay/capture fallbacks and public
   native effect/drawable APIs. The migration guide and backend-parity matrix are
   written; release approval, downstream-facing release notes, the 2.8.x
@@ -12279,3 +12283,36 @@ was clean; no existing public signature, class layout, or vtable changed.
 has finished. The `frame_params()` functions are public static compatibility helpers intended
 for internal Viewer/effect coordination, not a new public effect system. Hosted CI was not rerun
 and no commit or push was made without approval.
+
+### 2026-11-29 — Backend-neutral Viewer PIMPL and public layout
+
+**Scope.** Close Milestone 5's final public-header gate without refactoring frame
+assembly. `Viewer` now owns one opaque `std::unique_ptr<Impl>`; the complete
+backend definitions, including OpenGL runtime/window/resources/snapshot state and
+Vulkan device/window/overlay/interaction state, live only in `viewer.cpp`. The
+OpenGL process-global per-viewer map is removed. Shared application-facing protected
+state remains in `Viewer`; backend-specific protected members are now private.
+Common protected resize and offscreen constructors and Python resize trampolines
+work in both builds. OpenGL offscreen hosts use a hidden GLFW window; Vulkan
+remains device-only.
+
+No `EASY3D_HAS_VULKAN` remains under `easy3d/**/*.h`. Optional
+`graphics::backends::vulkan::VulkanSurface` remains the explicit native-interop
+exception and requires native Vulkan headers. Installed consumers no longer use
+the macro to select API; they declare the expected configuration and verify
+`device().backend()` at runtime.
+
+**Validation.** Both approved all-target builds succeeded. Final complete serial
+macOS/arm64 suites passed **OpenGL 126/126 in 142.59 s** (`build-opengl`) and
+**Vulkan 155/155 in 248.64 s** (`build`, MoltenVK). Fresh isolated 3.0.0 installed
+offscreen consumers passed on both backends, and the installed Vulkan native and
+public Viewer consumers passed. Installed-header probes reported identical
+`Viewer` layout: `sizeof = 560`, `alignof = 8` for both packages. The public-header
+macro scan, focused Viewer/OffScreen/MultiViewer/capture tests, and
+`git diff --check` passed. See
+[section 8.32 of the unification report](Vulkan-OpenGL-unification.md#832-backend-neutral-viewer-pimpl-and-layout).
+
+**Limits.** This is local macOS/MoltenVK evidence; hosted CI, Windows installed
+consumers, and separate release gates remain open. Duplicated corner-axis/HUD
+assembly remains a distinct consolidation task. No commit, push, or CI change
+was made.

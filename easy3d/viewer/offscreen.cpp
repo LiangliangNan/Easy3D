@@ -61,24 +61,8 @@ namespace easy3d {
 #include <stdexcept>
 namespace easy3d {
     OffScreen::OffScreen(int w, int h, const DeviceOptions &options)
-        : Viewer("Easy3D OffScreen Renderer", [&] {
-            // A hidden, fixed-size window that is only ever captured, so these are
-            // decided here rather than by the caller. 4 samples is what the canvas
-            // has always asked for.
-            WindowOptions window;
-            window.width = w > 0 ? w : throw std::invalid_argument("offscreen width must be positive");
-            window.height = h > 0 ? h : throw std::invalid_argument("offscreen height must be positive");
-            window.samples = 4;
-            window.visible = false;
-            return window;
-        }(), options) {
+        : Viewer(w, h, options) {
         snapshot_hud_ = false;
-        manual_.clear();
-        width_ = w;
-        height_ = h;
-        dpi_scaling_ = 1;
-        init();
-        resize(w, h);
     }
     OffScreen::~OffScreen() {
         activate();
@@ -94,7 +78,6 @@ namespace easy3d {
         Viewer::resize(w, h);
         width_ = w;
         height_ = h;
-        dpi_scaling_ = 1;
         camera()->set_screen_width_and_height(w, h);
     }
     bool OffScreen::render(const std::string &file, float scale, int samples, int bg, bool expand) const {

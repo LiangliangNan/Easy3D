@@ -275,7 +275,6 @@ struct PyCallBack_easy3d_Viewer : public easy3d::Viewer {
 		}
 		return Viewer::focus_event(a0);
 	}
-#ifndef EASY3D_HAS_VULKAN
 	void callback_event_resize(int a0, int a1) override {
 		pybind11::gil_scoped_acquire gil;
 		pybind11::function overload = pybind11::get_overload(static_cast<const easy3d::Viewer *>(this), "callback_event_resize");
@@ -289,7 +288,6 @@ struct PyCallBack_easy3d_Viewer : public easy3d::Viewer {
 		}
 		return Viewer::callback_event_resize(a0, a1);
 	}
-#endif
 };
 
 void bind_easy3d_viewer_viewer(pybind11::module_& m)

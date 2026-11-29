@@ -1438,7 +1438,7 @@ The existing `tests/viewer/multi_viewer_test.cpp` (`opengl.multiview` / `vulkan.
 
 Validation date: 2026-11-27.
 
-Status: complete. The final all-target builds succeeded, and both complete serial CTest suites passed on the final tree. Section 8.15 records the completed follow-up that removed the documented OpenGL analytic-clipping limitation and the two exact fallbacks that depended on it; the suite counts below remain the pre-follow-up Milestone 5 baseline.
+Status: complete. The final all-target builds succeeded, and both complete serial CTest suites passed on the final tree. Section 8.15 records the completed follow-up that removed the documented OpenGL analytic-clipping limitation and the two exact fallbacks that depended on it; section 8.32 completes the public backend-layout requirement through an opaque `Viewer::Impl`. The suite counts below remain the pre-follow-up Milestone 5 baseline.
 
 #### User-facing API
 
@@ -1461,7 +1461,7 @@ Picker-owned framebuffers (`Picker::fbo_` and `Picker::setup_framebuffer`) are r
 
 - `gui.scenepicker` passes on both backends and covers model, pixel, point, and region picks; hidden models and drawables; out-of-bounds picks; translucent, plain, and AO point picks; indexed point picks; manipulator transforms; and clipping for plain points and analytic impostors. Section 8.15 adds a direct picker/command-sample comparison in `clipping_test`; the shared path is established structurally by the deletion of the native picker fallback, not by that behavioral comparison alone.
 - Final post-edit complete serial runs passed OpenGL 127/127 in 108.83 seconds and Vulkan 156/156 in 224.96 seconds, both with zero failures, after the final picker unification edits; the focused `gui.scenepicker` regression passed before the complete suites. These are the pre-follow-up Milestone 5 numbers; the final post-follow-up counts and times are in section 8.15.
-- No public class layout or virtual-table entry changed in this milestone beyond the already documented Milestone 4 entries. `git diff --check` passed.
+- No public class layout or virtual-table entry changed in this milestone beyond the already documented Milestone 4 entries. The coordinated 3.0 preview subsequently changed the documented public surface; the backend-layout difference was then removed in section 8.32. `git diff --check` passed.
 
 ### 8.15 Milestone 5 follow-up implementation and validation
 
@@ -2128,16 +2128,15 @@ in 391.63 seconds** (`build`, lavapipe ICD). All 28 Python files parsed with Pyt
 final deleted-API greps found no live first-party callers, and `git diff --check` was clean. No
 commit, push, or hosted CI rerun was created.
 
-**Section 8.8 gate status.** Gates 1–3 and 7 are satisfied for the removed surface by this preview
-and its two complete suites. Gate 4 is only partly closed: ordinary public-header and installed
-consumers compile without native includes, but `viewer.h` still has a client-visible
-`EASY3D_HAS_VULKAN` class-layout branch, the installed-package smoke source still checks the backend
-macro, and the installed Vulkan `backends/vulkan/surface.h` intentionally requires native Vulkan
-headers. Closing gate 4 fully needs a backend-neutral `Viewer` PIMPL/layout decision and an
-explicit documented exception for advanced native interop. Gates 5 and 6 remain open: no published
-migration guide/release notes name this removal, and no complete 2.8.x deprecation release has
-shipped. The hosted CI rerun remains pending approval. These are release gates, not local build or
-test failures.
+**Section 8.8 gate status (updated by section 8.32).** Gates 1–3 and 7 are satisfied for the removed surface
+and its two complete suites. Gate 4's ordinary public-header and installed-package requirements are now
+closed: `Viewer` has a backend-neutral opaque `Impl`, ordinary public headers and installed consumers
+contain no backend-layout macro, and installed consumers verify `device().backend()` at runtime. The
+installed Vulkan `backends/vulkan/surface.h` intentionally remains an explicit advanced-interop
+exception requiring native Vulkan headers; ordinary clients do not include it. Gates 5 and 6 remain
+open: no published migration guide/release notes name this removal, and no complete 2.8.x deprecation
+release has shipped. The hosted CI rerun remains pending approval. These are release gates, not local
+build or test failures.
 
 ### 8.28 Independent 3.0-preview audit and corrective validation
 
@@ -2365,3 +2364,34 @@ both complete suites. `git diff --check`, Python syntax checks, and local Markdo
 link checks passed. Hosted CI, including the Windows/MSVC rerun, remains a separate
 gate; NumPy is a documented external Python/test prerequisite rather than a CI
 change.
+
+### 8.32 Backend-neutral Viewer PIMPL and layout
+
+Validation date: 2026-11-29.
+
+Status: complete. `easy3d/viewer/viewer.h` no longer contains `EASY3D_HAS_VULKAN`, and the Vulkan and OpenGL builds publish the same `Viewer` layout.
+
+#### Design
+
+`Viewer` now has one private `std::unique_ptr<Impl> impl_`. Its complete definition is selected only in `viewer.cpp`, so window hosts, query devices, renderers, overlay commands, clipping caches, interaction state, snapshots, and runtime ownership can remain backend-specific without appearing in the public class layout. Backend `#ifdef` blocks still organize private implementation sections; they are no longer client-visible API or ABI selection.
+
+Shared application-facing protected state and extension points stay in `Viewer` for existing subclasses. Backend-specific protected members are now private implementation details. The backend-neutral protected surface adds the common `callback_event_resize(int, int)` hook and offscreen `(width, height, DeviceOptions)` constructor. Vulkan implements offscreen construction directly through its device; OpenGL creates a hidden GLFW window to supply the required context. Common resize handling updates logical/framebuffer sizes and camera extent before subclass notification, and each frame polls hidden-window dimensions when size callbacks may be absent.
+
+OpenGL's process-global per-viewer state map is removed. GLFW runtime ownership and graphics resources live directly in `Viewer::Impl`, including an embedded resources value rather than a lazy side allocation. Vulkan's `Viewer& owner`, shared window host, and backend members likewise live in `Impl`; the reference is not an additional owning pointer. This removes pointer-keyed global lifetime assumptions while preserving one implementation definition per build.
+
+The Python `Viewer` and `MultiViewer` trampolines now override the same protected resize hook on both backends. The installed C++ consumers no longer include or test `EASY3D_HAS_VULKAN`; the compile-time constant only declares which installed configuration the consumer expects, while `device().backend()` verifies the actual backend at runtime.
+
+#### Public-header exception
+
+The audit found no `EASY3D_HAS_VULKAN` under `easy3d/**/*.h`. `graphics::backends::vulkan::VulkanSurface` in `backends/vulkan/surface.h` remains the deliberate advanced native-interop boundary: callers of that optional API require native Vulkan headers. Ordinary `Viewer`, `OffScreen`, `MultiViewer`, device, capture, and rendering clients use only backend-neutral headers. Private `.cpp` conditionals and native backend implementation headers are not public-layout exceptions.
+
+#### Validation
+
+- Both approved all-target builds succeeded: `build/` for Vulkan and `build-opengl/` for OpenGL.
+- Final complete serial macOS/arm64 CTest runs passed OpenGL **126/126 in 142.59 seconds** and Vulkan **155/155 in 248.64 seconds**, with zero failures.
+- Fresh isolated 3.0.0 packages installed into `/tmp/easy3d-pimpl-vulkan.EItAs4` and `/tmp/easy3d-pimpl-opengl.5caCth`. Their offscreen consumers passed; the Vulkan native and public Viewer consumers also passed.
+- A program including only the installed `viewer.h` reported identical record layout for both packages: Vulkan `sizeof(Viewer) = 560`, `alignof(Viewer) = 8`; OpenGL `sizeof(Viewer) = 560`, `alignof(Viewer) = 8`.
+- Public-header macro scan, focused Viewer/OffScreen/MultiViewer/capture regressions, and the Python smoke coverage in both complete suites passed. The common resize hook is protected and virtual; no public virtual method was added.
+- `git diff --check` passed. Hosted CI, Windows installed consumers, and the separate release gates remain outside this local validation.
+
+The duplicated corner-axis/HUD assembly noted in the tracker remains a separate convergence task; this change deliberately confines itself to ownership and layout rather than refactoring frame assembly.

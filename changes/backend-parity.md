@@ -118,8 +118,8 @@ was produced for this documentation update.
   suites, but not repeated for every effect combination.
 - **Presentation integration:** `Viewer`, `OffScreen`, and `MultiViewer` are the
   portable hosts. Native Vulkan surface creation is an explicit advanced interop
-  API, not part of normal backend selection. `viewer.h` still has a backend
-  layout conditional; a complete PIMPL/layout closure remains open.
+  API, not part of normal backend selection. `viewer.h` now uses one opaque
+  `Impl`, so public class layout is identical in Vulkan and OpenGL builds.
 - **Performance and driver output:** frame time, allocation strategy, shader
   implementation, and driver-reported strings are intentionally not equal.
   Correctness tests compare public results, not private resources.

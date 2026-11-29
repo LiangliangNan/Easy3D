@@ -37,7 +37,6 @@
 #include <limits>
 #include <sstream>
 #include <stdexcept>
-#include <unordered_map>
 
 
 // Headers shared by both backends.
@@ -102,27 +101,32 @@
 
 namespace easy3d {
 #ifndef EASY3D_HAS_VULKAN
-    // Defined with the OpenGL state near the end of this translation unit; declared
-    // here so the backend-neutral snapshot helper can use them.
-    void configure_opengl_snapshot(const Viewer *viewer, int width, int height,
-                                   unsigned samples, const vec4 &background);
-    const graphics::FrameImage &opengl_snapshot_image(const Viewer *viewer);
-    void finish_opengl_snapshot(const Viewer *viewer);
+    struct Viewer::Impl {
+        struct GraphicsResources {
+            std::unique_ptr<graphics::DrawableRenderer> drawable_renderer;
+            std::unique_ptr<graphics::RenderDevice> query_device;
+            std::vector<graphics::DrawCommand> overlays;
+            bool overlays_foreground = false;
+        };
 
-    struct Viewer::GraphicsResources {
-        std::unique_ptr<graphics::DrawableRenderer> drawable_renderer;
-        std::unique_ptr<graphics::RenderDevice> query_device;
-        // Application overlays are retained as commands and composed into every
-        // presentation and file-snapshot submission.
-        std::vector<graphics::DrawCommand> overlays;
-        bool overlays_foreground = false;
+        struct State {
+            bool snapshot_active = false;
+            int snapshot_width = 0, snapshot_height = 0;
+            unsigned snapshot_samples = 1;
+            vec4 snapshot_background = vec4(0);
+            graphics::FrameImage snapshot_image;
+            vec2 pivot_pixel = vec2(0);
+            std::chrono::steady_clock::time_point pivot_expires;
+            std::vector<graphics::DrawCommand> corner_axes_commands;
+            std::vector<vec4> selection_planes;
+            RenderSettings render_settings;
+        };
+
+        std::shared_ptr<detail::GlfwRuntime> runtime;
+        GraphicsResources resources;
+        State state;
+        float dpi_scaling = 1.0f;
     };
-
-    Viewer::GraphicsResources &Viewer::graphics_resources() const {
-        if (!graphics_resources_)
-            graphics_resources_.reset(new GraphicsResources);
-        return *graphics_resources_;
-    }
 #endif
 
     namespace {
@@ -478,46 +482,6 @@ namespace easy3d {
         return result;
     }
 
-#ifndef EASY3D_HAS_VULKAN
-    // Portable scratch state owned by the implementation and erased by cleanup.
-    struct ViewerOpenGLState {
-        bool snapshot_active = false;
-        int snapshot_width = 0, snapshot_height = 0;
-        unsigned snapshot_samples = 1;
-        vec4 snapshot_background = vec4(0);
-        graphics::FrameImage snapshot_image;
-        vec2 pivot_pixel = vec2(0);
-        std::chrono::steady_clock::time_point pivot_expires;
-        std::vector<graphics::DrawCommand> corner_axes_commands;
-        RenderSettings render_settings;
-    };
-    std::unordered_map<const Viewer *, ViewerOpenGLState> &opengl_viewer_states() {
-        static std::unordered_map<const Viewer *, ViewerOpenGLState> states;
-        return states;
-    }
-    ViewerOpenGLState &opengl_viewer_state(const Viewer *viewer) {
-        return opengl_viewer_states()[viewer];
-    }
-    void configure_opengl_snapshot(const Viewer *viewer, int width, int height,
-                                   unsigned samples, const vec4 &background) {
-        auto &state = opengl_viewer_state(viewer);
-        state.snapshot_active = true;
-        state.snapshot_width = width;
-        state.snapshot_height = height;
-        state.snapshot_samples = samples;
-        state.snapshot_background = background;
-        state.snapshot_image = graphics::FrameImage();
-    }
-    const graphics::FrameImage &opengl_snapshot_image(const Viewer *viewer) {
-        return opengl_viewer_state(viewer).snapshot_image;
-    }
-    void finish_opengl_snapshot(const Viewer *viewer) {
-        auto &state = opengl_viewer_state(viewer);
-        state.snapshot_active = false;
-        state.snapshot_image = graphics::FrameImage();
-    }
-#endif
-
     bool Viewer::remap_command_to_tile(graphics::DrawCommand &command, ivec4 viewport, ivec4 tile) {
         return remap_command_to_tile_impl(command, viewport, tile);
     }
@@ -607,12 +571,17 @@ namespace easy3d {
         std::unique_ptr<graphics::RenderDevice> device;
         Viewer &owner;
         explicit Impl(Viewer &viewer) : owner(viewer) {}
+        std::shared_ptr<Window> window_host;
         std::vector<graphics::DrawCommand> overlays, viewer_overlays, viewer_3d_overlays, viewer_annotations;
         bool overlays_foreground = false;
         RenderSettings render_settings;
         std::vector<vec4> clipping_planes;
         mutable std::vector<vec4> shared_clipping_planes;
         graphics::DrawableRenderer drawable_renderer;
+        vec2 pivot_pixel = vec2(0);
+        std::chrono::steady_clock::time_point pivot_expires;
+        mutable bool pivot_hint_visible = false;
+        mutable std::shared_ptr<const graphics::Geometry> corner_axes_geometry;
 
         // While active, draw() renders the file-snapshot frame into an offscreen
         // image instead of presenting it; render_snapshot_frame() owns the state.
@@ -885,14 +854,11 @@ namespace easy3d {
             glfwSetWindowFocusCallback(handle, [](GLFWwindow *w, int focused) {
                 dispatch(w, [&](Viewer &v) { v.handle_focus(focused != 0); });
             });
-            glfwSetFramebufferSizeCallback(handle, [](GLFWwindow *w, int width, int height) {
+            glfwSetFramebufferSizeCallback(handle, [](GLFWwindow *w, int, int) {
                 dispatch(w, [&](Viewer &v) {
-                    glfwGetWindowSize(w, &v.width_, &v.height_);
-                    if (width > 0 && height > 0) {
-                        v.resize_render_target(width, height);
-                        v.cancel_interaction();
-                    }
-                    v.notify_resize();
+                    int width, height;
+                    glfwGetWindowSize(w, &width, &height);
+                    v.callback_event_resize(width, height);
                 });
             });
         }
@@ -911,33 +877,49 @@ namespace easy3d {
 // picking, capture and window creation live in the backend sections that follow.
 //============================================================================
 namespace easy3d {
+    void Viewer::resize_render_target(int w, int h) {
+        if (w <= 0 || h <= 0)
+            throw std::invalid_argument("offscreen dimensions must be positive");
+        framebuffer_width_ = w;
+        framebuffer_height_ = h;
+        if (!window_) {
+            width_ = w;
+            height_ = h;
+        }
+        // The camera always carries logical window dimensions (framebuffer pixels
+        // are GPU-only). For an offscreen canvas logical units equal pixels.
+        int cw, ch;
+        viewer_size(cw, ch);
+        camera()->set_screen_width_and_height(cw, ch);
+    }
+
     const RenderSettings &Viewer::backend_render_settings() const {
-        #ifdef EASY3D_HAS_VULKAN
+#ifdef EASY3D_HAS_VULKAN
         return impl_->render_settings;
-        #else
-        return opengl_viewer_state(this).render_settings;
-        #endif
+#else
+        return impl_->state.render_settings;
+#endif
     }
 
     const std::vector<vec4> &Viewer::backend_clipping_planes() const {
-        #ifdef EASY3D_HAS_VULKAN
+#ifdef EASY3D_HAS_VULKAN
         return impl_->active_clipping_planes();
-        #else
-        selection_planes_ = graphics::effective_clipping_planes(backend_render_settings().clipping_planes,
-                                                               *ClippingPlane::instance());
-        return selection_planes_;
-        #endif
+#else
+        impl_->state.selection_planes = graphics::effective_clipping_planes(backend_render_settings().clipping_planes,
+                                                                          *ClippingPlane::instance());
+        return impl_->state.selection_planes;
+#endif
     }
 
     void Viewer::backend_set_render_settings(const RenderSettings &settings) {
         RenderSettings normalized = settings;
         normalized.clipping_planes = graphics::normalize_clipping_planes(settings.clipping_planes);
-        #ifdef EASY3D_HAS_VULKAN
+#ifdef EASY3D_HAS_VULKAN
         impl_->render_settings = normalized;
         impl_->clipping_planes = normalized.clipping_planes;
-        #else
-        opengl_viewer_state(this).render_settings = std::move(normalized);
-        #endif
+#else
+        impl_->state.render_settings = std::move(normalized);
+#endif
     }
 
     void Viewer::backend_set_clipping_planes(const std::vector<vec4> &planes) {
@@ -976,7 +958,7 @@ namespace easy3d {
 #ifdef EASY3D_HAS_VULKAN
         return ivec2(impl_->snapshot.width, impl_->snapshot.height);
 #else
-        const auto &state = opengl_viewer_state(this);
+        const auto &state = impl_->state;
         return ivec2(state.snapshot_width, state.snapshot_height);
 #endif
     }
@@ -1011,7 +993,13 @@ namespace easy3d {
             frame.image = graphics::FrameImage();
             frame.active = true;
 #else
-            configure_opengl_snapshot(this, width, height, samples, background);
+            auto &state = impl_->state;
+            state.snapshot_active = true;
+            state.snapshot_width = width;
+            state.snapshot_height = height;
+            state.snapshot_samples = samples;
+            state.snapshot_background = background;
+            state.snapshot_image = graphics::FrameImage();
 #endif
             cam->set_projection_matrix(projection);
             draw();
@@ -1019,8 +1007,9 @@ namespace easy3d {
             auto result = std::move(frame.image);
             frame.active = false;
 #else
-            graphics::FrameImage result = opengl_snapshot_image(this);
-            finish_opengl_snapshot(this);
+            graphics::FrameImage result = impl_->state.snapshot_image;
+            state.snapshot_active = false;
+            state.snapshot_image = graphics::FrameImage();
 #endif
             cam->set_projection_matrix(original_projection);
             const size_t expected_w = overlay_tile_.z > 0 ? size_t(overlay_tile_.z) : size_t(width);
@@ -1032,7 +1021,8 @@ namespace easy3d {
 #ifdef EASY3D_HAS_VULKAN
             impl_->snapshot.active = false;
 #else
-            finish_opengl_snapshot(this);
+            impl_->state.snapshot_active = false;
+            impl_->state.snapshot_image = graphics::FrameImage();
 #endif
             cam->set_projection_matrix(original_projection);
             throw;
@@ -1168,8 +1158,8 @@ namespace easy3d {
         if (window_)
             glfwSetWindowTitle(window_, text.c_str());
 #ifdef EASY3D_HAS_VULKAN
-        if (window_host_)
-            window_host_->title = text;
+        if (impl_->window_host)
+            impl_->window_host->title = text;
 #endif
     }
 
@@ -1240,7 +1230,9 @@ namespace easy3d {
         framebuffer_size(w, h);
         if (w <= 0 || h <= 0)
             return false;
-#ifdef EASY3D_HAS_VULKAN
+#ifndef EASY3D_HAS_VULKAN
+        glfwMakeContextCurrent(window_);
+#endif
         // Hidden windows may not receive size callbacks (e.g., X11 never reports
         // ConfigureNotify for unmapped windows), so poll both the logical and the
         // framebuffer size. The logical size can also lag the framebuffer by one
@@ -1248,22 +1240,8 @@ namespace easy3d {
         // stale logical size: the next frame then reports the settled value.
         int lw = 0, lh = 0;
         viewer_size(lw, lh);
-        if (lw != width_ || lh != height_ || framebuffer_width_ != w || framebuffer_height_ != h) {
-            resize_render_target(w, h);
-            cancel_interaction();
-            width_ = lw;
-            height_ = lh;
-            notify_resize();
-        }
-#else
-        glfwMakeContextCurrent(window_);
-        // Hidden windows may not receive size callbacks (e.g., X11 never reports
-        // ConfigureNotify for unmapped windows), so poll like the Vulkan path.
-        int lw = 0, lh = 0;
-        viewer_size(lw, lh);
         if (lw != width_ || lh != height_ || w != framebuffer_width_ || h != framebuffer_height_)
             callback_event_resize(lw, lh);
-#endif
         if (!initialized_) {
             init();
             initialized_ = true;
@@ -1470,7 +1448,7 @@ namespace easy3d {
             update_interaction_overlays();
         }
 #else
-        auto &resources = graphics_resources();
+        auto &resources = impl_->resources;
         resources.overlays.clear();
         resources.overlays_foreground = false;
 #endif
@@ -1692,12 +1670,11 @@ namespace easy3d {
                 show_pivot_point_ = found;
                 if (found) {
 #ifdef EASY3D_HAS_VULKAN
-                    pivot_pixel_ = vec2(float(x), float(y));
-                    pivot_expires_ = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+                    impl_->pivot_pixel = vec2(float(x), float(y));
+                    impl_->pivot_expires = std::chrono::steady_clock::now() + std::chrono::seconds(10);
 #else
-                    auto &pivot = opengl_viewer_state(this);
-                    pivot.pivot_pixel = vec2(float(x), float(y));
-                    pivot.pivot_expires = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+                    impl_->state.pivot_pixel = vec2(float(x), float(y));
+                    impl_->state.pivot_expires = std::chrono::steady_clock::now() + std::chrono::seconds(10);
 #endif
                     Timer<>::single_shot(10000, [&]() {
                         show_pivot_point_ = false;
@@ -1970,7 +1947,7 @@ namespace easy3d {
 #ifdef EASY3D_HAS_VULKAN
         impl_->drawable_renderer.prune();
 #else
-        auto &renderer = graphics_resources().drawable_renderer;
+        auto &renderer = impl_->resources.drawable_renderer;
         if (!renderer)
             renderer.reset(new graphics::DrawableRenderer);
         renderer->prune();
@@ -1994,7 +1971,7 @@ namespace easy3d {
 #ifdef EASY3D_HAS_VULKAN
             auto command = impl_->drawable_renderer.command(d, id, cam, planes, selected);
 #else
-            auto command = graphics_resources().drawable_renderer->command(d, id, cam, planes, selected);
+            auto command = impl_->resources.drawable_renderer->command(d, id, cam, planes, selected);
 #endif
             command.point_size *= pixel_scale;
             command.line_width *= pixel_scale;
@@ -2122,21 +2099,6 @@ namespace easy3d {
     void Viewer::release_device() {
         impl_->device.reset();
     }
-    void Viewer::resize_render_target(int w, int h) {
-        if (w <= 0 || h <= 0)
-            throw std::invalid_argument("offscreen dimensions must be positive");
-        framebuffer_width_ = w;
-        framebuffer_height_ = h;
-        if (!window_) {
-            width_ = w;
-            height_ = h;
-        }
-        // The camera always carries logical window dimensions (framebuffer pixels
-        // are GPU-only). For an offscreen canvas logical units equal pixels.
-        int cw, ch;
-        viewer_size(cw, ch);
-        camera()->set_screen_width_and_height(cw, ch);
-    }
     void Viewer::set_overlays(std::vector<graphics::DrawCommand> commands, bool foreground) {
         for (auto &command : commands)
             command.overlay = true;
@@ -2249,6 +2211,22 @@ namespace easy3d {
     void Viewer::cleanup() {
         release_device();
     }
+    void Viewer::callback_event_resize(int w, int h) {
+        try {
+            int fw, fh;
+            framebuffer_size(fw, fh);
+            width_ = w;
+            height_ = h;
+            if (fw > 0 && fh > 0)
+                resize_render_target(fw, fh);
+            cancel_interaction();
+            notify_resize();
+        } catch (const std::exception &e) {
+            if (!callback_error_)
+                callback_error_ = std::current_exception();
+            LOG(ERROR) << "Caught exception in event handler: " << e.what();
+        }
+    }
     Viewer::Viewer(const std::string &title,
                    const WindowOptions &window,
                    const DeviceOptions &options)
@@ -2258,26 +2236,26 @@ namespace easy3d {
     Viewer::Viewer(std::shared_ptr<Window> host, const DeviceOptions &options)
         : window_(host->handle), width_(host->width), height_(host->height), title_(host->title), camera_(new Camera),
           samples_(1), background_color_(setting::background_color), show_frame_rate_(false),
-          show_easy3d_logo_(true), model_idx_(-1), window_host_(std::move(host)),
-          impl_(new Impl(*this)) {
+          show_easy3d_logo_(true), model_idx_(-1), impl_(new Impl(*this)) {
+        impl_->window_host = std::move(host);
         try {
             // Initialize logging (if it has not been initialized yet)
             if (!logging::is_initialized())
                 logging::initialize(false, true, true, false, "default", 9);
 
-            impl_->device = window_host_->device(options);
+            impl_->device = impl_->window_host->device(options);
             manual_ = default_manual;
             { // The default of 4 samples must not fail on a device without 4x MSAA: a valid
                 // power of two steps down to a supported count with a warning (as OpenGL's
                 // pixel-format chooser does). Malformed counts are left for set_samples() to
                 // reject, and a count of 1 - like the constructor's 0 alias - is this
                 // backend's "no MSAA", already supported by definition.
-                const unsigned requested = window_host_->samples;
+                const unsigned requested = impl_->window_host->samples;
                 if (requested > 1 && requested <= 64 && !(requested & (requested - 1)))
-                    window_host_->samples = unsigned(supported_sample_count(int(requested)));
+                    impl_->window_host->samples = unsigned(supported_sample_count(int(requested)));
             }
-            set_samples(window_host_->samples);
-            window_host_->callbacks(this);
+            set_samples(impl_->window_host->samples);
+            impl_->window_host->callbacks(this);
             int w, h;
             framebuffer_size(w, h);
             if (w > 0 && h > 0)
@@ -2286,11 +2264,11 @@ namespace easy3d {
             camera()->set_view_direction(vec3(-1, 0, 0));
             camera()->show_entire_scene();
             VLOG(1) << "Vulkan device: " << impl_->device->name() << ", driver: "
-                    << impl_->device->driver_version() << ", Samples: " << window_host_->samples;
+                    << impl_->device->driver_version() << ", Samples: " << impl_->window_host->samples;
         } catch (...) {
             // A failed derived constructor destroys members before base classes.
             // Release the Vulkan surface before member-owned native-window cleanup.
-            glfwSetWindowUserPointer(window_host_->handle, nullptr);
+            glfwSetWindowUserPointer(impl_->window_host->handle, nullptr);
             release_device();
             throw;
         }
@@ -2324,7 +2302,7 @@ namespace easy3d {
         if (!samples || samples > 64 || (samples & (samples - 1))) // (samples & (samples - 1)) is a bitwise trick to check whether samples is a power of two
             throw std::invalid_argument("Vulkan viewer sample count must be a power of two from 1 to 64");
         const unsigned count = unsigned(supported_sample_count(int(samples)));
-        window_host_->samples = count;
+        impl_->window_host->samples = count;
         samples_ = int(count);
     }
     void Viewer::draw_corner_axes() const {
@@ -2332,7 +2310,7 @@ namespace easy3d {
             set_viewer_3d_overlays({});
             return;
         }
-        if (!corner_axes_geometry_) {
+        if (!impl_->corner_axes_geometry) {
             // Same cylinders, cones, sphere and RGB colors as the OpenGL corner axes.
             std::vector<vec3> points, normals, colors;
             for (const auto &axis : {vec3(1, 0, 0), vec3(0, 1, 0), vec3(0, 0, 1)}) {
@@ -2346,11 +2324,11 @@ namespace easy3d {
                 vertices[i].normal = normals[i];
                 vertices[i].color = vec4(colors[i], 1);
             }
-            corner_axes_geometry_ = std::make_shared<graphics::Geometry>(std::move(vertices));
+            impl_->corner_axes_geometry = std::make_shared<graphics::Geometry>(std::move(vertices));
         }
         const mat4 view = camera()->orientation().inverse().matrix();
         graphics::DrawCommand axes;
-        axes.geometry = corner_axes_geometry_;
+        axes.geometry = impl_->corner_axes_geometry;
         axes.model_view_projection = transform::ortho(-1, 1, -1, 1, -1, 1) * view;
         axes.normal_matrix = mat3(view);
         axes.lighting = true;
@@ -2375,11 +2353,11 @@ namespace easy3d {
 
     void Viewer::update_interaction_overlays(bool force) const {
         draw_corner_axes();
-        const bool pivot = show_pivot_point_ && std::chrono::steady_clock::now() < pivot_expires_;
+        const bool pivot = show_pivot_point_ && std::chrono::steady_clock::now() < impl_->pivot_expires;
         const float dpi = dpi_scaling();
         std::vector<graphics::DrawCommand> commands;
         const bool text_changed = update_hud_text(commands);
-        if (!force && !text_changed && pivot == pivot_hint_visible_)
+        if (!force && !text_changed && pivot == impl_->pivot_hint_visible)
             return;
         if (pivot) {
             // The pivot cross is ten logical pixels long and one logical pixel wide;
@@ -2388,7 +2366,7 @@ namespace easy3d {
             // a thinner device-pixel hairline on HiDPI). Screen-space lines are
             // corner-based (texel (i, j) spans [i, i+1) x [j, j+1)), so center the
             // ribbon on the marked pixel's center instead of its corner.
-            const float x = (pivot_pixel_.x + 0.5f) * dpi, y = (pivot_pixel_.y + 0.5f) * dpi, size = 10.0f * dpi;
+            const float x = (impl_->pivot_pixel.x + 0.5f) * dpi, y = (impl_->pivot_pixel.y + 0.5f) * dpi, size = 10.0f * dpi;
             commands.push_back(graphics::shape::draw_lines_2d(
                 {vec2(x - size, y), vec2(x + size, y), vec2(x, y - size), vec2(x, y + size)}, vec4(0, 0, 0, 1),
                 framebuffer_width(), framebuffer_height(), dpi));
@@ -2408,7 +2386,7 @@ namespace easy3d {
                                                                framebuffer_height(), dpi));
         }
         set_viewer_overlays(std::move(commands));
-        pivot_hint_visible_ = pivot;
+        impl_->pivot_hint_visible = pivot;
     }
     graphics::FrameImage Viewer::capture() const {
         return capture(samples());
@@ -2442,7 +2420,7 @@ namespace easy3d {
     }
 
     float Viewer::dpi_scaling() const {
-        return dpi_scaling_;
+        return impl_->dpi_scaling;
     }
     void Viewer::set_samples(unsigned samples) {
         if (!samples || samples > 64 || (samples & (samples - 1))) // (samples & (samples - 1)) is a bitwise trick to check whether samples is a power of two
@@ -2454,10 +2432,10 @@ namespace easy3d {
     Viewer::Viewer(const std::string &title,
                    const WindowOptions &window,
                    const DeviceOptions &options)
-        : window_(nullptr), dpi_scaling_(1.0), title_(title), samples_(0), // Liangliang: actual samples received known only after window creation
+        : window_(nullptr), title_(title), samples_(0), // Liangliang: actual samples received known only after window creation
           visible_(window.visible), background_color_(setting::background_color),
           show_easy3d_logo_(true), show_pivot_point_(false), show_frame_rate_(false),
-          model_idx_(-1) {
+          model_idx_(-1), impl_(new Impl) {
         if (window.width <= 0 || window.height <= 0)
             throw std::invalid_argument("window dimensions must be positive");
         const int samples = window.samples;
@@ -2541,6 +2519,22 @@ namespace easy3d {
             throw;
         }
     }
+    Viewer::Viewer(int width, int height, const DeviceOptions &options)
+        : Viewer("Easy3D OffScreen Renderer", [&] {
+            WindowOptions window;
+            window.width = width > 0 ? width : throw std::invalid_argument("offscreen width must be positive");
+            window.height = height > 0 ? height : throw std::invalid_argument("offscreen height must be positive");
+            window.samples = 4;
+            window.visible = false;
+            return window;
+        }(), options) {
+        manual_.clear();
+        width_ = width;
+        height_ = height;
+        impl_->dpi_scaling = 1.0f;
+        init();
+        resize(width, height);
+    }
     GLFWwindow *Viewer::create_window(const std::string &title,
                                       const WindowOptions &window,
                                       const DeviceOptions &options) {
@@ -2557,7 +2551,7 @@ namespace easy3d {
         // hint here. The count actually obtained is read back from GL_SAMPLES below.
         const int msaa_hint = samples > 1 ? samples : 0;
 
-        runtime_ = detail::GlfwRuntime::acquire();
+        impl_->runtime = detail::GlfwRuntime::acquire();
 
         // Reset the hints, allowing viewers to have different hints.
         glfwDefaultWindowHints();
@@ -2604,9 +2598,9 @@ namespace easy3d {
             const GLFWvidmode *mode = glfwGetVideoMode(monitor);
             width = mode->width;
             height = mode->height;
-            glfw_window = glfwCreateWindow(width, height, title_str.c_str(), monitor, runtime_->opengl_share_window());
+            glfw_window = glfwCreateWindow(width, height, title_str.c_str(), monitor, impl_->runtime->opengl_share_window());
         } else {
-            glfw_window = glfwCreateWindow(width, height, title_str.c_str(), nullptr, runtime_->opengl_share_window());
+            glfw_window = glfwCreateWindow(width, height, title_str.c_str(), nullptr, impl_->runtime->opengl_share_window());
         }
 
         if (!glfw_window) {
@@ -2668,11 +2662,11 @@ namespace easy3d {
         glfwGetWindowContentScale(glfw_window, &xscale, &yscale);
         LOG_IF(xscale != yscale, ERROR) << "glfw_window content scale in X and Y directions not identical (X: " << xscale
                                         << ", Y: " << yscale << ")";
-        dpi_scaling_ = static_cast<float>(xscale + yscale) * 0.5f;
+        impl_->dpi_scaling = static_cast<float>(xscale + yscale) * 0.5f;
         VLOG(1) << "DPI scaling: " << dpi_scaling();
 
         glfwGetFramebufferSize(glfw_window, &framebuffer_width_, &framebuffer_height_);
-        runtime_->attach_opengl_window(glfw_window);
+        impl_->runtime->attach_opengl_window(glfw_window);
         return guard.release();
     }
     template <class Callback> void Viewer::dispatch_callback(GLFWwindow *window, const Callback &callback) noexcept {
@@ -2767,42 +2761,25 @@ namespace easy3d {
         LOG(INFO) << "viewer terminated. Bye!";
     }
     void Viewer::cleanup() {
-        // viewer may have already been destroyed by the user
-        if (!window_) {
-#ifndef EASY3D_HAS_VULKAN
-            opengl_viewer_states().erase(this);
-#endif
+        if (!window_)
             return;
-        }
 
-#ifndef EASY3D_HAS_VULKAN
         detail::OpenGLContextScope context_guard(window_);
-#else
-        const auto previous_context = glfwGetCurrentContext();
-        glfwMakeContextCurrent(window_);
-#endif
         glfwSetWindowUserPointer(window_, nullptr);
-        camera_.reset();
-        opengl_viewer_state(this).corner_axes_commands.clear();
-        text_layout_.reset();
-        graphics_resources_.reset();
-
         clear_scene();
+        camera_.reset();
+        impl_->state.corner_axes_commands.clear();
+        text_layout_.reset();
+        impl_->resources.drawable_renderer.reset();
+        impl_->resources.query_device.reset();
+        impl_->resources.overlays.clear();
+        impl_->resources.overlays_foreground = false;
 
-        const auto closing = window_;
-        runtime_->detach_opengl_window(window_);
+        impl_->runtime->detach_opengl_window(window_);
         glfwDestroyWindow(window_);
         window_ = nullptr;
-#ifndef EASY3D_HAS_VULKAN
         context_guard.restore();
-#else
-        if (previous_context && previous_context != closing)
-            glfwMakeContextCurrent(previous_context);
-#endif
-        runtime_.reset();
-#ifndef EASY3D_HAS_VULKAN
-        opengl_viewer_states().erase(this);
-#endif
+        impl_->runtime.reset();
     }
     void Viewer::init() {
         glfwMakeContextCurrent(window_);
@@ -2832,7 +2809,7 @@ namespace easy3d {
     void Viewer::draw_corner_axes() const {
         if (!show_corner_axes_)
             return;
-        if (opengl_viewer_state(this).corner_axes_commands.empty()) {
+        if (impl_->state.corner_axes_commands.empty()) {
             float base = 0.5f; // the cylinder length, relative to the allowed region
             float head = 0.2f; // the cone length, relative to the allowed region
             std::vector<vec3> points, normals, colors;
@@ -2862,9 +2839,9 @@ namespace easy3d {
             axes.shininess = setting::material_shininess;
             axes.color = vec4(1);
             axes.object_id = UINT32_MAX;
-            opengl_viewer_state(this).corner_axes_commands.push_back(std::move(axes));
+            impl_->state.corner_axes_commands.push_back(std::move(axes));
         }
-        auto &state = opengl_viewer_state(this);
+        auto &state = impl_->state;
         // Overlay commands are recorded in host framebuffer pixels and mapped to
         // output/tile coordinates when the frame is composed.
         int target_w, target_h;
@@ -2895,7 +2872,7 @@ namespace easy3d {
     }
     std::vector<graphics::DrawCommand> Viewer::overlay_commands(bool include_hud, bool include_app) const {
         std::vector<graphics::DrawCommand> result;
-        auto &state = opengl_viewer_state(this);
+        auto &state = impl_->state;
         const int source_w = framebuffer_width(), source_h = framebuffer_height();
         const int output_w = state.snapshot_active ? state.snapshot_width : source_w;
         const int output_h = state.snapshot_active ? state.snapshot_height : source_h;
@@ -2923,7 +2900,7 @@ namespace easy3d {
             }
         };
 
-        const auto &resources = graphics_resources();
+        const auto &resources = impl_->resources;
         if (include_app && !resources.overlays_foreground)
             append(resources.overlays);
         if (include_hud) {
@@ -2969,7 +2946,7 @@ namespace easy3d {
 
     void Viewer::submit(const std::vector<graphics::DrawCommand> &commands,
                         const RenderSettings &settings) const {
-        auto &state = opengl_viewer_state(this);
+        auto &state = impl_->state;
         const bool tiled = state.snapshot_active && overlay_tile_.z > 0 && overlay_tile_.w > 0;
         const int width = state.snapshot_active ? (tiled ? overlay_tile_.z : state.snapshot_width) : framebuffer_width();
         const int height = state.snapshot_active ? (tiled ? overlay_tile_.w : state.snapshot_height) : framebuffer_height();
@@ -2999,7 +2976,7 @@ namespace easy3d {
     }
 
     void Viewer::draw() const {
-        auto &state = opengl_viewer_state(this);
+        auto &state = impl_->state;
         const bool tiled = state.snapshot_active && overlay_tile_.z > 0 && overlay_tile_.w > 0;
         const int width = state.snapshot_active ? (tiled ? overlay_tile_.z : state.snapshot_width) : framebuffer_width();
         const int height = state.snapshot_active ? (tiled ? overlay_tile_.w : state.snapshot_height) : framebuffer_height();
@@ -3028,13 +3005,13 @@ namespace easy3d {
     }
 
     void Viewer::prune_drawable_cache() const {
-        auto &renderer = graphics_resources().drawable_renderer;
+        auto &renderer = impl_->resources.drawable_renderer;
         if (renderer)
             renderer->prune();
     }
 
     graphics::RenderDevice &Viewer::query_device() const {
-        auto &device = graphics_resources().query_device;
+        auto &device = impl_->resources.query_device;
         if (!device)
             device = graphics::create_device();
         return *device;
@@ -3066,7 +3043,7 @@ namespace easy3d {
         if (!owner)
             throw std::invalid_argument("point drawable does not belong to this viewer");
         QueryContext context(window_);
-        auto &renderer = graphics_resources().drawable_renderer;
+        auto &renderer = impl_->resources.drawable_renderer;
         if (!renderer)
             renderer.reset(new graphics::DrawableRenderer);
         return renderer->command(owner, 0, *camera(), clipping_planes()).geometry->point_data();
@@ -3078,7 +3055,7 @@ namespace easy3d {
     void Viewer::set_overlays(std::vector<graphics::DrawCommand> commands, bool foreground) {
         for (auto &command : commands)
             command.overlay = true;
-        auto &resources = graphics_resources();
+        auto &resources = impl_->resources;
         resources.overlays = std::move(commands);
         resources.overlays_foreground = foreground;
         update();

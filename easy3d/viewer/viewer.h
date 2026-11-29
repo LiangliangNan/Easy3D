@@ -1174,11 +1174,10 @@ namespace easy3d {
                                                    const mat4 &projection,
                                                    const vec4 &background,
                                                    unsigned samples) const;
-        // Backend-neutral render-settings state access. The Vulkan branch keeps the
-        // declarative effect settings in Viewer::Impl; the OpenGL branch keeps them in
-        // the per-viewer OpenGL state; implementations dispatch through those holders so
-        // the public accessors stay backend-independent and are written exactly once.
-        // Non-virtual so subclasses and MultiViewer cells use the same accessors.
+        // Backend-neutral state access. Each backend stores its render settings and
+        // clipping cache in Viewer::Impl; these accessors keep subclasses and
+        // MultiViewer cells independent of that private representation.
+        // Non-virtual so every host uses the same public accessors.
         const RenderSettings &backend_render_settings() const;
         const std::vector<vec4> &backend_clipping_planes() const;
         void backend_set_render_settings(const RenderSettings &settings);
@@ -1186,157 +1185,61 @@ namespace easy3d {
         //@}
 
     protected:
+        // Window resize in logical units. Both backends refresh their cached
+        // logical/framebuffer sizes and camera extent before notifying subclasses.
+        virtual void callback_event_resize(int w, int h);
+
+        // OffScreen construction: device-only on Vulkan; a hidden OpenGL window
+        // supplies the context required by that backend.
+        Viewer(int width, int height, const DeviceOptions &options);
+
+        // Updates the cached physical size and logical camera extent.
+        void resize_render_target(int width, int height);
+
         // Internal presentation interface for windowed hosts. The device is configured
         // by the host's private backend adapter and is never exposed to applications.
         graphics::detail::PresentationDevice &query_presentation_device() const;
 
     private:
+        struct Window;
+        struct Impl;
+
         // Intersects a command with a snapshot tile, applying the equivalent
         // clip-space transform so geometry is cropped rather than rescaled and
         // the submitted viewport stays within backend dimension limits.
         static bool remap_command_to_tile(graphics::DrawCommand &command, ivec4 viewport, ivec4 tile);
 
-#ifdef EASY3D_HAS_VULKAN
-    private:
-        struct Window;
-        struct Impl;
-
-        /// \name Vulkan frame composition
-        //@{
-
-        // Rebuilds the corner axes, pivot mark and hint commands, skipping the work
-        // while the window size, DPI, flags and hint text are all unchanged.
-        void update_interaction_overlays(bool force = false) const;
-
-        // Window-backed construction: adopts an already created GLFW window host and
-        // builds the render device for it. The public constructor delegates here.
+        // Window-backed construction adopts an already created GLFW window host.
         Viewer(std::shared_ptr<Window> window, const DeviceOptions &options);
-        //@}
 
-        /// \name Vulkan handles and cached overlay state
-        //@{
-        // Owns the surface, device and swapchain, and forwards raw GLFW input to the
-        // shared ViewerBase::handle_* routers.
-        std::shared_ptr<Window> window_host_;
-        // Render device plus the cached scene/overlay command sets and pick resources;
-        // defined in viewer.cpp so this header does not pull in the device headers.
-        std::unique_ptr<Impl> impl_;
-        vec2 pivot_pixel_ = vec2(0); // logical position of the pivot marked by the last pick
-        std::chrono::steady_clock::time_point pivot_expires_; // pivot mark auto-hides once this instant passes
-        mutable bool pivot_hint_visible_ = false; // pivot state of the cached overlays, lets rebuilds be skipped
-        mutable std::shared_ptr<const graphics::Geometry> corner_axes_geometry_; // corner axes, built on first use
-        //@}
-
-    protected:
-        /// \name Vulkan frame composition
-        //@{
-
-        // Scene commands plus the current annotations and, when include_hud is
-        // set, the Viewer HUD overlays, with overlay viewports scaled from the
-        // window to the requested output size. Live frames and captures include
-        // the HUD; file snapshots do not, matching the OpenGL snapshot.
-        // `width`/`height` have the same target-pixel meaning, and the same
-        // target-to-camera sizing rule, as draw_commands().
+        // Backend implementation hooks. Their declarations are common so the
+        // installed Viewer layout and protected extension surface are identical.
+        void update_interaction_overlays(bool force = false) const;
         std::vector<graphics::DrawCommand> frame_commands(const Camera &camera,
                                                           int width,
                                                           int height,
                                                           std::vector<DrawSource> *sources = nullptr,
                                                           bool include_hud = true) const;
-
-        // Device-only construction for OffScreen: creates neither a GLFW window nor a surface.
-        Viewer(int width, int height, const DeviceOptions &options);
-
-        // Updates the cached physical size, the logical camera extent and the
-        // swapchain render pass after a resize or when an offscreen target is created.
-        void resize_render_target(int width, int height);
-
-        // Replacement sets for the three overlay slots; each rewrites the commands'
-        // overlay flags so they draw after the scene: flat HUD (no depth test), 3D HUD
-        // (own depth range, no scene depth test) and scene-depth annotations.
-
-        // Flat HUD slot: overlay on, both depth tests off, so nothing occludes it.
+        std::vector<graphics::DrawCommand> overlay_commands(bool include_hud, bool include_app) const;
         void set_viewer_overlays(std::vector<graphics::DrawCommand> commands) const;
-
-        // 3D HUD slot (corner axes, pivot): overlay and independent depth on, scene depth
-        // test off, so the marks draw in their own depth range above the scene.
         void set_viewer_3d_overlays(std::vector<graphics::DrawCommand> commands) const;
-
-        // Annotation slot: overlay and scene depth test on, so labels and markers are
-        // occluded by geometry in front of them.
         void set_viewer_annotations(std::vector<graphics::DrawCommand> commands) const;
-
-        // Destroys the render device and its swapchain while the window still exists.
         void release_device();
-        //@}
-
-#else
-
-	protected:
-        graphics::RenderDevice &query_device() const;
-        void prune_drawable_cache() const;
-        // Creates the GLFW window and its context: sets the window hints from the two
-        // option structs (MSAA samples, full-screen or resizable from WindowOptions;
-        // depth/stencil bits and a forward-compatible core profile at
-        // options.major.minor in OpenGL builds), acquires the shared GLFW
-        // runtime, makes the context current and stores the window pointer. Returns
-        // null when creation fails. WindowOptions::visible is not a hint here: the
-        // window is always created hidden, and run() reveals it through show().
-        GLFWwindow *create_window(const std::string &title, const WindowOptions &window, const DeviceOptions &options);
-
-        // Installs the GLFW callback trampolines on the window; each one resolves the
-        // user pointer back to this Viewer through dispatch_callback() and forwards to
-        // the shared ViewerBase::handle_* routers.
-        void setup_callbacks(GLFWwindow*);
-
-        // Window resize in logical units: refreshes the cached logical and framebuffer
-        // sizes, updates the camera extent and the GL viewport, then calls notify_resize().
-        virtual void callback_event_resize(int w, int h);
-
-    private:
-
-        // GLFW callback trampoline: resolves the window's user pointer back to this
-        // Viewer, invokes the handler and swallows any escaping exception, since
-        // GLFW must never see a C++ exception cross its callback boundary.
-        template<class Callback> static void dispatch_callback(GLFWwindow*, const Callback&) noexcept;
-
-        struct GraphicsResources;
-        GraphicsResources &graphics_resources() const;
-
-        // Submits one fully composed frame: live frames go to the private
-        // presentation device, snapshot frames to the offscreen render device.
         void submit(const std::vector<graphics::DrawCommand> &commands,
                     const RenderSettings &settings) const;
 
-        // Keeps GLFW initialized while any viewer window lives, and supplies the
-        // hidden window used as the share context for new GL windows.
-        std::shared_ptr<detail::GlfwRuntime> runtime_;
+        graphics::RenderDevice &query_device() const;
+        void prune_drawable_cache() const;
+        GLFWwindow *create_window(const std::string &title,
+                                  const WindowOptions &window,
+                                  const DeviceOptions &options);
+        void setup_callbacks(GLFWwindow *window);
 
-    protected:
+        template<class Callback>
+        static void dispatch_callback(GLFWwindow *window, const Callback &callback) noexcept;
 
-        // Assembles the current built-in HUD and/or application overlay commands for
-        // submission through graphics::RenderDevice. Viewports are mapped from the
-        // host framebuffer to the active render target, including snapshot tiles.
-        std::vector<graphics::DrawCommand> overlay_commands(bool include_hud, bool include_app) const;
-
-        float       dpi_scaling_;   // window content scale (framebuffer pixels / logical pixels)
-
-		//----------------- viewer data -------------------
-
-		// corner axes
-        std::unique_ptr<TrianglesDrawable> drawable_axes_;
-
-        // pivot cross
-        std::unique_ptr<LinesDrawable2D> drawable_pivot_;
-
-        // Overlay/annotation and HUD command sets are retained in GraphicsResources
-        // and submitted as ordinary DrawCommands through the render device.
-        // Reuses the former point-selector storage slot to preserve the 2.8
-        // class layout while holding backend-neutral command/query resources.
-        mutable std::unique_ptr<GraphicsResources> graphics_resources_;
-        // Scratch buffer that clipping_planes() fills with the active ClippingPlane
-        // instance's planes, normalized, so the const getter can return them by reference.
-        mutable std::vector<vec4> selection_planes_;
-#endif
+        // Backend-owned window, device, overlay, snapshot and interaction state.
+        std::unique_ptr<Impl> impl_;
     };
 }
 

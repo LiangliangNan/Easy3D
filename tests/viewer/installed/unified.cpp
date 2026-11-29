@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Ordinary consumer: no backend-specific classes or SDK headers. The conditionals
-// only verify that the installed package exports the configured backend.
+// only declare which installed configuration this test expects.
 #include <easy3d/viewer/viewer.h>
 #include <easy3d/core/surface_mesh.h>
 #include <easy3d/renderer/renderer.h>
@@ -11,19 +11,17 @@
 #include <iostream>
 #ifndef EASY3D_EXPECT_VULKAN
 #error "The installed consumer must declare the configured backend"
-#elif EASY3D_EXPECT_VULKAN
-#ifndef EASY3D_HAS_VULKAN
-#error "The installed Vulkan package did not export EASY3D_HAS_VULKAN"
-#endif
-#else
-#ifdef EASY3D_HAS_VULKAN
-#error "The installed OpenGL package unexpectedly exports EASY3D_HAS_VULKAN"
-#endif
 #endif
 int main() {
     easy3d::initialize(false,false,false);
     easy3d::DeviceOptions options;
     easy3d::OffScreen renderer(101,77,options);
+#if EASY3D_EXPECT_VULKAN
+    const auto expected_backend = easy3d::graphics::Backend::vulkan;
+#else
+    const auto expected_backend = easy3d::graphics::Backend::opengl;
+#endif
+    if (renderer.device().backend() != expected_backend) return 1;
     auto mesh=std::make_shared<easy3d::SurfaceMesh>();
     auto a=mesh->add_vertex(easy3d::vec3(0,-1,-1)),b=mesh->add_vertex(easy3d::vec3(0,1,-1)),c=mesh->add_vertex(easy3d::vec3(0,0,1));
     mesh->add_triangle(a,b,c);renderer.add_model(mesh);
