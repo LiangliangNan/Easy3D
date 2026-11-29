@@ -28,6 +28,8 @@
 #ifndef DIALOG_POINT_CLOUD_SIMPLIFICATION_H
 #define DIALOG_POINT_CLOUD_SIMPLIFICATION_H
 
+#include <memory>
+
 #include <easy3d/core/point_cloud.h>
 
 #include "dialog.h"
@@ -60,7 +62,7 @@ protected:
 	void constructKdTree();
 
 private:
-	easy3d::KdTreeSearch*    kdtree_;
+	std::unique_ptr<easy3d::KdTreeSearch> kdtree_;
 	std::vector<easy3d::PointCloud::Vertex> points_to_remove_;
 };
 

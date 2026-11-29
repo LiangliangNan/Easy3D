@@ -29,6 +29,8 @@
 #include "main_window.h"
 #include "paint_canvas.h"
 
+#include <memory>
+
 #include <easy3d/core/point_cloud.h>
 #include <easy3d/core/surface_mesh.h>
 #include <easy3d/algo/point_cloud_poisson_reconstruction.h>
@@ -88,7 +90,7 @@ void DialogPoissonReconstruction::reconstruct() {
         recon.set_depth(octree_depth);
         recon.set_samples_per_node(samples_per_node);
 
-        SurfaceMesh *mesh = recon.apply(cloud, density_attr_name_);
+        std::shared_ptr<SurfaceMesh> mesh(recon.apply(cloud, density_attr_name_));
         if (mesh) {
             const std::string &name = file_system::name_less_extension(cloud->name()) + "_poisson_reconstruction.ply";
             mesh->set_name(name);
@@ -127,8 +129,8 @@ void DialogPoissonReconstruction::trim() {
             return;
         }
 
-        SurfaceMesh *trimmed_mesh = PoissonReconstruction::trim(mesh, trim_value, area_ratio,
-                                                                triangulate, density_attr_name_);
+        std::shared_ptr<SurfaceMesh> trimmed_mesh(PoissonReconstruction::trim(mesh, trim_value, area_ratio,
+                                                                             triangulate, density_attr_name_));
         if (trimmed_mesh) {
             viewer_->addModel(trimmed_mesh);
             window_->updateUi();

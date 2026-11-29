@@ -72,13 +72,7 @@ WidgetDrawable::WidgetDrawable(QWidget *parent)
 }
 
 
-WidgetDrawable::~WidgetDrawable() {
-    if (!colormaps_.empty()) {
-        for (const auto &colormap : colormaps_)
-            delete colormap.texture;
-        colormaps_.clear();
-    }
-}
+WidgetDrawable::~WidgetDrawable() = default;
 
 
 void WidgetDrawable::setActiveDrawable(easy3d::Drawable* d) {

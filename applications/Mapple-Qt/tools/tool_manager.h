@@ -30,6 +30,7 @@
 #include <tools/tool.h>
 
 #include <map>
+#include <memory>
 
 
 namespace easy3d {
@@ -80,7 +81,7 @@ namespace easy3d {
             Canvas* viewer() const { return viewer_; }
 
         protected:
-            virtual MultiTool *create_new_tool(ToolName name);
+            virtual std::unique_ptr<MultiTool> create_new_tool(ToolName name);
 
         private:
             Canvas *viewer_;
@@ -91,7 +92,7 @@ namespace easy3d {
             MultiTool *last_tool_;
             ToolName last_tool_name_;
 
-            typedef std::map<ToolName, MultiTool *> ToolMap;
+            typedef std::map<ToolName, std::unique_ptr<MultiTool> > ToolMap;
             ToolMap tools_;
         };
 

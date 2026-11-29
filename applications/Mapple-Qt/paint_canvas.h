@@ -82,7 +82,7 @@ public:
     const easy3d::vec4& backGroundColor() const { return background_color_; }
     void setBackgroundColor(const easy3d::vec4& c);
 
-    void addModel(easy3d::Model* model);
+    void addModel(std::shared_ptr<easy3d::Model> model);
 	void deleteModel(easy3d::Model* model);
 
 	const std::vector< std::shared_ptr<easy3d::Model> >& models() const override { return models_; }
@@ -90,11 +90,11 @@ public:
 	void setCurrentModel(easy3d::Model* m);
 
     // the camera
-    easy3d::Camera* camera() override { return camera_; }
-    const easy3d::Camera* camera() const override { return camera_; }
+    easy3d::Camera* camera() override { return camera_.get(); }
+    const easy3d::Camera* camera() const override { return camera_.get(); }
     // the walkthrough
-    WalkThrough* walkThrough() { return walk_through_; }
-    const WalkThrough* walkThrough() const { return walk_through_; }
+    WalkThrough* walkThrough() { return walk_through_.get(); }
+    const WalkThrough* walkThrough() const { return walk_through_.get(); }
 
 	// moves the camera so that the 'model' is centered on the screen.
 	// if 'model' is NULL, it centers the entire scene (all models).
@@ -298,7 +298,7 @@ protected:
 
 protected:
     MainWindow* window_;
-    WalkThrough* walk_through_;
+    std::unique_ptr<WalkThrough> walk_through_;
 
     QElapsedTimer timer_;
     std::unique_ptr<TextOverlay> texter_;
@@ -309,7 +309,7 @@ protected:
     float  dpi_scaling_;
     int    samples_;
 
-    easy3d::Camera*	camera_;
+    std::unique_ptr<easy3d::Camera> camera_;
     easy3d::vec4	background_color_;
 
     Qt::MouseButton pressed_button_;
@@ -329,11 +329,11 @@ protected:
     std::unique_ptr<easy3d::graphics::RenderDevice> device_;
     mapple_qt::PortablePresenter presenter_;
 
-    easy3d::ModelPicker* model_picker_;
+    std::unique_ptr<easy3d::ModelPicker> model_picker_;
     bool    allow_select_model_;
-    easy3d::SurfaceMeshPicker* surface_mesh_picker_;
+    std::unique_ptr<easy3d::SurfaceMeshPicker> surface_mesh_picker_;
     int     picked_face_index_;
-    easy3d::PointCloudPicker*  point_cloud_picker_;
+    std::unique_ptr<easy3d::PointCloudPicker> point_cloud_picker_;
     int     picked_vertex_index_;
     bool    show_primitive_id_under_mouse_;
     bool    show_primitive_property_under_mouse_;

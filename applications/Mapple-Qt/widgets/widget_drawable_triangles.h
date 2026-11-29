@@ -28,6 +28,7 @@
 #ifndef WIDGET_DRAWABLE_TRIANGLES_H
 #define WIDGET_DRAWABLE_TRIANGLES_H
 
+#include <memory>
 #include <QWidget>
 
 #include "widgets/widget_drawable.h"
@@ -76,7 +77,7 @@ private:
     std::vector<QString> vectorFields(const easy3d::Model *model);
 
 private:
-    Ui::WidgetTrianglesDrawable *ui_;
+    std::unique_ptr<Ui::WidgetTrianglesDrawable> ui_;
 };
 
 #endif // WIDGET_DRAWABLE_TRIANGLES_H

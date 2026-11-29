@@ -29,6 +29,7 @@
 
 
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -99,8 +100,9 @@ namespace easy3d {
 
         protected:
 
-            void set_tool(ToolButton button, Tool *tool);
+            void set_tool(ToolButton button, std::unique_ptr<Tool> tool);
             Tool *get_tool(ToolButton button);
+            void clear_tools();
 
             void append_rect(std::vector<graphics::DrawCommand> &commands, const Rect& rect,
                              unsigned width, unsigned height, float pixel_scale) const;
@@ -110,7 +112,7 @@ namespace easy3d {
         protected:
             ToolManager *tool_manager_;
 
-            typedef std::map<ToolButton, Tool *> ToolMap;
+            typedef std::map<ToolButton, std::unique_ptr<Tool> > ToolMap;
             ToolMap tools_;
 
             friend class ToolManager;

@@ -68,13 +68,11 @@ namespace easy3d {
                 , picker_(picker)
                 , select_mode_(mode)
         {
-            model_picker_ = new ModelPicker(mgr->viewer()->camera());
+            model_picker_.reset(new ModelPicker(mgr->viewer()->camera()));
         }
 
 
-        ToolSurfaceMeshFaceSelectionClick::~ToolSurfaceMeshFaceSelectionClick() {
-            delete model_picker_;
-        }
+        ToolSurfaceMeshFaceSelectionClick::~ToolSurfaceMeshFaceSelectionClick() = default;
 
 
         void ToolSurfaceMeshFaceSelectionClick::press(int x, int y) {
@@ -108,14 +106,14 @@ namespace easy3d {
         MultitoolSurfaceMeshFaceSelectionClick::MultitoolSurfaceMeshFaceSelectionClick(ToolManager *mgr)
                 : MultiTool(mgr)
         {
-            picker_ = new SurfaceMeshPicker(mgr->viewer()->camera());
-            set_tool(LEFT_BUTTON, new ToolSurfaceMeshFaceSelectionClick(mgr, picker_, SM_SELECT));
-            set_tool(RIGHT_BUTTON, new ToolSurfaceMeshFaceSelectionClick(mgr, picker_, SM_DESELECT));
+            picker_.reset(new SurfaceMeshPicker(mgr->viewer()->camera()));
+            set_tool(LEFT_BUTTON, std::unique_ptr<Tool>(new ToolSurfaceMeshFaceSelectionClick(mgr, picker_.get(), SM_SELECT)));
+            set_tool(RIGHT_BUTTON, std::unique_ptr<Tool>(new ToolSurfaceMeshFaceSelectionClick(mgr, picker_.get(), SM_DESELECT)));
         }
 
 
         MultitoolSurfaceMeshFaceSelectionClick::~MultitoolSurfaceMeshFaceSelectionClick() {
-            delete picker_;
+            clear_tools();
         }
 
 
@@ -227,9 +225,9 @@ namespace easy3d {
 
         MultitoolSurfaceMeshFaceSelectionRect::MultitoolSurfaceMeshFaceSelectionRect(ToolManager *mgr)
                 : MultiTool(mgr) {
-            picker_ = new SurfaceMeshPicker(mgr->viewer()->camera());
-            set_tool(LEFT_BUTTON, new ToolSurfaceMeshFaceSelectionRect(mgr, picker_, SM_SELECT));
-            set_tool(RIGHT_BUTTON, new ToolSurfaceMeshFaceSelectionRect(mgr, picker_, SM_DESELECT));
+            picker_.reset(new SurfaceMeshPicker(mgr->viewer()->camera()));
+            set_tool(LEFT_BUTTON, std::unique_ptr<Tool>(new ToolSurfaceMeshFaceSelectionRect(mgr, picker_.get(), SM_SELECT)));
+            set_tool(RIGHT_BUTTON, std::unique_ptr<Tool>(new ToolSurfaceMeshFaceSelectionRect(mgr, picker_.get(), SM_DESELECT)));
 
             start_ = vec2(0, 0);
             end_ = vec2(0, 0);
@@ -237,7 +235,7 @@ namespace easy3d {
 
 
         MultitoolSurfaceMeshFaceSelectionRect::~MultitoolSurfaceMeshFaceSelectionRect() {
-            delete picker_;
+            clear_tools();
         }
 
         void MultitoolSurfaceMeshFaceSelectionRect::press(ToolButton button, int x, int y) {
@@ -310,16 +308,16 @@ namespace easy3d {
 
         MultitoolSurfaceMeshFaceSelectionLasso::MultitoolSurfaceMeshFaceSelectionLasso(ToolManager *mgr)
                 : MultiTool(mgr) {
-            picker_ = new SurfaceMeshPicker(mgr->viewer()->camera());
-            set_tool(LEFT_BUTTON, new ToolSurfaceMeshFaceSelectionLasso(mgr, picker_, SM_SELECT));
-            set_tool(RIGHT_BUTTON, new ToolSurfaceMeshFaceSelectionLasso(mgr, picker_, SM_DESELECT));
+            picker_.reset(new SurfaceMeshPicker(mgr->viewer()->camera()));
+            set_tool(LEFT_BUTTON, std::unique_ptr<Tool>(new ToolSurfaceMeshFaceSelectionLasso(mgr, picker_.get(), SM_SELECT)));
+            set_tool(RIGHT_BUTTON, std::unique_ptr<Tool>(new ToolSurfaceMeshFaceSelectionLasso(mgr, picker_.get(), SM_DESELECT)));
 
             lasso_.clear();
         }
 
 
         MultitoolSurfaceMeshFaceSelectionLasso::~MultitoolSurfaceMeshFaceSelectionLasso() {
-            delete picker_;
+            clear_tools();
         }
 
 

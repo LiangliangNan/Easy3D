@@ -91,10 +91,9 @@ protected:
     virtual void updateVectorFieldBuffer(easy3d::Model *model, const std::string &name) = 0;
 
     struct ColorMap {
-        ColorMap(const std::string& f, const std::string& n) : file(f), name(n), texture(nullptr) {}
+        ColorMap(const std::string& f, const std::string& n) : file(f), name(n) {}
         std::string file;
         std::string name;
-        easy3d::Texture* texture;
     };
 
     // the extended rendering state

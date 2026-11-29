@@ -333,7 +333,7 @@ PaintCanvas::PaintCanvas(MainWindow* window)
     setFocusPolicy(Qt::StrongFocus);
     setMouseTracking(true);
 
-    camera_ = new Camera;
+    camera_.reset(new Camera);
     camera_->set_type(Camera::PERSPECTIVE);
     camera_->set_up_vector(vec3(0, 0, 1)); // Z pointing up
     camera_->set_view_direction(vec3(-1, 0, 0)); // X pointing out
@@ -341,7 +341,7 @@ PaintCanvas::PaintCanvas(MainWindow* window)
 
     easy3d::connect(&camera_->frame_modified, this, static_cast<void (PaintCanvas::*)(void)>(&PaintCanvas::update));
 
-    walk_through_ = new WalkThrough(camera_);
+    walk_through_.reset(new WalkThrough(camera_.get()));
     applyEffectParameters();
  }
 
@@ -363,12 +363,13 @@ void PaintCanvas::cleanup() {
     presenter_.release();
     models_.clear();
 
-    delete camera_;
-    delete walkThrough();
+    // Observers of camera_ must go first: WalkThrough and the pickers keep a raw camera pointer.
+    walk_through_.reset();
+    model_picker_.reset();
+    surface_mesh_picker_.reset();
+    point_cloud_picker_.reset();
+    camera_.reset();
     drawable_axes_.reset();
-    delete model_picker_;
-    delete surface_mesh_picker_;
-    delete point_cloud_picker_;
 }
 
 
@@ -560,7 +561,7 @@ void PaintCanvas::mousePressEvent(QMouseEvent *e) {
                         walkThrough()->interpolator()->delete_path();
                 }
 
-                Picker picker(camera_);
+                Picker picker(camera_.get());
                 const Line3 line = picker.picking_line(e->pos().x(), e->pos().y());
                 walkThrough()->generate_camera_path(line);
                 update();
@@ -575,7 +576,7 @@ void PaintCanvas::mousePressEvent(QMouseEvent *e) {
             if (e->modifiers() == Qt::NoModifier && e->button() == Qt::LeftButton &&
                 walkThrough()->status() == WalkThrough::STOPPED && allow_select_model_) {
                 if (!model_picker_)
-                    model_picker_ = new ModelPicker(camera());
+                    model_picker_.reset(new ModelPicker(camera_.get()));
                 makeCurrent();
                 auto model = model_picker_->pick(models(), e->pos().x(), e->pos().y());
                 doneCurrent();
@@ -745,12 +746,12 @@ void PaintCanvas::mouseMoveEvent(QMouseEvent *e) {
             else if (pressed_key_ == Qt::Key_Y) axis = ManipulatedFrame::VERTICAL;
             else if (pressed_key_ == Qt::Key_O) axis = ManipulatedFrame::ORTHOGONAL;
             if (pressed_button_ == Qt::LeftButton)
-                frame->action_rotate(x, y, dx, dy, camera_, axis);
+                frame->action_rotate(x, y, dx, dy, camera_.get(), axis);
             else if (pressed_button_ == Qt::RightButton)
-                frame->action_translate(x, y, dx, dy, camera_, axis);
+                frame->action_translate(x, y, dx, dy, camera_.get(), axis);
             else if (pressed_button_ == Qt::MiddleButton) {
                 if (dy != 0 && frame == camera_->frame()) // zoom is intended for camera manipulation only
-                    frame->action_zoom(dy > 0 ? 1 : -1, camera_);
+                    frame->action_zoom(dy > 0 ? 1 : -1, camera_.get());
             }
         }
     }
@@ -761,7 +762,7 @@ void PaintCanvas::mouseMoveEvent(QMouseEvent *e) {
         if (dynamic_cast<SurfaceMesh *>(currentModel())) {
             auto mesh = dynamic_cast<SurfaceMesh *>(currentModel());
             if (!surface_mesh_picker_)
-                surface_mesh_picker_ = new SurfaceMeshPicker(camera());
+                surface_mesh_picker_.reset(new SurfaceMeshPicker(camera_.get()));
             makeCurrent();
             auto picked_face = surface_mesh_picker_->pick_face(mesh, e->pos().x(), e->pos().y());
             doneCurrent();
@@ -782,7 +783,7 @@ void PaintCanvas::mouseMoveEvent(QMouseEvent *e) {
         else if (dynamic_cast<PointCloud *>(currentModel())) {
             auto cloud = dynamic_cast<PointCloud *>(currentModel());
             if (!point_cloud_picker_)
-                point_cloud_picker_ = new PointCloudPicker(camera());
+                point_cloud_picker_.reset(new PointCloudPicker(camera_.get()));
             makeCurrent();
             picked_vertex_index_ = point_cloud_picker_->pick_vertex(cloud, e->pos().x(), e->pos().y()).idx();
             doneCurrent();
@@ -864,7 +865,7 @@ void PaintCanvas::wheelEvent(QWheelEvent *e) {
         const int delta = e->angleDelta().y();
         if (delta <= -1 || delta >= 1) {
             int dy = e->angleDelta().y() > 0 ? 1 : -1;
-            camera_->frame()->action_zoom(dy, camera_);
+            camera_->frame()->action_zoom(dy, camera_.get());
         }
     }
 
@@ -894,10 +895,10 @@ void PaintCanvas::setCurrentModel(easy3d::Model *m) {
 void PaintCanvas::keyPressEvent(QKeyEvent *e) {
     if (e->key() == Qt::Key_Left && e->modifiers() == Qt::KeypadModifier) {
         auto angle = static_cast<float>(1 * M_PI / 180.0); // turn left, 1 degrees each step
-        camera_->frame()->action_turn(angle, camera_);
+        camera_->frame()->action_turn(angle, camera_.get());
     } else if (e->key() == Qt::Key_Right && e->modifiers() == Qt::KeypadModifier) {
         auto angle = static_cast<float>(1 * M_PI / 180.0); // turn right, 1 degrees each step
-        camera_->frame()->action_turn(-angle, camera_);
+        camera_->frame()->action_turn(-angle, camera_.get());
     } else if (e->key() == Qt::Key_Up && e->modifiers() == Qt::KeypadModifier) {    // move camera forward
         float step = 0.05f * camera_->scene_radius();
         camera_->frame()->translate(camera_->frame()->inverse_transform_of(vec3(0.0, 0.0, -step)));
@@ -944,9 +945,9 @@ void PaintCanvas::keyPressEvent(QKeyEvent *e) {
         //if (manipulatedFrame())
         //	manipulatedFrame()->align_with_frame(camera_->frame());
     } else if (e->key() == Qt::Key_Minus && e->modifiers() == Qt::ControlModifier)
-        camera_->frame()->action_zoom(-1, camera_);
+        camera_->frame()->action_zoom(-1, camera_.get());
     else if (e->key() == Qt::Key_Equal && e->modifiers() == Qt::ControlModifier)
-        camera_->frame()->action_zoom(1, camera_);
+        camera_->frame()->action_zoom(1, camera_.get());
 
     else if (e->key() == Qt::Key_BracketLeft && e->modifiers() == Qt::NoModifier) {
         for (auto m : models_) {
@@ -1152,13 +1153,13 @@ std::string PaintCanvas::usage() const {
 }
 
 
-void PaintCanvas::addModel(Model *model) {
+void PaintCanvas::addModel(std::shared_ptr<Model> model) {
     if (!model) {
         LOG(WARNING) << "model is nullptr";
         return;
     }
     for (auto m : models_) {
-        if (model == m.get()) {
+        if (model.get() == m.get()) {
             LOG(WARNING) << "model '" << file_system::simple_name(model->name()) << "' has already been added to the viewer.";
             return;
         }
@@ -1170,12 +1171,12 @@ void PaintCanvas::addModel(Model *model) {
     }
 
     makeCurrent();
-    model->set_renderer(std::make_shared<Renderer>(model));
-    model->set_manipulator(std::make_shared<Manipulator>(model));
+    model->set_renderer(std::make_shared<Renderer>(model.get()));
+    model->set_manipulator(std::make_shared<Manipulator>(model.get()));
     model->manipulator()->frame()->modified.connect(this, static_cast<void (PaintCanvas::*)(void)>(&PaintCanvas::update));
     doneCurrent();
 
-    models_.push_back(std::shared_ptr<Model>(model));
+    models_.push_back(std::move(model));
     model_idx_ = static_cast<int>(models_.size()) - 1; // make the last one current
     adjustSceneRadius();
 }

@@ -28,6 +28,7 @@
 #ifndef WIDGET_GLOBAL_SETTING_H
 #define WIDGET_GLOBAL_SETTING_H
 
+#include <memory>
 #include <QWidget>
 
 
@@ -73,7 +74,7 @@ private:
     void disableUnavailableOptions();
 
 private:
-    Ui::WidgetGlobalSetting *ui_;
+    std::unique_ptr<Ui::WidgetGlobalSetting> ui_;
     PaintCanvas *viewer_;
 
     // for communication between widgets (i.e., keep ui updated)

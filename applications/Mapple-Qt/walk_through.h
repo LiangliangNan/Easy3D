@@ -200,7 +200,7 @@ public:
     //@}
 
     /// Returns the keyframe interpolator.
-    easy3d::KeyframeInterpolator *interpolator() const { return kfi_; }
+    easy3d::KeyframeInterpolator *interpolator() const { return kfi_.get(); }
 
 protected:
     void add_keyframe(const easy3d::vec3 &cam_pos, const easy3d::vec3 &view_dir);
@@ -221,7 +221,7 @@ protected:
 
 protected:
     easy3d::Camera *camera_;
-    easy3d::KeyframeInterpolator *kfi_;
+    std::unique_ptr<easy3d::KeyframeInterpolator> kfi_;
 
     Status status_;
 

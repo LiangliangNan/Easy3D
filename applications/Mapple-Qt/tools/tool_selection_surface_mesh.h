@@ -28,6 +28,8 @@
 #define EASY3D_GUI_TOOL_SELECTION_SURFACE_MESH_H
 
 
+#include <memory>
+
 #include <tools/tool.h>
 #include <easy3d/core/surface_mesh.h>
 
@@ -62,7 +64,7 @@ namespace easy3d {
 		    SurfaceMesh* multiple_pick(SurfaceMesh::Face& f, int x, int y);
 
         protected:
-            ModelPicker *model_picker_;
+            std::unique_ptr<ModelPicker> model_picker_;
             SurfaceMeshPicker *picker_;
             SelectMode select_mode_;
         };
@@ -118,7 +120,7 @@ namespace easy3d {
             }
 
         protected:
-            SurfaceMeshPicker *picker_;
+            std::unique_ptr<SurfaceMeshPicker> picker_;
             // The hover cue is submitted as a face overlay (see append_hint()), so it never touches the
             // highlight mask that displays the selection.
             SurfaceMesh *hover_mesh_ = nullptr;
@@ -144,7 +146,7 @@ namespace easy3d {
             }
 
         protected:
-            SurfaceMeshPicker *picker_;
+            std::unique_ptr<SurfaceMeshPicker> picker_;
             vec2 start_, end_;
         };
 
@@ -166,7 +168,7 @@ namespace easy3d {
             }
 
         protected:
-            SurfaceMeshPicker *picker_;
+            std::unique_ptr<SurfaceMeshPicker> picker_;
             Polygon2 lasso_;
         };
 

@@ -28,6 +28,7 @@
 #ifndef WIDGET_DRAWABLE_POINTS_H
 #define WIDGET_DRAWABLE_POINTS_H
 
+#include <memory>
 #include <unordered_map>
 #include <QWidget>
 
@@ -76,7 +77,7 @@ private:
     std::vector<QString> vectorFields(const easy3d::Model *model);
 
 private:
-    Ui::WidgetPointsDrawable *ui_;
+    std::unique_ptr<Ui::WidgetPointsDrawable> ui_;
 };
 
 #endif // WIDGET_DRAWABLE_POINTS_H

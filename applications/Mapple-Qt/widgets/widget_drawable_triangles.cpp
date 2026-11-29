@@ -167,9 +167,7 @@ void WidgetTrianglesDrawable::disconnectAll() {
 }
 
 
-WidgetTrianglesDrawable::~WidgetTrianglesDrawable() {
-    delete ui_;
-}
+WidgetTrianglesDrawable::~WidgetTrianglesDrawable() = default;
 
 
 // update the panel to be consistent with the drawable's rendering parameters

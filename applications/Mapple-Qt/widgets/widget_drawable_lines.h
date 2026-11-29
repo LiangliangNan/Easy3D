@@ -28,6 +28,7 @@
 #ifndef WIDGET_DRAWABLE_LINES_H
 #define WIDGET_DRAWABLE_LINES_H
 
+#include <memory>
 #include <unordered_map>
 #include <QWidget>
 
@@ -75,7 +76,7 @@ private:
     void updateVectorFieldBuffer(easy3d::Model *model, const std::string &name) override ;
 
 private:
-    Ui::WidgetLinesDrawable *ui_;
+    std::unique_ptr<Ui::WidgetLinesDrawable> ui_;
 };
 
 #endif // WIDGET_DRAWABLE_LINES_H

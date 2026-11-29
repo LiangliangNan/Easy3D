@@ -40,11 +40,7 @@ namespace easy3d {
 
     namespace tools {
 
-        MultiTool::~MultiTool() {
-            for (auto tool : tools_)
-                delete tool.second;
-            tools_.clear();
-        }
+        MultiTool::~MultiTool() = default;
 
         void MultiTool::press(ToolButton button, int x, int y) {
             auto pos = tools_.find(button);
@@ -82,12 +78,16 @@ namespace easy3d {
             }
         }
 
-        void MultiTool::set_tool(ToolButton button, Tool *tool) {
-            tools_[button] = tool;
+        void MultiTool::set_tool(ToolButton button, std::unique_ptr<Tool> tool) {
+            tools_[button] = std::move(tool);
         }
 
         Tool *MultiTool::get_tool(ToolButton button) {
-            return tools_[button];
+            return tools_[button].get();
+        }
+
+        void MultiTool::clear_tools() {
+            tools_.clear();
         }
 
         void MultiTool::append_rect(std::vector<graphics::DrawCommand> &commands, const Rect& rect,

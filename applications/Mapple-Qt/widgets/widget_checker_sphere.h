@@ -78,7 +78,7 @@ private:
     easy3d::vec3 projectToSphere(const QPoint& p);
 
 private:
-    easy3d::Camera*         camera_;
+    std::unique_ptr<easy3d::Camera> camera_;
     std::shared_ptr<easy3d::TrianglesDrawable> checkerSphere_;
     std::shared_ptr<easy3d::TrianglesDrawable> lightSphere_;
     std::unique_ptr<easy3d::graphics::DrawableRenderer> drawable_renderer_;

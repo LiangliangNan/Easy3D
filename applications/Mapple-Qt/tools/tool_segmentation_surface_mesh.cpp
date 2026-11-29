@@ -43,14 +43,14 @@ namespace easy3d {
         MultitoolSurfaceMeshFaceSegmentation::MultitoolSurfaceMeshFaceSegmentation(ToolManager *mgr)
                 : MultiTool(mgr)
         {
-            picker_ = new SurfaceMeshPicker(mgr->viewer()->camera());
-            set_tool(LEFT_BUTTON, new ToolSurfaceMeshSegmentationMerge(mgr, picker_));
-            set_tool(RIGHT_BUTTON, new ToolSurfaceMeshSegmentationSplit(mgr, picker_));
+            picker_.reset(new SurfaceMeshPicker(mgr->viewer()->camera()));
+            set_tool(LEFT_BUTTON, std::unique_ptr<Tool>(new ToolSurfaceMeshSegmentationMerge(mgr, picker_.get())));
+            set_tool(RIGHT_BUTTON, std::unique_ptr<Tool>(new ToolSurfaceMeshSegmentationSplit(mgr, picker_.get())));
         }
 
 
         MultitoolSurfaceMeshFaceSegmentation::~MultitoolSurfaceMeshFaceSegmentation() {
-            delete picker_;
+            clear_tools();
         }
 
 

@@ -164,9 +164,7 @@ void WidgetPointsDrawable::disconnectAll() {
 }
 
 
-WidgetPointsDrawable::~WidgetPointsDrawable() {
-    delete ui_;
-}
+WidgetPointsDrawable::~WidgetPointsDrawable() = default;
 
 
 namespace internal {

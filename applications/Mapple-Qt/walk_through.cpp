@@ -47,13 +47,12 @@ WalkThrough::WalkThrough(Camera *camera)
           rotate_vertical_offset_factor_(0.0f), rotate_pitch_angle_(0.0f), rotate_keyframe_samples_(10),
           rotate_num_loops_(2), cameras_visible_(false), path_visible_(false), current_frame_idx_(-1)
 {
-    kfi_ = new KeyframeInterpolator(camera_->frame());
+    kfi_.reset(new KeyframeInterpolator(camera_->frame()));
 }
 
 
 WalkThrough::~WalkThrough() {
     delete_path();
-    delete kfi_;
 }
 
 

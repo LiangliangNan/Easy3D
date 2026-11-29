@@ -71,14 +71,11 @@ namespace easy3d {
                 , picker_(picker)
                 , select_mode_(mode)
         {
-            model_picker_ = new ModelPicker(mgr->viewer()->camera());
+            model_picker_.reset(new ModelPicker(mgr->viewer()->camera()));
         }
 
 
-        ToolPointCloudSelectionClick::~ToolPointCloudSelectionClick() {
-            if (model_picker_)
-                delete model_picker_;
-        }
+        ToolPointCloudSelectionClick::~ToolPointCloudSelectionClick() = default;
 
 
         void ToolPointCloudSelectionClick::press(int x, int y) {
@@ -138,14 +135,14 @@ namespace easy3d {
 
         MultitoolPointCloudSelectionClick::MultitoolPointCloudSelectionClick(ToolManager *mgr)
                 : MultiTool(mgr) {
-            picker_ = new PointCloudPicker(mgr->viewer()->camera());
-            set_tool(LEFT_BUTTON, new ToolPointCloudSelectionClick(mgr, picker_, SM_SELECT));
-            set_tool(RIGHT_BUTTON, new ToolPointCloudSelectionClick(mgr, picker_, SM_DESELECT));
+            picker_.reset(new PointCloudPicker(mgr->viewer()->camera()));
+            set_tool(LEFT_BUTTON, std::unique_ptr<Tool>(new ToolPointCloudSelectionClick(mgr, picker_.get(), SM_SELECT)));
+            set_tool(RIGHT_BUTTON, std::unique_ptr<Tool>(new ToolPointCloudSelectionClick(mgr, picker_.get(), SM_DESELECT)));
         }
 
 
         MultitoolPointCloudSelectionClick::~MultitoolPointCloudSelectionClick() {
-            delete picker_;
+            clear_tools();
         }
 
 
@@ -202,17 +199,17 @@ namespace easy3d {
 
         MultitoolPointCloudSelectionRect::MultitoolPointCloudSelectionRect(ToolManager *mgr)
                 : MultiTool(mgr) {
-            picker_ = new PointCloudPicker(mgr->viewer()->camera());
+            picker_.reset(new PointCloudPicker(mgr->viewer()->camera()));
 
-            set_tool(LEFT_BUTTON, new ToolPointCloudSelectionRect(mgr, picker_, SM_SELECT));
-            set_tool(RIGHT_BUTTON, new ToolPointCloudSelectionRect(mgr, picker_, SM_DESELECT));
+            set_tool(LEFT_BUTTON, std::unique_ptr<Tool>(new ToolPointCloudSelectionRect(mgr, picker_.get(), SM_SELECT)));
+            set_tool(RIGHT_BUTTON, std::unique_ptr<Tool>(new ToolPointCloudSelectionRect(mgr, picker_.get(), SM_DESELECT)));
 
             clear_hint();
         }
 
 
         MultitoolPointCloudSelectionRect::~MultitoolPointCloudSelectionRect() {
-            delete picker_;
+            clear_tools();
         }
 
 
@@ -274,16 +271,16 @@ namespace easy3d {
 
         MultitoolPointCloudSelectionLasso::MultitoolPointCloudSelectionLasso(ToolManager *mgr)
                 : MultiTool(mgr) {
-            picker_ = new PointCloudPicker(mgr->viewer()->camera());
-            set_tool(LEFT_BUTTON, new ToolPointCloudSelectionLasso(mgr, picker_, SM_SELECT));
-            set_tool(RIGHT_BUTTON, new ToolPointCloudSelectionLasso(mgr, picker_, SM_DESELECT));
+            picker_.reset(new PointCloudPicker(mgr->viewer()->camera()));
+            set_tool(LEFT_BUTTON, std::unique_ptr<Tool>(new ToolPointCloudSelectionLasso(mgr, picker_.get(), SM_SELECT)));
+            set_tool(RIGHT_BUTTON, std::unique_ptr<Tool>(new ToolPointCloudSelectionLasso(mgr, picker_.get(), SM_DESELECT)));
 
             clear_hint();
         }
 
 
         MultitoolPointCloudSelectionLasso::~MultitoolPointCloudSelectionLasso() {
-            delete picker_;
+            clear_tools();
         }
 
 

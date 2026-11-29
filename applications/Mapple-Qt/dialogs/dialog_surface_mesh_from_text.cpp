@@ -27,6 +27,8 @@
 
 #include "dialog_surface_mesh_from_text.h"
 
+#include <memory>
+
 #include <easy3d/algo/text_mesher.h>
 #include <easy3d/core/surface_mesh.h>
 #include <easy3d/renderer/renderer.h>
@@ -105,11 +107,11 @@ void DialogSurfaceMeshFromText::apply() {
         mesher.generate(mesh, text, 0, 0, font_size, extrusion, collision_free);
         mesh->renderer()->update();
     } else {
-        mesh = mesher.generate(text, 0, 0, font_size, extrusion, collision_free);
-        if (mesh) {
-            mesh->set_name(text);
-            viewer_->addModel(mesh);
-            viewer_->fitScreen(mesh);
+        std::shared_ptr<SurfaceMesh> new_mesh(mesher.generate(text, 0, 0, font_size, extrusion, collision_free));
+        if (new_mesh) {
+            new_mesh->set_name(text);
+            viewer_->addModel(new_mesh);
+            viewer_->fitScreen(new_mesh.get());
         }
     }
 

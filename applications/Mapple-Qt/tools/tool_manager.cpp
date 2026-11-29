@@ -46,34 +46,32 @@ namespace easy3d {
         }
 
 
-        ToolManager::~ToolManager() {
-            tools_.clear();
-        }
+        ToolManager::~ToolManager() = default;
 
 
-        MultiTool *ToolManager::create_new_tool(ToolName name) {
-            MultiTool *tool = nullptr;
+        std::unique_ptr<MultiTool> ToolManager::create_new_tool(ToolName name) {
+            std::unique_ptr<MultiTool> tool;
             switch (name) {
                 //------------------- Surface Mesh Face Selection Tools ---------------------
                 case SELECT_SURFACE_MESH_FACE_CLICK_TOOL:
-                    tool = new MultitoolSurfaceMeshFaceSelectionClick(this);
+                    tool.reset(new MultitoolSurfaceMeshFaceSelectionClick(this));
                     break;
                 case SELECT_SURFACE_MESH_FACE_RECT_TOOL:
-                    tool = new MultitoolSurfaceMeshFaceSelectionRect(this);
+                    tool.reset(new MultitoolSurfaceMeshFaceSelectionRect(this));
                     break;
                 case SELECT_SURFACE_MESH_FACE_LASSO_TOOL:
-                    tool = new MultitoolSurfaceMeshFaceSelectionLasso(this);
+                    tool.reset(new MultitoolSurfaceMeshFaceSelectionLasso(this));
                     break;
 
                     //------------------- Point Cloud Vertices Select Tools ---------------------
                 case SELECT_POINT_CLOUD_CLICK_TOOL:
-                    tool = new MultitoolPointCloudSelectionClick(this);
+                    tool.reset(new MultitoolPointCloudSelectionClick(this));
                     break;
                 case SELECT_POINT_CLOUD_RECT_TOOL:
-                    tool = new MultitoolPointCloudSelectionRect(this);
+                    tool.reset(new MultitoolPointCloudSelectionRect(this));
                     break;
                 case SELECT_POINT_CLOUD_LASSO_TOOL:
-                    tool = new MultitoolPointCloudSelectionLasso(this);
+                    tool.reset(new MultitoolPointCloudSelectionLasso(this));
                     break;
 
                 default:
@@ -106,9 +104,9 @@ namespace easy3d {
         void ToolManager::set_tool(ToolName name) {
             auto it = tools_.find(name);
             if (it == tools_.end() && name != EMPTY_TOOL) {
-                MultiTool *tool = create_new_tool(name);
+                auto tool = create_new_tool(name);
                 if (tool)
-                    tools_[name] = tool;
+                    tools_[name] = std::move(tool);
             }
 
             it = tools_.find(name);
@@ -120,7 +118,7 @@ namespace easy3d {
             } else {
                 last_tool_ = current_tool_;
                 last_tool_name_ = current_tool_name_;
-                current_tool_ = it->second;
+                current_tool_ = it->second.get();
                 current_tool_name_ = it->first;
             }
 

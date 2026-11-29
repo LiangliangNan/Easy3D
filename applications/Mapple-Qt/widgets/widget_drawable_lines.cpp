@@ -146,9 +146,7 @@ void WidgetLinesDrawable::disconnectAll() {
 }
 
 
-WidgetLinesDrawable::~WidgetLinesDrawable() {
-    delete ui_;
-}
+WidgetLinesDrawable::~WidgetLinesDrawable() = default;
 
 
 // update the panel to be consistent with the drawable's rendering parameters

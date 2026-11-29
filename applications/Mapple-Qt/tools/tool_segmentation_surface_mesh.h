@@ -32,6 +32,8 @@
 #include <easy3d/core/surface_mesh.h>
 
 
+#include <memory>
+
 namespace easy3d {
 
     class SurfaceMesh;
@@ -87,7 +89,7 @@ namespace easy3d {
             }
 
         protected:
-            SurfaceMeshPicker *picker_;
+            std::unique_ptr<SurfaceMeshPicker> picker_;
         };
     }
 }

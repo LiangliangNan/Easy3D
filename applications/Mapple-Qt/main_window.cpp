@@ -522,7 +522,7 @@ bool MainWindow::onSave() {
 }
 
 
-Model* MainWindow::open(const std::string& file_name) {
+std::shared_ptr<Model> MainWindow::open(const std::string& file_name) {
     auto models = viewer_->models();
     for (auto m : models) {
         if (m->name() == file_name) {
@@ -536,32 +536,33 @@ Model* MainWindow::open(const std::string& file_name) {
     if (ext == "ply")
         is_ply_mesh = (io::PlyReader::num_instances(file_name, "face") > 0);
 
-    Model* model = nullptr;
+    std::shared_ptr<Model> model;
     if ((ext == "ply" && is_ply_mesh) || ext == "obj" || ext == "off" || ext == "stl" || ext == "sm" || ext == "geojson" || ext == "trilist") { // mesh
-        model = SurfaceMeshIO::load(file_name);
+        model.reset(SurfaceMeshIO::load(file_name));
     }
     else if (ext == "ply" && io::PlyReader::num_instances(file_name, "edge") > 0) {
-        model = GraphIO::load(file_name);
+        model.reset(GraphIO::load(file_name));
     } else if (ext == "plm" || ext == "pm" || ext == "mesh") {
-        model = PolyMeshIO::load(file_name);
+        model.reset(PolyMeshIO::load(file_name));
     }
     else { // point cloud
         if (ext == "ptx") {
             io::PointCloudIO_ptx serializer(file_name);
-            PointCloud* cloud = nullptr;
-            while ((cloud = serializer.load_next())) {
+            std::shared_ptr<PointCloud> cloud(serializer.load_next());
+            while (cloud) {
                 viewer_->addModel(cloud);
-                ui->treeWidgetModels->addModel(cloud, true);
+                ui->treeWidgetModels->addModel(cloud.get(), true);
+                cloud.reset(serializer.load_next());
             }
         }
         else
-            model = PointCloudIO::load(file_name);
+            model.reset(PointCloudIO::load(file_name));
     }
 
     if (model) {
         model->set_name(file_name);
         viewer_->addModel(model);
-        ui->treeWidgetModels->addModel(model, true);
+        ui->treeWidgetModels->addModel(model.get(), true);
         setCurrentFile(QString::fromStdString(file_name));
 
         const auto keyframe_file = file_system::replace_extension(model->name(), "kf");
@@ -1254,7 +1255,7 @@ void MainWindow::surfaceMeshTetrahedralization() {
         return;
 
     SurfaceMeshTetrehedralization tetra;
-    PolyMesh* result = tetra.apply(mesh);
+    std::shared_ptr<PolyMesh> result(tetra.apply(mesh));
     if (result) {
         const std::string &name = file_system::name_less_extension(mesh->name()) + "_tetrahedralization.plm";
         result->set_name(name);
@@ -1539,7 +1540,7 @@ void MainWindow::surfaceMeshSlice() {
 
     const std::vector<Surfacer::Polyline>& polylines = Surfacer::slice(mesh, clipping_plane->plane0());
 
-    auto graph = new Graph;
+    std::shared_ptr<Graph> graph(new Graph);
     for (const auto& polyline : polylines) {
         for (const auto &p : polyline)
             graph->add_vertex(p);
@@ -1556,7 +1557,7 @@ void MainWindow::surfaceMeshSlice() {
 
     graph->set_name(file_system::base_name(mesh->name()) + "-slice");
     viewer()->addModel(graph);
-    ui->treeWidgetModels->addModel(graph, false);
+    ui->treeWidgetModels->addModel(graph.get(), false);
 
 #else   // slices using a set of horizontal planes
 
@@ -1574,7 +1575,7 @@ void MainWindow::surfaceMeshSlice() {
     if (all_polylines.empty())
         return;
 
-    auto graph = new Graph;
+    std::shared_ptr<Graph> graph(new Graph);
     int total_polyline = 0;
     for (const auto& polylines : all_polylines) {
         for (const auto &polyline : polylines) {
@@ -1612,7 +1613,7 @@ void MainWindow::surfaceMeshSlice() {
     vertices->set_point_size(4.0f);
     vertices->set_visible(false);
 
-    ui->treeWidgetModels->addModel(graph, false);
+    ui->treeWidgetModels->addModel(graph.get(), false);
 #endif
 
 #else
@@ -1689,11 +1690,11 @@ void MainWindow::polymeshExtractBoundary() {
 
     std::unordered_map<PolyMesh::Vertex, SurfaceMesh::Vertex, PolyMesh::Vertex::Hash> unique_vertex;
 
-    auto mesh = new SurfaceMesh;
+    std::shared_ptr<SurfaceMesh> mesh(new SurfaceMesh);
     const std::string &name = file_system::name_less_extension(poly->name()) + "_boundary.ply";
     mesh->set_name(name);
 
-    SurfaceMeshBuilder builder(mesh);
+    SurfaceMeshBuilder builder(mesh.get());
     builder.begin_surface();
     for (const auto& f : faces) {
         std::vector<SurfaceMesh::Vertex> vts;
@@ -2348,7 +2349,7 @@ void MainWindow::pointCloudDelaunayTriangulation2D() {
     Delaunay2 delaunay;
     delaunay.set_vertices(points);
 
-    auto mesh = new SurfaceMesh;
+    std::shared_ptr<SurfaceMesh> mesh(new SurfaceMesh);
     const std::string &name = file_system::name_less_extension(mesh->name()) + "_delaunay_XY.ply";
     mesh->set_name(name);
 
@@ -2382,7 +2383,7 @@ void MainWindow::pointCloudDelaunayTriangulation3D() {
     Delaunay3 delaunay;
     delaunay.set_vertices(points);
 
-    auto mesh = new PolyMesh;
+    std::shared_ptr<PolyMesh> mesh(new PolyMesh);
     const std::string &name = file_system::name_less_extension(cloud->name()) + "_delaunay.ply";
     mesh->set_name(name);
 

@@ -27,6 +27,8 @@
 
 #include "dialog_surface_mesh_sampling.h"
 
+#include <memory>
+
 #include <easy3d/core/surface_mesh.h>
 #include <easy3d/core/point_cloud.h>
 #include <easy3d/util/logging.h>
@@ -57,7 +59,7 @@ void DialogSurfaceMeshSampling::apply() {
         return;
     }
 
-    PointCloud *cloud = SurfaceMeshSampler::apply(mesh, num);
+    std::shared_ptr<PointCloud> cloud(SurfaceMeshSampler::apply(mesh, num));
     if (cloud) {
         viewer_->addModel(cloud);
         window_->updateUi();

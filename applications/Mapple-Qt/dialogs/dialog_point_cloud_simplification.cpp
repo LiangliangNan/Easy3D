@@ -65,9 +65,7 @@ DialogPointCloudSimplification::DialogPointCloudSimplification(MainWindow *windo
 }
 
 
-DialogPointCloudSimplification::~DialogPointCloudSimplification() {
-    delete kdtree_;
-}
+DialogPointCloudSimplification::~DialogPointCloudSimplification() = default;
 
 
 void DialogPointCloudSimplification::closeEvent(QCloseEvent *e) {
@@ -106,8 +104,7 @@ void DialogPointCloudSimplification::strategyChanged(int id) {
 void DialogPointCloudSimplification::constructKdTree() {
     auto cloud = dynamic_cast<PointCloud *>(viewer_->currentModel());
     if (cloud) {
-        delete kdtree_;
-        kdtree_ = new KdTreeSearch_ETH(cloud);
+        kdtree_.reset(new KdTreeSearch_ETH(cloud));
     }
 }
 
@@ -118,7 +115,7 @@ void DialogPointCloudSimplification::computeAvgSpacing() {
         constructKdTree();
 
         if (kdtree_) {
-            float as = PointCloudSimplification::average_space(cloud, kdtree_, 6);
+            float as = PointCloudSimplification::average_space(cloud, kdtree_.get(), 6);
             lineEditAverageSpacing->setText(QString("%1").arg(as));
             show();
         }
@@ -137,7 +134,7 @@ void DialogPointCloudSimplification::query() {
             if (checkBoxUniform->isChecked()) {
                 if (!kdtree_)
                     constructKdTree();
-                points_to_remove_ = PointCloudSimplification::uniform_simplification(cloud, threshold, kdtree_);
+                points_to_remove_ = PointCloudSimplification::uniform_simplification(cloud, threshold, kdtree_.get());
             } else
                 points_to_remove_ = PointCloudSimplification::grid_simplification(cloud, threshold);
         }
@@ -170,7 +167,6 @@ void DialogPointCloudSimplification::apply() {
             viewer_->update();
         }
 
-        delete kdtree_;
-        kdtree_ = nullptr;
+        kdtree_.reset();
     }
 }

@@ -29,6 +29,7 @@
 #ifndef MAIN_WINDOW_H
 #define MAIN_WINDOW_H
 
+#include <memory>
 #include <string>
 
 #include <QMainWindow>
@@ -187,7 +188,7 @@ protected:
 
 private:
     // Open a file with file name given. On success, the model has been added to the viewer
-    easy3d::Model* open(const std::string& file_name);
+    std::shared_ptr<easy3d::Model> open(const std::string& file_name);
 
 private:
     void createActionsForFileMenu();
@@ -236,7 +237,7 @@ private:
     WidgetTrianglesDrawable*    widgetTrianglesDrawable_;
 
 private:
-    Ui::MainWindow* ui;
+    std::unique_ptr<Ui::MainWindow> ui;
 
 };
 

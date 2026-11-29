@@ -121,10 +121,7 @@ WidgetGlobalSetting::WidgetGlobalSetting(QWidget *parent)
 }
 
 
-WidgetGlobalSetting::~WidgetGlobalSetting()
-{
-    delete ui_;
-}
+WidgetGlobalSetting::~WidgetGlobalSetting() = default;
 
 
 void WidgetGlobalSetting::setEnableClippingPlane(bool b) {

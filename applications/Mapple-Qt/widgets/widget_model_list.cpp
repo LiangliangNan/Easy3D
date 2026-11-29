@@ -30,6 +30,8 @@
 #include "paint_canvas.h"
 #include "walk_through.h"
 
+#include <memory>
+
 #include <easy3d/core/graph.h>
 #include <easy3d/core/surface_mesh.h>
 #include <easy3d/core/point_cloud.h>
@@ -399,21 +401,21 @@ void WidgetModelList::duplicateCurrent() {
     if (viewer()->currentModel()) {
         Model *model = viewer()->currentModel();
 
-        Model *copy = nullptr;
+        std::shared_ptr<Model> copy;
         if (dynamic_cast<SurfaceMesh *>(model))
-            copy = new SurfaceMesh(*dynamic_cast<SurfaceMesh *>(model));
+            copy.reset(new SurfaceMesh(*dynamic_cast<SurfaceMesh *>(model)));
         else if (dynamic_cast<PointCloud *>(model))
-            copy = new PointCloud(*dynamic_cast<PointCloud *>(model));
+            copy.reset(new PointCloud(*dynamic_cast<PointCloud *>(model)));
         else if (dynamic_cast<Graph *>(model))
-            copy = new Graph(*dynamic_cast<Graph *>(model));
+            copy.reset(new Graph(*dynamic_cast<Graph *>(model)));
         else if (dynamic_cast<PolyMesh *>(model))
-            copy = new PolyMesh(*dynamic_cast<PolyMesh *>(model));
+            copy.reset(new PolyMesh(*dynamic_cast<PolyMesh *>(model)));
 
         if (copy) {
             const std::string &name = file_system::name_less_extension(model->name()) + "_copy";
             copy->set_name(name);
             viewer()->addModel(copy);
-            addModel(copy, true);
+            addModel(copy.get(), true);
         }
     }
 }
@@ -855,7 +857,7 @@ void WidgetModelList::decomposeModel(Model *model) {
             return;
         }
 
-        SurfaceMesh *new_mesh = components[i].to_mesh();
+        std::shared_ptr<SurfaceMesh> new_mesh(components[i].to_mesh());
         new_mesh->set_name(base_name + std::to_string(i + 1));
         viewer()->addModel(new_mesh);
         progress.next();

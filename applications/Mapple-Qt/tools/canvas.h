@@ -44,20 +44,18 @@ namespace easy3d {
     // Canvas defined the basic interface for interactive tools
     class Canvas {
     public:
-        Canvas() {
-            tool_manager_ = new tools::ToolManager(this);
-        }
-        ~Canvas() { delete tool_manager_; }
+        Canvas() : tool_manager_(new tools::ToolManager(this)) {}
+        ~Canvas() = default;
 
         virtual Camera *camera() = 0;
         virtual const Camera *camera() const = 0;
 
         virtual const std::vector< std::shared_ptr<easy3d::Model> >& models() const = 0;
 
-        tools::ToolManager* tool_manager() const { return tool_manager_; }
+        tools::ToolManager* tool_manager() const { return tool_manager_.get(); }
 
     private:
-        tools::ToolManager* tool_manager_;
+        std::unique_ptr<tools::ToolManager> tool_manager_;
     };
 
 }

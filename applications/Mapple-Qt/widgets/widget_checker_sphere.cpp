@@ -66,7 +66,7 @@ WidgetCheckerSphere::~WidgetCheckerSphere()
     presenter_.release();
     checkerSphere_.reset();
     lightSphere_.reset();
-    delete camera_;
+    camera_.reset();
     doneCurrent();
 }
 
@@ -81,7 +81,7 @@ void WidgetCheckerSphere::initializeGL()
 
     createSpheres();
 
-    camera_ = new Camera;
+    camera_.reset(new Camera);
     camera_->set_type(Camera::ORTHOGRAPHIC);
     camera_->set_screen_width_and_height(width(), height());
     camera_->set_position(vec3(0.0f, 0.0f, 1.0f));
