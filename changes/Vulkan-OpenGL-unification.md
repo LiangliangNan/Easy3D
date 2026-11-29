@@ -2218,6 +2218,17 @@ depth peeling, and linked lists. Those methods do not require CPU triangle sorti
 limited to `TransparencyMethod::sorted`; the other methods submit the drawable unchanged, while the
 sorted path keeps its existing per-triangle ordering.
 
+**Query-pass follow-up.** The first change did not close the stall. `sample_pixel()` and
+`sample_ids()` also requested `TransparencyMethod::sorted`, so Mapple's per-frame hover pick still
+expanded all 30,779 transparent bunny faces into separate commands and GPU geometries. That query
+renders only the ID/depth target, where color draw order cannot affect the picked surface. Command
+preparation now skips triangle expansion for these query-only passes, regardless of the selected
+presentation method; ordinary sorted-transparency rendering is unchanged. The transparent-query
+regression exercises both query APIs with 8,194 transparent triangles and checks that the nearest
+primitive is retained. After this follow-up, profiling no longer showed repeated per-pick buffer
+creation; the sampled OpenGL process held approximately 194 MB RSS instead of the earlier roughly
+690 MB RSS sample and 2.8 GB peak footprint.
+
 **Overlay resource lifetime.** Removing the triangle expansion exposed a second OpenGL-only cost:
 ImGui creates fresh overlay geometry each frame, and `OverlayRenderer` treated any geometry-pointer
 change as a reason to destroy and recreate every overlay VAO, buffer, and texture. The unchanged
@@ -2242,11 +2253,15 @@ uncropped cell against both another uncropped cell and a cell rendered from the 
 new Vulkan fixtures also assert zero validation errors.
 
 **Validation.** Focused OpenGL and Vulkan effect, transparency, snapshot, MultiViewer, and ImGui
-regressions passed. The fixed OpenGL Mapple bunny run remained responsive at approximately 170 MB
-RSS instead of growing toward 2 GB. Recording panel pixels were reviewed at source level; the
-interactive recording gesture was not scripted on this host. The final complete serial OpenGL suite
-passed 126/126 in 140.68 seconds. Rebuilt isolated 3.0.0 packages passed the installed offscreen and
-Viewer consumer smoke tests on OpenGL and the offscreen, Viewer, and Vulkan-interop consumer smoke
-tests on Vulkan. The final complete serial suites passed OpenGL 126/126 in 140.68 seconds and
-Vulkan 155/155 in 245.09 seconds on Apple M4 Pro/MoltenVK. Python AST parsing, local Markdown
-link/anchor checks, deleted-API scans, and `git diff --check` also passed.
+regressions passed during the initial follow-up. Its approximately 170 MB responsiveness result did
+not cover the query-only sorted path and was disproved by the subsequent Mapple reproduction; the
+query-pass correction above supersedes that claim. Recording panel pixels were reviewed at source
+level; the interactive recording gesture was not scripted on this host. Rebuilt isolated 3.0.0
+packages passed the installed offscreen and Viewer consumer smoke tests on OpenGL and the offscreen,
+Viewer, and Vulkan-interop consumer smoke tests on Vulkan. The query-pass follow-up's focused OpenGL
+run passed 6/6 in 12.81 seconds, and its complete serial OpenGL suite passed 126/126 in 152.99
+seconds. The first Vulkan sweep passed 154/155 with the previously observed transient
+`vulkan.pointselectionviewer` failure ("native translucent selection guide was not rendered");
+that test passed immediately in isolation, and the complete serial Vulkan rerun passed 155/155 in
+214.22 seconds. Python AST parsing, local Markdown link/anchor checks, deleted-API scans, and scoped
+`git diff --check` also passed.

@@ -44,8 +44,10 @@ passed **OpenGL 126/126 in 113.05 seconds** and **Vulkan 155/155 in 237.15 secon
 Pro/MoltenVK; fresh 3.0.0 installed consumers also passed on both backends. Section 8.8 gates 4–6
 and the hosted CI rerun remain open; standalone Mapple-Qt is unvalidated because Qt is unavailable.
 See [sections 8.27–8.29](Vulkan-OpenGL-unification.md#827-300-removal-preview-core-surface-validation-and-remaining-gates).
-The latest follow-up removed the OpenGL Mapple transparency stall, restored recording presentation,
-and corrected tiled AO/shadow behavior; final suites passed OpenGL 126/126 and Vulkan 155/155.
+The latest follow-up reduced the first OpenGL Mapple transparency stall and corrected recording
+presentation and tiled AO/shadow behavior. That stall remained because ID/depth query passes still
+requested sorted transparency; the follow-up correction now skips per-triangle expansion for those
+queries while leaving color-sorted presentation unchanged.
 
 **Constructor simplification (2026-11-27):** all three rendering hosts now take
 `easy3d::DeviceOptions` directly, with backend-specific fields selected by the build. The

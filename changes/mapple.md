@@ -3104,3 +3104,21 @@ history was found and filled during the ToDo review.
   depth-texture overlay; complete serial suites passed OpenGL 131/131 and Vulkan 155/155.
   Interactive panel clicks were not scripted. See
   [section 8.25 of the unification report](Vulkan-OpenGL-unification.md#825-deprecation-archive-and-legacy-effect-overlay-presentation).
+
+### 2026-11-29 — Transparent-bunny picking no longer expands every face
+
+- The initial OpenGL transparency-stall fix left one expensive caller: Mapple's hover readout calls
+  `Viewer::pick()` each frame, and its ID/depth query still requested sorted transparency. OpenGL
+  therefore expanded the bunny's 30,779 transparent faces into individual GPU geometries on every
+  pick, competing with presentation and driving memory toward 2.8 GB.
+- Query-only rendering now skips transparent-triangle expansion. ID/depth output is selected by
+  depth testing, so color draw order cannot change the picked surface; ordinary sorted-transparency
+  presentation retains its existing per-triangle ordering. A regression exercises both pixel and
+  region queries with 8,194 transparent triangles.
+- Focused OpenGL transparency, snapshot, effect, RenderDevice, MultiViewer, and ImGui tests passed
+  (6/6), and the complete serial suites passed OpenGL 126/126 and Vulkan 155/155. The first Vulkan
+  sweep had the known transient `vulkan.pointselectionviewer` failure; it passed in isolation and on
+  the full rerun. Profiling after the correction no longer showed repeated per-pick buffer creation;
+  the sampled process held about 194 MB RSS. Synthetic mouse automation was stopped when the
+  maintainer began interacting with Mapple, so final drag responsiveness remains an interactive check
+  rather than a claimed automated result.

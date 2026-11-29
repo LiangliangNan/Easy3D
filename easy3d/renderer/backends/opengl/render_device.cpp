@@ -1907,7 +1907,7 @@ void main() {
             }
 
             std::vector<DrawCommand> prepare(const std::vector<DrawCommand> &commands, uint32_t width, uint32_t height,
-                                             TransparencyMethod method) {
+                                             bool sort_transparent) {
                 std::vector<DrawCommand> opaque, transparent;
                 for (auto d : commands) {
                     if (!d.clipping_planes.empty() || !d.object_clipping_planes.empty())
@@ -1916,7 +1916,7 @@ void main() {
                         continue;
                     if (!d.clipping_planes.empty() || !d.object_clipping_planes.empty())
                         d = internal::clip_draw(d);
-                    if (d.transparent && method == TransparencyMethod::sorted) {
+                    if (d.transparent && sort_transparent) {
                         const size_t count = d.geometry->indices().empty() ? d.geometry->vertices().size()
                                                                             : d.geometry->indices().size();
                         for (size_t i = 0; i < count / 3; ++i)
@@ -1925,7 +1925,7 @@ void main() {
                         opaque.push_back(d);
                     }
                 }
-                if (method != TransparencyMethod::sorted)
+                if (!sort_transparent)
                     return opaque;
                 auto depth = [](const DrawCommand &d) {
                     const auto &v = d.geometry->vertices();
@@ -2633,7 +2633,10 @@ void main() {
                     wide_line_program = create_program(3);
                 target.ensure(width, height, samples);
                 clear_scene(background);
-                const auto scene = prepare(commands, width, height, transparency);
+                // ID/depth queries do not composite color, so triangle sorting would
+                // only multiply GPU resources without changing the picked surface.
+                const auto scene = prepare(commands, width, height,
+                                           transparency == TransparencyMethod::sorted && !pixel_query);
                 const bool present_effects = include_color && !pixel_query;
                 OitResult oit;
                 if (present_effects) {

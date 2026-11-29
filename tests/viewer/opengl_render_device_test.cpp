@@ -305,6 +305,50 @@ namespace {
         const ScenePixel scene_query = device.sample_pixel(16, 16, {tile, excluded_overlay}, 3, 4);
         require(scene_query.id.object == 44 && std::abs(scene_query.depth - .5f) < 1e-6f,
                 "pixel query validated or rendered an excluded overlay");
+
+        std::vector<Vertex> transparent_vertices;
+        std::vector<uint32_t> transparent_ids;
+        constexpr int grid = 64;
+        for (int y = 0; y < grid; ++y) {
+            for (int x = 0; x < grid; ++x) {
+                const float x0 = 2.0f * x / grid - 1.0f, x1 = 2.0f * (x + 1) / grid - 1.0f;
+                const float y0 = 2.0f * y / grid - 1.0f, y1 = 2.0f * (y + 1) / grid - 1.0f;
+                const vec3 corners[] = {vec3(x0, y0, .5f), vec3(x1, y0, .5f),
+                                        vec3(x1, y1, .5f), vec3(x0, y1, .5f)};
+                for (unsigned index : {0u, 1u, 2u, 0u, 2u, 3u}) {
+                    Vertex vertex;
+                    vertex.position = corners[index];
+                    transparent_vertices.push_back(vertex);
+                }
+                transparent_ids.push_back(uint32_t(transparent_ids.size()));
+                transparent_ids.push_back(uint32_t(transparent_ids.size()));
+            }
+        }
+        for (unsigned index : {0u, 1u, 2u, 0u, 2u, 3u}) {
+            Vertex vertex;
+            const vec3 corners[] = {vec3(-1, -1, -.5f), vec3(1, -1, -.5f),
+                                    vec3(1, 1, -.5f), vec3(-1, 1, -.5f)};
+            vertex.position = corners[index];
+            transparent_vertices.push_back(vertex);
+        }
+        transparent_ids.push_back(8192);
+        transparent_ids.push_back(8193);
+        DrawCommand transparent_query;
+        transparent_query.geometry = std::make_shared<Geometry>(std::move(transparent_vertices),
+                                                                std::vector<uint32_t>{}, Topology::triangles,
+                                                                std::move(transparent_ids));
+        transparent_query.object_id = 91;
+        transparent_query.transparent = true;
+        transparent_query.color = vec4(1, 0, 0, .5f);
+        const ScenePixel transparent_center = device.sample_pixel(16, 16, {transparent_query}, 8, 8);
+        require(transparent_center.id.object == 91 && transparent_center.id.primitive >= 8192 &&
+                std::abs(transparent_center.depth - .25f) < 1e-6f,
+                "transparent scene query did not retain the nearest primitive");
+        const auto transparent_region = device.sample_ids(16, 16, {transparent_query}, 8, 8, 1, 1);
+        require(transparent_region.size() == 1 && transparent_region[0].object == 91 &&
+                transparent_region[0].primitive >= 8192,
+                "transparent ID region query did not retain the nearest primitive");
+
         const auto scene_region = device.sample_ids(16, 16, {tile, excluded_overlay}, 2, 3, 4, 5);
         same_ids(scene_region, region);
 
