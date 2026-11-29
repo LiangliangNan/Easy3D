@@ -83,8 +83,8 @@ namespace easy3d {
         int samples = 1;
         /// Use the primary monitor's video mode instead of a windowed one.
         bool full_screen = false;
-        /// Show the window at construction: Vulkan creates it hidden when false, and
-        /// OpenGL's run() does not show it.
+        /// Show the window at construction. When true, run() also shows it;
+        /// run_frames() preserves the current visibility.
         bool visible = true;
         /// Let the user resize the window.
         bool resizable = true;
@@ -163,10 +163,10 @@ namespace easy3d {
          * \return EXIT_SUCCESS when the loop exits normally, or EXIT_FAILURE
          *         when a standard exception is reported.
          * \details Initializes the viewer, optionally fits the complete scene,
-         *      and enters the event and rendering loop. Window visibility behavior
-         *      depends on the selected backend; use show() or hide() when an
-         *      explicit state is required. Use run_frames() when the current camera
-         *      must be preserved.
+         *      and enters the event and rendering loop. WindowOptions::visible
+         *      controls initial visibility; when true, run() also shows the window.
+         *      Use show() or hide() for an explicit state. Use run_frames() when the
+         *      current camera and window visibility must be preserved.
          */
         int run(bool see_all = true) override;
         /**

@@ -2212,6 +2212,7 @@ namespace easy3d {
                    const DeviceOptions &options)
         : Viewer(std::make_shared<Window>(title, window.width, window.height, window.samples, window.full_screen,
                                           window.visible, window.resizable), options) {
+        visible_ = window.visible;
     }
     Viewer::Viewer(std::shared_ptr<Window> host, const DeviceOptions &options)
         : window_(host->handle), width_(host->width), height_(host->height), title_(host->title), camera_(new Camera),
@@ -2480,7 +2481,7 @@ namespace easy3d {
         // make the whole window transparent
         //glfwWindowHint(GLFW_TRANSPARENT_FRAMEBUFFER, GLFW_TRUE);
 
-        glfwWindowHint(GLFW_VISIBLE, GL_FALSE);
+        glfwWindowHint(GLFW_VISIBLE, window.visible ? GLFW_TRUE : GLFW_FALSE);
         glfwWindowHint(GLFW_RESIZABLE, window.resizable ? GL_TRUE : GL_FALSE);
 
 #ifndef NDEBUG

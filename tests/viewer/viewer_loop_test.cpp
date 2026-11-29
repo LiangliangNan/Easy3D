@@ -70,6 +70,12 @@ struct LoopViewer : TestHost {
         return TestHost::key_press_event(key, modifiers);
     }
 };
+struct ClosingViewer : TestHost {
+    explicit ClosingViewer(const WindowOptions& window) : TestHost("Run visibility", window) {
+        ensure_test_glfw(); manual_.clear();
+    }
+    void post_draw() override { request_close(); }
+};
 void one_frame(LoopViewer& viewer) {
     for (unsigned attempt = 0; attempt < 100; ++attempt) {
         TestHost::poll_events();
@@ -91,6 +97,22 @@ void scene(LoopViewer& viewer) {
 }
 void same_camera(const mat4& a, const mat4& b) {
     for (unsigned i = 0; i < 16; ++i) require(std::abs(a[i] - b[i]) < 1e-6f, "bounded execution changed the camera");
+}
+void construction_visibility(bool requested) {
+    ensure_test_glfw();
+    Viewer viewer("Initial visibility", window_options(151, 117, 1, false, requested));
+    GLFWwindow* window = easy3d::test_window(viewer);
+    require(window != nullptr, "visibility test has no native window");
+    const int expected = requested ? GLFW_TRUE : GLFW_FALSE;
+    require(glfwGetWindowAttrib(window, GLFW_VISIBLE) == expected,
+            "Viewer construction ignored WindowOptions.visible");
+    require(viewer.run_frames(1) == 0, "bounded run failed for the requested initial visibility");
+    require(glfwGetWindowAttrib(window, GLFW_VISIBLE) == expected,
+            "bounded run changed the initial window visibility");
+    ClosingViewer runner(window_options(151, 117, 1, false, requested));
+    require(runner.run(false) == 0, "interactive run failed for the requested initial visibility");
+    require(glfwGetWindowAttrib(easy3d::test_window(runner), GLFW_VISIBLE) == expected,
+            "interactive run ignored WindowOptions.visible");
 }
 void check_file(LoopViewer& viewer) {
     const auto ticks = viewer.ticks, frames = viewer.after;
@@ -243,7 +265,8 @@ int main(int argc, char**) {
             catch (const std::invalid_argument&) { rejected = true; }
             require(rejected, "invalid signed Viewer constructor input was accepted");
         }
+        construction_visibility(true); construction_visibility(false);
         exercise(argc > 1); callback_failure(argc > 1);
-        std::cout << "PASS: common frame loop, exact budgets, refresh, animation, run(bool), camera, resize, failure containment\n";
+        std::cout << "PASS: construction visibility, common frame loop, exact budgets, refresh, animation, run(bool), camera, resize, failure containment\n";
     } catch (const std::exception& e) { std::cerr << "FAIL: " << e.what() << '\n'; return 1; }
 }
