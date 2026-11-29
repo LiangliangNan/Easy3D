@@ -4,7 +4,7 @@
 
 #include <easy3d/viewer/viewer.h>
 
-namespace easy3d { namespace detail { struct TestWindowAccess; } }
+namespace easy3d { namespace detail { class TestWindowAccess; } }
 
 namespace easy3d {
 namespace detail {

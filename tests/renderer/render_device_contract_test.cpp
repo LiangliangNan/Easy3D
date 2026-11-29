@@ -46,7 +46,7 @@ namespace {
     public:
         Backend backend() const override { return Backend::opengl; }
         const std::string &name() const override { return name_; }
-        DeviceCapabilities capabilities() const override { return {}; }
+        graphics::DeviceCapabilities capabilities() const override { return {}; }
         const std::string &driver_version() const override { return driver_; }
         std::uint32_t supported_sample_counts(PointStyle) const override { return 1; }
         std::uint32_t supported_sample_counts(LineStyle) const override { return 1; }

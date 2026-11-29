@@ -2307,3 +2307,14 @@ found no live users of the removed native texture methods or excluded helper cla
 excluded files themselves, and `git diff --check` passed. After the maintainer deleted the native
 texture implementation and archived the eight helper units, both approved trees rebuilt
 successfully with no CMake changes.
+
+**Windows CI follow-up (2026-11-29).** The hosted Windows Vulkan build exposed a GDI name
+collision: unqualified `DeviceCapabilities` in the contract test's override could resolve to the
+WinGDI `DeviceCapabilitiesA()` function. The return type is now explicitly
+`easy3d::graphics::DeviceCapabilities`. MSVC also reported that `TestWindowAccess` was forwarded
+as `struct` but defined as `class`; the forward declaration now matches the definition. These are
+test-only portability fixes; no production API or CI workflow changed. Both approved trees rebuilt,
+and the five affected regressions passed on each backend (`opengl.devicecontract`,
+`opengl.rendersettings`, `opengl.rendersettingseffects`, `opengl.portableselection`,
+`gui.scenepicker`, and their Vulkan counterparts). A hosted Windows rerun is still required to
+confirm the MSVC fix.
