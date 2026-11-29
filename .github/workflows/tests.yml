@@ -55,13 +55,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ninja-build libboost-dev libvulkan-dev \
             mesa-vulkan-drivers vulkan-validationlayers glslang-tools spirv-tools \
-            python3-dev patchelf libgl1-mesa-dev libxrandr-dev libxinerama-dev \
+            python3-dev python3-numpy patchelf libgl1-mesa-dev libxrandr-dev libxinerama-dev \
             libxcursor-dev libxi-dev xvfb xauth mesa-common-dev libcgal-dev \
             libavcodec-dev libavformat-dev libswscale-dev libavutil-dev
 
       - name: Dependencies (macOS)
         if: runner.os == 'macOS'
-        run: brew install cmake ninja cgal ffmpeg
+        run: brew install cmake ninja cgal ffmpeg numpy
 
       # setup-miniconda@v4 runs on the node24 runtime and takes auto-activate; the v3
       # spellings warned on every Windows job. Both names feed the same condarc key.
@@ -80,6 +80,7 @@ jobs:
         run: |
           conda install -y \
             ninja \
+            numpy \
             conda-forge::cgal \
             conda-forge::ffmpeg
 
