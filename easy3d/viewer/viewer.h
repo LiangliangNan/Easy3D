@@ -1021,8 +1021,7 @@ namespace easy3d {
         // changes.
         void cancel_interaction() override;
 
-        // Draws the RGB corner axes as a 3D HUD. Both backends use show_corner_axes_
-        // as the authoritative visibility flag and keep backend-specific rendering.
+        // Builds the RGB corner axes as an independent-depth 3D HUD.
         void draw_corner_axes() const;
 
         // Copies the current view to the system clipboard as "x y z qx qy qz qw"
@@ -1087,7 +1086,7 @@ namespace easy3d {
         // Loads the bundled fonts once and rebuilds the cached HUD text commands
         // when their text, visibility, DPI, or framebuffer size changes.
         void ensure_text_layout_engine() const;
-        bool update_hud_text(std::vector<graphics::DrawCommand> &commands) const;
+        void update_hud_text(std::vector<graphics::DrawCommand> &commands) const;
         //@}
 
         // Capture HUD policy; OffScreen/MultiViewer are scene-only. File snapshots never
@@ -1202,6 +1201,7 @@ namespace easy3d {
 
     private:
         struct Window;
+        struct ImplBase;
         struct Impl;
 
         // Intersects a command with a snapshot tile, applying the equivalent
@@ -1212,21 +1212,17 @@ namespace easy3d {
         // Window-backed construction adopts an already created GLFW window host.
         Viewer(std::shared_ptr<Window> window, const DeviceOptions &options);
 
-        // Backend implementation hooks. Their declarations are common so the
-        // installed Viewer layout and protected extension surface are identical.
-        void update_interaction_overlays(bool force = false) const;
+        // Backend implementations retain only context/device ownership and target
+        // submission; frame, HUD and snapshot state are shared by both backends.
+        void update_interaction_overlays() const;
         std::vector<graphics::DrawCommand> frame_commands(const Camera &camera,
                                                           int width,
                                                           int height,
                                                           std::vector<DrawSource> *sources = nullptr,
                                                           bool include_hud = true) const;
         std::vector<graphics::DrawCommand> overlay_commands(bool include_hud, bool include_app) const;
-        void set_viewer_overlays(std::vector<graphics::DrawCommand> commands) const;
-        void set_viewer_3d_overlays(std::vector<graphics::DrawCommand> commands) const;
-        void set_viewer_annotations(std::vector<graphics::DrawCommand> commands) const;
+        void frame_size(int &width, int &height) const;
         void release_device();
-        void submit(const std::vector<graphics::DrawCommand> &commands,
-                    const RenderSettings &settings) const;
 
         graphics::RenderDevice &query_device() const;
         void prune_drawable_cache() const;

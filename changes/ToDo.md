@@ -118,11 +118,12 @@
 
   - [x] After API unification, should the OpenGL shader files disappear? Resolved: no. Shaders are OpenGL backend implementation assets, not part of the public API. Keep the shaders used by `OpenGLDevice` and the private overlay renderer; only unused private helper units are retired.
   - [ ] Converge duplicated `Viewer` corner-axis/HUD and frame-assembly code.
-    - [ ] Identify the shared frame-assembly/submission sequence used by `Viewer`, `MultiViewer`, live frames, and snapshots.
-    - [ ] Move backend-neutral corner-axis/HUD command construction into shared helpers.
-    - [ ] Retain only private backend context, target, and presentation hooks.
-    - [ ] Add or update regressions for overlay ordering, corner-axis depth/placement, DPI, snapshots, and MultiViewer cells.
-    - [ ] Compare both backends against the pre-change rendering baseline and run both complete test suites.
+    - [x] Identify the shared frame-assembly/submission sequence used by `Viewer`, `MultiViewer`, live frames, and snapshots.
+    - [x] Move backend-neutral corner-axis/HUD command construction into shared helpers.
+    - [x] Retain only private backend context, target, and presentation hooks.
+    - [x] Add or update regressions for overlay ordering, corner-axis depth/placement, DPI, snapshots, and MultiViewer cells.
+    - [x] Compare both backends against the pre-change rendering baseline and run both complete test suites. All 23 artifacts are byte-identical; Vulkan 155/155 and OpenGL 127/127 passed.
+    - [ ] Re-run clean all-target builds after the concurrent `easy3d/util/version.h` edit is restored.
 
   - [ ] Modernize the remaining raw-pointer ownership and return APIs; the raw-pointer `add_model`/`add_drawable` ownership-transfer overloads were already removed in the 3.0 preview.
     - [ ] Audit remaining raw-pointer ownership/return APIs, including `SurfaceMeshIO`, `PolyMeshIO`, `GraphIO`, `PointCloudIO`, `ImageIO`, and their callers.

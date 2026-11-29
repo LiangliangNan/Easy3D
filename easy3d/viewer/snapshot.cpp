@@ -53,10 +53,6 @@ namespace easy3d {
             host->init();
             host->initialized_ = true;
         }
-#ifdef EASY3D_HAS_VULKAN
-        if (window_)
-            update_interaction_overlays();
-#endif
         try {
             if (samples <= 0 || samples > 64 || (samples & (samples - 1))) {
                 LOG(WARNING) << "sample count must be a power of two from 1 to 64 (1 means no multisampling)";

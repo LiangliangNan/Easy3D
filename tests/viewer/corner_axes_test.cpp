@@ -72,6 +72,36 @@ int main(int argc,char**) {
             toggle();const auto restored=viewer.capture(count);
             require(restored.width==shown.width && restored.height==shown.height && restored.rgba==shown.rgba,"axes toggle did not restore rendering");
         }
+        // Flat application overlays bracket the HUD text. Independent-depth axes
+        // retain their separate renderer phase and are tested above.
+        viewer.set_usage("default","Corner axes and usage hint");
+        const auto axes_only=viewer.capture();
+        toggle();const auto hud_only=viewer.capture();toggle();
+        require(viewer.capture().rgba==axes_only.rgba,"ordering setup did not restore axes");
+        const int fw=viewer.framebuffer_width(),fh=viewer.framebuffer_height();
+        std::vector<graphics::Vertex> fullscreen(6);
+        const vec2 corners[]={vec2(0,0),vec2(float(fw),0),vec2(float(fw),float(fh)),
+                              vec2(0,0),vec2(float(fw),float(fh)),vec2(0,float(fh))};
+        for(unsigned i=0;i<6;++i) fullscreen[i].position=vec3(corners[i],0);
+        graphics::DrawCommand cover;cover.geometry=std::make_shared<graphics::Geometry>(fullscreen);
+        cover.model_view_projection=graphics::screen_space_projection(fw,fh);cover.color=vec4(1,0,0,1);
+        viewer.set_overlays({cover});const auto background_cover=viewer.capture();
+        require(background_cover.rgba!=axes_only.rgba,"background overlay did not render");
+        unsigned hud_pixels=0;
+        for(size_t i=0;i<axes_only.rgba.size();i+=4) {
+            bool axis=false;for(unsigned c=0;c<4;++c) axis|=axes_only.rgba[i+c]!=hud_only.rgba[i+c];
+            if (!axis && axes_only.rgba[i+3]==255) {
+                for(unsigned c=0;c<4;++c)
+                    require(background_cover.rgba[i+c]==axes_only.rgba[i+c],"background overlay covered HUD text");
+                ++hud_pixels;
+            }
+        }
+        require(hud_pixels>0,"ordering fixture has no opaque HUD text");
+        viewer.set_overlays({cover},true);const auto foreground_cover=viewer.capture();
+        for(size_t i=0;i<foreground_cover.rgba.size();i+=4)
+            require(foreground_cover.rgba[i]==255 && foreground_cover.rgba[i+1]==0 && foreground_cover.rgba[i+2]==0,
+                    "foreground overlay did not cover HUD text");
+        viewer.set_overlays({});require(viewer.capture().rgba==axes_only.rgba,"clearing overlays did not restore the HUD");
         const auto before=viewer.capture();
         viewer.camera()->set_orientation(viewer.camera()->orientation()*quat(vec3(0,1,0),.7f));
         const auto rotated=viewer.capture();same_picking(before,rotated);
@@ -93,14 +123,14 @@ int main(int argc,char**) {
         viewer.resize(420,320);Viewer::poll_events();viewer.draw_frame();
         require(viewer.visible(),"resize lost axes visibility");
         const auto resized=viewer.capture();toggle();const auto resized_hidden=viewer.capture();same_picking(resized,resized_hidden);
-        int logical_width=0,logical_height=0;glfwGetWindowSize(easy3d::test_window(viewer),&logical_width,&logical_height);
-        const unsigned size=unsigned(100.0*viewer.framebuffer_width()/logical_width)+1;
+        int resized_logical_width=0,resized_logical_height=0;glfwGetWindowSize(easy3d::test_window(viewer),&resized_logical_width,&resized_logical_height);
+        const unsigned resized_size=unsigned(100.0*viewer.framebuffer_width()/resized_logical_width)+1;
         unsigned changed=0;
         for (unsigned y=0;y<resized.height;++y) for (unsigned x=0;x<resized.width;++x) {
             const auto i=(size_t(y)*resized.width+x)*4;
             bool different=false;for (unsigned c=0;c<4;++c) different|=resized.rgba[i+c]!=resized_hidden.rgba[i+c];
             if (!different) continue;
-            require(x<size && y>=resized.height-size,"resized axes used stale bottom-left placement");++changed;
+            require(x<resized_size && y>=resized.height-resized_size,"resized axes used stale bottom-left placement");++changed;
         }
         require(changed>100,"resized axes did not render");toggle();
         viewer.clear_scene();require(viewer.visible(),"scene clear lost axes visibility");

@@ -2373,7 +2373,7 @@ Status: complete. `easy3d/viewer/viewer.h` no longer contains `EASY3D_HAS_VULKAN
 
 #### Design
 
-`Viewer` now has one private `std::unique_ptr<Impl> impl_`. Its complete definition is selected only in `viewer.cpp`, so window hosts, query devices, renderers, overlay commands, clipping caches, interaction state, snapshots, and runtime ownership can remain backend-specific without appearing in the public class layout. Backend `#ifdef` blocks still organize private implementation sections; they are no longer client-visible API or ABI selection.
+`Viewer` has one private `std::unique_ptr<Impl> impl_`. Its complete definition is selected only in `viewer.cpp`, so backend details do not appear in the public class layout. Section 8.34 subsequently moved frame/HUD assembly and shared state into `ImplBase`; `Impl` retains backend context/device ownership and target submission. Backend `#ifdef` blocks still organize private implementation sections; they are no longer client-visible API or ABI selection.
 
 Shared application-facing protected state and extension points stay in `Viewer` for existing subclasses. Backend-specific protected members are now private implementation details. The backend-neutral protected surface adds the common `callback_event_resize(int, int)` hook and offscreen `(width, height, DeviceOptions)` constructor. Vulkan implements offscreen construction directly through its device; OpenGL creates a hidden GLFW window to supply the required context. Common resize handling updates logical/framebuffer sizes and camera extent before subclass notification, and each frame polls hidden-window dimensions when size callbacks may be absent.
 
@@ -2394,7 +2394,7 @@ The audit found no `EASY3D_HAS_VULKAN` under `easy3d/**/*.h`. `graphics::backend
 - Public-header macro scan, focused Viewer/OffScreen/MultiViewer/capture regressions, and the Python smoke coverage in both complete suites passed. The common resize hook is protected and virtual; no public virtual method was added.
 - `git diff --check` passed. Hosted CI and Windows installed consumers were outside this local validation at the time; hosted run `#118` later passed the complete matrix, as recorded in section 8.33.
 
-The duplicated corner-axis/HUD assembly noted in the tracker remains a separate convergence task; this change deliberately confines itself to ownership and layout rather than refactoring frame assembly.
+The duplicated corner-axis/HUD assembly noted in the tracker was a separate convergence task; section 8.34 now shares that assembly while retaining the same public layout and backend-neutral API.
 
 ### 8.33 Python tutorial and downstream release-note follow-up
 
@@ -2437,3 +2437,64 @@ package installation, Windows installed consumers, Python smoke tests, SPIR-V
 validation, and image-diff parity. The workflow installs NumPy on all three
 platforms, and every Python smoke test passed. No platform failure remains from
 this matrix. The run validates `9b6b145`; later release candidates must rerun CI.
+
+## 8.34 Shared frame assembly, corner axes, HUD, and snapshot overlays
+
+Implementation date: 2026-11-29.
+
+The next convergence removes the duplicated OpenGL and Vulkan frame paths. Both
+backends still expose exactly the same `Viewer` public API and private PIMPL
+layout; only the implementation selected in `viewer.cpp` differs.
+
+- `Viewer::ImplBase` owns backend-neutral overlay/HUD commands, interaction state,
+  render settings, clipping planes, and snapshot state. The backend `Impl`
+  contains only context/device, renderer, and target-submission resources. It
+  implements `submit(commands, options)` to present a live window or render the
+  snapshot target.
+- One `Viewer::draw()` refreshes the interaction HUD, assembles scene and overlay
+  commands, applies presentation settings/effects, constructs `RenderOptions`,
+  and submits the complete frame. There is no backend `#ifdef` in the public
+  frame path.
+- One `draw_corner_axes()` lazily constructs the RGB axes and sphere geometry,
+  caches the command, and updates its orientation-only transform on each draw.
+  The overlay has independent depth, bottom-left placement, DPI scaling, and
+  the existing fixed depth range.
+- One `update_interaction_overlays()` rebuilds HUD text, the pivot cross, and
+  zoom-region commands and appends the corner axes. Building this small command
+  stream each frame removes stale HUD caches and backend-specific event hooks.
+- One `overlay_commands()` establishes the shared submitted order: background
+  application overlays, 3D corner axes, text/interaction overlays, then
+  foreground application overlays. This follows the Vulkan command order; the
+  OpenGL saved images remain byte-identical because its text and axes do not
+  overlap. Renderers still group commands by depth mode, so independent-depth
+  axes retain their existing phase behavior rather than gaining topmost
+  priority. Overlay viewports are scaled from host-framebuffer to output pixels,
+  then cropped and remapped into snapshot tiles without changing scene-rendering
+  viewports.
+- One snapshot state describes the full output dimensions, sample count, and
+  background. An `overlay_tile_` selects the rectangle currently being
+  rasterized. Both backends share projection save/restore, tile rendering,
+  failure cleanup, and framebuffer/device restoration hooks.
+- `MultiViewer` continues to assemble each cell through `Viewer::draw_commands()`;
+  division overlays remain appended after the cell's shared HUD/application
+  overlays. The public frame-command helper is unchanged.
+- `clear_scene()` now clears both backend overlay/HUD storage and resets the
+  backend drawable renderer. Vulkan-only annotation storage, duplicate setters,
+  and stale HUD caches were removed.
+- The duplicate OpenGL resize callback is removed. Both backends now use the
+  shared callback, which cancels the active interaction and clears pixel-based
+  pivot/zoom hints before notifying resize listeners. The newly enabled OpenGL
+  interaction-HUD regression exposed and now guards the previous omission.
+
+Validation compares the pre-change and post-change annotation, corner-axis, and
+interaction-hint PNG artifacts for both backends. All 23 artifacts are
+byte-for-byte identical. The corner-axis test explicitly checks flat HUD
+background/foreground application-overlay ordering while preserving the
+independent-depth renderer phase, and the interaction-HUD test is enabled on
+OpenGL.
+
+Final serial CTest validation passed **155/155 Vulkan tests** and **127/127
+OpenGL tests**. The affected viewer libraries and regression executables were
+rebuilt directly for this run. A clean all-target rebuild remains blocked by a
+concurrent user edit that emptied `easy3d/util/version.h`; that unrelated file
+was left untouched and both build trees must be rebuilt after it is restored.

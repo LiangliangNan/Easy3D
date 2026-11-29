@@ -42,9 +42,10 @@ bool first_pick(const Viewer& v,int fw,int fh,int& px,int& py,size_t& texel) {
 int main(int argc,char**) {
     try {
         initialize(false,false,false);
-        TestWindow options; options.width=233;options.height=197;options.visible=false;
-        options.device.validation=options.device.sync_validation=argc>1;
-        HintViewer v("Interaction overlays", options.window(), options.device);v.hide_logo();v.set_background_color(vec4(1));
+        ensure_test_glfw();
+        WindowOptions options; options.width=233;options.height=197;options.visible=false;
+        DeviceOptions device_options; device_options.validation=device_options.sync_validation=argc>1;
+        HintViewer v("Interaction overlays", options, device_options);v.hide_logo();v.set_background_color(vec4(1));
         require(v.add_model(resource::directory()+"/data/bunny.ply"),"scene model missing");
         const int w=v.framebuffer_width(),h=v.framebuffer_height();
         std::vector<graphics::Vertex> vertices(3);
@@ -89,7 +90,11 @@ int main(int argc,char**) {
             // Application overlay replacement must not erase the host's UI layer.
             v.set_overlays({}); require(v.capture().rgba!=region.rgba,"application overlay did not clear");
             v.set_overlays({application}); require(v.capture().rgba==region.rgba,"application update erased interaction hint");
+#ifdef EASY3D_HAS_VULKAN
             require(ImageIO::save("vulkan-interaction-hints.png",region.rgba,w,h,4,false),"hint artifact save failed");
+#else
+            require(ImageIO::save("opengl-interaction-hints.png",region.rgba,w,h,4,false),"hint artifact save failed");
+#endif
 #ifdef __APPLE__
             const int control=Viewer::KEY_LEFT_SUPER;
 #else
