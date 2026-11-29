@@ -2572,8 +2572,18 @@ Final clean-rebuild serial suites passed **Vulkan 155/155 in 152.13 seconds** an
 textured average transparency, and scaled MSAA passed. Average transparency
 was not comparable on this Mac because OpenGL lacks floating-point color
 blending and takes its documented sorted fallback while Vulkan renders average
-color; the Ubuntu hosted parity job must verify that case with a capable driver.
+color. Hosted run #120 subsequently confirmed all six comparisons on Ubuntu
+with a capable OpenGL driver, including average transparency.
 
-Hosted run #118 validated `9b6b145`, not this candidate. The current six-job
-Linux/Windows/macOS Vulkan/OpenGL matrix remains pending a push and hosted rerun;
-Windows consumer/runtime coverage likewise remains hosted-only.
+Hosted [run #120](https://github.com/LiangliangNan/Easy3D/actions/runs/46313907461)
+on `1b94e80c` passed all six Linux/Windows/macOS Vulkan/OpenGL jobs. It covered
+package installation, installed consumers, Python smoke tests, SPIR-V
+validation, and image-diff parity. Both Windows installed consumers were built;
+their graphics binaries were not run because the Windows runner has no device.
+Ubuntu ran the Vulkan-specific, OffScreen, and Viewer consumers for Vulkan and
+the OffScreen and Viewer consumers for OpenGL. The macOS Vulkan job ran all
+three consumers. The hosted packages retain CGAL-enabled coverage.
+
+Run #120 validates commit `1b94e80c`. Later code changes, including the
+CloudExpert scaffold, are outside that hosted result and require a new matrix
+run before release.

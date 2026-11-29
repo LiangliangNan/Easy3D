@@ -105,12 +105,12 @@
       - [x] List removed C++ and Python signatures/classes with their exact replacements. Draft: [20261129_release_3.0.0.md](20261129_release_3.0.0.md).
       - [x] Document behavioral differences, capability fallbacks, the NumPy requirement, and the native Vulkan interop exception.
       - [x] Link the migration guide and backend-parity matrix, and state the hosted validation status accurately. Publication remains a release gate.
-    - [ ] Run release-gated validation before any future deprecation and again before removal. The current candidate passed the complete local suites and all five installed consumers; the six-job hosted matrix must be rerun for the current candidate.
+    - [ ] Run release-gated validation before any future deprecation and again before removal. Candidate `1b94e80c` passed the complete local suites, fresh installed consumers, and hosted [run #120](https://github.com/LiangliangNan/Easy3D/actions/runs/46313907461); future code changes must rerun the matrix.
       - [x] Run both complete backend suites and the Python smoke tests. Clean-rebuild results: Vulkan 155/155 and OpenGL 127/127.
-      - [ ] Rebuild fresh packages and run every installed consumer, including Windows consumers. Fresh local prefixes `/tmp/easy3d-rc-vulkan` and `/tmp/easy3d-rc-opengl` passed all five macOS consumers; Windows remains hosted-CI-only.
+      - [x] Rebuild fresh packages, build every installed consumer, and run every consumer supported by the available devices. Fresh local prefixes `/tmp/easy3d-rc-vulkan` and `/tmp/easy3d-rc-opengl` passed all five macOS consumers; hosted run #120 built both Windows consumers but could not run their graphics binaries because the Windows runner has no device.
       - [x] Compile the public-header consumer without backend macros or native includes, except for the documented interop smoke test. Both installed backend-neutral consumers, `viewer.apismoke`, and `vulkan.interopsmoke` passed.
-      - [ ] Recheck tutorial/example rendering and the systematic cross-backend image comparisons. Five of six local comparisons passed; average transparency requires a capable OpenGL driver and must be confirmed by the Ubuntu hosted parity job.
-      - [x] Record final test counts, package locations, and platform coverage in the unification report. See section 8.36; hosted validation for the current candidate remains pending.
+      - [x] Recheck tutorial/example rendering and the systematic cross-backend image comparisons. Five of six local comparisons passed; hosted run #120 confirmed all six on Ubuntu with a capable OpenGL driver, including average transparency.
+      - [x] Record final test counts, package locations, and platform coverage in the unification report. See section 8.36, including hosted run #120 and the Windows runtime limitation.
     - [ ] Close the 2.8.x deprecation-release gate only after a complete 2.8.x deprecation release has shipped.
       - [ ] Record the released version/date and confirm that the migration guide and downstream release notes were published.
       - [ ] Re-audit every section 8.8 removal gate before approving any future removal.
