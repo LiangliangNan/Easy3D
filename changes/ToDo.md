@@ -105,16 +105,16 @@
       - [x] List removed C++ and Python signatures/classes with their exact replacements. Draft: [20261129_release_3.0.0.md](20261129_release_3.0.0.md).
       - [x] Document behavioral differences, capability fallbacks, the NumPy requirement, and the native Vulkan interop exception.
       - [x] Link the migration guide and backend-parity matrix, and state the hosted validation status accurately. Publication remains a release gate.
-    - [ ] Run release-gated validation before any future deprecation and again before removal. The current candidate passed the complete local suites and all six hosted jobs; repeat this gate before each future removal.
-      - [x] Run both complete backend suites and the Python smoke tests.
-      - [x] Rebuild fresh packages and run every installed consumer, including Windows consumers.
-      - [x] Compile the public-header consumer without backend macros or native includes, except for the documented interop smoke test.
-      - [x] Recheck tutorial/example rendering and the systematic cross-backend image comparisons.
-      - [x] Record final test counts, package locations, and platform coverage in the unification report.
+    - [ ] Run release-gated validation before any future deprecation and again before removal. The current candidate passed the complete local suites and all five installed consumers; the six-job hosted matrix must be rerun for the current candidate.
+      - [x] Run both complete backend suites and the Python smoke tests. Clean-rebuild results: Vulkan 155/155 and OpenGL 127/127.
+      - [ ] Rebuild fresh packages and run every installed consumer, including Windows consumers. Fresh local prefixes `/tmp/easy3d-rc-vulkan` and `/tmp/easy3d-rc-opengl` passed all five macOS consumers; Windows remains hosted-CI-only.
+      - [x] Compile the public-header consumer without backend macros or native includes, except for the documented interop smoke test. Both installed backend-neutral consumers, `viewer.apismoke`, and `vulkan.interopsmoke` passed.
+      - [ ] Recheck tutorial/example rendering and the systematic cross-backend image comparisons. Five of six local comparisons passed; average transparency requires a capable OpenGL driver and must be confirmed by the Ubuntu hosted parity job.
+      - [x] Record final test counts, package locations, and platform coverage in the unification report. See section 8.36; hosted validation for the current candidate remains pending.
     - [ ] Close the 2.8.x deprecation-release gate only after a complete 2.8.x deprecation release has shipped.
       - [ ] Record the released version/date and confirm that the migration guide and downstream release notes were published.
       - [ ] Re-audit every section 8.8 removal gate before approving any future removal.
-    - [ ] Remove the final compatibility wrappers only in the approved release, after the migration guide and downstream-facing release notes are published.
+    - [x] Remove the final compatibility wrappers in the approved preview release. The 3.0 preview has already removed the listed wrappers; no compatibility declarations, forwarding headers, or Python callables remain. See section 8.27 and the migration guide.
 
   - [x] After API unification, should the OpenGL shader files disappear? Resolved: no. Shaders are OpenGL backend implementation assets, not part of the public API. Keep the shaders used by `OpenGLDevice` and the private overlay renderer; only unused private helper units are retired.
   - [x] Converge duplicated `Viewer` corner-axis/HUD and frame-assembly code.

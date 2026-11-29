@@ -2532,10 +2532,11 @@ results directly and uses explicit reference policies for borrowed observers.
 Property-array bindings use `pybind11::smart_holder` with exclusive ownership so
 `unique_ptr<BasePropertyArray>` results and Python overrides can transfer derived
 instances safely. Borrowed property-array views, data, vectors, and class-valued
-element views use `reference_internal` to preserve their borrowed lifetime. Model factories and
-host collections use shared holders. Host collection getters return shared-handle
-vectors; `current_model()` remains a borrowed raw observer. Format loaders retain
-their caller-owned destination and non-transactional failure behavior.
+element views use `reference_internal` to preserve their borrowed lifetime. Model
+factories and host collections use shared holders. Host collection getters return
+shared-handle vectors; `current_model()` remains a borrowed raw observer. Format
+loaders retain their caller-owned destination and non-transactional failure
+behavior.
 
 Validation covers failed loads, shared retained-handle lifetime, exclusive
 property clones and Python overrides, texture cache release, PTX shared lifetime
@@ -2545,3 +2546,34 @@ Python ownership regressions. Final serial CTest runs passed **Vulkan 155/155 in
 209.21 seconds** and **OpenGL 127/127 in 136.00 seconds**. All 443 Python files
 parsed with Python's `ast` module, and `git diff --check` was clean. No rendering
 assertions were changed. No commit, push, or CI modification was made.
+
+## 8.36 Release-candidate package and installed-consumer validation
+
+Validation date: 2026-11-29. Candidate: `f1cf7b2b` plus the documentation
+reconciliation in this section.
+
+Fresh installs were produced at `/tmp/easy3d-rc-vulkan` and
+`/tmp/easy3d-rc-opengl` after clean all-target rebuilds of the two approved
+trees. Both use version 3.0.0, Release shared libraries, tutorials, tests, Python
+bindings, and FFmpeg. CGAL is disabled locally because it is unavailable on this
+host; the hosted matrix retains CGAL-enabled package coverage.
+
+All five installed consumers built and ran against the fresh prefixes: the
+Vulkan-specific, backend-neutral OffScreen, and Viewer/MultiViewer consumers for
+Vulkan; the backend-neutral OffScreen and Viewer/MultiViewer consumers for
+OpenGL. Their exported CMake packages reference only the fresh prefixes. Public
+API compile smoke passed on both backends, the documented Vulkan interop smoke
+passed, all 29 generated SPIR-V modules passed `spirv-val`, and both installed
+headers reported `sizeof(Viewer) = 560` and `alignof(Viewer) = 8`.
+
+Final clean-rebuild serial suites passed **Vulkan 155/155 in 152.13 seconds** and
+**OpenGL 127/127 in 95.94 seconds**. The image comparator wrote artifacts to
+`/tmp/easy3d-rc-parity-images`. Plain rendering, ambient occlusion, soft shadow,
+textured average transparency, and scaled MSAA passed. Average transparency
+was not comparable on this Mac because OpenGL lacks floating-point color
+blending and takes its documented sorted fallback while Vulkan renders average
+color; the Ubuntu hosted parity job must verify that case with a capable driver.
+
+Hosted run #118 validated `9b6b145`, not this candidate. The current six-job
+Linux/Windows/macOS Vulkan/OpenGL matrix remains pending a push and hosted rerun;
+Windows consumer/runtime coverage likewise remains hosted-only.
