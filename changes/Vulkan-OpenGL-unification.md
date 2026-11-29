@@ -82,8 +82,8 @@ and is used only for its specialized overlay passes.
 
 | Component | Finding | Recommended treatment |
 |---|---|---|
-| `easy3d::opengl::read_pixel` | No callers outside `read_pixel.{h,cpp}`; no tests or active Python bindings. This includes single-pixel and buffer `read_color`/`read_depth`, MSAA variants, and color/depth snapshot functions. See [easy3d/renderer/backends/opengl/read_pixel.h:55](../easy3d/renderer/backends/opengl/read_pixel.h#L55). | Remove declarations, definitions, and CMake entries if public API breaks are acceptable. Otherwise deprecate first. |
-| `easy3d::OpenGLTimer` | No callers outside its own header/source; no tests or bindings. See [easy3d/renderer/backends/opengl/opengl_timer.h:55](../easy3d/renderer/backends/opengl/opengl_timer.h#L55). | Same treatment as `read_pixel`. |
+| `easy3d::opengl::read_pixel` | No callers outside `read_pixel.{h,cpp}`; no tests or active Python bindings. This includes single-pixel and buffer `read_color`/`read_depth`, MSAA variants, and color/depth snapshot functions. See [easy3d/renderer/backends/opengl/read_pixel.h:55](../easy3d/renderer/backends/opengl/obsolete/read_pixel.h#L55). | Remove declarations, definitions, and CMake entries if public API breaks are acceptable. Otherwise deprecate first. |
+| `easy3d::OpenGLTimer` | No callers outside its own header/source; no tests or bindings. See [easy3d/renderer/backends/opengl/opengl_timer.h:55](../easy3d/renderer/backends/opengl/obsolete/opengl_timer.h#L55). | Same treatment as `read_pixel`. |
 
 Both are listed in the OpenGL-only headers and sources at [easy3d/renderer/CMakeLists.txt:92](../easy3d/renderer/CMakeLists.txt#L92). Removing them requires no rendering adaptation.
 
@@ -93,9 +93,9 @@ The following are cleanup candidates. Public API policy still applies.
 
 | Component | Unused surface | Notes |
 |---|---|---|
-| `ShaderManager` | `create_program_from_codes()`, `all_programs()`, and the individual-file `create_program_from_files()` overload | The base-name creation overload, `get_program()`, `reload()`, and `terminate()` remain used. See [easy3d/renderer/backends/opengl/shader_manager.h:82](../easy3d/renderer/backends/opengl/shader_manager.h#L82). |
+| `ShaderManager` | `create_program_from_codes()`, `all_programs()`, and the individual-file `create_program_from_files()` overload | The base-name creation overload, `get_program()`, `reload()`, and `terminate()` remain used. See [easy3d/renderer/backends/opengl/shader_manager.h:82](../easy3d/renderer/backends/opengl/obsolete/shader_manager.h#L82). |
 | `ShaderProgram` | `set_verbose()`, `program_output()`, `is_program_valid()`, `load_binary()`, `save_binary()` | These belong to diagnostics/binary-program support with no external callers. `set_program_output()` remains used by `ShaderManager`. See [easy3d/renderer/backends/opengl/shader_program.h:130](../easy3d/renderer/backends/opengl/shader_program.h#L130). |
-| `VertexArrayObject` | `is_supported()`, `create_storage_buffer()`, `update_storage_buffer()`, `map_buffer()`, `unmap_buffer()` | Core array/element buffer creation and `get_buffer_data()` remain required. See [easy3d/renderer/backends/opengl/vertex_array_object.h:59](../easy3d/renderer/backends/opengl/vertex_array_object.h#L59). |
+| `VertexArrayObject` | `is_supported()`, `create_storage_buffer()`, `update_storage_buffer()`, `map_buffer()`, `unmap_buffer()` | Core array/element buffer creation and `get_buffer_data()` remain required. See [easy3d/renderer/backends/opengl/vertex_array_object.h:59](../easy3d/renderer/backends/opengl/obsolete/vertex_array_object.h#L59). |
 | `FramebufferObject` | `is_supported()`, `attach_color_texture()`, `copy_color_to_texture()`, `copy_depth_to_texture()`, `is_bound()`, `num_color_attachments()`, `has_color_attachment()`, `has_depth_attachment()`, `depth_bits()`, `has_stencil()`, `texture_target()`, `has_color_texture()`, `has_depth_texture()`, `deactivate_read_buffer()`, and all `blit_framebuffer()` overloads | `attach_depth_texture()` is used by `OpenGLDevice`; draw/read-buffer activation and color readback remain used. See [easy3d/renderer/backends/opengl/framebuffer_object.h:129](../easy3d/renderer/backends/opengl/framebuffer_object.h#L129). |
 | `FramebufferObject` depth helpers | Buffer `read_depth()` overloads and `snapshot_depth()` | The vector `read_depth()` overload is tests-only; the pointer overload has no caller. `snapshot_depth()` appears only in disabled code. Single-pixel `read_depth()` remains production-used. |
 | `FramebufferObject` diagnostics | `print_attachments()`, `print_draw_buffers()`, `print_read_buffer()` | Referenced only from disabled debug code. |
@@ -2289,9 +2289,9 @@ without constructing a Viewer.
 
 **Unused private helper units.** `shader_manager.{h,cpp}`, `vertex_array_object.{h,cpp}`,
 `opengl_timer.{h,cpp}`, and `read_pixel.{h,cpp}` have no live callers and are not installed.
-Together with the obsolete `backends/opengl/texture.cpp`, they are excluded from the renderer
-build. Automated deletion was blocked twice by the tool permission classifier, so these nine
-files remain on disk; this is a build/API cleanup, not a claim that the files were deleted.
+The maintainer deleted the obsolete `backends/opengl/texture.cpp` and moved these eight helper
+files into `backends/opengl/obsolete/` for reference. None is part of the renderer build; the
+archived helpers retain their original includes and are not standalone build targets.
 
 The duplicate corner-axis/HUD assembly identified in the tracker is separate from resource
 ownership and remains a Milestone 7 consolidation opportunity. Required OpenGL shaders remain
@@ -2304,4 +2304,6 @@ private backend implementation assets and are not candidates for blanket deletio
 `vulkan.offscreenqueries`) in 6.32 seconds. The complete serial OpenGL suite passed 126/126 in
 161.78 seconds. The complete serial Vulkan suite passed 155/155 in 277.76 seconds. Reference scans
 found no live users of the removed native texture methods or excluded helper classes outside those
-excluded files themselves, and `git diff --check` passed.
+excluded files themselves, and `git diff --check` passed. After the maintainer deleted the native
+texture implementation and archived the eight helper units, both approved trees rebuilt
+successfully with no CMake changes.
