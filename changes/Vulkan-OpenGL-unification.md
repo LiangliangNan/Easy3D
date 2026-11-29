@@ -2494,7 +2494,6 @@ independent-depth renderer phase, and the interaction-HUD test is enabled on
 OpenGL.
 
 Final serial CTest validation passed **155/155 Vulkan tests** and **127/127
-OpenGL tests**. The affected viewer libraries and regression executables were
-rebuilt directly for this run. A clean all-target rebuild remains blocked by a
-concurrent user edit that emptied `easy3d/util/version.h`; that unrelated file
-was left untouched and both build trees must be rebuilt after it is restored.
+OpenGL tests** after complete all-target builds of both `build/` and
+`build-opengl/`. The restored version header is clean in Git, and
+`git diff --check` passes.
