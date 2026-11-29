@@ -2742,7 +2742,7 @@ void main() {
             impl_->require_context();
             const GLubyte *renderer = glGetString(GL_RENDERER);
             const GLubyte *version = glGetString(GL_VERSION);
-            impl_->name = renderer ? std::string("OpenGL (") + reinterpret_cast<const char *>(renderer) + ")" : "OpenGL";
+            impl_->name = renderer ? reinterpret_cast<const char *>(renderer) : "OpenGL";
             impl_->driver = version ? reinterpret_cast<const char *>(version) : "";
             GLint major = 0, minor = 0;
             glGetIntegerv(GL_MAJOR_VERSION, &major);

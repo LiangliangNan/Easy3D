@@ -2014,11 +2014,7 @@ void MappleViewer::draw_about_window() {
     ImGui::TextDisabled("I'm good software, though I have defects.");
     ImGui::Separator();
     ImGui::Text("Easy3D %s - %d", version_string().c_str(), EASY3D_RELEASE_DATE);
-#ifdef EASY3D_HAS_VULKAN
-    ImGui::TextUnformatted("Backend: Vulkan");
-#else
-    ImGui::TextUnformatted("Backend: OpenGL");
-#endif
+    ImGui::Text("Backend: %s", device().backend() == graphics::Backend::vulkan ? "Vulkan" : "OpenGL");
     ImGui::Separator();
     ImGui::TextUnformatted("Liangliang Nan");
     ImGui::TextUnformatted("liangliang.nan@gmail.com");

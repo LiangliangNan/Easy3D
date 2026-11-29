@@ -32,8 +32,8 @@
 /**
  * \brief A Viewer that visualizes the scene's depth buffer as an inset depth image.
  *
- * Instead of wrapping draw() with an effect object (as the other 5xx tutorials do), this
- * class overrides pre_draw() — the hook called before the main scene render — to register a
+ * Unlike the other 5xx tutorials, it configures no RenderSettings effect; this class
+ * overrides pre_draw() — the hook called before the main scene render — to register a
  * screen-space overlay that samples the current frame's scene depth directly on the GPU.
  * The overlay geometry (a textured quad plus a wire frame) is immutable and cached, and is
  * rebuilt only when the framebuffer size or DPI scaling changes.

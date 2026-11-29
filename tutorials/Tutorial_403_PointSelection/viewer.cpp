@@ -133,7 +133,7 @@ bool TutorialPointSelection::mouse_release_event(int x, int y, int button, int m
                 selected[v] = (words[v.idx() >> 5] & (1u << (v.idx() & 31))) != 0;
                 colors[v] = selected[v] ? easy3d::vec3(1, 0, 0) : drawable->color().xyz();
             }
-            // Tell the drawable to source colors from the per-vertex property and upload it.
+            // Tell the drawable to source colors from the per-vertex property and update its snapshot.
             drawable->set_coloring(easy3d::State::COLOR_PROPERTY, easy3d::State::VERTEX, "v:color");
             drawable->update_color_buffer(colors.vector());
         }
@@ -198,8 +198,7 @@ void TutorialPointSelection::pre_draw() {
                 v.position = easy3d::vec3(float(p[0]), float(p[1]), 0);
                 fill.push_back(v);
             }
-        // Build the outline as thin quads (two triangles per segment), 1.5 pixels wide.
-        // Screen-space lines are not portable across backends, so quads are used instead.
+        // Build the outline as 1.5-pixel screen-space quads (two triangles per segment).
         for (size_t i = 0, j = polygon_.size() - 1; i < polygon_.size(); j = i++) {
             const auto a = polygon_[j], b = polygon_[i], d = b - a;
             if (d.length2() < 1e-6f)

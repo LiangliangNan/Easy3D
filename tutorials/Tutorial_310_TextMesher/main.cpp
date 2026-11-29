@@ -66,7 +66,7 @@
  *   three overloads — new SurfaceMesh, append to an existing mesh, or append 2D contours
  *   (std::vector<std::vector<Polygon2>>, one contour list per character).
  * - SurfaceMesh, Viewer, Renderer: the generated mesh is added as a model; Renderer::update()
- *   re-syncs the GPU buffers after geometry was appended post-load.
+ *   re-syncs the portable geometry snapshots after geometry was appended post-load.
  * - LinesDrawable, Polygon2: used in the contour branch to draw the outlines as thick colored
  *   lines (CONE impostors) with per-vertex colors.
  * - Camera::set_view_direction()/set_up_vector(): face the text straight-on (it lies in the XY
@@ -140,7 +140,7 @@ int main(int argc, char **argv) {
             offset += con.size();
         }
     }
-    // Create the rendering drawable and transfer data into the buffers.
+    // Create the rendering drawable and copy data into its portable geometry snapshot.
     LinesDrawable *d = new LinesDrawable;
     d->update_vertex_buffer(points);
     d->update_color_buffer(colors);
@@ -148,7 +148,7 @@ int main(int argc, char **argv) {
     // CONE impostors render thick, smoothly shaded lines instead of 1-pixel GL lines.
     d->set_impostor_type(LinesDrawable::CONE);
     d->set_line_width(3);
-    // Use the per-vertex colors uploaded above (winding-direction coloring).
+    // Use the per-vertex colors updated above (winding-direction coloring).
     d->set_property_coloring(easy3d::State::VERTEX);
     // Add the drawable to the viewer.
     viewer.add_drawable(std::shared_ptr<LinesDrawable>(d));
@@ -158,7 +158,7 @@ int main(int argc, char **argv) {
     viewer.camera()->set_view_direction(vec3(0, 0, -1));
     viewer.camera()->set_up_vector(vec3(0, 1, 0));
 
-    // The mesher appended geometry after attaching the model; refresh its buffers and fit both strings.
+    // The mesher appended geometry after attaching the model; refresh its portable geometry snapshot and fit both strings.
     if (auto *model = viewer.current_model())
         model->renderer()->update();
 

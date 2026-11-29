@@ -256,7 +256,7 @@ void TutorialRealCamera::post_resize(int, int) {
 }
 // Builds the 2D overlays (the source photo, its red border, and an optional green crosshair).
 // Geometry is cached and only rebuilt when the image, framebuffer size, rectangle, or marker
-// changes, to avoid re-uploading buffers every frame.
+// changes, to avoid rebuilding the geometry snapshot every frame.
 void TutorialRealCamera::pre_draw() {
     Viewer::pre_draw();
     if (!image_) {

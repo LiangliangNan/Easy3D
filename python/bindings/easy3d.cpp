@@ -108,6 +108,8 @@ void bind_easy3d_kdtree_kdtree_search_nanoflann(pybind11::module_ &m);
 
 void bind_easy3d_renderer_camera(pybind11::module_ &m);
 void bind_easy3d_renderer_drawables(pybind11::module_ &m);
+void bind_easy3d_renderer_graphics(pybind11::module_ &m);
+void bind_easy3d_renderer_render_settings(pybind11::module_ &m);
 void bind_easy3d_renderer_renderer(pybind11::module_ &m);
 void bind_easy3d_renderer_state(pybind11::module_ &m);
 
@@ -222,6 +224,8 @@ void bind_kdtree(pybind11::module_ &m) {
 
 void bind_renderer(pybind11::module_ &m) {
     bind_easy3d_renderer_camera(m);
+    bind_easy3d_renderer_graphics(m);
+    bind_easy3d_renderer_render_settings(m);
     bind_easy3d_renderer_state(m);
     bind_easy3d_renderer_drawables(m);
     bind_easy3d_renderer_renderer(m);

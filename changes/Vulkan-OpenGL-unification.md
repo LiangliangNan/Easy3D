@@ -1213,7 +1213,7 @@ In the compatibility archive, deprecations are documented in the migration guide
 
 Python compatibility bindings in the archive remain callable without runtime warnings; exact replacements are named in the migration guide. Native-handle bindings are deleted in the same 3.0.0 change that removes their C++ declarations.
 
-`FrameImage` Python arrays have these shapes and dtypes: `rgba` `(height, width, 4)` `uint8`, `depth` `(height, width)` `float32`, and `ids` `(height, width, 2)` `uint32`. Arrays are copies or read-only views with host-independent lifetime; they never expose internal vectors as mutable writable buffers.
+`FrameImage` Python arrays have these shapes and dtypes: `rgba` `(height, width, 4)` `uint8`, `depth` `(height, width)` `float32`, and `ids` `(height, width, 2)` `uint32`. Arrays are read-only copies with lifetime independent of both the host and the `FrameImage`; they never expose internal vectors as mutable writable buffers.
 
 ### 8.8 Removal gates
 
@@ -2318,3 +2318,50 @@ and the five affected regressions passed on each backend (`opengl.devicecontract
 `opengl.rendersettings`, `opengl.rendersettingseffects`, `opengl.portableselection`,
 `gui.scenepicker`, and their Vulkan counterparts). A hosted Windows rerun is still required to
 confirm the MSVC fix.
+
+### 8.31 Milestone 7 Python, tutorials, and migration documentation
+
+Implementation date: 2026-11-29. The Python surface now follows the same portable
+contract as C++:
+
+- `Viewer`, `MultiViewer`, and `OffScreen` accept the common host `DeviceOptions`
+  and expose device access, capture, picking, overlays, clipping, render settings,
+  point resources, and selection through the unified host APIs;
+- drawable bindings expose CPU geometry/source mappings and revision-triggered
+  updates without native buffers, textures, VAOs, or draw methods;
+- `RenderSettings` and low-level graphics values, resources, commands, and
+  `RenderDevice` are bound. Host options use `easy3d.DeviceOptions`; low-level
+  options and the factory use `easy3d.GraphicsDeviceOptions` and
+  `easy3d.create_graphics_device()` to avoid the C++ name collision;
+- `FrameImage.rgba`, `depth`, and `ids` return read-only NumPy array copies with
+  shapes `(h,w,4)`, `(h,w)`, and `(h,w,2)`. Empty color-only depth/ID readback has
+  shape `(0,)`. Array storage is independent of the host, device, and `FrameImage`
+  lifetimes. NumPy is a documented Python prerequisite for these properties and
+  the smoke test;
+- the Python regression checks settings validation and copy semantics, all capture
+  overloads, array values/lifetimes, overlays, clipping state, low-level rendering,
+  pixel/ID sampling, and point-selection words on each configured backend.
+
+Tutorials and Mapple no longer select backend-specific titles, logging, or APIs at
+compile time. Their examples start with portable hosts/drawables/settings; the new
+`Tutorial_313_RenderDevice` demonstrates CPU `Geometry`, `DrawCommand`, low-level
+rendering, and `FrameImage` output without backend macros or native handles. The
+OpenGL current-context prerequisite is demonstrated by constructing an `OffScreen`
+host before `graphics::create_device()`.
+
+[`Migration-guide.md`](Migration-guide.md) records exact C++/Python replacements,
+removed wrappers, ownership/lifetime rules, behavioral differences, and capability
+fallbacks. [`backend-parity.md`](backend-parity.md) maps the shared and
+backend-specific coverage, including Python arrays and installed consumers, and
+retains the intentional tolerances and unsupported cases.
+
+Final local validation on 2026-11-29 (macOS/arm64, serial CTest) passed Vulkan
+**155/155 in 224.86 seconds** and OpenGL **126/126 in 119.35 seconds**. Both final
+all-target builds passed. Fresh isolated 3.0.0 packages installed successfully on
+both backends; the installed public-header consumers passed (three Vulkan and two
+OpenGL executables). `Tutorial_313_RenderDevice` rendered and saved its frame on
+both backends, and the strengthened Python array-lifetime regression passed in
+both complete suites. `git diff --check`, Python syntax checks, and local Markdown
+link checks passed. Hosted CI, including the Windows/MSVC rerun, remains a separate
+gate; NumPy is a documented external Python/test prerequisite rather than a CI
+change.

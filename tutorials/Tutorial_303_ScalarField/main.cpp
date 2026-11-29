@@ -90,7 +90,6 @@ int main(int argc, char **argv) {
     const std::string file_name = resource::directory() + "/data/building.off";
 
     // Create the default Easy3D viewer.
-    // Note: a viewer must be created before creating any drawables.
     Viewer viewer(EXAMPLE_TITLE);
 
     // Load a mesh model to the viewer. add_model() also creates the default drawables

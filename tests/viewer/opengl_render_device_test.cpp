@@ -92,7 +92,8 @@ namespace {
     }
 
     void exercise(RenderDevice &device) {
-        require(device.name().find("OpenGL") == 0, "OpenGL device name missing");
+        require(device.backend() == Backend::opengl, "OpenGL backend missing");
+        require(!device.name().empty(), "OpenGL device name missing");
         require(!device.driver_version().empty(), "OpenGL driver version missing");
         require((device.supported_sample_counts() & 1) != 0, "single-sample count missing");
 

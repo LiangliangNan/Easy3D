@@ -55,8 +55,8 @@
  * very fast, but the representative is chosen arbitrarily, so the result is non-uniform. A good cell
  * size is tied to the data: here it is twice the average nearest-neighbor spacing, reported by
  * average_space(). Both algorithms return the set of vertices to remove; the caller then deletes
- * them, calls collect_garbage() to compact the storage, and updates the renderer so the GPU buffers
- * are re-extracted from the reduced cloud.
+ * them, calls collect_garbage() to compact the storage, and updates the renderer so the portable
+ * geometry snapshots are re-extracted from the reduced cloud.
  *
  * <b>Easy3D API</b>
  *
@@ -64,7 +64,7 @@
  *   reach the target count num. ::grid_simplification(cloud, cell_size): one survivor per grid cell.
  *   ::average_space(cloud): estimates the mean point spacing used to size the grid.
  * - PointCloud::delete_vertex(v) / collect_garbage(): remove points and compact the data structure.
- * - Renderer::update(): re-extract rendering buffers after the cloud changes.
+ * - Renderer::update(): refresh portable geometry snapshots after the cloud changes.
  * - Viewer::bind_shortcut(...): registers the two callbacks on Ctrl+U and Ctrl+G.
  *
  * <b>Running it</b>
@@ -91,7 +91,7 @@ namespace {
         cloud->collect_garbage();    // actually removes deleted vertices and renumbers handles
         std::cout << old_num - cloud->n_vertices() << " points removed, " << cloud->n_vertices() << " points remain"
                   << std::endl;
-        cloud->renderer()->update(); // re-extract GPU buffers from the now-smaller cloud
+        cloud->renderer()->update(); // refresh portable geometry snapshots from the smaller cloud
     }
 
     // Callback for Ctrl+U: uniformly reduce the cloud to half its current size (min 100 points).

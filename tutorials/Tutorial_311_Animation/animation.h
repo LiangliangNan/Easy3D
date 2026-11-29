@@ -35,14 +35,14 @@
  *
  * The Viewer calls update() once per animated frame (via animation_func_). The helper
  * owns the current scale factor and a scratch copy of the vertex positions, deforms the
- * bunny, and republishes the positions through the drawable's dynamic vertex buffer.
+ * bunny, and republishes the positions through the drawable's dynamic geometry snapshot.
  */
 // The same CPU animation feeds either rendering backend. Recompute from the
 // original positions to avoid accumulating roundoff over repeated cycles.
 class BunnyAnimation {
 public:
     // One animation step: advance the scale, rebuild the deformed vertices from the
-    // rest pose, and upload them. Returns true so the viewer redraws the frame.
+    // rest pose, and publish them to the drawable. Returns true so the viewer redraws the frame.
     bool update(easy3d::TrianglesDrawable &surface) {
         // Grow the Z scale by 0.2% per frame; once it passes 1.5, restart at 1.0.
         scale_ = scale_ > 1.5f ? 1.0f : scale_ * 1.002f;

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.12)
 project(PyEasy3D)
 
-set(CMAKE_CXX_STANDARD 11)  # If you use pybind11::overload_cast<...>, then it requires compiling in C++14 mode
+set(CMAKE_CXX_STANDARD 17)
 
 #file(GLOB_RECURSE BINDING_SOURCES "bindings/*.cpp")
 #string(REPLACE ";" "\n" BINDING_SOURCES_NEWLINE "${BINDING_SOURCES}")   # Replace spaces with newlines for better readability
@@ -74,6 +74,8 @@ set(BINDING_SOURCES
 
         "bindings/easy3d/renderer/camera.cpp"
         "bindings/easy3d/renderer/drawables.cpp"
+        "bindings/easy3d/renderer/graphics.cpp"
+        "bindings/easy3d/renderer/render_settings.cpp"
         "bindings/easy3d/renderer/renderer.cpp"
         "bindings/easy3d/renderer/state.cpp"
 

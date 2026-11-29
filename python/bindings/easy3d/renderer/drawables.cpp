@@ -263,7 +263,11 @@ void bind_easy3d_renderer_drawables(pybind11::module_& m)
             self.update_highlight_mask(strengths);
         }, "Uploads the highlight mask: one strength in [0, 1] per rendered primitive, or an empty list to clear.\n\nC++: easy3d::Drawable::update_highlight_mask(const std::vector<float> &) --> void", pybind11::arg("strengths"));
         cl.def("highlight_mask", (const class std::vector<float> & (easy3d::Drawable::*)() const) &easy3d::Drawable::highlight_mask, "Returns the per-primitive highlight mask currently in use (empty when nothing is highlighted).\n\nC++: easy3d::Drawable::highlight_mask() const --> const std::vector<float> &", pybind11::return_value_policy::automatic);
-        cl.def("num_vertices", (std::size_t (easy3d::Drawable::*)() const) &easy3d::Drawable::num_vertices, "@}\n\nC++: easy3d::Drawable::num_vertices() const --> std::size_t");
+        cl.def("num_vertices", &easy3d::Drawable::num_vertices);
+        cl.def("num_indices", &easy3d::Drawable::num_indices);
+        cl.def("set_source_faces", [](easy3d::Drawable& self, const std::vector<int>& faces) {
+            self.set_source_faces(faces);
+        }, pybind11::arg("faces"));
 
         cl.def("update", (void (easy3d::Drawable::*)()) &easy3d::Drawable::update, "Requests realization of the rendering geometry on the next buffer access or draw.\n \n\n This works for both standard drawables (no update function required) and drawables with an update function.\n\nC++: easy3d::Drawable::update() --> void");
         cl.def("set_update_func", (void (easy3d::Drawable::*)(const class std::function<void (class easy3d::Model *, class easy3d::Drawable *)> &)) &easy3d::Drawable::set_update_func, "Setups how a drawable updates its rendering buffers.\n \n\n This function is required by only non-standard drawables for a special visualization purpose.\n      Rendering buffers of standard drawables attached to a model can be automatically updated and do not\n      require this function.\n      The drawable is considered standalone if  is \n \n\n update(), Renderer::update().\n \n\n For a subclassed drawable, you can also reimplement update_buffers_internal() for the same purpose.\n\nC++: easy3d::Drawable::set_update_func(const class std::function<void (class easy3d::Model *, class easy3d::Drawable *)> &) --> void", pybind11::arg("func"));

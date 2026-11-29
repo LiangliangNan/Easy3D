@@ -50,12 +50,11 @@
  *
  * <b>The technique</b>
  *
- * A drawable is the bridge between CPU-side geometry and the GPU: it owns vertex/element
- * buffers and a rendering style, and the Viewer draws it every frame. The three primitive
- * types cover most visualization needs:
+ * A drawable is the bridge between CPU-side geometry and rendering: it owns a portable
+ * geometry snapshot and a rendering style, and the Viewer draws it every frame. The three
+ * primitive types cover most visualization needs:
  * - TrianglesDrawable renders indexed triangles — the standard way to display a surface. Each
- *   consecutive triple of indices in the element buffer picks three vertices from the vertex
- *   buffer to form one triangle.
+ *   consecutive triple of indices selects three vertices from the vertex data to form one triangle.
  * - PointsDrawable renders each vertex as a point. Its style can be PLAIN (a screen-space
  *   square), SPHERE (a sphere imposter — see Tutorial_302_Imposters), or SURFEL (an oriented
  *   disk). Here the vertices are shown as 10-pixel spheres so the sampling of the surface is
@@ -64,14 +63,14 @@
  *   edge). Here the 12 edges of the bunny's axis-aligned bounding box are drawn as 5-pixel
  *   blue lines — a common debugging/annotation primitive. A LinesDrawable2D variant exists for
  *   lines specified in screen coordinates.
- * Because no Model is involved, the data is uploaded to the GPU explicitly with
+ * Because no Model is involved, the data is copied to the portable snapshot explicitly with
  * update_vertex_buffer()/update_element_buffer() instead of being pulled from a model.
  *
  * <b>Easy3D API</b>
  *
  * - Viewer: the interactive viewer; add_drawable() registers a stand-alone drawable (the
- *   viewer takes ownership through the shared_ptr). A viewer must exist before any drawable
- *   is created, because drawables need its GPU context.
+ *   viewer takes ownership through the shared_ptr. Drawables contain only CPU data until the
+ *   viewer's selected rendering backend realizes them.
  * - TrianglesDrawable / PointsDrawable / LinesDrawable: the three primitive drawables.
  *   set_uniform_coloring() assigns one RGBA color to the whole drawable; set_point_size() and
  *   set_line_width() set the on-screen size in pixels.
@@ -101,8 +100,6 @@ int main(int argc, char **argv) {
     //-------------------------------------------------------------
 
     // Create the default Easy3D viewer.
-    // Note: a viewer must be created before creating any drawables.
-    // Drawables allocate GPU resources, which requires the viewer's graphics context.
     Viewer viewer(EXAMPLE_TITLE);
     // Clear the default usage text so only the scene is shown in the HUD.
     viewer.set_usage("");
@@ -119,21 +116,20 @@ int main(int argc, char **argv) {
 
     //-------------------------------------------------------------
     // Create a TrianglesDrawable to visualize the surface of the "bunny".
-    // For visualization, the point positions and the vertex indices of the faces have to be sent to the GPU.
-    auto surface = new TrianglesDrawable("faces");
-    // Upload the vertex positions of the surface to the GPU.
+    // For visualization, the point positions and the vertex indices of the faces have to be sent to the portable snapshot.
+    auto surface = std::make_shared<TrianglesDrawable>("faces");
+    // Copy the vertex positions of the surface to the portable snapshot.
     surface->update_vertex_buffer(points);
-    // Upload the vertex indices of the surface to the GPU.
+    // Copy the vertex indices of the surface to the portable snapshot.
     surface->update_element_buffer(indices);
-    // Add the drawable to the viewer. Wrapping the raw pointer in a shared_ptr transfers
-    // ownership: the viewer keeps the drawable alive and deletes it when done.
-    viewer.add_drawable(std::shared_ptr<TrianglesDrawable>(surface));
+    // Add the drawable to the viewer, sharing ownership with the local handle.
+    viewer.add_drawable(surface);
 
     //-------------------------------------------------------------
     // Create a PointsDrawable to visualize the vertices of the "bunny".
-    // Only the vertex positions have to be sent to the GPU for visualization.
-    auto vertices = new PointsDrawable("vertices");
-    // Upload the vertex positions to the GPU.
+    // Only the vertex positions have to be sent to the portable snapshot for visualization.
+    auto vertices = std::make_shared<PointsDrawable>("vertices");
+    // Copy the vertex positions to the portable snapshot.
     vertices->update_vertex_buffer(points);
     // Set a color for the vertices (here we want a red color).
     vertices->set_uniform_coloring(vec4(1.0f, 0.0f, 0.0f, 1.0f)); // RBGA
@@ -146,13 +142,13 @@ int main(int argc, char **argv) {
     // Set the vertices size (here 10 pixels).
     vertices->set_point_size(10);
     // Add the drawable to the viewer
-    viewer.add_drawable(std::shared_ptr<PointsDrawable>(vertices));
+    viewer.add_drawable(vertices);
 
     //-------------------------------------------------------------
     // Create a LinesDrawable to visualize the bounding box of the "bunny".
 
     // Compute the bounding box.
-    auto bbox_drawable = new LinesDrawable("bbox");
+    auto bbox_drawable = std::make_shared<LinesDrawable>("bbox");
     // The axis-aligned bounding box is the smallest box (aligned with the X/Y/Z axes) that
     // contains all points; its min/max corners give the six extent values below.
     const Box3 &box = geom::bounding_box<Box3, std::vector<vec3>>(points);
@@ -172,16 +168,16 @@ int main(int argc, char **argv) {
     // along Y, and the last four connect corresponding top/bottom corners (the vertical edges).
     const std::vector<unsigned int> bbox_indices = {0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 4, 6,
                                                     1, 3, 5, 7, 0, 4, 2, 6, 1, 5, 3, 7};
-    // Upload the vertex positions of the bounding box to the GPU.
+    // Copy the vertex positions of the bounding box to the portable snapshot.
     bbox_drawable->update_vertex_buffer(bbox_points);
-    // Upload the vertex indices of the bounding box to the GPU.
+    // Copy the vertex indices of the bounding box to the portable snapshot.
     bbox_drawable->update_element_buffer(bbox_indices);
     // Set a color for the edges of the bounding box (here we want a blue color).
     bbox_drawable->set_uniform_coloring(vec4(0.0f, 0.0f, 1.0f, 1.0f)); // r, g, b, a
     // Set the width of the edges (here 5 pixels).
     bbox_drawable->set_line_width(5.0f);
     // Add the drawable to the viewer
-    viewer.add_drawable(std::shared_ptr<LinesDrawable>(bbox_drawable));
+    viewer.add_drawable(bbox_drawable);
 
     //-------------------------------------------------------------
 
@@ -191,10 +187,10 @@ int main(int argc, char **argv) {
 
 #elif 0 //  use the built-in drawables of Easy3D, but we provide customized update functions
 
-// Alternative implementation (disabled by default): instead of uploading the buffers here in
+// Alternative implementation (disabled by default): instead of updating the geometry here in
 // main(), each drawable is given an update callback via set_update_func(). The viewer invokes
-// that callback whenever the drawable's GPU buffers need (re)filling — useful when the data is
-// produced lazily or changes over time. The rendering result is identical to the branch above.
+// that callback whenever the drawable's portable geometry snapshot needs (re)filling — useful
+// when the data is produced lazily or changes over time. The rendering result is identical.
 
 int main(int argc, char **argv) {
     // initialize Easy3D.
@@ -203,7 +199,6 @@ int main(int argc, char **argv) {
     //-------------------------------------------------------------
 
     // Create the default Easy3D viewer.
-    // Note: a viewer must be created before creating any drawables.
     Viewer viewer(EXAMPLE_TITLE);
     viewer.set_usage("");
 
@@ -219,26 +214,26 @@ int main(int argc, char **argv) {
 
     //-------------------------------------------------------------
     // Create a TrianglesDrawable to visualize the surface of the "bunny".
-    // For visualization, the point positions and the vertex indices of the faces have to be sent to the GPU.
-    auto surface = new TrianglesDrawable("faces");
+    // For visualization, the point positions and the vertex indices of the faces have to be sent to the portable snapshot.
+    auto surface = std::make_shared<TrianglesDrawable>("faces");
     // The update callback receives the owning model (unused here) and the drawable itself;
-    // it uploads the geometry into the drawable's GPU buffers on demand.
+    // it copies the geometry into the drawable's portable geometry snapshot on demand.
     surface->set_update_func([&points, &indices](Model *m, Drawable *d) {
-        // Upload the vertex positions of the surface to the GPU.
+        // Copy the vertex positions of the surface to the portable snapshot.
         d->update_vertex_buffer(points);
-        // Upload the vertex indices of the surface to the GPU.
+        // Copy the vertex indices of the surface to the portable snapshot.
         d->update_element_buffer(indices);
     });
 
     // Add the drawable to the viewer
-    viewer.add_drawable(std::shared_ptr<TrianglesDrawable>(surface));
+    viewer.add_drawable(surface);
 
     //-------------------------------------------------------------
     // Create a PointsDrawable to visualize the vertices of the "bunny".
-    // Only the vertex positions have to be sent to the GPU for visualization.
-    auto vertices = new PointsDrawable("vertices");
+    // Only the vertex positions have to be sent to the portable snapshot for visualization.
+    auto vertices = std::make_shared<PointsDrawable>("vertices");
     vertices->set_update_func([&points](Model *m, Drawable *d) {
-        // Upload the vertex positions to the GPU.
+        // Copy the vertex positions to the portable snapshot.
         d->update_vertex_buffer(points);
     });
 
@@ -253,13 +248,13 @@ int main(int argc, char **argv) {
     // Set the vertices size (here 10 pixels).
     vertices->set_point_size(10);
     // Add the drawable to the viewer
-    viewer.add_drawable(std::shared_ptr<PointsDrawable>(vertices));
+    viewer.add_drawable(vertices);
 
     //-------------------------------------------------------------
     // Create a LinesDrawable to visualize the bounding box of the "bunny".
 
     // Compute the bounding box.
-    auto bbox_drawable = new LinesDrawable("bbox");
+    auto bbox_drawable = std::make_shared<LinesDrawable>("bbox");
     bbox_drawable->set_update_func([&points](Model *m, Drawable *d) {
         const Box3 &box = geom::bounding_box<Box3, std::vector<vec3>>(points);
         float xmin = box.min_coord(0);
@@ -276,9 +271,9 @@ int main(int argc, char **argv) {
         const std::vector<unsigned int> bbox_indices = {0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 4, 6,
                                                         1, 3, 5, 7, 0, 4, 2, 6, 1, 5, 3, 7};
 
-        // Upload the vertex positions of the bounding box to the GPU.
+        // Copy the vertex positions of the bounding box to the portable snapshot.
         d->update_vertex_buffer(bbox_points);
-        // Upload the vertex indices of the bounding box to the GPU.
+        // Copy the vertex indices of the bounding box to the portable snapshot.
         d->update_element_buffer(bbox_indices);
     });
 
@@ -287,7 +282,7 @@ int main(int argc, char **argv) {
     // Set the width of the edges (here 5 pixels).
     bbox_drawable->set_line_width(5.0f);
     // Add the drawable to the viewer
-    viewer.add_drawable(std::shared_ptr<LinesDrawable>(bbox_drawable));
+    viewer.add_drawable(bbox_drawable);
 
     //-------------------------------------------------------------
 
@@ -298,9 +293,9 @@ int main(int argc, char **argv) {
 #else // inherit customized drawables from Easy3D drawables, and we reimplement "void update_buffers_internal()"
 
 // Alternative implementation (disabled by default): subclass the built-in drawables and
-// override update_buffers_internal(), the virtual hook the base class calls when its GPU
-// buffers must be (re)filled. This is the object-oriented counterpart of set_update_func()
-// above — handy when the upload logic belongs to a reusable drawable type.
+// override update_buffers_internal(), the virtual hook the base class calls when its portable
+// geometry snapshot must be (re)filled. This is the object-oriented counterpart of
+// set_update_func() above — handy when the geometry-update logic belongs to a reusable drawable type.
 
 // A TrianglesDrawable that knows how to load the bunny surface into its own buffers.
 class MyTrianglesDrawable : public TrianglesDrawable {
@@ -315,9 +310,9 @@ protected:
         // each consecutive three indices represent a triangle.
         const std::vector<unsigned int> &indices = resource::bunny_indices;
 
-        // Upload the vertex positions of the surface to the GPU.
+        // Copy the vertex positions of the surface to the portable snapshot.
         update_vertex_buffer(points);
-        // Upload the vertex indices of the surface to the GPU.
+        // Copy the vertex indices of the surface to the portable snapshot.
         update_element_buffer(indices);
     }
 };
@@ -328,7 +323,7 @@ public:
     MyLinesDrawable(const std::string &name = "") : LinesDrawable(name) {}
 
 protected:
-    // Called by the base class when the GPU buffers need filling: compute the box and upload it.
+    // Called by the base class when the portable geometry snapshot needs filling.
     void update_buffers_internal() {
         // The coordinates of the vertices.
         const std::vector<vec3> &points = resource::bunny_vertices;
@@ -346,9 +341,9 @@ protected:
         // The vertex indices of the twelve edges of the bounding box (each consecutive two numbers represent an edge).
         const std::vector<unsigned int> bbox_indices = {0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 4, 6,
                                                         1, 3, 5, 7, 0, 4, 2, 6, 1, 5, 3, 7};
-        // Upload the vertex positions of the bounding box to the GPU.
+        // Copy the vertex positions of the bounding box to the portable snapshot.
         update_vertex_buffer(bbox_points);
-        // Upload the vertex indices of the bounding box to the GPU.
+        // Copy the vertex indices of the bounding box to the portable snapshot.
         update_element_buffer(bbox_indices);
     }
 };
@@ -362,7 +357,7 @@ protected:
     void update_buffers_internal() {
         // The coordinates of the vertices.
         const std::vector<vec3> &points = resource::bunny_vertices;
-        // Upload the vertex positions to the GPU.
+        // Copy the vertex positions to the portable snapshot.
         update_vertex_buffer(points);
     }
 };
@@ -374,7 +369,6 @@ int main(int argc, char **argv) {
     //-------------------------------------------------------------
 
     // Create the default Easy3D viewer.
-    // Note: a viewer must be created before creating any drawables.
     Viewer viewer(EXAMPLE_TITLE);
     viewer.set_usage("");
 
@@ -384,17 +378,17 @@ int main(int argc, char **argv) {
 
     //-------------------------------------------------------------
     // Create a TrianglesDrawable to visualize the surface of the "bunny".
-    // For visualization, the point positions and the vertex indices of the faces have to be sent to the GPU.
-    auto surface = new MyTrianglesDrawable("faces");
+    // For visualization, the point positions and the vertex indices of the faces have to be sent to the portable snapshot.
+    auto surface = std::make_shared<MyTrianglesDrawable>("faces");
     // Add the drawable to the viewer
-    viewer.add_drawable(std::shared_ptr<MyTrianglesDrawable>(surface));
+    viewer.add_drawable(surface);
 
     //-------------------------------------------------------------
     // Create a PointsDrawable to visualize the vertices of the "bunny".
-    // Only the vertex positions have to be sent to the GPU for visualization.
-    auto vertices = new MyPointsDrawable("vertices");
+    // Only the vertex positions have to be sent to the portable snapshot for visualization.
+    auto vertices = std::make_shared<MyPointsDrawable>("vertices");
     // Add the drawable to the viewer
-    viewer.add_drawable(std::shared_ptr<MyPointsDrawable>(vertices));
+    viewer.add_drawable(vertices);
     // Set a color for the vertices (here we want a red color).
     vertices->set_uniform_coloring(vec4(1.0f, 0.0f, 0.0f, 1.0f)); // r, g, b, a
     // Three options are available for visualizing points:
@@ -410,9 +404,9 @@ int main(int argc, char **argv) {
     // Create a LinesDrawable to visualize the bounding box of the "bunny".
 
     // Compute the bounding box.
-    auto bbox_drawable = new MyLinesDrawable("bbox");
+    auto bbox_drawable = std::make_shared<MyLinesDrawable>("bbox");
     // Add the drawable to the viewer
-    viewer.add_drawable(std::shared_ptr<MyLinesDrawable>(bbox_drawable));
+    viewer.add_drawable(bbox_drawable);
     // Set a color for the edges of the bounding box (here we want a blue color).
     bbox_drawable->set_uniform_coloring(vec4(0.0f, 0.0f, 1.0f, 1.0f)); // r, g, b, a
     // Set the width of the edges (here 5 pixels).

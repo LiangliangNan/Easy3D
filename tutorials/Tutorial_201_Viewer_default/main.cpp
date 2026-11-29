@@ -82,7 +82,7 @@ int main(int argc, char **argv) {
     // A bundled sample model shipped with Easy3D's resource data.
     const std::string file_name = resource::directory() + "/data/easy3d.ply";
 
-    // Create the default interactive viewer. EXAMPLE_TITLE is set by the build system.
+    // Create the default interactive viewer. EXAMPLE_TITLE is the backend-neutral tutorial name.
     Viewer viewer(EXAMPLE_TITLE);
 
     // Orient the camera to a standard front view: look along -Z with +Y pointing up.

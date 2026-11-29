@@ -60,7 +60,7 @@
  * - load_obj_materials(): parses an OBJ/MTL pair into an ObjMaterialMesh — a SurfaceMesh plus
  *   one Part per material (diffuse color, texture file, positions/normals/UVs/indices).
  * - ObjMaterialMesh::create_drawables(): creates one textured drawable per part in the mesh's
- *   Renderer, with CPU or OpenGL textures matching the active backend.
+ *   Renderer, with portable CPU textures realized by the selected backend.
  * - SurfaceMesh, Renderer, Camera: the usual model/rendering/camera trio.
  *
  * <b>Running it</b>

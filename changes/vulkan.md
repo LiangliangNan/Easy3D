@@ -244,7 +244,9 @@ fields must use the fields available in the configured build.
   default construction with `{}` works in C++11, while custom values are assigned to fields; `WindowOptions` is defined directly in `viewer.h`,
   outside the two backend structs' `#ifdef` because its fields mean the same on both backends.
   The Python bindings keep their keyword arguments (`easy3d.Viewer(title=..., width=1600, samples=4)`)
-  through a lambda that fills the struct, and bind no `WindowOptions` or `DeviceOptions` type.
+  through a lambda that fills the struct. They expose host options as
+  `easy3d.DeviceOptions`; low-level `graphics::DeviceOptions` is exposed separately
+  as `easy3d.GraphicsDeviceOptions` with `easy3d.create_graphics_device()`.
   Renderer factories take validation, sync-validation, device-name, and native large-points
   preference arguments directly. Set `DeviceOptions::use_native_large_points` to `false` to
   force the portable expanded-point path for diagnostics and controlled comparisons; it
@@ -562,41 +564,46 @@ flat/smooth shading, background and canvas behavior.
 
 ## Migration completion status
 
-**Status update: 2026-11-27 API-unification audit.** `Viewer`, `MultiViewer`, and
+**Status update: 2026-11-29 Milestone 7.** `Viewer`, `MultiViewer`, and
 `OffScreen`, supported tutorials, FigureMaker, shared GUI pickers, selection,
-effects, transparency, and effect-aware snapshots are implemented for both
-configured backends. The Qt/wx viewer tutorials and Qt Mapple were retired by
-decision; the ImGui `applications/Mapple` runs on both backends. Python remains
-scoped to the backend-neutral API. These are recorded scope decisions, not
-outstanding migration ports.
+effects, transparency, effect-aware snapshots, and the unified Python surface are
+implemented for both configured backends. The Qt/wx viewer tutorials and Qt Mapple
+were retired by decision; the ImGui `applications/Mapple` runs on both backends.
+Python exposes the portable host, drawable, settings, low-level graphics, and
+read-only NumPy `FrameImage` APIs without native handles. These are recorded scope
+decisions, not outstanding migration ports.
 
-The API-unification work is **not yet validated complete**:
+Milestone 7 implementation and local validation are complete, but the release is
+**not yet validated complete**:
 
-* The constructor-simplification baseline passed Vulkan **157/157 in 247.69 seconds** and OpenGL
-  **130/130 in 153.36 seconds**, with zero failures. Fresh isolated Release packages also passed
-  installed offscreen, unified, and public-viewer consumer checks on both backends. After deleting
-  the Vulkan-only scan tests and repairing hosted-CI defects, the latest completed suites passed
-  Vulkan **155/155 in 248.31 seconds** and OpenGL **130/130 in 146.52 seconds**. These runs do not
-  establish Linux/Mesa or Windows behavior.
+* Final serial CTest on macOS/arm64 passed Vulkan **155/155 in 224.86 seconds** and
+  OpenGL **126/126 in 119.35 seconds**, including `python.rendering` on both
+  backends. Both final all-target builds passed. Fresh isolated 3.0.0 packages
+  installed successfully on both backends, all five installed consumer executables
+  passed, and `Tutorial_313_RenderDevice` rendered on both backends. These runs do
+  not establish Linux/Mesa or Windows behavior.
 * Shared `viewer.offscreen`, picking, interaction, DPI, effect, transparency,
   capture, and MultiViewer regressions pass. The systematic cross-backend
   image-diff harness retains the explicit limits and measured differences recorded
-  below; it is not an exact pixel-equality claim.
+  below; it is not an exact pixel-equality claim. No new image-diff result was
+  produced for this documentation update.
 * The historical workflow run
   [#43315089551](https://github.com/LiangliangNan/Easy3D/actions/runs/43315089551)
   passed on `fcb7a23`, but that commit predates this branch. The restored current workflow
   `.github/workflows/tests.yml` has run on this branch: the first run exposed cross-platform build
   and display-selection defects, and run `#98` exposed the Mesa/lavapipe OIT ID-write defect. Those
   failures were fixed locally; a successful hosted rerun remains pending. Windows installed-package
-  consumers remain unverified.
-* The Milestone 5 public-header `EASY3D_HAS_VULKAN` audit is complete: all 15 headers were
-  classified, and `Viewer::set_samples()` remains the client-visible unified-surface gap in `ToDo.md`.
-  `scan_visible_points()` was deleted (Vulkan-only, no production callers). OpenGL HUD/application
-  overlays still use native `OverlayRenderer`, and the local presented-capture framebuffer remains;
-  those Milestone 4 retirement items are carried into Milestones 6 and 7. Milestone 6 API removals
-  and Milestone 7 binding, tutorial, migration-guide, and release work also remain open.
-  Compatibility wrappers and consumer coverage remain governed by the 2.8 policy in the unification
-  report.
+  consumers remain unverified. NumPy is a documented external Python/test prerequisite and is
+  not explicitly installed by the workflow.
+* The Milestone 5 public-header `EASY3D_HAS_VULKAN` audit classified all 15 headers.
+  `Viewer::set_samples()` is now unified, but `viewer.h` still uses the macro for
+  private/protected class layout; full closure needs a backend-neutral `Viewer`
+  PIMPL/layout decision and a documented exception for the advanced native interop
+  header. `scan_visible_points()` was deleted (Vulkan-only, no production callers).
+  The 3.0 preview removed the remaining native overlay/capture fallbacks and public
+  native effect/drawable APIs. The migration guide and backend-parity matrix are
+  written; release approval, downstream-facing release notes, the 2.8.x
+  deprecation-release gate, and final compatibility-wrapper removal remain open.
 
 The tracked Mac measurement of approximately 80 FPS for the native
 `largePoints` RealCamera path at 3200×1834, 4× MSAA, and zero validation errors

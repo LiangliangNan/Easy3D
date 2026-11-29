@@ -51,7 +51,7 @@
  * simply rescales the quad; "fit to screen" chooses the largest scale that keeps the whole
  * image inside the window (the minimum of the width and height ratios, preserving aspect
  * ratio). The quad is rebuilt only when something changes (new image, zoom, resize) — a
- * "dirty" flag avoids redundant GPU uploads every frame. This is the same textured-quad idea
+ * "dirty" flag avoids redundant geometry-snapshot updates every frame. This is the same textured-quad idea
  * as Tutorial_305_Texture, but driven in pixel coordinates instead of world coordinates.
  *
  * <b>Easy3D API</b>
@@ -59,7 +59,7 @@
  * - Viewer: subclassed as TutorialImageViewer; the overrides used are key_press_event(),
  *   mouse_scroll_event(), drop_event(), post_resize(), and pre_draw().
  * - ImageIO::load(): decodes an image file into an RGBA byte buffer.
- * - graphics::Image / graphics::Sampler: an immutable GPU image plus its sampling state
+ * - graphics::Image / graphics::Sampler: immutable CPU image data plus its sampling state
  *   (linear filtering here, for smooth zooming).
  * - graphics::DrawCommand + Viewer::set_overlays(): submit the textured quad as a screen
  *   overlay; graphics::screen_space_projection() provides the pixel-to-clip-space matrix.

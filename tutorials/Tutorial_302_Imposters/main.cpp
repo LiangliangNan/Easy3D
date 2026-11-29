@@ -87,7 +87,7 @@
 using namespace easy3d;
 
 // Render mesh vertices as spheres. The renderer pulls the vertex positions straight from the
-// mesh, so no explicit buffer upload is needed — only the style is configured here.
+// mesh, so no explicit geometry update is needed — only the style is configured here.
 void create_spheres(SurfaceMesh *mesh) {
     // Create (or fetch) the "vertices" points drawable attached to the mesh's renderer.
     PointsDrawable *drawable = mesh->renderer()->add_points_drawable("vertices");
@@ -134,7 +134,7 @@ void create_cones(SurfaceMesh *mesh) {
 
     LinesDrawable *drawable = mesh->renderer()->add_lines_drawable("normals");
     // This drawable is not one of the mesh's built-ins, so its segment endpoints must be
-    // uploaded explicitly.
+    // copied into the portable snapshot explicitly.
     drawable->update_vertex_buffer(normal_points);
     drawable->set_uniform_coloring(vec4(0.0f, 1.0f, 0.0f, 1.0f)); // opaque green
     drawable->set_impostor_type(LinesDrawable::CONE);

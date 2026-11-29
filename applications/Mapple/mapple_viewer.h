@@ -992,7 +992,7 @@ private:
     bool pending_aim_pick_ = false;
     int aim_pick_x_ = 0, aim_pick_y_ = 0;
 
-    // Pickers borrow the camera and own backend pick resources; created on first use.
+    // Pickers borrow the camera; rendered queries are executed by the shared render device.
     std::unique_ptr<easy3d::PointCloudPicker> point_picker_;
     std::unique_ptr<easy3d::SurfaceMeshPicker> mesh_picker_;
 

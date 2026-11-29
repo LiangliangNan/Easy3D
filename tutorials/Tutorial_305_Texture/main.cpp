@@ -86,7 +86,6 @@ int main(int argc, char **argv) {
     initialize();
 
     // Create the default Easy3D viewer.
-    // Note: a viewer must be created before creating any drawables.
     Viewer viewer(EXAMPLE_TITLE);
 
     // Aim the camera straight at the XY plane: Y is up and we look along -Z, so the quad
@@ -96,7 +95,7 @@ int main(int argc, char **argv) {
 
     //----------------------- Load texture from an image file ------------------------
 
-    // TextureManager loads the image and caches the resulting GPU texture by file path.
+    // TextureManager loads the image and caches the CPU-side texture by file path.
     const std::string texture_file = resource::directory() + "/images/logo.jpg";
     Texture *tex = TextureManager::request(texture_file);
     if (!tex) {

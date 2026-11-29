@@ -118,7 +118,7 @@ protected:
     ImGuiContext *context_ = nullptr;
 
     float menu_height_ = 0; //!< Height of the main menu bar, in logical pixels.
-    std::shared_ptr<const easy3d::graphics::Image> font_image_; //!< GPU texture holding the ImGui font atlas.
+    std::shared_ptr<const easy3d::graphics::Image> font_image_; //!< CPU image for the ImGui font atlas.
 };
 
 

@@ -1,0 +1,252 @@
+# Migrating to Easy3D 3.0 preview
+
+This guide covers the current **3.0 preview**, not the 2.8 compatibility archive.
+Native public handles and the legacy effect facades have already been deleted;
+there is no source-compatibility layer that restores them. The historical policy
+and removal gates remain in
+[unification §8.7–8.8](Vulkan-OpenGL-unification.md#87-migration-and-deprecation-policy).
+For current test coverage and limitations, see the
+[backend parity matrix](backend-parity.md).
+
+## Start with the portable API
+
+Choose the backend at configure time (`Easy3D_ENABLE_VULKAN=ON` or `OFF`), not
+in application code. Use `easy3d::Viewer`, `OffScreen`, `MultiViewer`,
+`graphics::RenderDevice`, `graphics::DrawCommand`, and `RenderSettings`. Their
+public signatures do not require backend selection macros. `viewer.h` still has
+a private/protected layout conditional, so avoid depending on its layout.
+
+```cpp
+#include <easy3d/viewer/offscreen.h>
+#include <easy3d/renderer/render_settings.h>
+
+easy3d::OffScreen canvas(800, 600);
+auto model = canvas.add_model("bunny.ply"); // non-owning observer; host owns it
+canvas.fit_screen();
+
+easy3d::RenderSettings settings;
+settings.transparency.enabled = true;
+settings.transparency.method = easy3d::graphics::TransparencyMethod::sorted;
+canvas.set_render_settings(settings);
+
+auto frame = canvas.capture(1); // sample count, full readback
+canvas.render("result.png");
+```
+
+Keep models/drawables alive with `std::shared_ptr` when retaining them beyond a
+host operation. `add_model(std::shared_ptr<Model>, ...)` and
+`add_drawable(std::shared_ptr<Drawable>)` retain shared ownership but still
+return raw, non-owning observer pointers. `delete_model()`/`delete_drawable()`
+remove host membership; they do not invalidate an independently retained
+`shared_ptr`. `device()` returns a borrowed reference valid only while the host
+lives. `DrawableRenderer` owns CPU caches only, not scene objects or devices.
+
+## Exact C++ replacements
+
+All removals in this table have happened in the preview. “No wrapper” means no
+old declaration, forwarding header, or Python callable is retained.
+
+| 2.8 or older API | 3.0 preview replacement | Compatibility status |
+|---|---|---|
+| `Viewer(title, WindowOptions, VulkanOptions/OpenGLOptions)` | `Viewer(title, WindowOptions, easy3d::DeviceOptions)` | Old type names, overloads, and `DeviceOptionsTag` removed; parameter order/defaults retained. |
+| `OffScreen(width, height, VulkanOptions/OpenGLOptions)` | `OffScreen(width, height, easy3d::DeviceOptions)` | No separate wrapper. |
+| `MultiViewer(rows, cols, title, WindowOptions, VulkanOptions/OpenGLOptions)` | `MultiViewer(rows, cols, title, WindowOptions, easy3d::DeviceOptions)` | No separate wrapper. |
+| Positional `RenderDevice::render(w, h, commands, background, samples, transparency, peel_layers, readback)` | `render(w, h, commands, graphics::RenderOptions)` | Positional overload removed; options overload is the primary virtual. |
+| `RenderDevice::present(...)` | Host presentation through `Viewer`/`MultiViewer`; headless code uses `render()` | Public method removed; presentation is private. |
+| `create_opengl_device()` / `create_vulkan_device(...)` | `graphics::create_device(graphics::DeviceOptions)` | Old factories removed. |
+| Public `OpenGLDevice` | `graphics::RenderDevice` from `create_device()` | Class and installed header removed. |
+| `graphics::VulkanSurface`, `create_vulkan_window_device(...)` | `graphics::backends::vulkan::VulkanSurface` and factory in [surface.h](../easy3d/renderer/backends/vulkan/surface.h) | Old facade removed; explicit advanced interop remains, requires native Vulkan headers, and the caller owns the window. |
+| `Drawable::draw(camera)`, `gl_draw()` | Add the drawable to a host, override host `draw_commands()`, or call `graphics::DrawableRenderer::command(drawable, id, camera, planes, selected)` | Native draw methods removed; no native fallback for an unsupported custom command. |
+| `Drawable::vao()`, `vertex_buffer()`, `color_buffer()`, `normal_buffer()`, `texcoord_buffer()`, `element_buffer()` | `Drawable::buffer_data() const`, `cpu_buffers()`, and existing `update_*_buffer()` methods | Native handles removed. `buffer_data()` realizes pending updates lazily and returns the authoritative CPU snapshot. |
+| Non-const `Drawable::buffer_data()` | `const BufferData& buffer_data() const` | Const accessor retained. |
+| `Texture::id()`, `bind()`, `release()` | CPU `Texture::pixels()`/`width()`/`height()`; `graphics::Image` plus `DrawCommand::texture` | Public `Texture` is CPU-only; native IDs and upload/destroy methods removed. |
+| `State::set_ao_texture(id)` and application-owned AO framebuffer handoff | `RenderSettings::ambient_occlusion` through `set_render_settings()` | No equivalent native AO-texture injection API. |
+| `Shadow`, `SoftShadow`, `AmbientOcclusion`, `EyeDomeLighting`, `AverageColorBlending`, `DualDepthPeeling`, `PerPixelLinkedListsOIT` and their `draw()`/`generate()` methods | `RenderSettings` plus `graphics::DrawCommand` effect factories in [shape.h](../easy3d/renderer/shape.h) | All public effect facades removed; no wrapper. |
+| `Viewer::window()` / `ViewerBase::window()` | `set_title()`, `set_position()`, `resize()`, and other portable window methods | Public native-window accessor removed; native integration is not a normal host API. |
+| Raw-pointer ownership-transfer `add_model(Model*, ...)` / `add_drawable(Drawable*)` | `std::shared_ptr` overloads | Raw-pointer overloads removed; return types remain raw observers. |
+| Public `FramebufferObject`, `ShaderProgram`, `ShaderManager`, `VertexArrayObject`, `OpenGLTimer` | Private backend targets/shaders/layouts; `RenderDevice` diagnostics | Public classes and forwarding headers removed. |
+| `opengl::read_color`, `read_depth`, `_ms` variants, `snapshot_color`, `snapshot_depth` | `RenderDevice::render()`, `FrameImage`, `sample_pixel()`, `sample_ids()` | Native readback helpers removed. |
+| `opengl::OverlayRenderer` | `Viewer::set_overlays(std::vector<graphics::DrawCommand>, bool foreground)` | Public class removed; OpenGL overlay implementation is private. |
+| `opengl::shape` immediate-mode helpers | `graphics::shape::draw_triangles()`, `draw_quad_filled()`, `draw_quad_wire()`, `draw_quad_textured()`, `draw_lines_2d()`, `draw_lines_3d()`, `draw_box_wire()`, and depth/effect factories | Public immediate-mode helpers removed. |
+
+### Low-level rendering
+
+Construct immutable CPU geometry once and submit commands through the same
+interface on both backends:
+
+```cpp
+using namespace easy3d;
+using namespace easy3d::graphics;
+
+std::vector<Vertex> vertices(3);
+vertices[0].position = vec3(-0.8f, -0.8f, 0);
+vertices[1].position = vec3( 0.8f, -0.8f, 0);
+vertices[2].position = vec3( 0.0f,  0.8f, 0);
+auto geometry = std::make_shared<const Geometry>(
+    vertices, std::vector<std::uint32_t>{0, 1, 2}, Topology::triangles);
+
+DrawCommand command;
+command.geometry = geometry;
+command.color = vec4(0.2f, 0.7f, 1.0f, 1.0f);
+command.object_id = 7;
+RenderOptions options;
+options.samples = 4;
+easy3d::OffScreen context(512, 512); // supplies a current context on OpenGL
+auto device = graphics::create_device();
+auto frame = device->render(512, 512, {command}, options);
+```
+
+Matrices use Easy3D/OpenGL conventions (Y up, clip depth `[-w,w]`). Command
+viewports and image rows are top-left based. The adapter performs backend
+coordinate conversion; clients must not add a second conversion.
+
+## Exact Python replacements
+
+The Python surface exposes the portable hosts, model/drawable state and geometry
+updates, `RenderSettings`, low-level graphics value/resource types,
+`RenderDevice`, picking/selection, overlays, clipping, and `FrameImage` capture.
+Native drawable buffers, textures, VAOs, framebuffers, draw methods, and effect
+facades are not exposed.
+
+Host constructor options use `easy3d.DeviceOptions`. Low-level
+`graphics::DeviceOptions` is named `easy3d.GraphicsDeviceOptions` to avoid the
+collision, and `graphics::create_device()` is bound as
+`easy3d.create_graphics_device()`. OpenGL low-level creation requires a current
+context; create an `OffScreen` host first, as in the example below.
+
+| Old Python API | 3.0 preview replacement | Status |
+|---|---|---|
+| Raw drawable buffer/handle getters; `draw(camera)`, `gl_draw()`, `vao()` | `drawable.buffer_data()` and host rendering; `num_vertices()`, `num_indices()`, `set_source_faces()` | Bound. Native draw/handle bindings are deleted. |
+| `State.set_ao_texture(id)` | `RenderSettings` plus `host.set_render_settings(settings)` | Bound, including shadow, AO, EDL, transparency, and clipping settings. |
+| Native texture IDs/operations (if supplied by downstream bindings) | CPU texture loading through `drawable.set_texture(file)`; `easy3d.Image` for advanced use | File-based `State::set_texture()`, `Image`, `Sampler`, and command textures are bound; native handles are not. |
+| Missing common host operations | `run_frames`, `show`, `hide`, `device`, clipping, overlays, render settings, capture, `delete_model`, `delete_drawable` | Bound for the portable hosts. |
+| Missing `OffScreen.capture()` / `FrameImage` | `frame.rgba`, `frame.depth`, `frame.ids` | Bound as read-only NumPy copies independent of the host and `FrameImage`. |
+| Flattened constructor keywords | Keep existing Python keywords (`width=`, `height=`, `samples=`, `visible=`), with optional `options=` | Positional/keyword constructor compatibility is retained; `WindowOptions` is intentionally not a Python constructor type. |
+| `update_highlight_mask(strengths, dynamic)` | `update_highlight_mask(strengths)` | Stale two-argument form is deleted; strengths are one value per rendered primitive in `[0,1]`, or an empty list to clear. |
+
+`FrameImage.rgba` has shape `(h,w,4)` and dtype `uint8`; `depth` has shape
+`(h,w)` and dtype `float32`; `ids` has shape `(h,w,2)` and dtype `uint32`.
+The ID channels are `(object, primitive)`. Arrays are copies and remain valid
+after the host is destroyed. Color-only readback returns empty one-dimensional
+`depth` and `ids` arrays. Accessing these arrays requires NumPy.
+
+Current Python rendering example:
+
+```python
+canvas = easy3d.OffScreen(1024, 768)
+model = canvas.add_model("bunny.ply")
+canvas.fit_screen()
+settings = easy3d.RenderSettings()
+settings.transparency.enabled = True
+settings.transparency.method = easy3d.TransparencyMethod.sorted
+canvas.set_render_settings(settings)
+canvas.render("result.png", 1, 1, 0, True)
+frame = canvas.capture(samples=1)
+pixels = frame.rgba  # height x width x 4, top row first
+```
+
+Low-level Python rendering uses the same command model as C++:
+
+```python
+canvas = easy3d.OffScreen(512, 512)  # current OpenGL context when needed
+device = easy3d.create_graphics_device(easy3d.GraphicsDeviceOptions())
+vertices = []
+for position in ((-1, -1, 0), (1, -1, 0), (0, 1, 0)):
+    vertex = easy3d.Vertex()
+    vertex.position = easy3d.vec3(*position)
+    vertices.append(vertex)
+geometry = easy3d.Geometry(vertices, [], easy3d.Topology.triangles, [0])
+command = easy3d.DrawCommand()
+command.geometry = geometry
+command.color = easy3d.vec4(0.2, 0.7, 1.0, 1.0)
+command.object_id = 7
+options = easy3d.RenderOptions()
+options.background = easy3d.vec4(0, 0, 0, 1)
+frame = device.render(512, 512, [command], options)
+```
+
+## Intentional behavioral differences
+
+- **Capture versus presentation:** `capture()` reads submitted scene and overlay
+  color commands but deliberately excludes presentation effects (shadow, AO,
+  EDL, and settings-driven transparency). Live frames and file snapshots include
+  supported effects. Depth/IDs describe scene geometry, not overlays.
+- **Frame contents:** `FrameImage` color and IDs are top-row-first; depth is
+  `[0,1]` with clear depth `1`. Background IDs are `UINT32_MAX`; a foreground
+  primitive may be `UINT32_MAX` when provenance is unavailable. The NumPy `ids`
+  shape `(h,w,2)` is `(object, primitive)`, not a scalar primitive ID.
+- **Transparency is explicit:** setting a transparency method alone does not
+  enable the presentation pass. Set `RenderSettings::transparency.enabled`.
+  Sorted transparency applies `TrianglesDrawable::opacity()`; ordinary opaque
+  commands do not implicitly enable transparency from alpha.
+- **Effects are settings, not layers:** hosts submit one command stream. There is
+  no public `EffectModule`, render-pipeline layer API, or native effect object.
+  Low-level effect commands require their documented geometry/flags.
+- **Overlays:** straight alpha; they do not write scene depth or IDs.
+  Scene-depth-tested annotations need back-to-front submission when overlapping.
+  Independent-depth HUD triangles use a separate depth buffer. Overlays ignore
+  scene clipping.
+- **Images and sizing:** `graphics::Image`/`FrameImage` use top-row-first CPU rows;
+  scene texture V remains conventional bottom-left, while screen-space overlay
+  UVs are top-left. Plain point/line sizes are logical drawable dimensions;
+  hosts convert to framebuffer pixels. Impostor radii are world/view-space
+  quantities, not pixel sizes.
+- **Custom rendering:** unsupported custom draw commands are not silently
+  redrawn with deleted native APIs. Express supported state through `Drawable`
+  and `DrawCommand`; a custom host override must submit portable commands.
+- **Performance and drivers:** allocation strategy, shaders, frame time, and
+  driver-reported strings are not parity guarantees.
+
+## Capability checks and fallbacks
+
+`graphics::DeviceOptions` is for low-level `create_device()`;
+`easy3d::DeviceOptions` is for host constructors. They are distinct types.
+Host constructors accept and ignore fields inapplicable to the configured
+backend; low-level OpenGL creation instead rejects explicit Vulkan-only
+validation, profiling, and physical-device selection requests and requires a
+current context. Create an `OffScreen` host first, or manage the context through
+an explicit native integration. Requested
+validation, synchronization validation, device-name selection, or failure to
+create a usable context/device is an error, not a fallback. OpenGL hosts request
+at least OpenGL 3.2.
+
+| Request | Behavior |
+|---|---|
+| MSAA `0`/`1` in host constructors | Both normalize to one sample. Low-level `RenderOptions::samples` uses `1` for no MSAA. Per-call snapshot/capture sample requests reject `0`. |
+| Unsupported valid power-of-two MSAA count | Step down to the largest supported count with a warning. Invalid counts throw. Query `supported_sample_counts()` for the authoritative mask. |
+| Vulkan native large points | Used only when `largePoints` is available and `use_native_large_points` is true; otherwise expanded portable points. OpenGL reports its own capability without depending on a Vulkan feature. |
+| OpenGL average-color transparency | Without floating-point color blending, warns once and falls back to sorted transparency. Vulkan implements average-color directly. |
+| OpenGL linked-list transparency | Requires OpenGL 4.3; otherwise warns once and falls back to depth peeling. Vulkan implements linked lists and reports dropped fragments through `oit_dropped_fragments()`. |
+| `layers` / `peel_layers` | Depth-peeling layer limit (zero requests all layers, backend-capped); linked-list fragments-per-pixel capacity hint. Positive settings are validated before render-time fallback selection. |
+| Point lasso selection | Same source-slot bitset result. Vulkan uses compute; OpenGL currently evaluates the CPU-backed snapshot, so throughput/upload diagnostics differ. |
+
+`DeviceCapabilities` reports shadow, AO, EDL, transparency methods, and native
+large-point availability. Hosts validate setting **values**; `RenderDevice`
+validates backend support and owns fallback diagnostics. Low-level unsupported
+commands/methods are rejected explicitly. There is no host-side simulation of a
+low-capability device.
+
+## Compatibility and removal gates
+
+The [2.8 archive](Vulkan-OpenGL-unification.md#825-deprecation-archive-and-legacy-effect-overlay-presentation)
+was historical: it retained deprecated symbols without compiler or Python
+runtime warnings. The preview has now removed that surface. Section 8.7's
+2.8/3.0 wrapper tables describe the transition, not APIs still available today.
+Do not restore an old backend factory, native handle, effect facade, or
+positional overload as a “compatibility” wrapper.
+
+Before removing any **remaining** public wrapper, all original gates still
+apply: documented portable replacement on both backends; relevant parity and
+fallback tests; all in-tree C++/Python/tutorial/example/test callers migrated;
+public-header and installed-consumer builds without backend macros/native
+includes (except explicit advanced interop); published migration/release notes
+naming signatures and differences; at least one complete 2.8.x release; and
+coordinated removal of declarations, definitions, bindings, forwarding headers,
+CMake/install entries, and test dependencies.
+
+Current release gates are not all closed: the full `Viewer` layout/PIMPL
+decision, documented native-interop exception, published release notes, the
+2.8.x deprecation-release gate, and a fresh successful hosted CI run remain
+outstanding. The final local Milestone 7 validation is recorded in
+[unification §8.31](Vulkan-OpenGL-unification.md#831-milestone-7-python-tutorials-and-migration-documentation);
+it does not certify those release gates.

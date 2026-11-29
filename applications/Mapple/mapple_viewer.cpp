@@ -352,11 +352,8 @@ void MappleViewer::init() {
     }
     apply_effect_parameters();
 
-#ifdef EASY3D_HAS_VULKAN
-    LOG(INFO) << "Mapple UI ready (Vulkan)";
-#else
-    LOG(INFO) << "Mapple UI ready (OpenGL)";
-#endif
+    const auto backend = device().backend() == graphics::Backend::vulkan ? "Vulkan" : "OpenGL";
+    LOG(INFO) << "Mapple UI ready (device: " << device().name() << "; backend: " << backend  << "; driver: " << device().driver_version() << ")";
 }
 
 void MappleViewer::pre_draw() {

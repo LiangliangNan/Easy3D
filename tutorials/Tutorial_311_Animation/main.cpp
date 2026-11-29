@@ -63,8 +63,9 @@
  * - Viewer::set_animation(true): enables the continuous frame loop (F2 pauses/resumes it).
  * - Viewer::animation_func_: std::function<bool(Viewer*)> called on the UI thread before each
  *   renderable frame; returning true requests a redraw.
- * - TrianglesDrawable: update_vertex_buffer(points, dynamic) uploads positions (dynamic = true
- *   for per-frame updates); update_element_buffer() uploads the triangle connectivity once.
+ * - TrianglesDrawable: update_vertex_buffer(points, dynamic) updates positions in the CPU snapshot
+ *   (dynamic = true for per-frame updates); update_element_buffer() updates the triangle
+ *   connectivity once.
  * - resource::bunny_vertices / bunny_indices: built-in bunny geometry, so no file is needed.
  *
  * <b>Running it</b>
@@ -103,11 +104,11 @@ int main(int argc, char **argv) {
     // Create a TrianglesDrawable to visualize the surface of the "bunny".
     auto surface = new TrianglesDrawable("faces");
 
-    // Upload the vertex positions of the surface to the GPU.
-    // The second argument is 'true' for dynamic update of the buffer data.
+    // Update the portable geometry snapshot with the vertex positions of the surface.
+    // The second argument is 'true' for dynamic update of the snapshot.
     surface->update_vertex_buffer(points, true);
 
-    // Upload the vertex indices of the surface to the GPU. The indices represent how the vertices are connected to
+    // Update the portable geometry snapshot with the vertex indices. The indices represent how the vertices are connected to
     // form triangles.
     surface->update_element_buffer(indices);
     // Add the drawable to the viewer

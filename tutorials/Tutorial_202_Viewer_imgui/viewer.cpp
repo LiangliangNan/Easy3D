@@ -171,7 +171,7 @@ float ViewerImGui::pixel_ratio() {
     return static_cast<float>(fw) / static_cast<float>(vw);
 }
 
-// Rebuilds the font atlas at the current DPI and uploads it as an Easy3D image so the
+// Rebuilds the font atlas at the current DPI and provides it as an Easy3D image so the
 // overlay renderer can sample it. Called at init and whenever the pixel ratio changes.
 void ViewerImGui::reload_font(int font_size) {
     ImGuiIO &io = ImGui::GetIO();

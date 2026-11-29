@@ -7,6 +7,8 @@ import sys
 import tempfile
 import warnings
 
+import numpy as np
+
 sys.path.insert(0, sys.argv[1])
 import easy3d
 
@@ -48,6 +50,8 @@ def check_compatibility_wrappers(viewer):
         data = faces.buffer_data()
         assert data is not None and len(data.vertices) > 0
         assert faces.num_vertices() == len(data.vertices)
+        assert faces.num_indices() == len(data.indices)
+        assert not any(hasattr(faces, name) for name in ("vao", "vertex_buffer", "color_buffer", "element_buffer"))
         assert faces.highlight_mask() == []
         faces.update_highlight_mask([0.5])
         assert faces.highlight_mask() == [0.5]
@@ -72,6 +76,9 @@ def check_mesh_states(directory):
     model = viewer.add_model(str(path))
     faces = model.renderer().get_triangles_drawable("faces")
     assert faces is not None
+    faces.set_source_faces([0, 1])
+    assert faces.buffer_data().source_faces == [0, 1]
+    faces.set_source_faces([])
     faces.set_uniform_coloring(easy3d.vec4(0, 0, 1, 1))
     faces.set_material(easy3d.State.Material(easy3d.vec4(0, 0, 0, 0), easy3d.vec4(0, 0, 0, 0), 1))
     faces.set_smooth_shading(True)
@@ -491,6 +498,177 @@ def check_point_line_states(directory):
     viewer.clear_scene()
 
 
+def check_settings(offscreen):
+    defaults = easy3d.RenderSettings()
+    assert not defaults.shadow.enabled and defaults.shadow.map_size == 1024
+    assert not defaults.ambient_occlusion.enabled and defaults.ambient_occlusion.radius_ratio > 0
+    assert not defaults.eye_dome_lighting and not defaults.transparency.enabled
+    assert defaults.transparency.method == easy3d.TransparencyMethod.sorted
+    assert defaults.transparency.layers == 4 and defaults.clipping_planes == []
+    easy3d.validate_render_settings(defaults)
+
+    settings = easy3d.RenderSettings()
+    settings.shadow.enabled = True
+    settings.shadow.map_size = 2048
+    settings.ambient_occlusion.enabled = True
+    settings.ambient_occlusion.intensity = 0.5
+    settings.eye_dome_lighting = True
+    settings.transparency.enabled = True
+    settings.transparency.method = easy3d.TransparencyMethod.peeling
+    settings.clipping_planes = [easy3d.vec4(1, 0, 0, 0)]
+    easy3d.validate_render_settings(settings, offscreen.device().capabilities())
+    offscreen.set_render_settings(settings)
+    round_trip = offscreen.render_settings()
+    assert round_trip.shadow.map_size == 2048 and round_trip.ambient_occlusion.intensity == 0.5
+    assert round_trip.eye_dome_lighting and round_trip.transparency.method == easy3d.TransparencyMethod.peeling
+    assert len(round_trip.clipping_planes) == 1
+    settings.shadow.map_size = 1024
+    assert round_trip.shadow.map_size == 2048
+    offscreen.set_render_settings(defaults)
+    invalid = easy3d.RenderSettings()
+    invalid.shadow.map_size = 3
+    try:
+        offscreen.set_render_settings(invalid)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("invalid render settings were accepted")
+    unsupported = easy3d.RenderSettings()
+    unsupported.shadow.enabled = True
+    try:
+        easy3d.validate_render_settings(unsupported, easy3d.DeviceCapabilities())
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("unsupported effect passed capability validation")
+    try:
+        offscreen.set_clipping_planes([easy3d.vec4(1, 0, 0, 0)] * 3)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("more than two clipping planes were accepted")
+
+
+def check_frame_array(array, shape, dtype):
+    assert isinstance(array, np.ndarray) and array.shape == shape and array.dtype == dtype
+    assert not array.flags.writeable
+
+
+def check_capture(offscreen, model):
+    w, h = offscreen.width(), offscreen.height()
+    frames = [offscreen.capture(), offscreen.capture(1),
+              offscreen.capture(1, easy3d.FrameReadback.color_depth_ids)]
+    for frame in frames:
+        assert (frame.width, frame.height) == (w, h)
+        check_frame_array(frame.rgba, (h, w, 4), np.uint8)
+        check_frame_array(frame.depth, (h, w), np.float32)
+        check_frame_array(frame.ids, (h, w, 2), np.uint32)
+        assert np.all(frame.depth[0] == 1)
+        assert np.all(frame.ids[0] == np.uint32(0xffffffff))
+        assert np.any(frame.rgba[..., 0] == 255)
+        assert np.any((frame.ids[..., 0] != np.uint32(0xffffffff)) &
+                      (frame.ids[..., 1] != np.uint32(0xffffffff)))
+    color_only = offscreen.capture(1, easy3d.FrameReadback.color)
+    assert color_only.depth.shape == (0,) and color_only.ids.shape == (0,)
+    empty = easy3d.FrameImage()
+    assert empty.rgba.shape == empty.depth.shape == empty.ids.shape == (0,)
+    rgba = frames[0].rgba
+    depth = frames[0].depth
+    ids = frames[0].ids
+    rgba_copy, depth_copy, ids_copy = rgba.copy(), depth.copy(), ids.copy()
+    frames.clear()
+    gc.collect()
+    assert rgba.shape == (h, w, 4) and ids.shape == (h, w, 2)
+    np.testing.assert_array_equal(rgba, rgba_copy)
+    np.testing.assert_array_equal(depth, depth_copy)
+    np.testing.assert_array_equal(ids, ids_copy)
+    return rgba, ids
+
+
+def check_graphics_device():
+    context_host = easy3d.OffScreen(16, 16)
+    device = easy3d.create_graphics_device(easy3d.GraphicsDeviceOptions())
+    assert device.backend() in (easy3d.Backend.opengl, easy3d.Backend.vulkan)
+    assert device.name() and device.capabilities() is not None
+    assert device.supported_sample_counts(easy3d.PointStyle.plain)
+    assert device.supported_sample_counts(easy3d.LineStyle.plain)
+    options = easy3d.GraphicsDeviceOptions()
+    options.use_native_large_points = False
+
+    vertices = []
+    for position in ((24, 52, 0), (56, 52, 0), (40, 24, 0)):
+        vertex = easy3d.Vertex()
+        vertex.position = easy3d.vec3(*position)
+        vertices.append(vertex)
+    geometry = easy3d.Geometry(vertices, [0, 1, 2], easy3d.Topology.triangles, [17])
+    assert geometry.topology() == easy3d.Topology.triangles and geometry.primitive_ids() == [17]
+    command = easy3d.DrawCommand()
+    command.geometry = geometry
+    command.color = easy3d.vec4(1, 0, 0, 1)
+    command.object_id = 23
+    command.model_view_projection = easy3d.screen_space_projection(80, 80)
+    assert command.depth_range().x == 0 and command.depth_range().y == 1
+    command.set_depth_range(easy3d.vec2(0.1, 0.9))
+    assert abs(command.depth_range().x - 0.1) < 1e-4
+    render = easy3d.RenderOptions()
+    render.background = easy3d.vec4(0, 0, 0, 1)
+    render.samples = 1
+    frame = device.render(80, 80, [command], render)
+    check_frame_array(frame.rgba, (80, 80, 4), np.uint8)
+    assert tuple(frame.rgba[40, 40, :3]) == (255, 0, 0), tuple(frame.rgba[40, 40, :3])
+    assert frame.ids[40, 40, 0] == 23 and frame.ids[40, 40, 1] == 17
+    assert 0 <= frame.depth[40, 40] <= 1
+    pixel = device.sample_pixel(80, 80, [command], 40, 40)
+    assert pixel.id.object == 23 and pixel.id.primitive == 17
+    region = device.sample_ids(80, 80, [command], 40, 40, 3, 3)
+    assert any(value.object == 23 and value.primitive == 17 for value in region)
+    render.readback = easy3d.FrameReadback.color
+    color = device.render(80, 80, [command], render)
+    assert color.depth.shape == color.ids.shape == (0,)
+
+    points = easy3d.PointData([easy3d.vec3(-0.5, 0, 0), easy3d.vec3(0.5, 0, 0),
+                               easy3d.vec3(0, 0.5, 0)], [4, 8, 12], 13)
+    request = easy3d.PointSelectionRequest()
+    request.points = points
+    request.polygon = [easy3d.vec2(20, 20), easy3d.vec2(60, 20),
+                       easy3d.vec2(60, 60), easy3d.vec2(20, 60)]
+    request.words = [0]
+    request.model_view_projection = easy3d.mat4(40, 0, 0, 0,
+                                                0, 40, 0, 0,
+                                                0, 0, -40, 0,
+                                                0, 0, 0, 40)
+    request.width, request.height = 80, 80
+    assert device.select_points(request) == [4368]
+    request.deselect = True
+    request.words = [4368]
+    assert device.select_points(request) == [0]
+    assert not device.validation_errors()
+
+
+def check_overlays_and_clipping(offscreen):
+    w, h = offscreen.width(), offscreen.height()
+    base = offscreen.capture(1)
+    vertices = []
+    for position in ((0, 0, 0), (w, 0, 0), (w, h, 0), (0, h, 0)):
+        vertex = easy3d.Vertex()
+        vertex.position = easy3d.vec3(*position)
+        vertices.append(vertex)
+    overlay = easy3d.DrawCommand()
+    overlay.geometry = easy3d.Geometry(vertices, [0, 1, 2, 0, 2, 3])
+    overlay.model_view_projection = easy3d.screen_space_projection(w, h)
+    overlay.color = easy3d.vec4(0, 1, 0, 0.25)
+    overlay.overlay = True
+    offscreen.set_overlays([overlay])
+    blended = offscreen.capture(1)
+    center = blended.rgba[h // 2, w // 2, :3].astype(int)
+    assert abs(center[0] - 191) <= 1 and abs(center[1] - 64) <= 1 and center[2] == 0, tuple(center)
+    assert np.array_equal(base.ids, blended.ids) and np.array_equal(base.depth, blended.depth)
+    offscreen.set_overlays([])
+    offscreen.set_clipping_planes([easy3d.vec4(1, 0, 0, 0)])
+    assert len(offscreen.clipping_planes()) == 1
+    offscreen.set_clipping_planes([])
+
+
 class Window(easy3d.Viewer):
     def __init__(self):
         super().__init__("Python Viewer", width=181, height=151, samples=4, visible=False)
@@ -543,7 +721,10 @@ for constructor, arguments in (
     else:
         raise AssertionError("invalid signed constructor argument was accepted")
 
-zero_samples = easy3d.Viewer("No MSAA", width=31, height=23, samples=0, visible=False)
+host_options = easy3d.DeviceOptions()
+host_options.major = 3
+host_options.minor = 2
+zero_samples = easy3d.Viewer("No MSAA", width=31, height=23, samples=0, visible=False, options=host_options)
 assert zero_samples.samples() == 1
 del zero_samples
 
@@ -603,9 +784,16 @@ with tempfile.TemporaryDirectory(prefix="easy3d-python-") as directory:
     assert offscreen.render(str(image), 1, 4, 1, True)
     w, h, pixel = bitmap(image)
     assert (w, h) == (101, 77) and pixel(w // 2, h // 2) == (255, 0, 0)
+    check_settings(offscreen)
+    rgba, ids = check_capture(offscreen, model)
+    check_overlays_and_clipping(offscreen)
     assert offscreen.delete_model(model) and not offscreen.models()
     assert model.n_vertices() == 3
+    del offscreen
+    gc.collect()
+    assert rgba.shape == (77, 101, 4) and ids.shape == (77, 101, 2)
 
+    check_graphics_device()
     check_mesh_states(root)
     check_raster_states(root)
     check_point_line_states(root)
@@ -613,6 +801,6 @@ with tempfile.TemporaryDirectory(prefix="easy3d-python-") as directory:
     override = DrawOverride()
     override.set_usage("")
     assert override.run_frames(2) == 0 and override.draws == 2
-    del model, shared, offscreen, grid, viewer, override
+    del model, shared, grid, viewer, override
     gc.collect()
 print("Packaged Python Viewer, MultiViewer and OffScreen passed")

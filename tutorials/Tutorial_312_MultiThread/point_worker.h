@@ -53,12 +53,12 @@ using PointBatch = std::vector<ColoredPoint>;
 // UI thread only: mutate scene state and invalidate drawable snapshots together.
 // This is the consumer's application step: it runs on the viewer thread (from the
 // animation callback), never on the worker, because PointCloud and Renderer are not
-// thread-safe and the GPU buffers must be refreshed from the thread that owns them.
+// thread-safe and portable geometry snapshots must be refreshed from the thread that owns them.
 inline void append_point_batch(easy3d::PointCloud &cloud, const PointBatch &batch) {
     auto colors = cloud.vertex_property<easy3d::vec3>("v:color");
     for (const auto &point : batch)
         colors[cloud.add_vertex(point.position)] = point.color;
-    // The cloud grew: rebuild the drawables' CPU/GPU snapshots so the new points render.
+    // The cloud grew: rebuild the drawables' portable geometry snapshots so the new points render.
     if (cloud.renderer())
         cloud.renderer()->update();
 }

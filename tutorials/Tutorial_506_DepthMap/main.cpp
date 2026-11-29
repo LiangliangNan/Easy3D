@@ -41,9 +41,9 @@
  * This tutorial shows how to access and display the depth information that the renderer
  * produces for every frame. The custom viewer draws a small depth-map inset in the corner of
  * the window, next to the normal color rendering of a point cloud. Unlike the other 5xx
- * effect tutorials, it does not wrap draw() with an effect object; instead it overrides
- * pre_draw() to register a screen-space overlay that samples the frame's depth texture on the
- * GPU (all logic lives in the TutorialDepthMap class, shown after this file).
+ * effect tutorials, it uses RenderSettings; this tutorial instead overrides pre_draw() to
+ * register a screen-space overlay that samples the frame's depth texture on the GPU (all logic
+ * lives in the TutorialDepthMap class, shown after this file).
  *
  * <b>The technique</b>
  *

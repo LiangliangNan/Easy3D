@@ -61,19 +61,21 @@ Follow these steps to create and install the wheel file (after you have successf
 
 You can then find the generated wheel file in the `dist` directory. Users can use this wheel file to install Easy3D Python bindings without needing to build from source:
 
-`pip install dist/easy3d-2.6.0-py3-none-any.whl` # <-- Use your actual wheel file name
+`pip install dist/easy3d-3.0.0-py3-none-any.whl` # <-- Use your actual wheel file name
 
 You can verify the installation by running the following command:
 
 `pip show easy3d`
 
 Viewer constructors follow the C++ argument order: `title`, `width`, `height`,
-`samples` (default 1), `full_screen`, `visible`, `resizable`. MultiViewer starts
-with `rows`, `cols`, then the same arguments. Use keywords for clarity. The old
-positional OpenGL version/depth arguments are no longer supported. Constructor
-dimensions and counts use C++ `int`; nonpositive dimensions or negative sample
-counts raise `ValueError`. Rebuild C++ consumers and Python extensions compiled
-against the former unsigned constructor signatures.
+`samples` (default 1), `full_screen`, `visible`, `resizable`, `options`.
+MultiViewer starts with `rows`, `cols`, then the same arguments. Use keywords
+for clarity and pass an `easy3d.DeviceOptions` instance through `options=` when
+overriding host defaults. The old positional OpenGL version/depth arguments are
+no longer supported. Constructor dimensions and counts use C++ `int`; nonpositive
+dimensions or negative sample counts raise `ValueError`. Rebuild C++ consumers
+and Python extensions compiled against the former unsigned constructor
+signatures.
 
 `viewer.run_frames(n)` runs a bounded viewer loop, and
 `point, found = viewer.point_under_pixel(x, y)` queries logical window coordinates.
@@ -83,9 +85,16 @@ between world space and framebuffer pixels (these replaced the old `project_poin
 `unproject_point` / `unproject_pixel` names). `models()` and `drawables()` expose the
 viewer's shared scene objects.
 
-When `Easy3D_BUILD_TESTS=ON` and Python bindings are built, `ctest --test-dir BUILD -R python.rendering
---output-on-failure` checks the deployed package's import, viewer callbacks,
-multi-view assignment, picking and snapshots, and offscreen rendering. It needs
-a desktop session (or Xvfb on Linux) for both configurations. Legacy effects and
-GUI picker classes without a Vulkan counterpart remain unavailable in Vulkan;
-this does not add implementations for those features.
+`OffScreen.capture()` and `Viewer.capture()` return a `FrameImage`. Its `rgba`,
+`depth`, and `ids` properties are read-only NumPy copies independent of the
+host and `FrameImage`; install NumPy in the Python environment before using
+these properties or running the Python smoke test.
+
+When `Easy3D_BUILD_TESTS=ON` and Python bindings are built,
+`ctest --test-dir BUILD -R python.rendering --output-on-failure` checks the
+deployed package's import, viewer callbacks, multi-view assignment, picking,
+snapshots, offscreen rendering, render settings, capture-array values and
+lifetimes, overlays, clipping, and low-level rendering/selection. It needs a
+desktop session (or Xvfb on Linux) for both configurations. Deleted legacy
+effect facades and GUI picker classes without a Vulkan counterpart are not
+exposed; this does not add implementations for those features.

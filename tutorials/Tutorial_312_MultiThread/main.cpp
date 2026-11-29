@@ -66,7 +66,7 @@
  *   PointsDrawable::set_coloring() visualizes it.
  * - Viewer::animation_func_ / set_animation(): the per-frame UI-thread hook doubles as the
  *   consumer loop here; it takes a pending batch, appends it, and requests a redraw.
- * - Renderer::update(): re-syncs the drawable's GPU buffers after the cloud grew.
+ * - Renderer::update(): re-syncs the drawable's portable geometry snapshot after the cloud grew.
  * - PointBatchWorker / append_point_batch(): the tutorial's helper (shown below) implementing
  *   the producer and the UI-thread-only application step.
  *
@@ -129,7 +129,7 @@ int main(int argc, char **argv) {
     viewer.animation_func_ = [&](Viewer *v) {
         const auto batch = worker.take(); // nonblocking handoff to the UI thread
         if (batch) {
-            // Append the points and refresh the GPU buffers (see append_point_batch).
+            // Append the points and refresh the portable geometry snapshot (see append_point_batch).
             append_point_batch(*cloud, *batch);
             v->update();
             std::cout << "#points: " << cloud->n_vertices() << std::endl;

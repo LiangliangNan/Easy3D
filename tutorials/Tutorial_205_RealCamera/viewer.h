@@ -169,7 +169,7 @@ private:
     void pre_draw() override;            // builds/updates the image and crosshair overlays each frame
     void post_resize(int, int) override; // invalidates the cursor marker on resize
     // Cached overlay state: rebuilt only when something relevant changes (see pre_draw()).
-    std::shared_ptr<const easy3d::graphics::Image> image_;      //!< The current source photo (GPU texture).
+    std::shared_ptr<const easy3d::graphics::Image> image_;      //!< The current source photo (CPU image).
     int image_view_ = -1;                                       //!< Which view image_ belongs to (-1 = none).
     easy3d::Rect overlay_rect_{0, 0, 0, 0};                     //!< On-screen rectangle of the photo overlay.
     const easy3d::graphics::Image *overlay_image_ = nullptr;    //!< Image used to build the cached overlay.

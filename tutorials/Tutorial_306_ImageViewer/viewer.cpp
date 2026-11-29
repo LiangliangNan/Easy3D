@@ -142,7 +142,7 @@ void TutorialImageViewer::fit_screen() {
     update();
 }
 
-// Decode an image file into a GPU-ready graphics::Image. Returns false if decoding fails.
+// Decode an image file into a CPU-side graphics::Image. Returns false if decoding fails.
 bool TutorialImageViewer::load_image(const std::string &file) {
     int w = 0, h = 0, channels = 0;
     std::vector<unsigned char> rgba;

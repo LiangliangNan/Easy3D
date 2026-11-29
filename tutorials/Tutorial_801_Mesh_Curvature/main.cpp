@@ -119,7 +119,7 @@ namespace {
         // and set_scalar_coloring() maps the per-vertex property through a colormap.
         auto drawable = mesh->renderer()->get_triangles_drawable("faces");
         drawable->set_scalar_coloring(State::VERTEX, property);
-        mesh->renderer()->update(); // rebuild GPU buffers from the updated mesh/properties
+        mesh->renderer()->update(); // refresh portable geometry snapshots from the updated mesh/properties
         viewer->update();           // request a redraw so the new colors appear
         return true;
     }

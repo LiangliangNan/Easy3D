@@ -43,9 +43,10 @@
  *
  * This interactive tutorial loads the bunny point cloud and adds two keyboard-triggered steps:
  * estimate a normal at every point (Ctrl+E), then reorient the normals so they all point the same
- * way (Ctrl+R). The resulting normals are uploaded to the GPU so the points can be shaded. Normal
- * estimation is a prerequisite for many downstream tasks, notably Poisson surface reconstruction
- * (Tutorial_702_Cloud_SurfaceReconstruction) and RANSAC plane extraction (Tutorial_703).
+ * way (Ctrl+R). The resulting normals are copied into the drawable's portable snapshot so the
+ * points can be shaded. Normal estimation is a prerequisite for many downstream tasks, notably
+ * Poisson surface reconstruction (Tutorial_702_Cloud_SurfaceReconstruction) and RANSAC plane
+ * extraction (Tutorial_703).
  *
  * <b>The technique</b>
  *
@@ -63,7 +64,7 @@
  * - PointCloudNormals::estimate(cloud, k): PCA normal estimation; stores the result in the "v:normal"
  *   vertex property. PointCloudNormals::reorient(cloud, k): makes the orientations consistent.
  * - PointCloud::get_vertex_property<vec3>("v:normal"): retrieves the computed normals.
- * - PointsDrawable::update_normal_buffer(...): uploads the normals to the GPU for shading.
+ * - PointsDrawable::update_normal_buffer(...): copies the normals into the portable snapshot for shading.
  * - Viewer::bind_shortcut(func, model, key, modifier): registers a callback on a keyboard shortcut.
  *
  * <b>Running it</b>
@@ -89,7 +90,7 @@ bool estimate(Viewer *viewer, Model *model) {
     if (PointCloudNormals::estimate(cloud)) {
         auto normals = cloud->get_vertex_property<vec3>("v:normal");
         auto drawable = cloud->renderer()->get_points_drawable("vertices");
-        // Upload the vertex normals to the GPU so the points can be shaded.
+        // Copy the vertex normals into the drawable's portable snapshot so the points can be shaded.
         drawable->update_normal_buffer(normals.vector());
         viewer->update(); // request a redraw to show the new shading
         return true;
@@ -113,7 +114,7 @@ bool reorient(Viewer *viewer, Model *model) {
     // reorient() propagates a consistent sign over a minimum spanning tree of the neighborhood graph.
     if (PointCloudNormals::reorient(cloud)) {
         auto drawable = cloud->renderer()->get_points_drawable("vertices");
-        // Re-upload the (now consistently oriented) normals to the GPU.
+        // Update the portable snapshot with the now consistently oriented normals.
         drawable->update_normal_buffer(normals.vector());
         viewer->update();
         return true;

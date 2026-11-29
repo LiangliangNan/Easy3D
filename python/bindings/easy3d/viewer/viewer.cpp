@@ -1,6 +1,7 @@
 #include <easy3d/core/vec.h>
 #include <easy3d/core/model.h>
 #include <easy3d/renderer/drawable.h>
+#include <easy3d/renderer/render_settings.h>
 #include <easy3d/renderer/camera.h>
 #include <easy3d/viewer/viewer.h>
 
@@ -293,6 +294,18 @@ struct PyCallBack_easy3d_Viewer : public easy3d::Viewer {
 
 void bind_easy3d_viewer_viewer(pybind11::module_& m)
 {
+    pybind11::class_<easy3d::DeviceOptions>(m, "DeviceOptions")
+            .def(pybind11::init<>())
+            .def_readwrite("validation", &easy3d::DeviceOptions::validation)
+            .def_readwrite("sync_validation", &easy3d::DeviceOptions::sync_validation)
+            .def_readwrite("profiling", &easy3d::DeviceOptions::profiling)
+            .def_readwrite("use_native_large_points", &easy3d::DeviceOptions::use_native_large_points)
+            .def_readwrite("device_name", &easy3d::DeviceOptions::device_name)
+            .def_readwrite("major", &easy3d::DeviceOptions::major)
+            .def_readwrite("minor", &easy3d::DeviceOptions::minor)
+            .def_readwrite("depth_bits", &easy3d::DeviceOptions::depth_bits)
+            .def_readwrite("stencil_bits", &easy3d::DeviceOptions::stencil_bits);
+
     { // easy3d::Viewer file:easy3d/viewer/viewer.h line:60
         pybind11::class_<easy3d::Viewer, std::shared_ptr<easy3d::Viewer>, PyCallBack_easy3d_Viewer> cl(m, "Viewer",
                 R"doc(
@@ -312,7 +325,7 @@ void bind_easy3d_viewer_viewer(pybind11::module_& m)
         // easy3d::Viewer* would instead have to move it into an alias, and Viewer is not
         // movable. Python-side subclasses (tests/python/rendering.py) need the alias.
         cl.def(pybind11::init([](const std::string& title, int width, int height, int samples, bool full_screen,
-                                bool visible, bool resizable) {
+                                bool visible, bool resizable, const easy3d::DeviceOptions& options) {
             easy3d::WindowOptions window;
             window.width = width;
             window.height = height;
@@ -320,12 +333,12 @@ void bind_easy3d_viewer_viewer(pybind11::module_& m)
             window.full_screen = full_screen;
             window.visible = visible;
             window.resizable = resizable;
-            return new PyCallBack_easy3d_Viewer(title, window);
+            return new PyCallBack_easy3d_Viewer(title, window, options);
         }),
                pybind11::arg("title") = "Easy3D Viewer", pybind11::arg("width") = 800,
                pybind11::arg("height") = 600, pybind11::arg("samples") = 1,
                pybind11::arg("full_screen") = false, pybind11::arg("visible") = true,
-               pybind11::arg("resizable") = true);
+               pybind11::arg("resizable") = true, pybind11::arg("options") = easy3d::DeviceOptions{});
 
 //		cl.def( pybind11::init( [](PyCallBack_easy3d_Viewer const &o){ return new PyCallBack_easy3d_Viewer(o); } ) );
 //		cl.def( pybind11::init( [](easy3d::Viewer const &o){ return new easy3d::Viewer(o); } ) );
@@ -416,6 +429,15 @@ void bind_easy3d_viewer_viewer(pybind11::module_& m)
 			.value("BUTTON_MIDDLE", easy3d::Viewer::BUTTON_MIDDLE)
 			.export_values();
 
+		pybind11::class_<easy3d::Viewer::PickResult>(cl, "PickResult")
+                .def_readonly("model", &easy3d::Viewer::PickResult::model)
+                .def_readonly("drawable", &easy3d::Viewer::PickResult::drawable)
+                .def_readonly("primitive", &easy3d::Viewer::PickResult::primitive)
+                .def_readonly("face_index", &easy3d::Viewer::PickResult::face_index)
+                .def_readonly("position", &easy3d::Viewer::PickResult::position)
+                .def_readonly("depth", &easy3d::Viewer::PickResult::depth)
+                .def("__bool__", [](const easy3d::Viewer::PickResult& self) { return bool(self.drawable); });
+
 		cl.def_readwrite("animation_func_", &easy3d::Viewer::animation_func_);
 		cl.def("run", [](easy3d::Viewer &o) -> int { return o.run(); }, "");
 		cl.def("run", (int (easy3d::Viewer::*)(bool)) &easy3d::Viewer::run, "Run the viewer.\n \n\n See all contents within the screen? If true, the entire scene (i.e., all models) will be\n      centered on the screen at a proper scale.\n\nC++: easy3d::Viewer::run(bool) --> int", pybind11::arg("see_all"));
@@ -446,19 +468,18 @@ void bind_easy3d_viewer_viewer(pybind11::module_& m)
 		cl.def("open", (bool (easy3d::Viewer::*)()) &easy3d::Viewer::open, "Open a model (PointCloud/SurfaceMesh/Graph) from a file into the viewer. On\n        success, the viewer will be in charge of the memory management of the model.\n \n\n This method loads a model into the viewer. Internally, it will pop up a file\n          dialog for the user to navigate to the file. After loading the model, the\n          necessary drawables (e.g., \"vertices\" for point clouds, \"faces\" for surface\n          meshes, and \"edges\" and \"vertices\" for graphs) will be created for visualization.\n \n\n true on success and false otherwise.\n\nC++: easy3d::Viewer::open() --> bool");
 		cl.def("save", (bool (easy3d::Viewer::*)() const) &easy3d::Viewer::save, "Save the active model (if exists) to a file.\n \n\n This method saves the active model to a file. Internally, it will pop up a file\n          dialog for specifying the file name.\n \n\n true on success and false otherwise.\n\nC++: easy3d::Viewer::save() const --> bool");
 
-        cl.def("add_model", [](easy3d::Viewer& self, const std::string& file_name, bool create_drawables = true)
-               {
-                   auto* added = self.add_model(file_name, create_drawables);
+        cl.def("add_model", [](easy3d::Viewer& self, const std::string& file_name, bool create_drawables, bool fit_scene) {
+                   auto* added = self.add_model(file_name, create_drawables, fit_scene);
                    for (const auto& model : self.models())
                        if (model.get() == added) return model;
                    return std::shared_ptr<easy3d::Model>();
                },
                pybind11::arg("file_name"), pybind11::arg("create_drawables") = true,
-               "Add a model from a file to the viewer.");
+               pybind11::arg("fit_scene") = true, "Add a model from a file to the viewer.");
 
-        cl.def("add_model", [](easy3d::Viewer &self, std::shared_ptr<easy3d::Model> model) {
-                   return self.add_model(model) ? model : nullptr;
-               }, pybind11::arg("model"),
+        cl.def("add_model", [](easy3d::Viewer &self, std::shared_ptr<easy3d::Model> model, bool create_drawables, bool fit_scene) {
+                   return self.add_model(model, create_drawables, fit_scene) ? model : nullptr;
+               }, pybind11::arg("model"), pybind11::arg("create_drawables") = true, pybind11::arg("fit_scene") = true,
                R"doc(
                     Add an existing model to the viewer to be visualized.
                     Parameters:
@@ -480,6 +501,13 @@ void bind_easy3d_viewer_viewer(pybind11::module_& m)
 
 		cl.def("models", &easy3d::Viewer::models, pybind11::return_value_policy::reference_internal);
 		cl.def("drawables", &easy3d::Viewer::drawables, pybind11::return_value_policy::reference_internal);
+        cl.def("current_model", [](const easy3d::Viewer& self) { return self.current_model(); },
+               pybind11::return_value_policy::reference_internal);
+        cl.def("set_current_model", [](easy3d::Viewer& self, easy3d::Model* model) {
+            return self.set_current_model(model);
+        }, pybind11::arg("model"));
+        cl.def("delete_model", &easy3d::Viewer::delete_model, pybind11::arg("model"));
+        cl.def("delete_drawable", &easy3d::Viewer::delete_drawable, pybind11::arg("drawable"));
 		cl.def("clear_scene", (void (easy3d::Viewer::*)()) &easy3d::Viewer::clear_scene, "Delete all visual contents of the viewer (all models and drawables).\n\nC++: easy3d::Viewer::clear_scene() --> void");
 		cl.def("update", (void (easy3d::Viewer::*)()) &easy3d::Viewer::update, "Update the display (i.e., repaint).\n \n\n This method is used to update the display of the rendering. Client should call\n          it when your data/view is changed.\n\nC++: easy3d::Viewer::update() const --> void");
 
@@ -492,11 +520,35 @@ void bind_easy3d_viewer_viewer(pybind11::module_& m)
 		cl.def("snapshot", [](easy3d::Viewer const &o, const std::string & a0, float const & a1, int const & a2) -> bool { return o.snapshot(a0, a1, a2); }, "", pybind11::arg("file_name"), pybind11::arg("scaling"), pybind11::arg("samples"));
 		cl.def("snapshot", [](easy3d::Viewer const &o, const std::string & a0, float const & a1, int const & a2, int const & a3) -> bool { return o.snapshot(a0, a1, a2, a3); }, "", pybind11::arg("file_name"), pybind11::arg("scaling"), pybind11::arg("samples"), pybind11::arg("back_ground"));
 		cl.def("snapshot", (bool (easy3d::Viewer::*)(const std::string &, float, int, int, bool) const) &easy3d::Viewer::snapshot, "Take a snapshot of the screen and save it to an image file. Supported image format: png, jpg, bmp, and tga.\n \n\n This function renders the scene into a framebuffer and takes a snapshot of the framebuffer.\n      It allows the snapshot image to have a dimension different from the viewer, and it has no limit on the\n      image size (if memory allows).\n \n\n The image file name.\n \n\n The scaling factor that determines the size of the image (default to 1.0, using the viewer size), i.e., \n      image_width = viewer_width * scaling;\n      image_height = viewer_height * scaling;\n \n\n The required number of samples for antialiased rendering (which can be different from\n      that of the default framebuffer). The default value is 4.\n \n\n Determines the background color. 0: current color; 1: white; 2: transparent.\n \n\n Expand the frustum to ensure the image aspect ratio.\n \n\n true on success and false otherwise.\n\nC++: easy3d::Viewer::snapshot(const std::string &, float, int, int, bool) const --> bool", pybind11::arg("file_name"), pybind11::arg("scaling"), pybind11::arg("samples"), pybind11::arg("back_ground"), pybind11::arg("expand"));
+        cl.def("draw_frame", &easy3d::Viewer::draw_frame);
+        cl.def_static("poll_events", &easy3d::Viewer::poll_events);
+        cl.def("request_close", &easy3d::Viewer::request_close);
+        cl.def("should_close", &easy3d::Viewer::should_close);
+        cl.def("show", &easy3d::Viewer::show);
+        cl.def("hide", &easy3d::Viewer::hide);
         cl.def("point_under_pixel", [](const easy3d::Viewer& self, int x, int y) {
             bool found = false;
             auto point = self.point_under_pixel(x, y, found);
             return pybind11::make_tuple(point, found);
         }, pybind11::arg("x"), pybind11::arg("y"));
+        cl.def("pick", &easy3d::Viewer::pick, pybind11::arg("x"), pybind11::arg("y"));
+        cl.def("device", [](const easy3d::Viewer& self) -> const easy3d::graphics::RenderDevice& {
+            return self.device();
+        }, pybind11::return_value_policy::reference_internal);
+        cl.def("capture", pybind11::overload_cast<>(&easy3d::Viewer::capture, pybind11::const_));
+        cl.def("capture", pybind11::overload_cast<unsigned>(&easy3d::Viewer::capture, pybind11::const_),
+               pybind11::arg("samples"));
+        cl.def("capture", pybind11::overload_cast<unsigned, easy3d::graphics::FrameReadback>(&easy3d::Viewer::capture, pybind11::const_),
+               pybind11::arg("samples"), pybind11::arg("readback"));
+        cl.def("set_overlays", &easy3d::Viewer::set_overlays, pybind11::arg("commands"), pybind11::arg("foreground") = false);
+        cl.def("clipping_planes", [](const easy3d::Viewer& self) { return self.clipping_planes(); });
+        cl.def("set_clipping_planes", &easy3d::Viewer::set_clipping_planes, pybind11::arg("planes"));
+        cl.def("render_settings", [](const easy3d::Viewer& self) -> const easy3d::RenderSettings& {
+            return self.render_settings();
+        }, pybind11::return_value_policy::reference_internal);
+        cl.def("set_render_settings", &easy3d::Viewer::set_render_settings, pybind11::arg("settings"));
+        cl.def("point_resource", &easy3d::Viewer::point_resource, pybind11::arg("drawable"));
+        cl.def("select_points", &easy3d::Viewer::select_points, pybind11::arg("request"));
 		cl.def("set_usage", (void (easy3d::Viewer::*)(const std::string &, const std::string &)) &easy3d::Viewer::set_usage, "doc", pybind11::arg("manual") = "default", pybind11::arg("screen_hint") = "");
 		cl.def("set_animation", (void (easy3d::Viewer::*)(bool)) &easy3d::Viewer::set_animation, "Enable/Disable animation.\n \n\n To have animation,  must be provided to specify how scene geometry is modified.\n\nC++: easy3d::Viewer::set_animation(bool) --> void", pybind11::arg("b"));
 		cl.def("is_animating", (bool (easy3d::Viewer::*)() const) &easy3d::Viewer::is_animating, "Is animation currently being performed.\n\nC++: easy3d::Viewer::is_animating() const --> bool");

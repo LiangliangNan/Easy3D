@@ -3,11 +3,7 @@ function(add_example example files dependencies)
     set_target_properties(${example} PROPERTIES FOLDER "tutorials")
     target_include_directories(${example} PRIVATE ${Easy3D_INCLUDE_DIR})
     target_link_libraries(${example} PRIVATE ${dependencies})
-    if (Easy3D_ENABLE_VULKAN)
-        target_compile_definitions(${example} PRIVATE "EXAMPLE_TITLE=\"${example} - Vulkan\"")
-    else ()
-        target_compile_definitions(${example} PRIVATE "EXAMPLE_TITLE=\"${example} - OpenGL\"")
-    endif ()
+    target_compile_definitions(${example} PRIVATE "EXAMPLE_TITLE=\"${example}\"")
 endfunction()
 
 
@@ -55,6 +51,7 @@ add_subdirectory(Tutorial_309_TextRendering)
 add_subdirectory(Tutorial_310_TextMesher)
 add_subdirectory(Tutorial_311_Animation)
 add_subdirectory(Tutorial_312_MultiThread)
+add_subdirectory(Tutorial_313_RenderDevice)
 
 # user interaction
 add_subdirectory(Tutorial_401_ModelPicker)

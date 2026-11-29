@@ -36,7 +36,7 @@
  * framebuffer pixel coordinates (see pre_draw() in viewer.cpp). It subclasses Viewer to
  * reuse the window, event loop, and overlay machinery, overriding only the hooks needed for
  * image viewing: keyboard shortcuts, wheel zoom, file drop, resize, and the per-frame overlay
- * update. The image itself is an immutable graphics::Image shared with the GPU draw command.
+ * update. The image itself is an immutable CPU-side graphics::Image shared with the draw command.
  */
 class TutorialImageViewer : public easy3d::Viewer {
 public:
@@ -61,7 +61,7 @@ protected:
 private:
     // Decodes the file into an RGBA graphics::Image; returns false on failure.
     bool load_image(const std::string &file);
-    std::shared_ptr<const easy3d::graphics::Image> image_; //!< The currently displayed image (GPU-ready).
+    std::shared_ptr<const easy3d::graphics::Image> image_; //!< The currently displayed CPU-side image.
     float scale_ = 1;   //!< Display scale: image pixels -> framebuffer pixels (changed by zoom/fit).
     bool dirty_ = true; //!< True when the overlay quad must be rebuilt (zoom, resize, or new image).
 };

@@ -65,8 +65,9 @@
  *   the corners of a face; bounding_box() gives the model extents.
  * - Renderer: add_lines_drawable() creates an extra LinesDrawable attached to the model;
  *   get_lines_drawable("edges") retrieves the built-in edge drawable.
- * - LinesDrawable: update_vertex_buffer() uploads the segment endpoints (each consecutive
- *   pair of points is one line); set_uniform_coloring() and set_line_width() style them.
+ * - LinesDrawable: update_vertex_buffer() copies the segment endpoints into its portable snapshot
+ *   (each consecutive pair of points is one line); set_uniform_coloring() and set_line_width()
+ *   style them.
  * - DrawableTriangles: set_smooth_shading(false) keeps the faceted look so each face's normal
  *   glyph visibly matches its flat facet.
  *
@@ -137,7 +138,7 @@ int main(int argc, char **argv) {
 
     // Create a drawable for rendering the normal vectors.
     auto drawable = mesh->renderer()->add_lines_drawable("normals");
-    // Upload the data to the GPU. No element buffer is needed: consecutive vertex pairs
+    // Copy the data into the portable snapshot. No indices are needed: consecutive vertex pairs
     // are interpreted as line segments automatically.
     drawable->update_vertex_buffer(points);
 
