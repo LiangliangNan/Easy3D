@@ -2263,5 +2263,6 @@ run passed 6/6 in 12.81 seconds, and its complete serial OpenGL suite passed 126
 seconds. The first Vulkan sweep passed 154/155 with the previously observed transient
 `vulkan.pointselectionviewer` failure ("native translucent selection guide was not rendered");
 that test passed immediately in isolation, and the complete serial Vulkan rerun passed 155/155 in
-214.22 seconds. Python AST parsing, local Markdown link/anchor checks, deleted-API scans, and scoped
+214.22 seconds. The maintainer confirmed in a live Mapple session that bunny transparency now allows
+smooth pan/orbit. Python AST parsing, local Markdown link/anchor checks, deleted-API scans, and scoped
 `git diff --check` also passed.

@@ -3119,6 +3119,5 @@ history was found and filled during the ToDo review.
   (6/6), and the complete serial suites passed OpenGL 126/126 and Vulkan 155/155. The first Vulkan
   sweep had the known transient `vulkan.pointselectionviewer` failure; it passed in isolation and on
   the full rerun. Profiling after the correction no longer showed repeated per-pick buffer creation;
-  the sampled process held about 194 MB RSS. Synthetic mouse automation was stopped when the
-  maintainer began interacting with Mapple, so final drag responsiveness remains an interactive check
-  rather than a claimed automated result.
+  the sampled process held about 194 MB RSS. The maintainer confirmed in a live session that bunny
+  transparency now allows smooth pan/orbit.
