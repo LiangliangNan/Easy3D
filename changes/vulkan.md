@@ -11,10 +11,11 @@ supported backend-neutral API rather than backend internals.
 
 **Current status (2026-11-29):** ordinary portable scene rendering, settings effects,
 transparency, picking, and raw capture are implemented for both configured backends. The 3.0.0
-removal preview deleted the section 8.7 deprecated public surface; the exact native fallback
-framebuffer and the full backend-neutral `Viewer` layout decision remain open. Milestone 6 preparation completed
-a gated retirement audit, moved the remaining native OpenGL implementation sources into the private
-backend source tree without changing the installed API, deleted the Vulkan-only
+removal preview deleted the section 8.7 deprecated public surface; the exact native fallback and
+its local capture framebuffer are gone. The full backend-neutral `Viewer` layout decision remains
+open. Milestone 6 preparation completed a gated retirement audit, moved the remaining native OpenGL
+implementation sources into the private backend source tree without changing the installed API,
+deleted the Vulkan-only
 `scan_visible_points()` helper, enabled CI `.github/workflows/tests.yml` (converted from the inactive
 `tests.txt`), and consolidated render-settings/clipping-plane accessors. The first hosted CI run
 then exposed Windows macro/type collisions, an Ubuntu GLX/EGL link mismatch, and display-label
@@ -36,8 +37,15 @@ Python bindings, forwarding headers, install entries, and test dependencies list
 queries; presentation is private. `DeviceOptions` and `Viewer::set_samples()` are unified across
 both builds, and effects are configured only through `RenderSettings`/`DrawCommand`. Both approved
 trees rebuilt cleanly, and full serial suites passed **OpenGL 126/126 in 114.73 seconds** and
-**Vulkan 155/155 in 391.63 seconds** under the lavapipe ICD. Section 8.8 gates 4–6 and the hosted
-CI rerun remain open; see [section 8.27](Vulkan-OpenGL-unification.md#827-300-removal-preview-core-surface-validation-and-remaining-gates).
+**Vulkan 155/155 in 391.63 seconds** under the lavapipe ICD. The subsequent independent audit
+repaired Mapple-Qt definitions/context handling, OpenGL snapshot context protection, generated API
+inventories, and tiled snapshot/effect behavior. Final all-target builds and complete serial suites
+passed **OpenGL 126/126 in 113.05 seconds** and **Vulkan 155/155 in 237.15 seconds** on Apple M4
+Pro/MoltenVK; fresh 3.0.0 installed consumers also passed on both backends. Section 8.8 gates 4–6
+and the hosted CI rerun remain open; standalone Mapple-Qt is unvalidated because Qt is unavailable.
+See [sections 8.27–8.29](Vulkan-OpenGL-unification.md#827-300-removal-preview-core-surface-validation-and-remaining-gates).
+The latest follow-up removed the OpenGL Mapple transparency stall, restored recording presentation,
+and corrected tiled AO/shadow behavior; final suites passed OpenGL 126/126 and Vulkan 155/155.
 
 **Constructor simplification (2026-11-27):** all three rendering hosts now take
 `easy3d::DeviceOptions` directly, with backend-specific fields selected by the build. The

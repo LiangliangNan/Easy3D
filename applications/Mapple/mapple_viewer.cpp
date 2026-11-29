@@ -430,6 +430,7 @@ void MappleViewer::update_camera_path_guides() {
 
     if (!camera_markers_) {
         camera_markers_ = std::make_shared<TrianglesDrawable>("camera path markers");
+        camera_markers_->set_opacity(1.0f); // camera markers are never transparent
         add_drawable(camera_markers_);
     }
     if (!camera_path_line_) {
@@ -1118,6 +1119,7 @@ void MappleViewer::draw_gui() {
         ImGui::EndDisabled();
 
     if (recording) {
+        draw_status_bar(x, y + h - status_height, w, status_height);
         draw_panels(x, y + toolbar_height, w, std::max(0.0f, h - toolbar_height - status_height));
         draw_record_progress();
         return;

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "test_window.h"
 #include <easy3d/viewer/viewer.h>
+#include <easy3d/viewer/offscreen.h>
 #include <easy3d/renderer/camera.h>
+#include <easy3d/renderer/shape.h>
 #include <easy3d/renderer/drawable_triangles.h>
 #include <easy3d/renderer/render_settings.h>
 #include <easy3d/renderer/renderer.h>
@@ -213,6 +215,30 @@ int main(int argc,char** argv) {
             require(all_opaque(scaled),"the scaled snapshot is not opaque");
             write_rgba(output_path(output_dir,"scaled-msaa.rgba"),scaled,fw*2,fh*2);
             clear_settings(v);
+        }
+
+        // Crossing the portable tile cap must crop overlays, not rescale them into
+        // each tile. A one-pixel marker at the far right belongs only to the last tile.
+        {
+            const int tiled_width = 8193;
+            OffScreen screen(tiled_width, 1, options);
+            screen.set_overlays({
+                graphics::shape::draw_quad_filled(Rect(0, tiled_width, 0, 1), vec4(0, 0, 1, 1),
+                                                   tiled_width, 1),
+                graphics::shape::draw_quad_filled(Rect(tiled_width - 1, tiled_width, 0, 1),
+                                                   vec4(1, 0, 0, 1), tiled_width, 1)
+            });
+            const std::string file = output_path(output_dir, "cross-backend-tiled-overlay.png");
+            require(screen.render(file, 1, 1, 1), "tiled overlay snapshot failed");
+            const auto pixels = read_snapshot(file, tiled_width, 1);
+            for (int x = 0; x < tiled_width - 1; ++x) {
+                const size_t i = size_t(x) * 4;
+                require(pixels[i] < 8 && pixels[i + 1] < 8 && pixels[i + 2] > 247,
+                        "tiled overlay marker leaked into an earlier tile");
+            }
+            const size_t last = size_t(tiled_width - 1) * 4;
+            require(pixels[last] > 247 && pixels[last + 1] < 8 && pixels[last + 2] < 8,
+                    "tiled overlay marker was rescaled instead of cropped");
         }
 
         // The default background is the viewer's current color, not white. The

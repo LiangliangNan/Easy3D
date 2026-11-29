@@ -8,6 +8,26 @@
 #include <easy3d/renderer/drawable_lines_2D.h>
 #include <easy3d/fileio/image_io.h>
 #include <easy3d/util/initializer.h>
+#ifndef EASY3D_HAS_VULKAN
+#include <easy3d/renderer/backends/opengl/opengl.h>
+#if defined(__APPLE__)
+#include <OpenGL/OpenGL.h>
+#elif defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
+#if defined(EASY3D_OPENGL_X11)
+#include <GL/glx.h>
+#elif defined(EASY3D_OPENGL_WAYLAND)
+#include <EGL/egl.h>
+#endif
+#endif
+#endif
 #define GLFW_INCLUDE_NONE
 #include <3rd_party/glfw/include/GLFW/glfw3.h>
 #include <cmath>
@@ -24,6 +44,24 @@ void require(bool value, const char *message) {
         throw std::runtime_error(message);
 }
 bool near_enough(const vec3 &a, const vec3 &b, float epsilon = 1e-4f) { return distance(a, b) < epsilon; }
+#ifndef EASY3D_HAS_VULKAN
+std::uintptr_t current_native_context() {
+#if defined(__APPLE__)
+    return reinterpret_cast<std::uintptr_t>(CGLGetCurrentContext());
+#elif defined(_WIN32)
+    return reinterpret_cast<std::uintptr_t>(wglGetCurrentContext());
+#else
+    std::uintptr_t context = 0;
+#if defined(EASY3D_OPENGL_X11)
+    context |= reinterpret_cast<std::uintptr_t>(glXGetCurrentContext());
+#endif
+#if defined(EASY3D_OPENGL_WAYLAND)
+    context |= reinterpret_cast<std::uintptr_t>(eglGetCurrentContext());
+#endif
+    return context;
+#endif
+}
+#endif
 struct QueryViewer : Viewer {
     using Viewer::Viewer;
     using Viewer::read_scene_depth;
@@ -104,6 +142,30 @@ void check(unsigned samples, bool validation) {
                     "click ray does not pass through the unprojected pixel");
         }
         const mat4 original = v->camera()->model_view_projection_matrix();
+#ifndef EASY3D_HAS_VULKAN
+        GLuint ubo = 0, pbo = 0;
+        {
+            ensure_test_glfw();
+            glfwMakeContextCurrent(test_window(*v));
+            glGenBuffers(1, &ubo);
+            glBindBuffer(GL_UNIFORM_BUFFER, ubo);
+            glBufferData(GL_UNIFORM_BUFFER, 256, nullptr, GL_DYNAMIC_DRAW);
+            glBindBufferBase(GL_UNIFORM_BUFFER, 1, ubo);
+            glGenBuffers(1, &pbo);
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, pbo);
+            glBufferData(GL_PIXEL_PACK_BUFFER, 1024, nullptr, GL_DYNAMIC_READ);
+            glPixelStorei(GL_PACK_ROW_LENGTH, 7);
+            glPixelStorei(GL_PACK_SKIP_PIXELS, 2);
+            glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+            glEnable(GL_PRIMITIVE_RESTART);
+            glPrimitiveRestartIndex(1);
+            glEnable(GL_CLIP_DISTANCE0 + 7);
+            glEnable(GL_SCISSOR_TEST);
+            glScissor(0, 0, 1, 1);
+            glDepthMask(GL_FALSE);
+            glViewport(3, 4, 19, 23);
+        }
+#endif
         // Deliberately query before the first frame, with hostile GL state.
         bool found = false;
         const auto hit = v->point_under_pixel(x, y, found);
@@ -116,6 +178,40 @@ void check(unsigned samples, bool validation) {
         require(v->frames == 0, "query ran frame callbacks");
         for (unsigned i = 0; i < 16; ++i)
             require(original[i] == v->camera()->model_view_projection_matrix()[i], "query changed camera matrices");
+#ifndef EASY3D_HAS_VULKAN
+        {
+            GLint binding = 0, viewport[4], pack = 0;
+            GLboolean mask;
+            glGetIntegeri_v(GL_UNIFORM_BUFFER_BINDING, 1, &binding);
+            require(GLuint(binding) == ubo, "query leaked indexed uniform binding");
+            glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &binding);
+            require(GLuint(binding) == pbo, "query leaked pixel pack buffer");
+            glGetIntegerv(GL_PACK_ROW_LENGTH, &pack);
+            require(pack == 7, "query leaked pixel pack layout");
+            glGetIntegerv(GL_VIEWPORT, viewport);
+            glGetBooleanv(GL_DEPTH_WRITEMASK, &mask);
+            require(viewport[0] == 3 && viewport[1] == 4 && viewport[2] == 19 && viewport[3] == 23 && !mask &&
+                        glIsEnabled(GL_SCISSOR_TEST),
+                    "query leaked pipeline state");
+            GLint polygon[2];
+            glGetIntegerv(GL_POLYGON_MODE, polygon);
+            require(polygon[0] == GL_LINE && glIsEnabled(GL_PRIMITIVE_RESTART) &&
+                        glIsEnabled(GL_CLIP_DISTANCE0 + 7),
+                    "query leaked rasterization state");
+            require(glGetError() == GL_NO_ERROR, "query produced OpenGL errors");
+            glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+            glDisable(GL_PRIMITIVE_RESTART);
+            glDisable(GL_CLIP_DISTANCE0 + 7);
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+            glDeleteBuffers(1, &pbo);
+            glDeleteBuffers(1, &ubo);
+            glPixelStorei(GL_PACK_ROW_LENGTH, 0);
+            glPixelStorei(GL_PACK_SKIP_PIXELS, 0);
+            glDepthMask(GL_TRUE);
+            glDisable(GL_SCISSOR_TEST);
+            glViewport(0, 0, fw, fh);
+        }
+#endif
         front->set_visible(false);
         const auto pfar = v->point_under_pixel(x, y, found);
         require(found && std::abs(pfar.z + .3f) < 2e-4f, "query ignored drawable visibility");
@@ -168,6 +264,24 @@ void check(unsigned samples, bool validation) {
     bool resized = false;
     const auto resized_hit = v->point_under_pixel(v->width() / 2, v->height() / 2, resized);
     require(resized && std::abs(resized_hit.z - .2f) < 2e-4f, "query failed after logical/framebuffer resize");
+#ifndef EASY3D_HAS_VULKAN
+    {
+        auto other = std::make_shared<Viewer>("Portable camera queries other", window_options(181, 151, 4));
+        other->hide();
+        glfwMakeContextCurrent(test_window(*other));
+        const auto caller_context = current_native_context();
+        require(caller_context != 0, "could not identify the caller's native context");
+        bool restored = false;
+        v->point_under_pixel(v->width() / 2, v->height() / 2, restored);
+        require(restored && current_native_context() == caller_context,
+                "query failed to restore another current context");
+        require(v->snapshot("portable-query-other-context.png", 1, 1, 0),
+                "snapshot failed from another current context");
+        require(current_native_context() == caller_context,
+                "snapshot failed to restore another current context");
+        require(other->draw_frame(), "query broke another shared viewer");
+    }
+#endif
     for (float scaling : {0.0f, -1.0f, std::numeric_limits<float>::quiet_NaN(),
                           std::numeric_limits<float>::infinity(), std::numeric_limits<float>::max()})
         require(!v->snapshot("invalid-query-snapshot.png", scaling, 1, 0),

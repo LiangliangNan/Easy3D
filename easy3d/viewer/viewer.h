@@ -1093,9 +1093,9 @@ namespace easy3d {
         // Capture HUD policy; OffScreen/MultiViewer are scene-only. File snapshots never
         // carry the Viewer HUD, on either backend.
         bool snapshot_hud_ = true;
-        // Top-left output rectangle currently being rendered. Nonzero only for tiled
-        // snapshots; overlay commands map from the host framebuffer to the full output
-        // image and are clipped to this rectangle before submission.
+        // Top-left render-target rectangle currently being rasterized. Nonzero only
+        // for tiled snapshots; it includes the screen-space effect halo. Commands map
+        // from the full output image and are clipped to this rectangle before submission.
         mutable ivec4 overlay_tile_ = ivec4(0);
         // Suppresses repaint requests while a snapshot temporarily changes the camera.
         mutable bool snapshot_update_suppressed_ = false;
@@ -1164,6 +1164,8 @@ namespace easy3d {
         void strip_settings_transparency(std::vector<graphics::DrawCommand> &commands,
                                          const std::vector<DrawSource> &sources,
                                          const std::vector<graphics::DrawCommand> &source_commands) const;
+        // Full output image dimensions while render_snapshot_frame() is active.
+        ivec2 snapshot_output_size() const;
         // Render one file-snapshot tile through the virtual draw() into the selected
         // backend device. The projection is applied for the duration of the call and
         // restored afterwards; overlay_tile_ selects the output rectangle.
@@ -1189,6 +1191,11 @@ namespace easy3d {
         graphics::detail::PresentationDevice &query_presentation_device() const;
 
     private:
+        // Intersects a command with a snapshot tile, applying the equivalent
+        // clip-space transform so geometry is cropped rather than rescaled and
+        // the submitted viewport stays within backend dimension limits.
+        static bool remap_command_to_tile(graphics::DrawCommand &command, ivec4 viewport, ivec4 tile);
+
 #ifdef EASY3D_HAS_VULKAN
     private:
         struct Window;

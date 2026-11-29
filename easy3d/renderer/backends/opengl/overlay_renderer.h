@@ -51,6 +51,7 @@ namespace easy3d {
             struct Draw {
                 graphics::DrawCommand command;
                 unsigned vao = 0, vertices = 0, indices = 0, texture = 0;
+                bool update_geometry = true, update_texture = true;
             };
             void clear();
             std::vector<Draw> draws_;

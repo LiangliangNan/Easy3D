@@ -1621,9 +1621,10 @@ void main() {
                 ivec4 result = command.viewport;
                 if (result == ivec4(0))
                     return ivec4(0, 0, int(width), int(height));
-                if (result.x < 0 || result.y < 0 || result.z <= 0 || result.w <= 0 ||
-                    int64_t(result.x) + int64_t(result.z) > int64_t(width) ||
-                    int64_t(result.y) + int64_t(result.w) > int64_t(height))
+                if (result.z <= 0 || result.w <= 0 ||
+                    int64_t(result.x) >= int64_t(width) || int64_t(result.y) >= int64_t(height) ||
+                    int64_t(result.x) + int64_t(result.z) <= 0 ||
+                    int64_t(result.y) + int64_t(result.w) <= 0)
                     throw std::invalid_argument("draw viewport is outside the render target");
                 return result;
             }
@@ -1905,7 +1906,8 @@ void main() {
                 return expanded;
             }
 
-            std::vector<DrawCommand> prepare(const std::vector<DrawCommand> &commands, uint32_t width, uint32_t height) {
+            std::vector<DrawCommand> prepare(const std::vector<DrawCommand> &commands, uint32_t width, uint32_t height,
+                                             TransparencyMethod method) {
                 std::vector<DrawCommand> opaque, transparent;
                 for (auto d : commands) {
                     if (!d.clipping_planes.empty() || !d.object_clipping_planes.empty())
@@ -1914,7 +1916,7 @@ void main() {
                         continue;
                     if (!d.clipping_planes.empty() || !d.object_clipping_planes.empty())
                         d = internal::clip_draw(d);
-                    if (d.transparent) {
+                    if (d.transparent && method == TransparencyMethod::sorted) {
                         const size_t count = d.geometry->indices().empty() ? d.geometry->vertices().size()
                                                                             : d.geometry->indices().size();
                         for (size_t i = 0; i < count / 3; ++i)
@@ -1923,6 +1925,8 @@ void main() {
                         opaque.push_back(d);
                     }
                 }
+                if (method != TransparencyMethod::sorted)
+                    return opaque;
                 auto depth = [](const DrawCommand &d) {
                     const auto &v = d.geometry->vertices();
                     const vec3 center = (v[0].position + v[1].position + v[2].position) / 3.0f;
@@ -2629,7 +2633,7 @@ void main() {
                     wide_line_program = create_program(3);
                 target.ensure(width, height, samples);
                 clear_scene(background);
-                const auto scene = prepare(commands, width, height);
+                const auto scene = prepare(commands, width, height, transparency);
                 const bool present_effects = include_color && !pixel_query;
                 OitResult oit;
                 if (present_effects) {

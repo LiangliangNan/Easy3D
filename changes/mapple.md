@@ -42,12 +42,28 @@ CI workflow, the README no longer lists Qt as an optional backend, and the retir
 backend only. The ImGui app `applications/Mapple` is the supported Mapple; no Easy3D tree is
 configured with Qt any more.
 
-Status: 2026-11-29 — the 3.0.0 removal preview keeps Mapple on the backend-neutral host API:
-renderer panels write `RenderSettings`, Transparency/EDL/AO/shadow effects come from
-`RenderDevice` commands, and no application-level backend `#ifdef` or effect-facade ownership
-remains. The retired Mapple-Qt reference source was migrated separately in section 8.26 of
+Status: 2026-11-29 — the 3.0.0 removal preview keeps Mapple's rendering path on the
+backend-neutral host API: renderer panels write `RenderSettings`,
+Transparency/EDL/AO/shadow effects come from `RenderDevice` commands, and no
+application-level rendering `#ifdef` or effect-facade ownership remains. A few
+text/About/log-only conditionals still label the configured backend. The retired
+Mapple-Qt reference source was migrated separately in section 8.26 of
 `changes/Vulkan-OpenGL-unification.md`. Both approved trees rebuilt and their full serial suites
 passed OpenGL 126/126 and Vulkan 155/155; see section 8.27 of that report.
+
+Preview audit (2026-11-29): the retired Mapple-Qt source had ten `PaintCanvas` declarations
+whose definitions had been removed, preventing standalone linkage. Those definitions are restored.
+Its offscreen render/pick paths now release Qt contexts through an exception-safe guard, and picking
+uses the sampled framebuffer pixel center. Standalone configuration was attempted against the
+OpenGL build, but this host has no Qt development package; compile/link validation of the retired app
+therefore remains unperformed. See section 8.28 of `changes/Vulkan-OpenGL-unification.md`.
+
+OpenGL Mapple follow-up (2026-11-29): enabling transparency on `bunny.ply` no longer expands
+the mesh into per-triangle GPU commands for average blending or depth peeling, and the OpenGL
+overlay path reuses its per-command GL resources instead of reuploading the font atlas every
+frame. Video recording now keeps the status bar visible, and the Rendering/Models panels disable
+their controls without fading the panel backgrounds relative to the Log panel. See section 8.29
+of `changes/Vulkan-OpenGL-unification.md`.
 
 ## Decision
 

@@ -28,6 +28,7 @@
 
 #include <QOpenGLContext>
 #include <QOpenGLWidget>
+#include <QOpenGLFunctions>
 
 #include <easy3d/util/logging.h>
 

@@ -25,6 +25,7 @@
  \endcond */
 
 #include <easy3d/viewer/viewer.h>
+#include <easy3d/viewer/backends/glfw_runtime.h>
 #include <easy3d/renderer/camera.h>
 #include <easy3d/renderer/transform.h>
 #include <easy3d/core/matrix.h>
@@ -44,6 +45,9 @@ namespace easy3d {
         // headless device is expected to allocate. Ordinary snapshots use one frame,
         // so screen-space effects stay continuous across the whole image.
         constexpr int max_tile_size = 8192;
+#ifndef EASY3D_HAS_VULKAN
+        detail::OpenGLContextScope context_guard(window_);
+#endif
         auto *host = const_cast<Viewer *>(this);
         if (!initialized_) {
             host->init();

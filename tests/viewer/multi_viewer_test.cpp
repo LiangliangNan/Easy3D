@@ -81,6 +81,16 @@ std::shared_ptr<SurfaceMesh> triangle(const char* name) {
     auto a=m->add_vertex(vec3(0,-1,-1)),b=m->add_vertex(vec3(0,1,-1)),c=m->add_vertex(vec3(0,0,1));
     m->add_triangle(a,b,c);return m;
 }
+std::shared_ptr<SurfaceMesh> wide_triangle(const char* name) {
+    auto m=std::make_shared<SurfaceMesh>();m->set_name(name);
+    auto a=m->add_vertex(vec3(0,-3,-1)),b=m->add_vertex(vec3(0,3,-1)),c=m->add_vertex(vec3(0,0,1));
+    m->add_triangle(a,b,c);return m;
+}
+std::shared_ptr<SurfaceMesh> slanted_triangle(const char* name, float horizontal_offset) {
+    auto m=std::make_shared<SurfaceMesh>();m->set_name(name);
+    auto a=m->add_vertex(vec3(-0.05f,horizontal_offset-3,-1)),b=m->add_vertex(vec3(0.05f,horizontal_offset+3,-1)),c=m->add_vertex(vec3(0,horizontal_offset,1));
+    m->add_triangle(a,b,c);return m;
+}
 void material(Model* m,const vec4& color) {
     auto* r=m->renderer();for(auto d:r->lines_drawables()) d->set_visible(false);for(auto d:r->points_drawables()) d->set_visible(false);
     auto* d=r->get_triangles_drawable("faces");d->set_lighting(false);d->set_uniform_coloring(color);
@@ -130,6 +140,21 @@ void require_dividers(const std::vector<unsigned char>& rgba,int width,int heigh
     const int y=height/2;
     for(int x=0;x<width;++x)
         require_black_at(rgba,width,x,y);
+}
+void require_matching_patches(const std::vector<unsigned char>& rgba,int width,
+                              int reference_x,int candidate_x,int y) {
+    for(int dy=-2;dy<=2;++dy) for(int dx=-2;dx<=2;++dx) {
+        const size_t a=4*(size_t(y+dy)*width+reference_x+dx);
+        const size_t b=4*(size_t(y+dy)*width+candidate_x+dx);
+        for(unsigned c=0;c<3;++c) {
+            if(std::abs(int(rgba.at(a+c))-int(rgba.at(b+c)))>8) {
+                std::cerr<<"tiled effect mismatch at "<<reference_x+dx<<','<<y+dy
+                         <<" and "<<candidate_x+dx<<','<<y+dy<<" channel "<<c
+                         <<" actual "<<int(rgba.at(a+c))<<','<<int(rgba.at(b+c))<<'\n';
+                throw std::runtime_error("tiled effects used tile-local instead of full-output coordinates");
+            }
+        }
+    }
 }
 // Reconciles the stored cell rects with the framebuffer partition they are supposed to
 // be, at the current window size and grid layout.
@@ -188,6 +213,13 @@ int main(int argc,char**) {
         if(scale==2.0f)
             require(grid.framebuffer_width()==602 && grid.framebuffer_height()==446,"DPI-2 divider fixture was not exercised");
         snapshot(grid,"multiview.png",1);snapshot(grid,"multiview-scaled.png",1.25f);
+        grid.set_division_visible(true);grid.resize(301,31);frame(grid);
+        const float tiled_scale=std::ceil(8193.0/grid.framebuffer_width());
+        require(grid.snapshot("multiview-tiled.png",tiled_scale,4,0),"tiled multi-view file snapshot failed");
+        std::vector<unsigned char> tiled;int tiled_w,tiled_h,tiled_c;
+        require(ImageIO::load("multiview-tiled.png",tiled,tiled_w,tiled_h,tiled_c,4,false),"tiled multi-view snapshot unreadable");
+        require(tiled_w>8192,"tiled multi-view fixture did not cross the tile cap");require_dividers(tiled,tiled_w,tiled_h);
+        grid.set_division_visible(false);grid.resize(301,223);frame(grid);
         require(grid.snapshot("multiview-transparent.png",1,4,2,false),"transparent/cropped grid snapshot failed");
         std::vector<unsigned char> transparent;int tw,th,tc;
         require(ImageIO::load("multiview-transparent.png",transparent,tw,th,tc,4,false) && transparent[3]==0,"grid snapshot lost transparent background");
@@ -354,6 +386,82 @@ int main(int argc,char**) {
         require(grid.delete_model(red.get()),"model removal failed");frame(grid);grid.point_under_pixel(grid.width()/6,3*grid.height()/4,found);require(!found,"deleted model retained an assigned drawable");
         require(grid.delete_drawable(point.get()),"drawable removal failed");grid.set_layout(3,2);frame(grid);check_cells(grid);require(grid.models().size()==1,"layout changes altered ownership");grid.clear_scene();frame(grid);
         grid.point_under_pixel(grid.width()/4,grid.height()/6,found);require(!found && grid.models().empty() && grid.drawables().empty(),"cleared assignments rendered old geometry");
+        {
+#ifdef EASY3D_HAS_VULKAN
+            DeviceOptions options;options.validation=options.sync_validation=argc>1;
+            Grid effects(2,3,"Tiled multi-view effects",window_options(301,3,1,false,false,true),options);
+#else
+            Grid effects(2,3,"Tiled multi-view effects",window_options(301,3,1,false,false,true));
+#endif
+            effects.hide();effects.set_background_color(vec4(1));effects.set_division_visible(false);
+            auto model=wide_triangle("tiled-effects");effects.add_model(model);material(model.get(),vec4(1,0,0,1));
+            for(int row=0;row<2;++row) for(int col=0;col<3;++col) effects.assign(row,col,model.get());
+            effects.fit_screen();frame(effects);
+            const float scale=std::ceil(12289.0/effects.framebuffer_width());
+            RenderSettings settings;settings.ambient_occlusion.enabled=true;settings.eye_dome_lighting=true;
+            const auto check_effects=[&](const char* file) {
+                require(effects.snapshot(file,scale,1,1),"tiled multi-view effects snapshot failed");
+                std::vector<unsigned char> pixels;int w,h,c;
+                require(ImageIO::load(file,pixels,w,h,c,4,false),"tiled multi-view effects snapshot unreadable");
+                require(w>8192,"tiled effects fixture did not cross the tile cap");
+                const int y=h/3,cell_width=w/6;
+                require_matching_patches(pixels,w,cell_width/2,cell_width+cell_width/2,y);
+                require_matching_patches(pixels,w,cell_width/2,4*cell_width+cell_width/2,y);
+                require_matching_patches(pixels,w,cell_width/2,5*cell_width+cell_width/2,y);
+                unsigned darkened=0;
+                for(int yy=h/6;yy<h/3;++yy) for(int xx=w/12;xx<w/4;xx+=4) {
+                    const size_t p=4*(size_t(yy)*w+xx);
+                    if(pixels[p]>100 && pixels[p]>pixels[p+1]+20 && pixels[p]<250) ++darkened;
+                }
+                require(darkened>10,"tiled effects fixture did not darken scene geometry");
+            };
+            effects.set_render_settings(settings);check_effects("multiview-tiled-ao-edl.png");
+            settings.shadow.enabled=true;settings.shadow.map_size=256;settings.shadow.darkness=0.8f;
+            effects.set_render_settings(settings);check_effects("multiview-tiled-shadow.png");
+#ifdef EASY3D_HAS_VULKAN
+            require(effects.device().validation_errors()==0,"tiled multi-view effects Vulkan validation error");
+#endif
+        }
+        {
+#ifdef EASY3D_HAS_VULKAN
+            DeviceOptions options;options.validation=options.sync_validation=argc>1;
+            Grid seam(1,1,"Tiled effect halo",window_options(301,3,1,false,false,true),options);
+#else
+            Grid seam(1,1,"Tiled effect halo",window_options(301,3,1,false,false,true));
+#endif
+            seam.hide();seam.set_background_color(vec4(1));seam.set_division_visible(false);
+            const float scale=std::ceil(16385.0/seam.framebuffer_width());
+            const float output_width=std::ceil(seam.framebuffer_width()*scale);
+            seam.camera()->fit_sphere(vec3(0),3.2f);frame(seam);
+            const float projection_x=seam.camera()->projection_matrix()(0,0);
+            const float view_depth=(seam.camera()->position()-seam.camera()->scene_center()).norm();
+            const float horizontal_offset=(2.0f*8192.0f/output_width-1.0f)*view_depth/projection_x;
+            auto model=slanted_triangle("tiled-halo",horizontal_offset);seam.add_model(model,true,false);material(model.get(),vec4(1,0,0,1));
+            seam.assign(0,0,model.get());frame(seam);
+            RenderSettings settings;settings.eye_dome_lighting=true;seam.set_render_settings(settings);
+            require(seam.snapshot("multiview-effect-halo.png",scale,1,1),"tiled effect halo snapshot failed");
+            std::vector<unsigned char> pixels;int w,h,c;
+            require(ImageIO::load("multiview-effect-halo.png",pixels,w,h,c,4,false),"tiled effect halo snapshot unreadable");
+            require(w>16384,"effect halo fixture did not cross the portable tile cap");
+            const int x=8192;int y=-1;
+            const auto red=[&](int px,int py) {
+                const size_t p=4*(size_t(py)*w+px);
+                return pixels[p]>100 && pixels[p]>pixels[p+1]+30 && pixels[p]>pixels[p+2]+30;
+            };
+            for(int candidate=h/8;candidate<h/2;++candidate)
+                if(red(x-3,candidate) && red(x+3,candidate)) {y=candidate;break;}
+            require(y>=0,"effect halo fixture has no geometry across the tile boundary");
+            double left[3]={0,0,0},right[3]={0,0,0};
+            for(int dy=-1;dy<=1;++dy) for(int dx=-1;dx<=1;++dx) for(unsigned channel=0;channel<3;++channel) {
+                left[channel]+=pixels[4*(size_t(y+dy)*w+x-2+dx)+channel]/9.0;
+                right[channel]+=pixels[4*(size_t(y+dy)*w+x+1+dx)+channel]/9.0;
+            }
+            for(unsigned channel=0;channel<3;++channel)
+                require(std::abs(left[channel]-right[channel])<=8.0,"screen-space effect neighborhood was clipped at a tile boundary");
+#ifdef EASY3D_HAS_VULKAN
+            require(seam.device().validation_errors()==0,"tiled effect halo Vulkan validation error");
+#endif
+        }
 #ifdef EASY3D_HAS_VULKAN
         require(grid.device().validation_errors()==0,"multi-view Vulkan validation error");
 #endif

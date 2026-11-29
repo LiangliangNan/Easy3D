@@ -52,13 +52,14 @@ namespace easy3d {
                      (c.scene_depth_texture && (c.texture || c.overlay_depth_test || c.overlay_independent_depth))))
                     throw std::invalid_argument("annotations require triangles and compatible depth modes");
             bool same = commands.size() == draws_.size();
-            for (size_t i = 0; same && i < commands.size(); ++i)
-                same = commands[i].geometry == draws_[i].command.geometry &&
-                       commands[i].texture == draws_[i].command.texture;
             foreground_ = foreground;
             if (same) {
-                for (size_t i = 0; i < commands.size(); ++i)
-                    draws_[i].command = std::move(commands[i]);
+                for (size_t i = 0; i < commands.size(); ++i) {
+                    auto &draw = draws_[i];
+                    draw.update_geometry = !draw.vao || draw.command.geometry != commands[i].geometry;
+                    draw.update_texture = !draw.vao || draw.command.texture != commands[i].texture;
+                    draw.command = std::move(commands[i]);
+                }
                 return;
             }
             clear();
@@ -213,8 +214,11 @@ void main() {
                         continue;
                     if (!d.vao) {
                         glGenVertexArrays(1, &d.vao);
-                        glBindVertexArray(d.vao);
                         glGenBuffers(1, &d.vertices);
+                        glGenTextures(1, &d.texture);
+                    }
+                    glBindVertexArray(d.vao);
+                    if (d.update_geometry) {
                         glBindBuffer(GL_ARRAY_BUFFER, d.vertices);
                         const auto &v = c.geometry->vertices();
                         glBufferData(GL_ARRAY_BUFFER, v.size() * sizeof(graphics::Vertex), v.data(), GL_STATIC_DRAW);
@@ -229,14 +233,21 @@ void main() {
                             glVertexAttribPointer(slots[i], sizes[i], GL_FLOAT, GL_FALSE, sizeof(graphics::Vertex),
                                                   reinterpret_cast<void *>(offsets[i]));
                         }
+                        if (d.indices && c.geometry->indices().empty()) {
+                            glDeleteBuffers(1, &d.indices);
+                            d.indices = 0;
+                        }
                         if (!c.geometry->indices().empty()) {
-                            glGenBuffers(1, &d.indices);
+                            if (!d.indices)
+                                glGenBuffers(1, &d.indices);
                             glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, d.indices);
                             const auto &ids = c.geometry->indices();
                             glBufferData(GL_ELEMENT_ARRAY_BUFFER, ids.size() * sizeof(uint32_t), ids.data(),
                                          GL_STATIC_DRAW);
                         }
-                        glGenTextures(1, &d.texture);
+                        d.update_geometry = false;
+                    }
+                    if (d.update_texture) {
                         glBindTexture(GL_TEXTURE_2D, d.texture);
                         GLint unpack_buffer = 0;
                         glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &unpack_buffer);
@@ -263,6 +274,7 @@ void main() {
                         for (unsigned i = 0; i < 4; ++i)
                             glPixelStorei(names[i], saved[i]);
                         glBindBuffer(GL_PIXEL_UNPACK_BUFFER, unpack_buffer);
+                        d.update_texture = false;
                     }
                     auto vp = c.viewport;
                     if (vp == ivec4(0))

@@ -2,11 +2,24 @@
 
 **Date:** 2026-11-27
 **Scope:** `easy3d::renderer`, the OpenGL `Viewer`, GUI pickers, effects, Mapple and its retired Mapple-Qt reference source, tutorials, tests, and Python bindings.
-**Status:** Architectural and caller audit, followed by the Milestone 2 compatibility repairs in section 8.11, the Milestone 3 declarative effect settings in section 8.12, the Milestone 4 host API and portable-scene/capture work in section 8.13, the Milestone 5 picking unification in section 8.14, the completed analytic-clipping follow-up in section 8.15, and the completed unified-effect-presentation follow-up in section 8.16. Sections 8.19–8.21 record gated retirement preparation and hosted-CI repairs; section 8.22 records the draw-path audit; section 8.23 records completed OpenGL HUD/application-overlay routing; section 8.24 records portable capture-framebuffer retirement; section 8.25 records the deprecation-marker archive and legacy AO/EDL overlay presentation-state ownership; section 8.26 records the coordinated 3.0-preview downstream caller cleanup after that archived surface was retired; section 8.27 records the coordinated 3.0 removal preview and its validation. Exact fallback framebuffers and the remaining native presentation resources are still open.
+**Status:** Architectural and caller audit, followed by the Milestone 2 compatibility repairs in section 8.11, the Milestone 3 declarative effect settings in section 8.12, the Milestone 4 host API and portable-scene/capture work in section 8.13, the Milestone 5 picking unification in section 8.14, the completed analytic-clipping follow-up in section 8.15, and the completed unified-effect-presentation follow-up in section 8.16. Sections 8.19–8.21 record gated retirement preparation and hosted-CI repairs; section 8.22 records the draw-path audit; section 8.23 records completed OpenGL HUD/application-overlay routing; section 8.24 records portable capture-framebuffer retirement; section 8.25 records the deprecation-marker archive and legacy AO/EDL overlay presentation-state ownership; section 8.26 records the coordinated 3.0-preview downstream caller cleanup after that archived surface was retired; section 8.27 records the coordinated 3.0 removal preview and its validation; section 8.28 records the independent preview audit. The 3.0 preview removed the exact native Viewer fallback together with the native drawable/effect APIs that required it. Private OpenGL backend resources remain required.
 
 ## Executive summary
 
-The Vulkan/shared-device migration now renders ordinary portable OpenGL scenes, settings effects, transparency, and Viewer HUD/application overlays through `RenderDevice::present()`; portable in-memory captures use the device-owned `RenderDevice::render()` target. Overlay presentation state is frame-owned: drivers reset it, successful device presenters mark it, and native compatibility presenters only read it. Legacy AO/EDL wrappers defer overlays until after their composite. Native `OverlayRenderer` remains for exact compatibility fallback frames and those post-composite legacy effects; a local capture framebuffer remains only for exact fallback frames. The other compatibility fallback resources are still present. No major OpenGL rendering class is currently safe to delete as a unit.
+The Vulkan/shared-device migration now renders ordinary portable OpenGL scenes, settings effects,
+transparency, and Viewer HUD/application overlays through `RenderDevice::present()`; portable
+in-memory captures use the device-owned `RenderDevice::render()` target. The 3.0 preview then
+removed native drawable drawing, public effect facades, AO-texture handles, and the exact native
+Viewer fallback that existed to serve them. Both viewers now assemble every supported frame as
+`graphics::DrawCommand` values and submit it through the shared device. Private
+`opengl::OverlayRenderer` remains an implementation detail inside the OpenGL device for overlay
+passes that need independent depth or scene-depth sampling; it is no longer a Viewer fallback.
+No local Viewer capture framebuffer remains. The other private OpenGL backend resources are still
+required. No major OpenGL rendering class is currently safe to delete as a unit.
+
+The findings below describe the 2.8 compatibility baseline audited before the coordinated removal.
+They remain useful history, but their public-API and exact-fallback recommendations are superseded
+by sections 8.27–8.28 where the triggering APIs no longer exist.
 
 The confirmed findings are:
 
@@ -26,9 +39,9 @@ The confirmed findings are:
    - `opengl::OverlayRenderer` (compatibility fallback only after section 8.23).
    - Native shape drawing and `LinesDrawable2D`.
 
-4. **`OverlayRenderer` remains the best future class-removal candidate.** `OpenGLDevice::present()` now exists, and section 8.23 routes Viewer HUD/application overlays through shared commands with overlay/capture parity coverage. The class is retained through 2.8 for exact fallback frames; removal is deferred to the coordinated 3.0 API cleanup.
+4. **The public `OverlayRenderer` surface was retired in the 3.0 preview.** Viewer HUD/application overlays use shared commands. A private OpenGL-device helper of the same name remains for specialized overlay passes that need independent depth or scene-depth sampling.
 
-5. **Native picking/depth fallbacks were retired in Milestone 5 and its follow-up.** Section 8.15 removed the last OpenGL analytic-impostor clipping fallback. The `Viewer` exact pass remains only for drawable/effect states the shared query cannot serve (for example AO textures, non-opaque drawables, unsupported coloring, or custom draw calls), not for clipping or standard impostors.
+5. **Native picking/depth fallbacks were retired.** Section 8.15 removed the last OpenGL analytic-impostor clipping fallback. The 3.0 preview then removed the exact `Viewer` query pass together with the native drawable/effect/AO-texture APIs that required it; all remaining picks and depth reads use the shared device.
 
 6. **`FramebufferObject`, shaders, textures, and VAO-backed drawables are not small-deletion candidates.** They are used by the live renderer, effects, overlays, and the new OpenGL adapter itself.
 
@@ -49,20 +62,19 @@ Terms used in this report:
 
 The shared backend-neutral pieces are:
 
-- `graphics::RenderDevice`: offscreen rendering, presentation/composition, capture metadata, picking, readback, selection, capability fallback, and diagnostics.
+- `graphics::RenderDevice`: offscreen rendering, presentation/composition, capture metadata,
+  picking, readback, selection, capability fallback, and diagnostics.
 - `graphics::DrawCommand`: backend-neutral scene, effect, and overlay draw description.
 - `graphics::DrawableRenderer`: converts a `Drawable` into shared commands.
-- `graphics::OpenGLDevice`: headless and live-window OpenGL realization borrowing the caller's current context.
+- Private OpenGL and Vulkan `RenderDevice` implementations: realize commands and borrow the
+  host's context/surface without exposing native handles.
 
-The OpenGL `Viewer` uses `RenderDevice::present()` for ordinary portable scenes, settings effects, transparency, and HUD/application overlays; Vulkan assembles every overlay into the shared frame. Native drawable implementations remain the exact fallback for visible unsupported custom drawables, AO-textured drawables, application-owned legacy shadows, and other scenes that cannot be encoded as portable draw commands. Invisible or unassigned content does not select that fallback. The OpenGL fallback begins at [easy3d/viewer/viewer.cpp:3102](../easy3d/viewer/viewer.cpp#L3102) and uses:
-
-- `LinesDrawable::draw()`.
-- `PointsDrawable::draw()`.
-- `TrianglesDrawable::draw()`.
-- Native shadow and clipping rendering.
-- Native overlay and effect rendering.
-
-Consequently, the shared device presents portable scene/effect/transparency and overlay commands on both backends. Native OpenGL rendering remains for compatibility cases the shared command model cannot represent; `OverlayRenderer` is retained for exact fallback frames and coordinated 3.0 removal, not for ordinary HUD/application overlays.
+Both viewers use `RenderDevice::present()` for scenes, settings effects, transparency, and
+HUD/application overlays. `DrawableRenderer` translates every supported drawable type; invalid
+portable state is reported at command preparation rather than silently switching to a second
+rendering path. The 3.0 preview removed the public native draw/effect/AO-texture surfaces that
+previously required exact fallback. `opengl::OverlayRenderer` is now private to the OpenGL device
+and is used only for its specialized overlay passes.
 
 ## 1. Confirmed unused in-tree
 
@@ -2065,7 +2077,8 @@ facades, deleted shader/framebuffer/readback helpers, and direct legacy GL drawi
 overlays go through `TextOverlay::append()`; tool hints are screen-space command factories; and
 snapshot/video frames render through the same portable frame helper. UI controls for effects that
 no longer have a command equivalent update the documented settings state as no-ops instead of
-reconstructing deleted classes. Mapple-Qt contains no backend `#ifdef` branches.
+reconstructing deleted classes. Mapple-Qt contains no application-level rendering `#ifdef`
+branches; its remaining conditionals only choose text/About/log labels for the configured backend.
 
 **Python and tests.** The stale commented deleted-header entries in the generated include helper
 were removed; no Python binding or callable depended on them. Viewer regressions that probed
@@ -2074,7 +2087,8 @@ effective command stream and sample clipped depth/IDs, the MultiViewer test chec
 membership and capture pixels for assigned, hidden, and unassigned custom drawables, and the
 overlay test verifies that application overlays survive both ordinary and custom-drawable frames
 through `capture()`. Scoped renderer/viewer tests dropped deleted effect and native-draw references
-without removing the surrounding meaningful coverage.
+while retaining observable command/capture coverage; several lower-level native-state and
+fallback-specific checks were also retired and are listed as coverage losses in section 8.28.
 
 **Scope and validation.** This downstream pass edited only `applications/Mapple-Qt/**`,
 `python/**`, `tests/**`, and `changes/**`; it did not edit `easy3d/**`, `applications/Mapple/**`,
@@ -2103,9 +2117,10 @@ fields that apply to only one backend are ignored by the other. `Viewer::set_sam
 declared and implemented on both backends. Effects are exclusively `RenderSettings` consumed by
 `RenderDevice` through `graphics::DrawCommand`; the public effect classes no longer exist. The M5
 frame contract is preserved: raw `capture()` excludes presentation effects, live frames and file
-snapshots include them, and `Viewer` fallback states and diagnostics remain intact. Ordinary
-Mapple, Mapple-Qt, tutorial, test, and Python callers use portable APIs; Mapple-Qt contains no
-backend `#ifdef` branches.
+snapshots include them, and the 3.0 preview has no native Viewer fallback states. Ordinary
+Mapple, Mapple-Qt, tutorial, test, and Python rendering callers use portable APIs; neither
+Mapple-Qt nor Mapple's rendering path contains backend `#ifdef` branches. Mapple retains a
+few text/About/log-only conditionals that identify the configured backend.
 
 **Validation.** Both approved trees rebuilt cleanly with `cmake --build <tree> -- -j8`. Complete
 serial CTest runs passed **OpenGL 126/126 in 114.73 seconds** (`build-opengl`) and **Vulkan 155/155
@@ -2123,3 +2138,115 @@ explicit documented exception for advanced native interop. Gates 5 and 6 remain 
 migration guide/release notes name this removal, and no complete 2.8.x deprecation release has
 shipped. The hosted CI rerun remains pending approval. These are release gates, not local build or
 test failures.
+
+### 8.28 Independent 3.0-preview audit and corrective validation
+
+Audit date: 2026-11-29. The committed preview and its documentation were checked against
+sections 8.7, 8.8, 8.26, and 8.27. The audit found and repaired the following concrete defects:
+
+- Ten retired Mapple-Qt `PaintCanvas` declarations still had callers but no definitions:
+  primitive-ID/property/coordinate readouts, selection inversion/deletion, perspective switching,
+  camera copy/paste, and camera-state save/restore. The definitions were restored, including
+  initialization of parsed values for malformed state input.
+- Mapple-Qt offscreen frame preparation acquired a Qt OpenGL context without a matching release
+  on every path. A small RAII guard now releases only contexts acquired by the operation, for both
+  `renderFrame()` and `pointUnderPixel()`. Picking also unprojects the center of the actual sampled
+  framebuffer pixel after converting it back to logical window coordinates.
+- `Viewer::snapshot()` and `MultiViewer::snapshot()` again protect temporary OpenGL work with
+  `OpenGLContextScope`. The query regression again exercises hostile GL state and restoration of
+  a different caller-owned native context.
+- The generated Python include helper and Binder inventory had dropped retained public entries:
+  `renderer/texture_manager.h` in the include helper, and the `bind_easy3d_renderer_shape` and
+  `bind_easy3d_renderer_texture_manager` module markers. They were restored.
+- Tiled Viewer and MultiViewer overlays originally shrank translated viewports to the visible
+  tile intersection, which rescaled geometry instead of cropping it. Translating the complete
+  viewport fixed the transform but could exceed Vulkan's `maxViewportDimensions`. Both hosts now
+  intersect the command viewport with the render tile and apply the equivalent clip-space scale
+  and offset to `model_view_projection` and `projection`; shadow lookups compensate their matrix
+  by the inverse clip transform. The submitted viewport is tile-local and bounded while geometry
+  remains a crop of the full-output image. An 8193-pixel offscreen regression verifies that a
+  far-right marker appears only in the final tile.
+- MultiViewer file snapshots had lost tiling and OpenGL context protection. Tiling is restored
+  with 8192-pixel tiles, full-output cell bounds/projection, bounded tile-local viewports, and
+  explicit tile assembly. AO reconstructs view positions from each tile's UVs and therefore uses
+  a projection mapped back to the full output; shadow lookups likewise map tile-local clip
+  coordinates back to the full image. AO and EDL targets include a dynamic neighboring-pixel halo,
+  which is cropped away during assembly so depth-effect sampling remains continuous across tile
+  boundaries. Oversized effect radii fail explicitly instead of silently producing wrong output.
+  DPI-independent divider, AO/EDL/shadow, and EDL-seam regressions cross the tile cap and the
+  validated 16384-pixel backend viewport-dimension limit.
+
+The preview's test deletions were also differentiated. Hostile-state and cross-context query
+coverage is restored. Native `Drawable::draw()` overrides, direct GL texture-handle inspection,
+and application-owned AO-texture handoff no longer have public APIs to test; their portable
+command/readback/sampler replacements remain covered. The deleted legacy `DualDepthPeeling`
+intersection/seam fixtures were tied to the removed facade rather than retained one-for-one, while
+the settings-driven peeling/effect matrix remains. Documentation no longer claims that every
+surrounding native-state check survived unchanged.
+
+Standalone Mapple-Qt configuration was attempted against `build-opengl`, but this host has no Qt
+development package, so that retired application could not be compiled or linked here. The
+supported ImGui Mapple and all in-tree Easy3D targets are covered by the approved backend builds.
+
+Focused validation passed `vulkan.snapshoteffects`, `opengl.snapshoteffects`,
+`vulkan.multiview`, `opengl.multiview`, and `opengl.query`.
+
+**Final validation.** Both approved all-target builds completed successfully after the last source
+change. The final complete serial CTest reruns passed **OpenGL 126/126 in 113.05 seconds**
+(`build-opengl`) and **Vulkan 155/155 in 237.15 seconds** (`build`, Apple M4 Pro/MoltenVK).
+One earlier OpenGL sweep had a single 120-second `opengl.snapshoteffects` timeout; the same test
+passed immediately in isolation in 1.91 seconds and the complete rerun passed without a source
+change. Fresh 3.0.0 packages were configured, built, and installed into isolated prefixes for both
+backends; all three Vulkan and both OpenGL installed consumer executables compiled and ran,
+including OffScreen, public Viewer/MultiViewer, text overlays, picking, capture, and snapshots.
+All 27 Python files parsed with Python's `ast` module, deleted-API greps found no live first-party
+callers outside the private backend implementations and explicit Vulkan-interop smoke test, local
+Markdown links/anchors resolved, and `git diff --check` was clean. Standalone Mapple-Qt remains
+unvalidated because Qt development files are unavailable on this host. No commit, push, CI change,
+or hosted rerun was created.
+
+### 8.29 OpenGL transparency stall, recording UI, and tiled-effect audit follow-up
+
+Validation date: 2026-11-29.
+
+**OpenGL transparency command expansion.** Mapple froze after enabling transparency on
+`bunny.ply`. The pre-fix process reached about 2.6 GB physical footprint, and sampling attributed
+almost all main-thread time to `accumulate_oit()` issuing per-triangle draws. OpenGL command
+preparation expanded every transparent triangle before selecting the transparency method, turning
+the bunny's 30,779 faces into roughly 30,000 commands and GPU geometries even for average blending,
+depth peeling, and linked lists. Those methods do not require CPU triangle sorting. Expansion is now
+limited to `TransparencyMethod::sorted`; the other methods submit the drawable unchanged, while the
+sorted path keeps its existing per-triangle ordering.
+
+**Overlay resource lifetime.** Removing the triangle expansion exposed a second OpenGL-only cost:
+ImGui creates fresh overlay geometry each frame, and `OverlayRenderer` treated any geometry-pointer
+change as a reason to destroy and recreate every overlay VAO, buffer, and texture. The unchanged
+512x512 font atlas was consequently uploaded once per UI draw command. Overlay slots now retain
+their GL resources when the command count is unchanged; changed geometry refreshes the vertex/index
+buffers, and changed textures refresh the existing texture object. A changed command count still
+rebuilds the batch, preserving the previous ownership and lifetime behavior.
+
+**Mapple recording presentation.** The recording branch returned before drawing the status bar.
+It now draws the status bar and lays out the panels above it, matching the ordinary frame. The
+Rendering and Models panels no longer wrap their entire windows in `ImGui::BeginDisabled()`, which
+faded their backgrounds while the Log panel remained opaque. Disabling now starts inside each
+panel, so controls remain inactive during processing/recording while the panel backgrounds keep
+the normal alpha.
+
+**Tiled effect audit corrections.** Snapshot cropping now derives the AO projection by transforming
+all four columns of the original projection, covering perspective lateral terms in column 2 and
+orthographic terms in column 3. Shadow commands retain the inverse tile-crop transform and compose
+it with the clip-to-shadow matrix, so shadow lookups remain in full-output coordinates. The virtual
+shadow receiver is cropped through the same path. MultiViewer tiled-effect tests now compare an
+uncropped cell against both another uncropped cell and a cell rendered from the second tile; the
+new Vulkan fixtures also assert zero validation errors.
+
+**Validation.** Focused OpenGL and Vulkan effect, transparency, snapshot, MultiViewer, and ImGui
+regressions passed. The fixed OpenGL Mapple bunny run remained responsive at approximately 170 MB
+RSS instead of growing toward 2 GB. Recording panel pixels were reviewed at source level; the
+interactive recording gesture was not scripted on this host. The final complete serial OpenGL suite
+passed 126/126 in 140.68 seconds. Rebuilt isolated 3.0.0 packages passed the installed offscreen and
+Viewer consumer smoke tests on OpenGL and the offscreen, Viewer, and Vulkan-interop consumer smoke
+tests on Vulkan. The final complete serial suites passed OpenGL 126/126 in 140.68 seconds and
+Vulkan 155/155 in 245.09 seconds on Apple M4 Pro/MoltenVK. Python AST parsing, local Markdown
+link/anchor checks, deleted-API scans, and `git diff --check` also passed.

@@ -3616,16 +3616,28 @@ namespace easy3d {
                     c_.vkCmdSetScissor(cmd, 0, 1, &scissor);
                     const auto set_view = [&](const DrawCommand &d) {
                         const auto &r = d.viewport;
-                        VkViewport v{float(r.x), float(r.y), float(r.z ? r.z : width), float(r.w ? r.w : height),
+                        const int32_t x = r.x, y = r.y;
+                        const uint32_t w = r.z ? uint32_t(r.z) : width;
+                        const uint32_t h = r.w ? uint32_t(r.w) : height;
+                        VkViewport v{float(x), float(y), float(w), float(h),
                                      d.depth_range().x, d.depth_range().y};
-                        VkRect2D s{{r.x, r.y}, {uint32_t(r.z ? r.z : width), uint32_t(r.w ? r.w : height)}};
                         if (pixel) {
-                            if (pixel->x < s.offset.x || pixel->y < s.offset.y ||
-                                uint32_t(pixel->x - s.offset.x) >= s.extent.width ||
-                                uint32_t(pixel->y - s.offset.y) >= s.extent.height)
+                            if (int64_t(pixel->x) < x || int64_t(pixel->y) < y ||
+                                int64_t(pixel->x) >= int64_t(x) + w ||
+                                int64_t(pixel->y) >= int64_t(y) + h)
                                 return false;
-                            s = scissor;
+                            c_.vkCmdSetViewport(cmd, 0, 1, &v);
+                            c_.vkCmdSetScissor(cmd, 0, 1, &scissor);
+                            return true;
                         }
+                        const int64_t left = std::max<int64_t>(0, x);
+                        const int64_t top = std::max<int64_t>(0, y);
+                        const int64_t right = std::min<int64_t>(width, int64_t(x) + w);
+                        const int64_t bottom = std::min<int64_t>(height, int64_t(y) + h);
+                        if (right <= left || bottom <= top)
+                            return false;
+                        const VkRect2D s{{int32_t(left), int32_t(top)},
+                                         {uint32_t(right - left), uint32_t(bottom - top)}};
                         c_.vkCmdSetViewport(cmd, 0, 1, &v);
                         c_.vkCmdSetScissor(cmd, 0, 1, &s);
                         return true;
@@ -3986,8 +3998,10 @@ namespace easy3d {
                             continue;
                         const auto &vp = command.viewport;
                         if (vp != ivec4(0) &&
-                            (vp.x < 0 || vp.y < 0 || vp.z <= 0 || vp.w <= 0 ||
-                             uint64_t(vp.x) + uint64_t(vp.z) > width || uint64_t(vp.y) + uint64_t(vp.w) > height))
+                            (vp.z <= 0 || vp.w <= 0 ||
+                             int64_t(vp.x) >= int64_t(width) || int64_t(vp.y) >= int64_t(height) ||
+                             int64_t(vp.x) + int64_t(vp.z) <= 0 ||
+                             int64_t(vp.y) + int64_t(vp.w) <= 0))
                             throw std::invalid_argument("draw viewport is outside the render target: target " +
                                                         std::to_string(width) + "x" + std::to_string(height) +
                                                         ", viewport " + std::to_string(vp.x) + "," +

@@ -213,12 +213,77 @@ namespace easy3d {
             return true;
         }
 
+        // Crop a command by transforming clip coordinates, not by shrinking its
+        // viewport (which would rescale geometry and can exceed backend viewport limits).
+        bool remap_command_to_tile_impl(graphics::DrawCommand &command, ivec4 viewport, ivec4 tile) {
+            const int left = std::max(tile.x, viewport.x), top = std::max(tile.y, viewport.y);
+            const int right = std::min(tile.x + tile.z, viewport.x + viewport.z);
+            const int bottom = std::min(tile.y + tile.w, viewport.y + viewport.w);
+            if (right <= left || bottom <= top)
+                return false;
+            const int width = right - left, height = bottom - top;
+            const float scale_x = float(viewport.z) / float(width);
+            const float scale_y = float(viewport.w) / float(height);
+            const float offset_x = (2.0f * float(viewport.x - left) + float(viewport.z)) / float(width) - 1.0f;
+            const float offset_y = (2.0f * float(viewport.y - top) + float(viewport.w)) / float(height) - 1.0f;
+            mat4 clip = mat4::identity();
+            clip(0, 0) = scale_x;
+            clip(0, 3) = offset_x;
+            clip(1, 1) = scale_y;
+            clip(1, 3) = offset_y;
+            command.model_view_projection = clip * command.model_view_projection;
+            command.projection = clip * command.projection;
+            // Settings effects are attached after MultiViewer cells are cropped, so
+            // retain the tile-to-output transform for their later shadow matrix.
+            command.shadow_matrix = command.shadow_matrix * inverse(clip);
+            command.viewport = ivec4(left - tile.x, top - tile.y, width, height);
+            return true;
+        }
+
+        // Effect shaders interpret UVs in their render target, so map each tile's
+        // clip rectangle back into the full snapshot projection.
+        mat4 projection_for_region(const mat4 &projection, ivec2 origin, ivec2 size, ivec2 output_size) {
+            if (origin.x == 0 && origin.y == 0 && size.x == output_size.x && size.y == output_size.y)
+                return projection;
+            mat4 result = projection;
+            const float scale_x = float(size.x) / float(output_size.x);
+            const float scale_y = float(size.y) / float(output_size.y);
+            const float offset_x = (2.0f * float(origin.x) + float(size.x)) / float(output_size.x) - 1.0f;
+            const float offset_y = (2.0f * float(origin.y) + float(size.y)) / float(output_size.y) - 1.0f;
+            for (int col = 0; col < 4; ++col) {
+                result(0, col) = (projection(0, col) - offset_x * projection(3, col)) / scale_x;
+                result(1, col) = (projection(1, col) - offset_y * projection(3, col)) / scale_y;
+            }
+            return result;
+        }
+
+        // Shadow lookup reconstructs full-image clip coordinates from tile-local UVs.
+        mat4 shadow_matrix_for_region(const mat4 &matrix, ivec2 origin, ivec2 size, ivec2 output_size) {
+            if (origin.x == 0 && origin.y == 0 && size.x == output_size.x && size.y == output_size.y)
+                return matrix;
+            const float scale_x = float(size.x) / float(output_size.x);
+            const float scale_y = float(size.y) / float(output_size.y);
+            const float offset_x = (2.0f * float(origin.x) + float(size.x)) / float(output_size.x) - 1.0f;
+            const float offset_y = (2.0f * float(origin.y) + float(size.y)) / float(output_size.y) - 1.0f;
+            mat4 local_to_output = mat4::identity();
+            local_to_output(0, 0) = scale_x;
+            local_to_output(0, 3) = offset_x;
+            local_to_output(1, 1) = scale_y;
+            local_to_output(1, 3) = offset_y;
+            return matrix * local_to_output;
+        }
+
         // This is the only builder of settings-driven effect commands. Both viewers
         // submit the result through graphics::RenderDevice; capture() never calls it.
         void build_settings_effects(std::vector<graphics::DrawCommand> &commands, const Camera &cam,
-                                     int width, int height, const RenderSettings &settings) {
+                                     int width, int height, const RenderSettings &settings,
+                                     ivec4 tile = ivec4(0), ivec2 output_size = ivec2(0)) {
             if (width <= 0 || height <= 0)
                 return;
+            if (output_size.x <= 0 || output_size.y <= 0)
+                output_size = ivec2(width, height);
+            const ivec2 origin(tile.x, tile.y);
+            const ivec2 size(width, height);
             if (settings.shadow.enabled) {
                 SettingsShadowFrame data;
                 if (compute_settings_shadow_frame(cam, settings.shadow, data)) {
@@ -228,7 +293,7 @@ namespace easy3d {
                             command.geometry->topology() != graphics::Topology::triangles)
                             continue;
                         command.shadow_caster = true;
-                        command.shadow_matrix = clip_to_shadow;
+                        command.shadow_matrix = clip_to_shadow * command.shadow_matrix;
                         command.shadow_map_size = data.shadow_map_size;
                     }
                     if (!data.background_corners.empty()) {
@@ -244,10 +309,14 @@ namespace easy3d {
                         background.shadow_background = true;
                         background.shadow_matrix = clip_to_shadow;
                         background.shadow_map_size = data.shadow_map_size;
+                        if (tile.z > 0 && tile.w > 0)
+                            remap_command_to_tile_impl(background, ivec4(0, 0, output_size.x, output_size.y), tile);
                         commands.push_back(std::move(background));
                     }
                     commands.insert(commands.begin(),
-                                    graphics::shape::draw_shadow(unsigned(width), unsigned(height), clip_to_shadow,
+                                    graphics::shape::draw_shadow(unsigned(width), unsigned(height),
+                                                                 shadow_matrix_for_region(clip_to_shadow, origin, size,
+                                                                                          output_size),
                                                                  data.darkness, data.softness, data.light_near,
                                                                  data.light_far, data.shadow_map_size));
                 }
@@ -256,8 +325,9 @@ namespace easy3d {
                 const auto &ao = settings.ambient_occlusion;
                 const float radius = std::max(cam.scene_radius() * ao.radius_ratio, 1e-4f);
                 commands.insert(commands.begin(),
-                                graphics::shape::draw_ambient_occlusion(unsigned(width), unsigned(height), radius,
-                                                                        ao.bias, ao.intensity, cam.projection_matrix()));
+                                graphics::shape::draw_ambient_occlusion(
+                                        unsigned(width), unsigned(height), radius, ao.bias, ao.intensity,
+                                        projection_for_region(cam.projection_matrix(), origin, size, output_size)));
             }
             if (settings.eye_dome_lighting) {
                 float z_near, z_far;
@@ -447,6 +517,10 @@ namespace easy3d {
         state.snapshot_image = graphics::FrameImage();
     }
 #endif
+
+    bool Viewer::remap_command_to_tile(graphics::DrawCommand &command, ivec4 viewport, ivec4 tile) {
+        return remap_command_to_tile_impl(command, viewport, tile);
+    }
 
     void Viewer::ensure_text_layout_engine() const {
         if (fonts_tried_)
@@ -896,6 +970,15 @@ namespace easy3d {
             return;
         const RenderSettings settings = presentation_render_settings();
         build_settings_effects(commands, camera, width, height, settings);
+    }
+
+    ivec2 Viewer::snapshot_output_size() const {
+#ifdef EASY3D_HAS_VULKAN
+        return ivec2(impl_->snapshot.width, impl_->snapshot.height);
+#else
+        const auto &state = opengl_viewer_state(this);
+        return ivec2(state.snapshot_width, state.snapshot_height);
+#endif
     }
 
     graphics::FrameImage Viewer::render_snapshot_frame(int width,
@@ -2003,12 +2086,8 @@ namespace easy3d {
                     const int bottom = int(std::lround(double(v.y + v.w) * output_h / fh));
                     v = ivec4(x, y, right - x, bottom - y);
                 }
-                const int left = std::max(0, v.x - tile_x), top = std::max(0, v.y - tile_y);
-                const int right = std::min(tile_w, v.x + v.z - tile_x);
-                const int bottom = std::min(tile_h, v.y + v.w - tile_y);
-                if (right <= left || bottom <= top)
+                if (!remap_command_to_tile(command, v, ivec4(tile_x, tile_y, tile_w, tile_h)))
                     continue;
-                command.viewport = ivec4(left, top, right - left, bottom - top);
                 commands.push_back(std::move(command));
             }
         };
@@ -2161,7 +2240,10 @@ namespace easy3d {
         }
         const RenderSettings settings = presentation_render_settings();
         auto commands = frame_commands(*camera(), width, height, nullptr, !impl_->snapshot.active);
-        build_settings_effects(commands, *camera(), width, height, settings);
+        const bool tiled = impl_->snapshot.active && overlay_tile_.z > 0 && overlay_tile_.w > 0;
+        build_settings_effects(commands, *camera(), width, height, settings,
+                               tiled ? overlay_tile_ : ivec4(0),
+                               tiled ? ivec2(impl_->snapshot.width, impl_->snapshot.height) : ivec2(width, height));
         impl_->submit(std::move(commands), settings);
     }
     void Viewer::cleanup() {
@@ -2835,12 +2917,8 @@ namespace easy3d {
                     const int bottom = int(std::lround(double(v.y + v.w) * output_h / source_h));
                     v = ivec4(x, y, right - x, bottom - y);
                 }
-                const int left = std::max(0, v.x - tile_x), top = std::max(0, v.y - tile_y);
-                const int right = std::min(tile_w, v.x + v.z - tile_x);
-                const int bottom = std::min(tile_h, v.y + v.w - tile_y);
-                if (right <= left || bottom <= top)
+                if (!remap_command_to_tile(command, v, ivec4(tile_x, tile_y, tile_w, tile_h)))
                     continue;
-                command.viewport = ivec4(left, top, right - left, bottom - top);
                 result.push_back(std::move(command));
             }
         };
@@ -2938,7 +3016,9 @@ namespace easy3d {
 
         const RenderSettings settings = presentation_render_settings();
         auto commands = draw_commands(*camera(), width, height);
-        build_settings_effects(commands, *camera(), width, height, settings);
+        const ivec2 output_size = tiled ? snapshot_output_size() : ivec2(width, height);
+        build_settings_effects(commands, *camera(), width, height, settings,
+                               tiled ? overlay_tile_ : ivec4(0), output_size);
 
         // File snapshots keep application annotations but exclude the built-in HUD.
         // Both are ordinary commands now; no viewer-owned overlay pass remains.

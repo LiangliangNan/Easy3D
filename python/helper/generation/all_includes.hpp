@@ -103,6 +103,7 @@
 //#include <easy3d/renderer/shape.h>
 //#include <easy3d/renderer/state.h>
 //#include <easy3d/renderer/texture.h>
+//#include <easy3d/renderer/texture_manager.h>
 //#include <easy3d/renderer/transform.h>
 //#include <easy3d/renderer/transform_decompose.h>
 //#include <easy3d/util/console_style.h>

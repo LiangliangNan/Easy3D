@@ -30,8 +30,10 @@
 #include <algorithm>
 #include <limits>
 #include <typeinfo>
+#include <stdexcept>
 
 #include <QKeyEvent>
+#include <QOpenGLContext>
 #include <QOpenGLFunctions>
 #include <QApplication>
 #include <QClipboard>
@@ -81,6 +83,30 @@ static struct Init {
 
 
 namespace {
+
+    // Qt leaves an already-current paint context alone; other callers' contexts and
+    // offscreen acquisitions are restored or released even when rendering throws.
+    class CurrentContextGuard {
+    public:
+        explicit CurrentContextGuard(QOpenGLWidget *widget)
+            : widget_(widget), previous_(QOpenGLContext::currentContext()),
+              acquired_(previous_ != widget_->context()) {
+            if (acquired_ && !widget_->makeCurrent())
+                throw std::runtime_error("could not make the Qt OpenGL context current");
+        }
+
+        ~CurrentContextGuard() {
+            if (acquired_)
+                widget_->doneCurrent();
+            if (previous_ && QOpenGLContext::currentContext() != previous_)
+                previous_->makeCurrent();
+        }
+
+    private:
+        QOpenGLWidget *widget_;
+        QOpenGLContext *previous_;
+        bool acquired_;
+    };
 
     // Light-space data for the declarative shadow frame. Mapple-Qt has no access to
     // Viewer's private effect builder, so it assembles the same portable commands here.
@@ -435,6 +461,49 @@ void PaintCanvas::showAxes(bool b) {
         drawable_axes_->set_visible(b);
         update();
     }
+}
+
+
+void PaintCanvas::showPrimitiveIDUnderMouse(bool b) {
+    show_primitive_id_under_mouse_ = b;
+    picked_face_index_ = -1;
+
+    if (auto mesh = dynamic_cast<SurfaceMesh *>(currentModel())) {
+        auto drawable = mesh->renderer()->get_triangles_drawable("faces");
+        buffer::update_highlight_mask(drawable, -1, -1);
+    }
+    if (auto cloud = dynamic_cast<PointCloud *>(currentModel())) {
+        auto drawable = cloud->renderer()->get_points_drawable("vertices");
+        buffer::update_highlight_mask(drawable, -1, -1);
+    }
+    update();
+}
+
+
+void PaintCanvas::showPrimitivePropertyUnderMouse(bool b) {
+    show_primitive_property_under_mouse_ = b;
+    if (show_primitive_property_under_mouse_ && show_coordinates_under_mouse_)
+        show_coordinates_under_mouse_ = false;
+
+    picked_face_index_ = -1;
+    if (auto mesh = dynamic_cast<SurfaceMesh *>(currentModel())) {
+        auto drawable = mesh->renderer()->get_triangles_drawable("faces");
+        buffer::update_highlight_mask(drawable, -1, -1);
+    }
+    if (auto cloud = dynamic_cast<PointCloud *>(currentModel())) {
+        auto drawable = cloud->renderer()->get_points_drawable("vertices");
+        buffer::update_highlight_mask(drawable, -1, -1);
+    }
+    update();
+}
+
+
+void PaintCanvas::showCoordinatesUnderMouse(bool b) {
+    show_coordinates_under_mouse_ = b;
+    if (show_primitive_property_under_mouse_ && show_coordinates_under_mouse_)
+        show_primitive_property_under_mouse_ = false;
+
+    window_->statusBar()->showMessage(show_coordinates_under_mouse_ ? "XYZ = [-, -, -]" : QString(), 0);
 }
 
 
@@ -1201,15 +1270,13 @@ vec3 PaintCanvas::pointUnderPixel(const QPoint &p, bool &found) {
     if (!device_ || !drawable_renderer_ || width() <= 0 || height() <= 0)
         return {};
 
-    makeCurrent();
+    CurrentContextGuard context_guard(this);
     GLint viewport[4] = {0, 0, 0, 0};
     glGetIntegerv(GL_VIEWPORT, viewport);
     const unsigned w = static_cast<unsigned>(std::max(0, viewport[2]));
     const unsigned h = static_cast<unsigned>(std::max(0, viewport[3]));
-    if (w == 0 || h == 0) {
-        doneCurrent();
+    if (w == 0 || h == 0)
         return {};
-    }
 
     const float pixel_scale = camera_->screen_width() > 0
             ? float(w) / float(camera_->screen_width()) : 1.0f;
@@ -1220,18 +1287,19 @@ vec3 PaintCanvas::pointUnderPixel(const QPoint &p, bool &found) {
         buildCommands(*camera_, commands, w, h, pixel_scale, false);
     } catch (const std::exception &error) {
         LOG_N_TIMES(1, WARNING) << "pick command preparation failed: " << error.what();
-        doneCurrent();
         return {};
     }
 
     const auto x = static_cast<unsigned>(std::clamp(int(float(p.x()) * pixel_scale), 0, int(w) - 1));
     const auto y = static_cast<unsigned>(std::clamp(int(float(p.y()) * pixel_scale), 0, int(h) - 1));
     const auto sample = device_->sample_pixel(w, h, commands, x, y);
-    doneCurrent();
 
     found = sample.id.object != UINT32_MAX && sample.depth < 1.0f;
-    if (found)
-        return camera_->unprojected_coordinates_of(vec3(float(p.x()), float(p.y()), sample.depth));
+    if (found) {
+        const float logical_x = (float(x) + 0.5f) / pixel_scale;
+        const float logical_y = (float(y) + 0.5f) / pixel_scale;
+        return camera_->unprojected_coordinates_of(vec3(logical_x, logical_y, sample.depth));
+    }
     return {};
 }
 
@@ -1439,7 +1507,7 @@ graphics::FrameImage PaintCanvas::renderFrame(const Camera &camera, unsigned wid
                                              const vec4 &background, unsigned samples, bool include_hud) {
     if (!device_ || width == 0 || height == 0)
         return {};
-    makeCurrent();
+    CurrentContextGuard context_guard(this);
     std::vector<graphics::DrawCommand> commands;
     const float pixel_scale = camera.screen_width() > 0
             ? float(width) / float(camera.screen_width()) : 1.0f;
@@ -1545,6 +1613,281 @@ bool PaintCanvas::buildCommands(const Camera &camera, std::vector<graphics::Draw
         commands.clear();
         return false;
     }
+}
+
+
+void PaintCanvas::invertSelection() {
+    {
+        CurrentContextGuard context(this);
+        if (auto *mesh = dynamic_cast<SurfaceMesh *>(currentModel())) {
+            auto select = mesh->get_face_property<bool>("f:select");
+            if (!select)
+                select = mesh->add_face_property<bool>("f:select", false);
+            for (auto f : mesh->faces())
+                select[f] = !select[f];
+            auto *d = mesh->renderer()->get_triangles_drawable("faces");
+            if (d) {
+                d->set_highlight_property(State::FACE, "f:select");
+                buffer::update_highlight_mask(mesh, d);
+            }
+        } else if (auto *cloud = dynamic_cast<PointCloud *>(currentModel())) {
+            auto select = cloud->get_vertex_property<bool>("v:select");
+            if (!select)
+                select = cloud->add_vertex_property<bool>("v:select", false);
+            for (auto v : cloud->vertices())
+                select[v] = !select[v];
+            auto *d = cloud->renderer()->get_points_drawable("vertices");
+            if (d) {
+                d->set_highlight_property(State::VERTEX, "v:select");
+                buffer::update_highlight_mask(cloud, d);
+            }
+        }
+    }
+
+    window_->updateUi();
+    update();
+}
+
+
+void PaintCanvas::deleteSelectedPrimitives() {
+    if (auto *mesh = dynamic_cast<SurfaceMesh *>(currentModel())) {
+        const auto select_faces = mesh->face_property<bool>("f:select");
+        if (!select_faces)
+            return;
+        std::size_t count = 0;
+        for (auto f : mesh->faces()) {
+            if (select_faces[f]) {
+                mesh->delete_face(f);
+                ++count;
+            }
+        }
+        mesh->collect_garbage();
+        mesh->manipulator()->reset();
+        mesh->renderer()->update();
+        LOG(INFO) << count << " faces deleted";
+    } else if (auto *cloud = dynamic_cast<PointCloud *>(currentModel())) {
+        const auto select_vertices = cloud->vertex_property<bool>("v:select");
+        if (!select_vertices)
+            return;
+        std::size_t count = 0;
+        for (auto v : cloud->vertices()) {
+            if (select_vertices[v]) {
+                cloud->delete_vertex(v);
+                ++count;
+            }
+        }
+        cloud->collect_garbage();
+        cloud->manipulator()->reset();
+        cloud->renderer()->update();
+        LOG(INFO) << count << " points deleted";
+    }
+    window_->updateUi();
+    update();
+}
+
+
+void PaintCanvas::setPerspective(bool b) {
+    camera_->set_type(b ? Camera::PERSPECTIVE : Camera::ORTHOGRAPHIC);
+    update();
+}
+
+
+void PaintCanvas::copyCamera() {
+    const vec3 pos = camera()->position();
+    const quat q = camera()->orientation();
+    qApp->clipboard()->setText(QString("%1 %2 %3 %4 %5 %6 %7")
+            .arg(pos[0]).arg(pos[1]).arg(pos[2])
+            .arg(q[0]).arg(q[1]).arg(q[2]).arg(q[3]));
+}
+
+
+void PaintCanvas::pasteCamera() {
+    if (walkThrough()->interpolator()->is_interpolation_started() || walkThrough()->status() != WalkThrough::STOPPED)
+        return;
+
+#if (QT_VERSION >= QT_VERSION_CHECK(5, 14, 0))
+    const QStringList list = qApp->clipboard()->text().split(" ", Qt::SkipEmptyParts);
+#else
+    const QStringList list = qApp->clipboard()->text().split(" ", QString::SkipEmptyParts);
+#endif
+    if (list.size() != 7) {
+        LOG(WARNING) << "camera not available in clipboard";
+        return;
+    }
+
+    vec3 pos;
+    for (int i = 0; i < 3; ++i) {
+        bool ok;
+        pos[i] = list[i].toFloat(&ok);
+        if (!ok) {
+            LOG(WARNING) << "camera not available in clipboard";
+            return;
+        }
+    }
+
+    quat orient;
+    for (int i = 0; i < 4; ++i) {
+        bool ok;
+        orient[i] = static_cast<float>(list[i + 3].toDouble(&ok));
+        if (!ok) {
+            LOG(WARNING) << "camera not available in clipboard";
+            return;
+        }
+    }
+
+    Frame new_frame;
+    new_frame.set_position(pos);
+    new_frame.set_orientation(orient);
+    camera()->interpolate_to(&new_frame, 0.5f);
+    update();
+}
+
+
+void PaintCanvas::saveState(std::ostream &output) const {
+    if (output.fail())
+        return;
+
+    output << "<Mapple Viewer State> - Saved on " << string::current_time() << std::endl << std::endl;
+
+    output << "<color>" << std::endl;
+    output << "\t backGroundColor: " << backGroundColor() << std::endl;
+    output << "</color>" << std::endl << std::endl;
+
+    output << "<windowState>" << std::endl;
+    output << "\t state: " << window()->windowState() << std::endl;
+    if (window()->windowState() == Qt::WindowNoState) {
+        output << "\t size: " << window()->width() << " " << window()->height() << std::endl;
+        output << "\t position: " << window()->pos().x() << " " << window()->pos().y() << std::endl;
+    }
+    output << "</windowState>" << std::endl << std::endl;
+
+    output << "<camera>" << std::endl;
+    switch (camera()->type()) {
+        case Camera::PERSPECTIVE: output << "\t type: PERSPECTIVE" << std::endl; break;
+        case Camera::ORTHOGRAPHIC: output << "\t type: ORTHOGRAPHIC" << std::endl; break;
+    }
+    output << "\t zClippingCoefficient: " << camera()->z_clipping_coefficient() << std::endl;
+    output << "\t zNearCoefficient: " << camera()->z_near_coefficient() << std::endl;
+    output << "\t sceneRadius: " << camera()->scene_radius() << std::endl;
+    output << "\t fieldOfView: " << camera()->field_of_view() << std::endl;
+    output << "\t sceneCenter: " << camera()->scene_center() << std::endl;
+    output << "\t position: " << camera()->frame()->position() << std::endl;
+    output << "\t orientation: " << camera()->frame()->orientation() << std::endl;
+    output << "\t wheelSens: " << camera()->frame()->wheel_sensitivity() << std::endl;
+    output << "\t rotSens: " << camera()->frame()->rotation_sensitivity() << std::endl;
+    output << "\t zoomSens: " << camera()->frame()->zoom_sensitivity() << std::endl;
+    output << "\t transSens: " << camera()->frame()->translation_sensitivity() << std::endl;
+    output << "\t zooms_on_pivot_point: " << camera()->frame()->zooms_on_pivot_point() << std::endl;
+    output << "\t pivot_point: " << camera()->frame()->pivot_point() << std::endl;
+    output << "</camera>" << std::endl << std::endl;
+    output << "</Mapple Viewer State>";
+}
+
+
+void PaintCanvas::restoreState(std::istream &input) {
+    if (input.fail())
+        return;
+
+    easy3d::disconnect_all(&camera_->frame_modified);
+    std::string dummy;
+    io::LineInputStream in(input);
+    while (!input.eof()) {
+        in.get_line();
+        if (in.current_line()[0] != '<') {
+            std::string keyword;
+            in >> keyword;
+            if (!in.fail()) {
+                if (keyword.find("backGroundColor") != std::string::npos ||
+                    keyword.find("background") != std::string::npos) {
+                    vec3 bc;
+                    in >> bc;
+                    if (bc.x > 1.0f || bc.y > 1.0f || bc.z > 1.0f)
+                        bc /= 255.0f;
+                    setBackgroundColor(vec4(bc, 1.0f));
+                } else if (keyword.find("state") != std::string::npos) {
+                    int state = Qt::WindowNoState;
+                    in >> state;
+                    window()->setWindowState(Qt::WindowState(state));
+                    if (Qt::WindowState(state) == Qt::WindowNoState) {
+                        int w = 0, h = 0, x = 0, y = 0;
+                        in.get_line();
+                        if (in >> dummy >> w >> h && w > 0 && h > 0)
+                            window()->resize(w, h);
+                        in.get_line();
+                        if (in >> dummy >> x >> y)
+                            window()->move(QPoint(x, y));
+                        camera()->set_screen_width_and_height(this->width(), this->height());
+                    }
+                } else if (keyword.find("type") != std::string::npos) {
+                    std::string t;
+                    in >> t;
+                    if (t == "PERSPECTIVE")
+                        camera()->set_type(Camera::PERSPECTIVE);
+                    else if (t == "ORTHOGRAPHIC")
+                        camera()->set_type(Camera::ORTHOGRAPHIC);
+                } else if (keyword.find("zClippingCoefficient") != std::string::npos) {
+                    float v = 0;
+                    in >> v;
+                    camera()->set_z_clipping_coefficient(v);
+                } else if (keyword.find("zNearCoefficient") != std::string::npos) {
+                    float v = 0;
+                    in >> v;
+                    camera()->set_z_near_coefficient(v);
+                } else if (keyword.find("sceneRadius") != std::string::npos) {
+                    float v = 0;
+                    in >> v;
+                    camera()->set_scene_radius(v);
+                } else if (keyword.find("fieldOfView") != std::string::npos) {
+                    float v = 0;
+                    in >> v;
+                    camera()->set_field_of_view(v);
+                } else if (keyword.find("sceneCenter") != std::string::npos) {
+                    vec3 p;
+                    in >> p;
+                    camera()->set_scene_center(p);
+                } else if (keyword.find("position") != std::string::npos) {
+                    vec3 p;
+                    in >> p;
+                    camera()->set_position(p);
+                } else if (keyword.find("orientation") != std::string::npos) {
+                    quat q;
+                    in >> q;
+                    camera()->set_orientation(q);
+                } else if (keyword.find("wheelSens") != std::string::npos) {
+                    float v = 0;
+                    in >> v;
+                    camera()->frame()->set_wheel_sensitivity(v);
+                } else if (keyword.find("rotSens") != std::string::npos) {
+                    float v = 0;
+                    in >> v;
+                    camera()->frame()->set_rotation_sensitivity(v);
+                } else if (keyword.find("zoomSens") != std::string::npos) {
+                    float v = 0;
+                    in >> v;
+                    camera()->frame()->set_zoom_sensitivity(v);
+                } else if (keyword.find("transSens") != std::string::npos) {
+                    float v = 0;
+                    in >> v;
+                    camera()->frame()->set_translation_sensitivity(v);
+                } else if (keyword.find("zooms_on_pivot_point") != std::string::npos) {
+                    bool v = false;
+                    in >> v;
+                    camera()->frame()->set_zooms_on_pivot_point(v);
+                } else if (keyword.find("pivot_point") != std::string::npos) {
+                    vec3 p;
+                    in >> p;
+                    camera()->set_pivot_point(p);
+                } else {
+                    dummy = keyword.substr(0, keyword.find(':'));
+                    LOG(WARNING) << "view property '" << dummy
+                                 << "' is ignored (not recognized by this version of Mapple)";
+                }
+            }
+        }
+    }
+
+    easy3d::connect(&camera_->frame_modified, this, static_cast<void (PaintCanvas::*)(void)>(&PaintCanvas::update));
+    update();
 }
 
 

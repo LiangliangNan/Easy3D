@@ -270,9 +270,19 @@ std::vector<graphics::DrawCommand> MultiViewer::draw_commands(const Camera &cam,
     std::vector<graphics::DrawCommand> result;
     std::vector<DrawSource> ignored;
     auto &mapped = sources ? *sources : ignored;
+    const bool tiled = snapshot_active_ && overlay_tile_.z > 0 && overlay_tile_.w > 0;
+    const ivec2 output_size = tiled ? snapshot_output_size() : ivec2(width, height);
+    if (output_size.x <= 0 || output_size.y <= 0)
+        throw std::runtime_error("multi-view snapshot has empty output dimensions");
+    const auto append = [&](graphics::DrawCommand command, ivec4 viewport) {
+        if (tiled && !Viewer::remap_command_to_tile(command, viewport, overlay_tile_))
+            return;
+        command.viewport = tiled ? command.viewport : viewport;
+        result.push_back(std::move(command));
+    };
     for (int r = 0; r < num_rows_; ++r)
         for (int c = 0; c < num_cols_; ++c) {
-            const ivec4 vp = cell_bounds(r, c, num_rows_, num_cols_, width, height);
+            const ivec4 vp = cell_bounds(r, c, num_rows_, num_cols_, output_size.x, output_size.y);
             if (vp.z <= 0 || vp.w <= 0)
                 continue;
             // Logical cell bounds keep impostor sizing DPI-independent; the target
@@ -309,22 +319,23 @@ std::vector<graphics::DrawCommand> MultiViewer::draw_commands(const Camera &cam,
                             models_.size() + static_cast<std::size_t>(std::find(drawables_.begin(), drawables_.end(),
                                                                                source.drawable) - drawables_.begin()));
                 }
-                command.viewport = vp;
-                result.push_back(std::move(command));
+                append(std::move(command), vp);
             }
         }
 
     if (division_visible_) {
-        if (division_commands_.empty() || division_width_ != width || division_height_ != height) {
-            const auto points = division_lines(num_rows_, num_cols_, width, height);
+        if (division_commands_.empty() || division_width_ != output_size.x || division_height_ != output_size.y) {
+            const auto points = division_lines(num_rows_, num_cols_, output_size.x, output_size.y);
             division_commands_.clear();
             if (!points.empty())
                 division_commands_.push_back(graphics::shape::draw_lines_2d(
-                    points, vec4(0, 0, 0, 1), width, height, division_line_width(width, Viewer::width())));
-            division_width_ = width;
-            division_height_ = height;
+                    points, vec4(0, 0, 0, 1), output_size.x, output_size.y,
+                    division_line_width(output_size.x, Viewer::width())));
+            division_width_ = output_size.x;
+            division_height_ = output_size.y;
         }
-        result.insert(result.end(), division_commands_.begin(), division_commands_.end());
+        for (auto command : division_commands_)
+            append(std::move(command), ivec4(0, 0, output_size.x, output_size.y));
     }
     return result;
 }
@@ -354,6 +365,9 @@ bool MultiViewer::snapshot() const {
 }
 
 bool MultiViewer::snapshot(const std::string &file, float scale, int count, int bg, bool expand) const {
+#ifndef EASY3D_HAS_VULKAN
+    detail::OpenGLContextScope context_guard(window_);
+#endif
     // Cell partitioning multiplies a target dimension by a row/column index, so the
     // target must stay inside int with the layout factor included.
     const int max_target_width = std::numeric_limits<int>::max() / num_cols_;
@@ -392,6 +406,29 @@ bool MultiViewer::snapshot(const std::string &file, float scale, int count, int 
         const mat4 projection = camera()->type() == Camera::PERSPECTIVE
                                     ? transform::frustum(-x, x, -y, y, float(z_near), float(z_far))
                                     : transform::ortho(-x, x, -y, y, float(z_near), float(z_far));
+        constexpr int max_tile_size = 8192;
+        // Depth-effects sample neighboring pixels, so each target includes a halo
+        // that is cropped away after rendering.
+        const RenderSettings settings = presentation_render_settings();
+        int halo = settings.eye_dome_lighting ? 4 : 0;
+        if (settings.ambient_occlusion.enabled) {
+            const float scene_radius = std::max(camera()->scene_radius(), 1e-6f);
+            const float radius = std::max(scene_radius * settings.ambient_occlusion.radius_ratio, 1e-4f);
+            float pixel_radius = 0;
+            if (camera()->type() == Camera::PERSPECTIVE) {
+                const float distance = (camera()->position() - camera()->scene_center()).norm();
+                const float nearest = std::max(distance - scene_radius, camera()->z_near());
+                pixel_radius = radius * float(h / num_rows_) * std::abs(projection(1, 1)) /
+                               (2.0f * nearest);
+            } else
+                pixel_radius = radius * float(h / num_rows_) * std::abs(projection(1, 1)) * 0.5f;
+            halo = std::max(halo, int(std::ceil(pixel_radius)) + 4);
+        }
+        if (halo * 2 >= max_tile_size)
+            throw std::runtime_error("screen-space effect radius exceeds the portable snapshot tile capacity");
+        const int tile_w = std::min(w, max_tile_size - 2 * halo);
+        const int tile_h = std::min(h, max_tile_size - 2 * halo);
+        std::vector<unsigned char> rgba(size_t(w) * size_t(h) * 4, 0);
 
         struct SnapshotScope {
             MultiViewer *viewer;
@@ -403,10 +440,30 @@ bool MultiViewer::snapshot(const std::string &file, float scale, int count, int 
             }
         } scope{self, snapshot_active_, overlay_tile_};
         self->snapshot_active_ = true;
+        const int columns = (w + tile_w - 1) / tile_w, rows = (h + tile_h - 1) / tile_h;
+        for (int row = 0; row < rows; ++row) {
+            for (int col = 0; col < columns; ++col) {
+                const int tile_x = col * tile_w, tile_y = row * tile_h;
+                const int tw = std::min(tile_w, w - tile_x), th = std::min(tile_h, h - tile_y);
+                const int target_x = std::max(0, tile_x - halo), target_y = std::max(0, tile_y - halo);
+                const int target_right = std::min(w, tile_x + tw + halo);
+                const int target_bottom = std::min(h, tile_y + th + halo);
+                const int target_w = target_right - target_x, target_h = target_bottom - target_y;
+                overlay_tile_ = ivec4(target_x, target_y, target_w, target_h);
+                const auto frame = render_snapshot_frame(w, h, projection, background, unsigned(count));
+                if (frame.rgba.size() != size_t(target_w) * size_t(target_h) * 4)
+                    throw std::runtime_error("multi-view snapshot tile did not match the requested size");
+                const int crop_x = tile_x - target_x, crop_y = tile_y - target_y;
+                for (int y = 0; y < th; ++y) {
+                    const unsigned char *src = frame.rgba.data() +
+                                               size_t(crop_y + y) * size_t(target_w) * 4 + size_t(crop_x) * 4;
+                    unsigned char *dst = rgba.data() + size_t(tile_y + y) * size_t(w) * 4 + size_t(tile_x) * 4;
+                    std::copy(src, src + size_t(tw) * 4, dst);
+                }
+            }
+        }
         overlay_tile_ = ivec4(0);
-        const auto frame = render_snapshot_frame(w, h, projection, background, unsigned(count));
 
-        auto rgba = frame.rgba;
         if (bg == 2) {
             for (size_t i = 0; i < rgba.size(); i += 4) {
                 const unsigned alpha = rgba[i + 3];

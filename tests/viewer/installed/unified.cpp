@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Ordinary consumer: no backend-specific classes, SDK headers or conditionals.
+// Ordinary consumer: no backend-specific classes or SDK headers. The conditionals
+// only verify that the installed package exports the configured backend.
 #include <easy3d/viewer/viewer.h>
 #include <easy3d/core/surface_mesh.h>
 #include <easy3d/renderer/renderer.h>

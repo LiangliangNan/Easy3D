@@ -349,6 +349,8 @@ PYBIND11_MODULE(PyEasy3D_NAME, root_module) {
     // bind_easy3d_renderer_frustum(m);
     // bind_easy3d_renderer_manipulated_frame(m);
     // bind_easy3d_renderer_opengl_error(m);
+    // bind_easy3d_renderer_shape(m);
+    // bind_easy3d_renderer_texture_manager(m);
     // bind_easy3d_renderer_transform(m);
 
     // bind_3rd_party_easyloggingpp_easylogging(m);
