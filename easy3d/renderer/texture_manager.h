@@ -40,14 +40,13 @@ namespace easy3d {
     class Texture;
 
     /**
-     * \brief Caching CPU image data and optional OpenGL texture realizations.
+     * \brief Caching CPU image data and sampler settings.
      *
      * \class TextureManager easy3d/renderer/texture_manager.h
      *
      * \details A texture can be shared by multiple models, so it is wise to have a single instance of a texture.
      * TextureManager manages the texture creation and memories. It ensures no duplication.
-     *
-     * \note Make sure to call terminate() to destroy existing textures before the OpenGL context is deleted.
+     * GPU realization is owned by the rendering backend.
      *
      * \details Wrap/filter choices have separate cache entries.
      */
@@ -57,7 +56,7 @@ namespace easy3d {
          * \brief Request a cached 1x1 white texture for inactive surface samplers.
          * \details Some drivers validate samplers even when their shader branches
          * are disabled. The texture is released by terminate(), like other cached textures.
-         * \return The texture, or nullptr if allocation fails. Requires a current context in OpenGL builds.
+         * \return The texture, or nullptr if allocation fails.
          */
         static Texture* request_white();
 
@@ -122,7 +121,7 @@ namespace easy3d {
 
         /**
          * \brief Destroy all textures and release their memory.
-         * \note Call only when all consumers have finished, with a current context for any OpenGL textures.
+         * \note Call only when all consumers have finished.
          */
         static void terminate();
 

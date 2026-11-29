@@ -33,14 +33,10 @@
 #include <stdexcept>
 
 namespace easy3d {
-Texture::Texture() : id_(0), wrap_mode_(CLAMP_TO_EDGE), filter_mode_(LINEAR) {
+Texture::Texture() : wrap_mode_(CLAMP_TO_EDGE), filter_mode_(LINEAR) {
     sizes_[0] = sizes_[1] = sizes_[2] = 0;
 }
-Texture::~Texture() {
-#ifndef EASY3D_HAS_VULKAN
-    if (id_) opengl_destroy();
-#endif
-}
+Texture::~Texture() = default;
 Texture* Texture::create(const std::vector<unsigned char>& data, int width, int height, int comp,
                          WrapMode wrap, FilterMode filter) {
     if (width <= 0 || height <= 0 || comp < 1 || comp > 4 ||
@@ -59,9 +55,6 @@ Texture* Texture::create(const std::vector<unsigned char>& data, int width, int 
     texture->pixels_ = pixels;
     texture->sizes_[0] = width; texture->sizes_[1] = height; texture->sizes_[2] = comp;
     texture->wrap_mode_ = wrap; texture->filter_mode_ = filter;
-#ifndef EASY3D_HAS_VULKAN
-    if (!texture->opengl_upload()) return nullptr;
-#endif
     return texture.release();
 }
 Texture* Texture::create(const std::string& file, WrapMode wrap, FilterMode filter) {

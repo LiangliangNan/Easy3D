@@ -38,9 +38,10 @@
 namespace easy3d {
 
     /**
-     * \brief Immutable image data with an optional OpenGL realization.
+     * \brief Immutable CPU image data with sampler settings.
      * \class Texture easy3d/renderer/texture.h
-     * \details currently only TEXTURE_2D is supported
+     * \details Currently only TEXTURE_2D sampling is described. GPU realization
+     * belongs to the rendering backend.
      */
     class Texture {
     public:
@@ -82,9 +83,9 @@ namespace easy3d {
 
         /**
          * \brief CPU-side immutable pixel snapshot.
-         * \details Input row zero is the bottom row. Vulkan retains this image
-         * data; OpenGL also uploads a texture and therefore requires a current
-         * context when the texture is created.
+         * \details Input row zero is the bottom row. Creation and destruction
+         * do not require an OpenGL context; the backend realizes the image when
+         * it is first used for rendering.
          */
         struct PixelData {
             int width; ///< Image width in pixels.
@@ -136,7 +137,6 @@ namespace easy3d {
 
     private:
         std::shared_ptr<const PixelData> pixels_;
-        unsigned int id_;
         int sizes_[3];
 
         std::string name_;
@@ -148,12 +148,6 @@ namespace easy3d {
          * \brief Private constructor to enforce the use of the create() function.
          */
         Texture();
-        bool opengl_upload();
-        void opengl_destroy();
-        unsigned int opengl_id() const { return id_; }
-
-        // Native OpenGL state is private to the backend and its shader adapter.
-        friend class ShaderProgram;
 
         //copying disabled
         Texture(const Texture &);

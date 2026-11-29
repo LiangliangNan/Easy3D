@@ -47,7 +47,10 @@ See [sections 8.27–8.29](Vulkan-OpenGL-unification.md#827-300-removal-preview-
 The latest follow-up reduced the first OpenGL Mapple transparency stall and corrected recording
 presentation and tiled AO/shadow behavior. That stall remained because ID/depth query passes still
 requested sorted transparency; the follow-up correction now skips per-triangle expansion for those
-queries while leaving color-sorted presentation unchanged.
+queries while leaving color-sorted presentation unchanged. The Milestone 6 resource audit also made
+public `Texture`/`TextureManager` state CPU-only, removed the unused native shader fallback, and
+excluded nine unreferenced private OpenGL helper files from the build while retaining all resources
+used by `OpenGLDevice` and its overlay renderer. See section 8.30 of the unification report.
 
 **Constructor simplification (2026-11-27):** all three rendering hosts now take
 `easy3d::DeviceOptions` directly, with backend-specific fields selected by the build. The

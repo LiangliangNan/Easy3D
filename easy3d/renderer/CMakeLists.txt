@@ -77,23 +77,14 @@ list(APPEND renderer_sources
         backends/opengl/opengl.h
         backends/opengl/opengl_error.h
         backends/opengl/opengl_util.h
-        backends/opengl/opengl_timer.h
-        backends/opengl/read_pixel.h
-        backends/opengl/shader_manager.h
         backends/opengl/shader_program.h
-        backends/opengl/vertex_array_object.h
         backends/opengl/overlay_renderer.cpp
         backends/opengl/render_device.cpp
         backends/opengl/framebuffer_object.cpp
         backends/opengl/opengl.cpp
         backends/opengl/opengl_error.cpp
         backends/opengl/opengl_util.cpp
-        backends/opengl/opengl_timer.cpp
-        backends/opengl/read_pixel.cpp
-        backends/opengl/shader_manager.cpp
         backends/opengl/shader_program.cpp
-        backends/opengl/texture.cpp
-        backends/opengl/vertex_array_object.cpp
 )
 
 

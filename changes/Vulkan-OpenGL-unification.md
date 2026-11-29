@@ -2266,3 +2266,42 @@ that test passed immediately in isolation, and the complete serial Vulkan rerun 
 214.22 seconds. The maintainer confirmed in a live Mapple session that bunny transparency now allows
 smooth pan/orbit. Python AST parsing, local Markdown link/anchor checks, deleted-API scans, and scoped
 `git diff --check` also passed.
+
+### 8.30 Milestone 6 private OpenGL resource cleanup
+
+Audit date: 2026-11-29. The remaining OpenGL resource plumbing was checked against
+actual callers and ownership rather than removed by class name. The audit retained:
+
+- `FramebufferObject`, `ShaderProgram`, shader assets, VAOs/VBOs/IBOs, and textures owned by
+  `OpenGLDevice` for scene, picking, effect, transparency, and presentation targets;
+- the private `opengl::OverlayRenderer` resources used for specialized overlay passes;
+- raw VAO/VBO operations inside `render_device.cpp`, which implement the device's own geometry
+  realization and do not depend on the unused legacy helper classes.
+
+**CPU-only public textures.** `Texture` previously allocated a native OpenGL texture eagerly,
+although the shared device realizes textures from `Texture::pixels()` when rendering. Its only
+native-ID consumer was a `ShaderProgram::bind()` fallback with no live Easy3D caller. The unused
+native ID, upload/destroy functions, and fallback are removed. `Texture` and `TextureManager`
+now contain only CPU image/sampler state, and their creation/destruction no longer require an
+OpenGL context. The public 3.0-preview class layout changes accordingly; no rendering behavior or
+public method signature changes. `texture_gl_test.cpp` now verifies the context-free contract
+without constructing a Viewer.
+
+**Unused private helper units.** `shader_manager.{h,cpp}`, `vertex_array_object.{h,cpp}`,
+`opengl_timer.{h,cpp}`, and `read_pixel.{h,cpp}` have no live callers and are not installed.
+Together with the obsolete `backends/opengl/texture.cpp`, they are excluded from the renderer
+build. Automated deletion was blocked twice by the tool permission classifier, so these nine
+files remain on disk; this is a build/API cleanup, not a claim that the files were deleted.
+
+The duplicate corner-axis/HUD assembly identified in the tracker is separate from resource
+ownership and remains a Milestone 7 consolidation opportunity. Required OpenGL shaders remain
+private backend implementation assets and are not candidates for blanket deletion.
+
+**Validation.** Both approved all-target builds passed. Focused regressions passed 6/6 on OpenGL
+(`opengl.render`, `opengl.transparency`, `opengl.query`, `opengl.texture`,
+`opengl.renderdevice`, and `opengl.offscreenqueries`) in 7.70 seconds and 5/5 on Vulkan
+(`vulkan.transparency`, `vulkan.render`, `vulkan.query`, `vulkan.texture`, and
+`vulkan.offscreenqueries`) in 6.32 seconds. The complete serial OpenGL suite passed 126/126 in
+161.78 seconds. The complete serial Vulkan suite passed 155/155 in 277.76 seconds. Reference scans
+found no live users of the removed native texture methods or excluded helper classes outside those
+excluded files themselves, and `git diff --check` passed.
