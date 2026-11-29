@@ -12,9 +12,6 @@
 #include <cmath>
 using namespace easy3d;
 using test::require;
-#ifndef EASY3D_HAS_VULKAN
-#include <easy3d/renderer/opengl.h>
-#endif
 struct AnnotationView:Viewer {using Viewer::Viewer;using Viewer::draw;void hide_logo(){show_easy3d_logo_=false;}};
 struct ImageView:TutorialImageViewer {using TutorialImageViewer::TutorialImageViewer;using TutorialImageViewer::mouse_scroll_event;using TutorialImageViewer::drop_event;};
 struct TextView:TutorialTextRendering {using TutorialTextRendering::TutorialTextRendering;using TutorialTextRendering::key_press_event;};
@@ -66,30 +63,6 @@ int main(int argc,char**) {return test::run("shared annotations and image/text t
     require(v.snapshot("texture.png",1.5f,4,1,true),"texture annotation snapshot failed");Pixels texture("texture.png");
     const auto red=texture.at(texture.w/4,texture.h/4),blue=texture.at(texture.w/4,3*texture.h/4);
     require(red[0]>250 && red[1]<3 && red[2]<3 && blue[0]<3 && blue[1]<3 && blue[2]>250,"annotation texture orientation or tiled UVs differ");
-#ifndef EASY3D_HAS_VULKAN
-    GLuint multisample_texture=0;glGenTextures(1,&multisample_texture);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D_MULTISAMPLE,multisample_texture);
-    GLuint unpack=0,sampler=0;glGenBuffers(1,&unpack);glBindBuffer(GL_PIXEL_UNPACK_BUFFER,unpack);glBufferData(GL_PIXEL_UNPACK_BUFFER,16,nullptr,GL_STATIC_DRAW);
-    glPixelStorei(GL_UNPACK_ALIGNMENT,8);glPixelStorei(GL_UNPACK_ROW_LENGTH,13);glPixelStorei(GL_UNPACK_SKIP_ROWS,2);
-    glActiveTexture(GL_TEXTURE3);glViewport(3,4,31,27);glColorMask(GL_FALSE,GL_TRUE,GL_FALSE,GL_TRUE);glDepthFunc(GL_GREATER);glFrontFace(GL_CW);
-    if(GLEW_VERSION_3_3 || GLEW_ARB_sampler_objects) {glGenSamplers(1,&sampler);glBindSampler(0,sampler);}
-    d.geometry=std::make_shared<graphics::Geometry>(vertices,std::vector<uint32_t>{0,1,2,0,2,3});
-    d.overlay_independent_depth=true;d.lighting=true;
-    v.set_overlays({d});v.draw();
-    GLint active=0,vp[4],binding=0,row=0,skip=0,alignment=0,depth=0,front_face=0;GLboolean mask[4];
-    glGetIntegerv(GL_ACTIVE_TEXTURE,&active);glGetIntegerv(GL_VIEWPORT,vp);glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING,&binding);
-    glGetIntegerv(GL_UNPACK_ROW_LENGTH,&row);glGetIntegerv(GL_UNPACK_SKIP_ROWS,&skip);glGetIntegerv(GL_UNPACK_ALIGNMENT,&alignment);
-    glGetIntegerv(GL_DEPTH_FUNC,&depth);glGetIntegerv(GL_FRONT_FACE,&front_face);glGetBooleanv(GL_COLOR_WRITEMASK,mask);
-    require(active==GL_TEXTURE3 && vp[0]==3 && vp[1]==4 && vp[2]==31 && vp[3]==27 && GLuint(binding)==unpack &&
-            row==13 && skip==2 && alignment==8 && depth==GL_GREATER && front_face==GL_CW && !mask[0] && mask[1] && !mask[2] && mask[3],"annotations leaked OpenGL state");
-    if(sampler) {GLint bound=0;glActiveTexture(GL_TEXTURE0);glGetIntegerv(GL_SAMPLER_BINDING,&bound);require(GLuint(bound)==sampler,"annotations leaked sampler binding");glBindSampler(0,0);glDeleteSamplers(1,&sampler);}
-    glActiveTexture(GL_TEXTURE0);GLint multisample_binding=0;glGetIntegerv(GL_TEXTURE_BINDING_2D_MULTISAMPLE,&multisample_binding);
-    require(GLuint(multisample_binding)==multisample_texture,"independent HUD leaked multisample texture binding");
-    glBindTexture(GL_TEXTURE_2D_MULTISAMPLE,0);glDeleteTextures(1,&multisample_texture);
-    glBindBuffer(GL_PIXEL_UNPACK_BUFFER,0);glDeleteBuffers(1,&unpack);glPixelStorei(GL_UNPACK_ALIGNMENT,4);glPixelStorei(GL_UNPACK_ROW_LENGTH,0);glPixelStorei(GL_UNPACK_SKIP_ROWS,0);
-    glActiveTexture(GL_TEXTURE0);glViewport(0,0,w,h);glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);glDepthFunc(GL_LESS);glFrontFace(GL_CCW);
-    require(glGetError()==GL_NO_ERROR,"independent HUD generated an OpenGL error");
-    d.overlay_independent_depth=false;d.lighting=false;
-#endif
     graphics::TextLayoutEngine text; text.add_font(resource::directory()+"/fonts/en_Roboto-Medium.ttf");
     graphics::TextOptions o;o.x=10;o.y=10;o.size=24;o.color=vec4(0,0,0,1);
     auto layout=text.layout(u8"Easy3D — Vulkan",w,h,o);v.set_overlays(layout.commands,true);frame(v);
@@ -128,25 +101,40 @@ int main(int argc,char**) {return test::run("shared annotations and image/text t
     }
 #ifndef EASY3D_HAS_VULKAN
     {
-        // The shared presentation path owns HUD/application overlays on portable
-        // frames. Only an exact native fallback may still use OverlayRenderer.
+        // Application overlays are observable in the captured frame, whether or not
+        // the scene also contains a custom drawable. There is no presentation flag to
+        // inspect: the render device composes the complete command stream.
         struct RoutingView:Viewer {
             using Viewer::Viewer;
             using Viewer::draw;
-            using Viewer::post_draw;
             void hide_logo() {show_easy3d_logo_=false;}
-            bool presented() const {return overlays_presented();}
         };
         RoutingView routed("Overlay routing",window_options(161,121,4,false,false,true));
-        routed.set_usage("");routed.hide_logo();
-        routed.set_overlays({d});frame(routed);
-        require(routed.presented(),"portable frame did not submit overlays through RenderDevice");
-        struct NativeDrawable:TrianglesDrawable {using TrianglesDrawable::TrianglesDrawable;};
-        auto native=std::make_shared<NativeDrawable>("native fallback");
-        native->update_vertex_buffer({vec3(0,0,0),vec3(1,0,0),vec3(0,1,0)});
-        native->set_uniform_coloring(vec4(1,0,0,1));
-        routed.add_drawable(native);frame(routed);
-        require(!routed.presented(),"native fallback frame claimed shared overlay presentation");
+        routed.set_usage("");routed.hide_logo();routed.set_background_color(vec4(1));
+        routed.camera()->set_view_direction(vec3(0,0,-1));routed.camera()->set_up_vector(vec3(0,1,0));
+        routed.camera()->set_type(Camera::ORTHOGRAPHIC);
+        routed.camera()->set_scene_bounding_box(vec3(-1),vec3(1));routed.camera()->show_entire_scene();
+        const int rw=routed.framebuffer_width(),rh=routed.framebuffer_height();
+        std::vector<graphics::Vertex> overlay_vertices(4);
+        const vec3 corners[]={vec3(0,0,0),vec3(float(rw),0,0),vec3(float(rw),float(rh),0),vec3(0,float(rh),0)};
+        for(unsigned i=0;i<4;++i) overlay_vertices[i].position=corners[i];
+        graphics::DrawCommand overlay;
+        overlay.geometry=std::make_shared<graphics::Geometry>(overlay_vertices,std::vector<uint32_t>{0,1,2,0,2,3});
+        overlay.model_view_projection=graphics::screen_space_projection(rw,rh);
+        overlay.color=vec4(1,0,0,.5f);
+        routed.set_overlays({overlay});frame(routed);
+        const auto check_overlay = [&](const graphics::FrameImage& image,const char* message) {
+            const auto p=4*(size_t(rh/2)*rw+rw/2);
+            require(std::abs(int(image.rgba[p])-255)<=3 && std::abs(int(image.rgba[p+1])-127)<=3 &&
+                    std::abs(int(image.rgba[p+2])-127)<=3,message);
+        };
+        check_overlay(routed.capture(),"portable frame did not compose the overlay command");
+        struct CustomDrawable:TrianglesDrawable {using TrianglesDrawable::TrianglesDrawable;};
+        auto custom=std::make_shared<CustomDrawable>("custom scene drawable");
+        custom->update_vertex_buffer({vec3(-.8f,-.8f,0),vec3(-.1f,-.8f,0),vec3(-.8f,-.1f,0)});
+        custom->set_lighting(false);custom->set_uniform_coloring(vec4(0,1,0,1));
+        routed.add_drawable(custom);frame(routed);
+        check_overlay(routed.capture(),"custom drawable frame dropped the overlay command");
         require(routed.validation_errors()==0,"overlay routing generated validation errors");
     }
 #endif

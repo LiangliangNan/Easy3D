@@ -25,8 +25,8 @@
  \endcond */
 
 #include "overlay_renderer.h"
-#include <easy3d/renderer/opengl.h>
-#include <easy3d/renderer/shader_program.h>
+#include <easy3d/renderer/backends/opengl/opengl.h>
+#include <easy3d/renderer/backends/opengl/shader_program.h>
 #include <stdexcept>
 #include <cstddef>
 #include <cmath>

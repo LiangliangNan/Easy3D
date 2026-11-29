@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <easy3d/renderer/render_device.h>
+#include "test_options.h"
 #include <iostream>
 #include <algorithm>
 #include <limits>
@@ -14,7 +15,7 @@ int main(int argc,char**) {
         bool bad_source=false;
         try { PointData invalid({vec3(0)},{32},32); } catch(const std::invalid_argument&) { bad_source=true; }
         require(bad_source,"out-of-range source bit index accepted");
-        auto device=create_vulkan_device(validation, validation);
+        auto device=test_device(validation);
         PointSelectionRequest r; r.width=r.height=1000;
         r.polygon={{100,100},{900,100},{900,300},{300,300},{300,900},{100,900}};
         const unsigned count=100003;
@@ -52,7 +53,7 @@ int main(int argc,char**) {
         auto geometry=std::make_shared<Geometry>(v,std::vector<uint32_t>{2,0,2},Topology::points);
         DrawCommand draw; draw.geometry=geometry; draw.point_size=9;
         const auto before=device->point_upload_count();
-        auto image=device->render(100,100,{draw});
+        auto image=device->render(100, 100, {draw}, frame_options());
         PointSelectionRequest shared; shared.points=geometry->point_data(); shared.width=shared.height=100;
         shared.polygon={{0,0},{100,0},{100,100},{0,100}};
         require(device->select_points(shared)[0]==5,"indexed point source mapping was lost");
@@ -60,9 +61,9 @@ int main(int argc,char**) {
         v[0].color=vec4(1,0,0,1); v[2].color=vec4(0,1,0,1);
         draw.geometry=std::make_shared<Geometry>(v,std::vector<uint32_t>{2,0,2},Topology::points,
                                                std::vector<uint32_t>{},geometry->point_data());
-        require(device->render(100,100,{draw}).rgba!=image.rgba,"split point attribute colors did not update");
+        require(device->render(100, 100, {draw}, frame_options()).rgba!=image.rgba,"split point attribute colors did not update");
         draw.clipping_planes={vec4(1,0,0,0)};
-        device->render(100,100,{draw});
+        device->render(100, 100, {draw}, frame_options());
         require(device->point_upload_count()==before+1,"color/clipping changes re-uploaded point positions");
         // A selection-first resource is also reused by subsequent rendering.
         auto sparse=std::make_shared<PointData>(std::vector<vec3>{vec3(-.5f,0,0),vec3(.5f,0,0)},
@@ -74,7 +75,7 @@ int main(int argc,char**) {
         std::vector<Vertex> sparse_vertices{v[0],v[2]};
         draw.geometry=std::make_shared<Geometry>(sparse_vertices,std::vector<uint32_t>{},Topology::points,
                                                std::vector<uint32_t>{},sparse);
-        draw.clipping_planes.clear(); device->render(100,100,{draw});
+        draw.clipping_planes.clear(); device->render(100, 100, {draw}, frame_options());
         require(device->point_upload_count()==sparse_before+1,"rendering duplicated a selection-first point resource");
         // Every invocation targets a bit in the same small set of words.
         PointSelectionRequest all; all.width=all.height=100;
@@ -115,10 +116,10 @@ int main(int argc,char**) {
         try { device->select_points(all); } catch(const std::invalid_argument&) { rejected=true; }
         require(rejected,"nonfinite polygon accepted");
         // Dispatches do not invalidate render targets, readback or another device.
-        const auto baseline=device->render(31,27,{});
+        const auto baseline=device->render(31, 27, {}, frame_options());
         device->select_points(r);
-        require(device->render(31,27,{}).rgba==baseline.rgba,"compute changed rendering state");
-        auto second=create_vulkan_device(validation, validation);
+        require(device->render(31, 27, {}, frame_options()).rgba==baseline.rgba,"compute changed rendering state");
+        auto second=test_device(validation);
         require(second->select_points(r)==selected,"independent device selection mismatch");
         require(device->validation_errors()==0 && second->validation_errors()==0,"selection validation errors");
         std::cout << "PASS: shared vertex/SSBO point resources, single position uploads, indexed/source IDs, attribute/clipping reuse, GPU lasso atomics, validation and device isolation\n";

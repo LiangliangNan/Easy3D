@@ -41,10 +41,10 @@
  * This tutorial shows how to render a semi-transparent surface mesh so that all overlapping
  * layers remain visible and correctly composited. It renders a torus knot — a shape whose
  * tube overlaps itself many times from most viewpoints, which makes incorrect transparency
- * obvious. The custom viewer lets you cycle interactively between the techniques implemented
- * in Easy3D: Average Color Blending, Dual Depth Peeling, and Per Pixel Linked Lists OIT (plus
+ * obvious. The custom viewer lets you cycle interactively between the methods available through
+ * RenderSettings: Average Color Blending, Depth Peeling, and Per Pixel Linked Lists OIT (plus
  * a "disabled" mode for comparison). The entry point below loads the model and configures its
- * material; the technique switching lives in the TutorialTransparency class (shown after this
+ * material; the method switching lives in the TutorialTransparency class (shown after this
  * file).
  *
  * <b>The technique</b>
@@ -67,25 +67,24 @@
  * - Per-pixel linked lists (Yang et al. 2010): a build pass appends every transparent
  *   fragment to a per-pixel linked list in GPU memory using atomic operations; a resolve
  *   pass sorts each pixel's fragments by depth and composites them exactly. Perfect quality
- *   in one geometry pass, at the cost of large, scene-dependent GPU memory. Note this method
- *   needs OpenGL 4.3+ (unavailable on macOS's OpenGL 4.1; use the Vulkan backend or Dual
- *   Depth Peeling there).
+ *   in one geometry pass, at the cost of large, scene-dependent GPU memory. It is only offered
+ *   when the active rendering device advertises it; otherwise Depth Peeling is the portable
+ *   high-quality choice.
  *
  * <b>Easy3D API</b>
  *
- * - Viewer: the interactive viewer; subclass it and override draw() and key_press_event().
- * - Transparency: abstract base of the OIT effects. Unlike the shadow/AO effects, its
- *   interface is a single draw(surfaces) call that takes over rendering of the surfaces.
- * - AverageColorBlending, DualDepthPeeling, PerPixelLinkedListsOIT: the concrete techniques,
- *   all constructed with the viewer's Camera and interchangeable through the base pointer.
+ * - Viewer: the interactive viewer; subclass it, install RenderSettings in init(), and override
+ *   key_press_event() to control the effect by replacing those settings.
+ * - RenderSettings::transparency: the declarative settings. enabled must be true for the
+ *   explicit transparency pass; method selects average, peeling, or linked-list compositing.
  * - DrawableTriangles: set_opacity() controls the material alpha interactively;
  *   set_distinct_back_color(false) gives front and back faces the same color.
  *
  * <b>Running it</b>
  *
- * Press 'space' to cycle through the methods (disabled → Average Color Blending → Dual Depth
- * Peeling → Per Pixel Linked Lists); the active method is printed and shown in the usage
- * help. Press 'up'/'down' to increase/decrease the surface opacity. Rotate the torus knot and
+ * Press 'space' to cycle through the methods (disabled → Average Color Blending → Depth Peeling
+ * → Per Pixel Linked Lists); the active method is printed and shown in the usage help. Press
+ * 'up'/'down' to increase/decrease the surface opacity. Rotate the torus knot and
  * compare how each method handles the self-overlapping tube.
  *
  * \include{lineno} Tutorial_504_Transparency/main.cpp
@@ -94,7 +93,7 @@
  * The source file of the viewer class:
  * \include{lineno} Tutorial_504_Transparency/viewer.cpp
  *
- * \see Transparency, AverageColorBlending, DualDepthPeeling, PerPixelLinkedListsOIT, Viewer, DrawableTriangles
+ * \see RenderSettings, Viewer, DrawableTriangles
  */
 
 using namespace easy3d;

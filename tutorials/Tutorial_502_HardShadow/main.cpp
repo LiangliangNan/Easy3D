@@ -40,11 +40,11 @@
  *
  * This tutorial adds hard shadows to the standard Easy3D Viewer. It follows the same pattern
  * as the other rendering-effect tutorials (e.g. Tutorial_501_AmbientOcclusion): subclass Viewer,
- * own an effect object, and wrap the base-class scene draw() with the effect's begin()/end()
- * pair. The entry point below loads an indoor scene (room.obj), gives it a neutral gray material,
- * and runs the custom viewer; all shadow logic lives in the TutorialHardShadow class (shown
- * after this file). Compare with Tutorial_503_SoftShadow, which uses the same scene but produces
- * physically more plausible soft shadow edges.
+ * install a RenderSettings in init(), and replace those settings to control the effect. The
+ * entry point below loads an indoor scene (room.obj), gives it a neutral gray material, and runs
+ * the custom viewer; all shadow logic lives in the TutorialHardShadow class (shown after this
+ * file). Compare with Tutorial_503_SoftShadow, which uses the same scene but produces physically
+ * more plausible soft shadow edges.
  *
  * <b>The technique</b>
  *
@@ -57,19 +57,17 @@
  * the light than the recorded nearest depth, something blocks the light and the point lies in
  * shadow. Because the test is a single binary comparison per pixel, the resulting shadow edges
  * are razor sharp ("hard") and show aliasing at the shadow-map resolution — real light sources
- * have area and produce soft penumbras (see Tutorial_503_SoftShadow). Easy3D's Shadow class also
- * supports a virtual background plane, perpendicular to the light direction at the far plane
+ * have area and produce soft penumbras (see Tutorial_503_SoftShadow). Easy3D's shadow settings
+ * also support a virtual background plane, perpendicular to the light direction at the far plane
  * of the light frustum, that acts as an extra shadow receiver so the object casts a visible
  * ground shadow even when the model has no floor.
  *
  * <b>Easy3D API</b>
  *
- * - Viewer: the interactive viewer; subclass it and override draw() (to insert the effect) and
- *   key_press_event() (to control it).
- * - Shadow: the hard-shadow effect. begin(surfaces) registers the shadow-casting surfaces for
- *   the frame, end() finishes the registration; the shadow pass itself is applied to the scene
- *   render between the two calls. set_virtual_background_color() enables and colors the virtual
- *   receiver plane.
+ * - Viewer: the interactive viewer; subclass it, install RenderSettings in init(), and override
+ *   key_press_event() to control the effect by replacing those settings.
+ * - RenderSettings::shadow: the declarative shadow settings. softness 0 selects hard edges, and
+ *   virtual_background/virtual_background_color enable and color the virtual receiver plane.
  * - DrawableTriangles: the surface drawable; set_uniform_coloring() assigns a constant material
  *   color and set_smooth_shading(true) interpolates normals, so shadowing is easy to read.
  *
@@ -84,7 +82,7 @@
  * The source file of the viewer class:
  * \include{lineno} Tutorial_502_HardShadow/viewer.cpp
  *
- * \see Shadow, Viewer, DrawableTriangles, Tutorial_503_SoftShadow
+ * \see RenderSettings, Viewer, DrawableTriangles, Tutorial_503_SoftShadow
  */
 
 using namespace easy3d;

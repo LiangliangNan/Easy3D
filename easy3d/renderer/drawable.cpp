@@ -38,9 +38,6 @@
 #include <easy3d/util/logging.h>
 #include <easy3d/util/setting.h>
 #include <easy3d/util/stop_watch.h>
-#ifndef EASY3D_HAS_VULKAN
-#include <easy3d/renderer/opengl.h>
-#endif
 
 
 namespace easy3d {
@@ -70,60 +67,6 @@ namespace easy3d {
         return diameter * ratio * 0.5f;
     }
 
-#ifndef EASY3D_HAS_VULKAN
-    float Drawable::viewport_pixel_scale(const Camera& camera) {
-        GLint viewport[4];
-        glGetIntegerv(GL_VIEWPORT, viewport);
-        const int w = camera.screen_width();
-        return w > 0 ? float(viewport[2]) / float(w) : 1.0f;
-    }
-#endif
-
-    unsigned int Drawable::vertex_buffer() const {
-#ifdef EASY3D_HAS_VULKAN
-        return 0;
-#else
-        const_cast<Drawable*>(this)->opengl_realize_buffers();
-        return vertex_buffer_;
-#endif
-    }
-
-    unsigned int Drawable::color_buffer() const {
-#ifdef EASY3D_HAS_VULKAN
-        return 0;
-#else
-        const_cast<Drawable*>(this)->opengl_realize_buffers();
-        return color_buffer_;
-#endif
-    }
-
-    unsigned int Drawable::normal_buffer() const {
-#ifdef EASY3D_HAS_VULKAN
-        return 0;
-#else
-        const_cast<Drawable*>(this)->opengl_realize_buffers();
-        return normal_buffer_;
-#endif
-    }
-
-    unsigned int Drawable::texcoord_buffer() const {
-#ifdef EASY3D_HAS_VULKAN
-        return 0;
-#else
-        const_cast<Drawable*>(this)->opengl_realize_buffers();
-        return texcoord_buffer_;
-#endif
-    }
-
-    unsigned int Drawable::element_buffer() const {
-#ifdef EASY3D_HAS_VULKAN
-        return 0;
-#else
-        const_cast<Drawable*>(this)->opengl_realize_buffers();
-        return element_buffer_;
-#endif
-    }
-
     void Drawable::set_source_faces(const std::vector<int>& faces) {
         if (type() != DT_TRIANGLES)
             throw std::logic_error("face provenance requires triangle buffers");
@@ -149,10 +92,6 @@ namespace easy3d {
 
     const Drawable::BufferData& Drawable::buffer_data() const {
         return const_cast<Drawable *>(this)->cpu_buffers();
-    }
-
-    const Drawable::BufferData& Drawable::buffer_data() {
-        return cpu_buffers();
     }
 
     void Drawable::realize_buffers() {
@@ -214,9 +153,6 @@ namespace easy3d {
             }
             buffers_ready_ = true;
             update_needed_ = false;
-#ifndef EASY3D_HAS_VULKAN
-            opengl_upload_needed_ = true;
-#endif
         } catch (...) {
             *cpu_buffers_ = std::move(previous);
             num_vertices_ = previous_vertices;
@@ -225,30 +161,16 @@ namespace easy3d {
             highlight_strengths_ = std::move(previous_highlights);
             update_needed_ = true;
             buffers_ready_ = false;
-#ifndef EASY3D_HAS_VULKAN
-            opengl_upload_needed_ = true;
-            opengl_highlight_needed_ = true;
-#endif
             throw;
         }
     }
 
     Drawable::Drawable(const std::string &name, Model *model)
-            : name_(name), model_(model), vao_(nullptr), num_vertices_(0), num_indices_(0),
+            : name_(name), model_(model), num_vertices_(0), num_indices_(0),
               update_needed_(false), buffers_ready_(false),
               client_colors_(false), client_normals_(false), client_texcoords_(false),
               client_indices_(false), realizing_(false),
-#ifndef EASY3D_HAS_VULKAN
-              opengl_upload_needed_(true), opengl_highlight_needed_(false),
-              dynamic_vertices_(false), dynamic_colors_(false), dynamic_normals_(false),
-              dynamic_texcoords_(false),
-#endif
-              update_func_(nullptr), vertex_buffer_(0),
-              color_buffer_(0), normal_buffer_(0), texcoord_buffer_(0), element_buffer_(0),
-              highlight_texture_(0), highlight_primitives_(0), manipulator_(nullptr) {
-#ifndef EASY3D_HAS_VULKAN
-        opengl_initialize();
-#endif
+              update_func_(nullptr), manipulator_(nullptr) {
         cpu_buffers_.reset(new BufferData);
         material_ = Material(setting::material_ambient, setting::material_specular, setting::material_shininess);
     }
@@ -293,12 +215,6 @@ namespace easy3d {
             if (revision != std::numeric_limits<std::size_t>::max())
                 advance_revision(*cpu_buffers_);
         }
-#ifndef EASY3D_HAS_VULKAN
-        ++point_revision_;
-        opengl_upload_needed_ = true;
-        if (vertex_buffer_ || color_buffer_ || normal_buffer_ || texcoord_buffer_ || element_buffer_ || highlight_texture_)
-            opengl_release_buffers();
-#endif
         client_colors_ = client_normals_ = client_texcoords_ = client_indices_ = false;
         reset_highlight_mask();
         num_vertices_ = 0;
@@ -310,10 +226,6 @@ namespace easy3d {
 
     void Drawable::reset_highlight_mask() {
         highlight_strengths_.clear();
-#ifndef EASY3D_HAS_VULKAN
-        highlight_primitives_ = 0;
-        opengl_highlight_needed_ = true;
-#endif
     }
 
 
@@ -335,9 +247,6 @@ namespace easy3d {
         require_revision(*cpu_buffers_);
         highlight_strengths_ = strengths;
         advance_revision(*cpu_buffers_);
-#ifndef EASY3D_HAS_VULKAN
-        opengl_highlight_needed_ = true;
-#endif
     }
 
 
@@ -347,10 +256,6 @@ namespace easy3d {
         cpu_buffers_->source_faces.clear();
         if (!realizing_) client_indices_ = true;
         advance_revision(*cpu_buffers_);
-#ifndef EASY3D_HAS_VULKAN
-        ++point_revision_;
-        opengl_upload_needed_ = true;
-#endif
         num_indices_ = 0;
         reset_highlight_mask();
     }
@@ -375,7 +280,7 @@ namespace easy3d {
     }
 
 
-    void Drawable::update_vertex_buffer(const std::vector<vec3> &vertices, bool dynamic) {
+    void Drawable::update_vertex_buffer(const std::vector<vec3> &vertices, bool /*dynamic*/) {
         require_revision(*cpu_buffers_);
         update_needed_ = false;
         cpu_buffers_->vertices = vertices;
@@ -388,46 +293,29 @@ namespace easy3d {
         else
             for (const auto &p : vertices)
                 bbox_.grow(p);
-#ifndef EASY3D_HAS_VULKAN
-        ++point_revision_;
-        opengl_upload_needed_ = true;
-        dynamic_vertices_ = dynamic;
-#endif
         buffers_ready_ = true;
         reset_highlight_mask();
     }
 
-    void Drawable::update_color_buffer(const std::vector<vec3> &colors, bool dynamic) {
+    void Drawable::update_color_buffer(const std::vector<vec3> &colors, bool /*dynamic*/) {
         require_revision(*cpu_buffers_);
         cpu_buffers_->colors = colors;
         if (!realizing_) client_colors_ = true;
         advance_revision(*cpu_buffers_);
-#ifndef EASY3D_HAS_VULKAN
-        opengl_upload_needed_ = true;
-        dynamic_colors_ = dynamic;
-#endif
     }
 
-    void Drawable::update_normal_buffer(const std::vector<vec3> &normals, bool dynamic) {
+    void Drawable::update_normal_buffer(const std::vector<vec3> &normals, bool /*dynamic*/) {
         require_revision(*cpu_buffers_);
         cpu_buffers_->normals = normals;
         if (!realizing_) client_normals_ = true;
         advance_revision(*cpu_buffers_);
-#ifndef EASY3D_HAS_VULKAN
-        opengl_upload_needed_ = true;
-        dynamic_normals_ = dynamic;
-#endif
     }
 
-    void Drawable::update_texcoord_buffer(const std::vector<vec2> &texcoords, bool dynamic) {
+    void Drawable::update_texcoord_buffer(const std::vector<vec2> &texcoords, bool /*dynamic*/) {
         require_revision(*cpu_buffers_);
         cpu_buffers_->texcoords = texcoords;
         if (!realizing_) client_texcoords_ = true;
         advance_revision(*cpu_buffers_);
-#ifndef EASY3D_HAS_VULKAN
-        opengl_upload_needed_ = true;
-        dynamic_texcoords_ = dynamic;
-#endif
     }
 
     void Drawable::update_element_buffer(const std::vector<unsigned int> &indices) {
@@ -437,24 +325,16 @@ namespace easy3d {
         if (!realizing_) client_indices_ = true;
         num_indices_ = indices.size();
         advance_revision(*cpu_buffers_);
-#ifndef EASY3D_HAS_VULKAN
-        ++point_revision_;
-        opengl_upload_needed_ = true;
-#endif
         reset_highlight_mask();
     }
 
     void Drawable::update_element_buffer(const std::vector< std::vector<unsigned int> > &indices) {
-        assert(cpu_buffers_ || vao_);
+        assert(cpu_buffers_);
 
         if (type() == DT_POINTS) {
             LOG(WARNING) << "element buffer is not needed for PointsDrawable";
             return;
         }
-
-        unsigned int num = 3;
-        if (type() == DT_LINES)
-            num = 2;
 
         std::vector<unsigned int> elements;
         for (const auto& array : indices)
@@ -496,11 +376,3 @@ namespace easy3d {
     }
 
 }
-
-#ifdef EASY3D_HAS_VULKAN
-namespace easy3d {
-void Drawable::gl_draw() const {
-    throw std::logic_error("gl_draw() is unavailable in Vulkan; render through Viewer or OffScreen");
-}
-}
-#endif

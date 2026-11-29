@@ -33,7 +33,6 @@
 #include <easy3d/gui/picker_point_cloud.h>
 #include <easy3d/renderer/camera.h>
 #include <easy3d/renderer/manipulator.h>
-#include <easy3d/renderer/opengl.h>
 #include <easy3d/renderer/renderer.h>
 #include <easy3d/renderer/drawable_points.h>
 #include <easy3d/renderer/buffer.h>
@@ -167,7 +166,9 @@ namespace easy3d {
             hover_vertex_ = PointCloud::Vertex();
         }
 
-        void MultitoolPointCloudSelectionClick::draw_hint() const {
+        void MultitoolPointCloudSelectionClick::append_hint(std::vector<graphics::DrawCommand> &commands,
+                                                            unsigned width, unsigned height,
+                                                            float pixel_scale) const {
             if (!hover_cloud_ || !hover_vertex_.is_valid())
                 return;
 
@@ -189,18 +190,13 @@ namespace easy3d {
             const vec3 proj = camera->projected_coordinates_of(p);
 
             auto drawable = hover_cloud_->renderer()->get_points_drawable("vertices");
-            const float half = 0.5f * drawable->point_size() + 1.5f;
-            const Rect marker(vec2(proj.x - half, proj.y - half), vec2(proj.x + half, proj.y + half));
-
-            glEnable(GL_BLEND);
-            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-            // The cue is drawn every frame: it must not write depth, or it would hide later 3D hints
-            // (the manipulator frame) drawn in front of the vertex.
-            glDepthMask(GL_FALSE);
-            shape::draw_quad_filled(marker, vec4(setting::highlight_color.xyz(), 0.35f),
-                                    camera->screen_width(), camera->screen_height(), -0.9f);
-            glDepthMask(GL_TRUE);
-            glDisable(GL_BLEND);
+            const float half = (0.5f * drawable->point_size() + 1.5f) * pixel_scale;
+            const Rect marker(vec2(proj.x * pixel_scale - half, proj.y * pixel_scale - half),
+                              vec2(proj.x * pixel_scale + half, proj.y * pixel_scale + half));
+            auto fill = graphics::shape::draw_quad_filled(
+                    marker, vec4(setting::highlight_color.xyz(), 0.35f), width, height);
+            fill.object_id = UINT32_MAX;
+            commands.push_back(std::move(fill));
         }
 
 
@@ -238,8 +234,10 @@ namespace easy3d {
             end_ = vec2(-1, -1);
         }
 
-        void MultitoolPointCloudSelectionRect::draw_hint() const {
-            draw_rect(Rect(start_, end_));
+        void MultitoolPointCloudSelectionRect::append_hint(std::vector<graphics::DrawCommand> &commands,
+                                                           unsigned width, unsigned height,
+                                                           float pixel_scale) const {
+            append_rect(commands, Rect(start_, end_), width, height, pixel_scale);
         }
 
         // ------------------ Lasso Select -----------------------
@@ -305,8 +303,10 @@ namespace easy3d {
             lasso_.clear();
         }
 
-        void MultitoolPointCloudSelectionLasso::draw_hint() const {
-            draw_lasso(lasso_);
+        void MultitoolPointCloudSelectionLasso::append_hint(std::vector<graphics::DrawCommand> &commands,
+                                                            unsigned width, unsigned height,
+                                                            float pixel_scale) const {
+            append_lasso(commands, lasso_, width, height, pixel_scale);
         }
 
     }

@@ -115,22 +115,23 @@ namespace easy3d {
         /// \brief Darkness of the shadow effect.
         /// \details This variable controls the darkness of the shadow effect, which determines how dark the shadows appear.
         extern EASY3D_UTIL_EXPORT float effect_shadow_darkness;
-        /// \brief Sampling pattern of the soft shadow effect.
-        /// \details A \c SoftShadow::SamplePattern value: 0 (Poisson 25x25), 1 (Poisson 32x64),
-        ///      2 (Poisson 64x128, the default), 3 (Poisson 100x100), or 4 (regular 49x225).
+        /// \brief Sampling pattern index retained for settings files.
+        /// \details 0 (Poisson 25x25), 1 (Poisson 32x64), 2 (Poisson 64x128, the default),
+        ///      3 (Poisson 100x100), or 4 (regular 49x225). Shadows are configured through
+        ///      \c RenderSettings; this index is only the persisted UI selection.
         extern EASY3D_UTIL_EXPORT int effect_shadow_pattern;
 
-        /// \brief Transparency method.
-        /// \details 0 = \c AverageColorBlending, 1 = \c DualDepthPeeling (the default), 2 =
-        ///      \c PerPixelLinkedListsOIT. The linked lists need Vulkan or OpenGL 4.3+ (macOS
-        ///      OpenGL is limited to 4.1).
+        /// \brief Persisted transparency-method index.
+        /// \details 0 = average-color blending, 1 = dual depth peeling (the default),
+        ///      2 = per-pixel linked lists. Hosts map it to \c graphics::TransparencyMethod
+        ///      in \c RenderSettings; linked lists need Vulkan or OpenGL 4.3+ (macOS OpenGL
+        ///      is limited to 4.1).
         extern EASY3D_UTIL_EXPORT int effect_transparency_method;
-        /// \brief Maximum number of layers of the dual depth peeling method.
-        /// \details Zero means no explicit bound; see \c DualDepthPeeling::set_max_peels().
+        /// \brief Maximum number of layers for the depth-peeling method.
+        /// \details Zero means no explicit bound.
         extern EASY3D_UTIL_EXPORT int effect_transparency_peels;
-        /// \brief Per-pixel fragment capacity of the per-pixel linked lists method.
-        /// \details Fragments beyond the capacity are discarded; see
-        ///      \c PerPixelLinkedListsOIT::set_max_fragments_per_pixel().
+        /// \brief Per-pixel fragment capacity for the linked-list method.
+        /// \details Fragments beyond the capacity are discarded.
         extern EASY3D_UTIL_EXPORT int effect_transparency_fragments;
 
         /// \brief Whether ambient occlusion effect is enabled.

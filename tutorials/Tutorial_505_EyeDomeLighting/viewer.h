@@ -33,35 +33,21 @@
  * \brief A Viewer that renders a point cloud with Eye Dome Lighting (EDL).
  *
  * This class renders a point cloud without normal information and uses the Eye Dome Lighting
- * technique to improve depth perception. It follows the standard Easy3D effect pattern:
- * derive from Viewer, own an effect object, and override draw() so the base-class scene
- * render is sandwiched between the effect's begin() and end() calls. key_press_event() is
- * overridden to toggle the effect interactively.
+ * technique to improve depth perception. It enables the effect through RenderSettings in
+ * init() and lets the viewer apply it to every frame. key_press_event() is overridden to
+ * toggle the setting interactively.
  */
-
-// Forward declaration only: the header does not need the full EyeDomeLighting definition
-// (a pointer member is enough), so we avoid pulling its header into every includer.
-namespace easy3d {
-    class EyeDomeLighting;
-}
 
 class TutorialEyeDomeLighting : public easy3d::Viewer {
 public:
-    // Builds the viewer and creates the EDL effect bound to its camera.
+    // Builds the viewer; the EDL setting is installed in init().
     explicit TutorialEyeDomeLighting(const std::string &title = "");
-    // Releases the owned effect. The base-class destructor handles the rest of the cleanup.
-    ~TutorialEyeDomeLighting() override;
 
 protected:
+    // Installs the initial RenderSettings after the viewer's device is ready.
+    void init() override;
     // Handles 'space' (toggle); forwards other keys to Viewer.
     bool key_press_event(int key, int modifiers) override;
-
-    // Renders the cloud, applying EDL when enabled (see viewer.cpp).
-    void draw() const override;
-
-private:
-    easy3d::EyeDomeLighting *edl_; //!< The owned EDL effect (created with new, deleted in the destructor).
-    bool edl_enabled_;             //!< Whether the effect is currently applied; toggled with the space key.
 };
 
 #endif // EASY3D_TUTORIAL_EYE_DOME_LIGHTING_H

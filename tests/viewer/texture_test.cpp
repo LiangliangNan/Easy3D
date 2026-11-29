@@ -36,8 +36,8 @@ void tests(const DeviceOptions& options) {
     std::vector<unsigned char> rgba = {255,0,0,255, 0,255,0,255, 0,0,255,255, 255,255,0,255};
     std::unique_ptr<Texture> texture(Texture::create(rgba,2,2,4,Texture::CLAMP_TO_EDGE,Texture::NEAREST));
     rgba[0] = 0;
-    require(texture->id() == 0 && texture->pixels()->bytes[0] == 255,"CPU texture called GL or borrowed mutable pixels");
-    rejects([&] { texture->bind(); });
+    require(texture && texture->width() == 2 && texture->height() == 2 && texture->channels() == 4, "CPU texture has unexpected dimensions");
+    require(texture->pixels() && texture->pixels()->bytes[0] == 255, "CPU texture borrowed mutable pixels");
     require(!Texture::create({},-1,2,4),"invalid texture dimensions were accepted");
     require(ImageIO::save("vulkan-texture-source.png",texture->pixels()->bytes,2,2,4,true),"could not write texture fixture");
     std::vector<unsigned char> converted;
@@ -111,8 +111,8 @@ void tests(const DeviceOptions& options) {
     uv[a]=vec2(0,0); uv[b]=vec2(1,0); uv[c]=vec2(1,1); uv[d]=vec2(0,1);
     renderer.add_model(mesh);
     auto* faces=mesh->renderer()->get_triangles_drawable("faces");
-    require(faces->coloring_method() == State::TEXTURED && faces->texture() && faces->texture()->id() == 0,
-            "CPU model defaults did not select a texture without GL calls");
+    require(faces->coloring_method() == State::TEXTURED && faces->texture() && faces->texture()->pixels(),
+            "CPU model defaults did not select a texture");
     faces->set_texture(cached); faces->set_texture_repeat(1); faces->set_lighting(false);
     renderer.fit_screen();
     probe_color(renderer,renderer.capture(),-0.6f,0.4f,0,0,255);
@@ -147,7 +147,7 @@ void tests(const DeviceOptions& options) {
     vertex_scalar[a]=-1; mesh->renderer()->update(); renderer.capture();
     // Default colormap creation works without a GL context as in Tutorial 303.
     faces->set_scalar_coloring(State::VERTEX,"v:scalar",nullptr,0,0); mesh->renderer()->update();
-    require(faces->texture() && faces->texture()->id()==0,"implicit scalar palette called OpenGL");
+    require(faces->texture() && faces->texture()->pixels(),"implicit scalar palette missing CPU pixels");
     renderer.capture();
     // CPU image caches may outlive the GPU binding. Replacing one drawable's
     // texture must retire old GPU descriptors even while all CPU snapshots live.

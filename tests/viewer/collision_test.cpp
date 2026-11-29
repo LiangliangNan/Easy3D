@@ -61,8 +61,8 @@ int main(int argc,char**) {
             v.camera()->set_view_direction(vec3(0,0,-1));v.camera()->set_up_vector(vec3(0,1,0));
             v.camera()->set_type(Camera::ORTHOGRAPHIC);v.fit_screen();
             for (const auto& m:v.models()) m->renderer()->get_triangles_drawable("faces")->set_lighting(false);
-            auto key=glfwSetKeyCallback(v.window(),nullptr);glfwSetKeyCallback(v.window(),key);
-            auto press=[&](int code,int mods=0){key(v.window(),code,0,GLFW_PRESS,mods);};
+            auto key=glfwSetKeyCallback(easy3d::test_window(v),nullptr);glfwSetKeyCallback(easy3d::test_window(v),key);
+            auto press=[&](int code,int mods=0){key(easy3d::test_window(v),code,0,GLFW_PRESS,mods);};
             press(Viewer::KEY_SPACE,Viewer::MODIF_SHIFT);require(v.is_animating(),"modified Space toggled animation");
             press(Viewer::KEY_SPACE);require(!v.is_animating(),"Space did not pause collision animation");
             Collider reference(first.get(),second.get());check_colors(*first,*second,reference,true);
@@ -104,9 +104,9 @@ int main(int argc,char**) {
             v.mouse_release_event(120,120,Viewer::BUTTON_LEFT,Viewer::MODIF_ALT);
             require(!same(pose,first->manipulator()->matrix()),"paused Alt-left did not rotate mesh");
             check_colors(*first,*second,reference,false);require(first->points()==local,"collision animation edited local positions");
-            auto focus=glfwSetWindowFocusCallback(v.window(),nullptr);glfwSetWindowFocusCallback(v.window(),focus);
+            auto focus=glfwSetWindowFocusCallback(easy3d::test_window(v),nullptr);glfwSetWindowFocusCallback(easy3d::test_window(v),focus);
             v.mouse_press_event(100,100,Viewer::BUTTON_RIGHT,Viewer::MODIF_ALT);pose=first->manipulator()->matrix();
-            focus(v.window(),GLFW_FALSE);v.mouse_drag_event(130,110,30,10,Viewer::BUTTON_RIGHT,Viewer::MODIF_ALT);
+            focus(easy3d::test_window(v),GLFW_FALSE);v.mouse_drag_event(130,110,30,10,Viewer::BUTTON_RIGHT,Viewer::MODIF_ALT);
             require(same(pose,first->manipulator()->matrix()),"focus cancellation left collision drag active");
             press(Viewer::KEY_SPACE);require(v.is_animating(),"Space did not resume collision animation");
             std::this_thread::sleep_for(std::chrono::milliseconds(70));v.capture();

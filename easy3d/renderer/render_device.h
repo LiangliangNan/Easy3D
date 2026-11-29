@@ -31,7 +31,6 @@
 #include <cstdint>
 #include <memory>
 #include <string>
-#include <type_traits>
 #include <vector>
 
 namespace easy3d {
@@ -440,10 +439,10 @@ namespace easy3d {
             // scene depth and IDs, so the nearest transparent surface is pickable.
             sorted,
             // Order-independent average color accumulation, matching the depth-free
-            // legacy AverageColorBlending composite. Ignores opaque scene depth.
+            // legacy average-color composite. Ignores opaque scene depth.
             average,
-            // Order-independent front-to-back depth peeling, the depth-free legacy
-            // DualDepthPeeling effect without its min-max (front and back) pairing.
+            // Order-independent front-to-back depth peeling, matching the depth-free
+            // legacy effect without its min-max (front and back) pairing.
             peeling,
             // Order-independent per-pixel linked lists (Yang et al., NVIDIA 2010).
             // Stores all fragments per pixel in GPU buffers, sorts by depth, and blends.
@@ -523,9 +522,15 @@ namespace easy3d {
         public:
             /// Destroy the backend device.
             virtual ~RenderDevice() = default;
+            /// Return the rendering implementation selected at build time.
+            /// \return The active backend.
+            virtual Backend backend() const = 0;
             /// Return a human-readable backend/device name.
             /// \return Backend/device name.
             virtual const std::string &name() const = 0;
+            /// Return optional effects and implementation choices supported by this device.
+            /// \return Declared device capabilities.
+            virtual DeviceCapabilities capabilities() const = 0;
             /// Return the driver implementation and release, e.g. "MoltenVK 1.4.2".
             /// \return Driver name and version, empty when the driver reports neither.
             virtual const std::string &driver_version() const = 0;
@@ -558,33 +563,14 @@ namespace easy3d {
              * \param width Target width in pixels.
              * \param height Target height in pixels.
              * \param commands Draw commands for this frame.
-             * \param background RGBA clear color.
-             * \param samples Requested MSAA sample count.
-             * \param transparency Method for transparent commands.
-             * \param peel_layers Layer limit for depth peeling; zero requests all layers.
-             * \param readback Scene data to read back. FrameReadback::color skips
-             *        the depth and pick-ID copies, leaving those arrays empty.
+             * \param options Frame settings, clear color, transparency, and readback mask.
              * \return Color, depth, and picking buffers for the rendered frame, as
-             *         requested by \p readback.
+             *         requested by \p options.readback.
              */
             virtual FrameImage render(std::uint32_t width,
                                       std::uint32_t height,
                                       const std::vector<DrawCommand> &commands,
-                                      const vec4 &background = vec4(1, 1, 1, 1),
-                                      unsigned samples = 1,
-                                      TransparencyMethod transparency = TransparencyMethod::sorted,
-                                      unsigned peel_layers = 4,
-                                      FrameReadback readback = FrameReadback::color_depth_ids) = 0;
-            /// Render through grouped options; this 2.8 wrapper preserves the positional vtable.
-            template<class Options>
-            typename std::enable_if<std::is_same<Options, RenderOptions>::value, FrameImage>::type
-            render(std::uint32_t width,
-                   std::uint32_t height,
-                   const std::vector<DrawCommand> &commands,
-                   const Options &options) {
-                return render_positional(width, height, commands, options.background, options.samples,
-                                         options.transparency, options.peel_layers, options.readback);
-            }
+                                      const RenderOptions &options = {}) = 0;
             // Render scene IDs and depth at one top-left framebuffer pixel center.
             // The full viewport and draw order are preserved. Overlays are excluded.
             /**
@@ -625,28 +611,6 @@ namespace easy3d {
                                                            std::uint32_t y,
                                                            std::uint32_t region_width,
                                                            std::uint32_t region_height) = 0;
-            // Queue a frame for a configured presentation surface, without CPU readback.
-            // False means zero extent/out-of-date surface; the host should retry after events.
-            // Headless devices report an unsupported operation explicitly.
-            /**
-             * \brief Queue commands for presentation to a configured surface.
-             * \param width Surface width in pixels.
-             * \param height Surface height in pixels.
-             * \param commands Draw commands for the frame.
-             * \param background RGBA clear color.
-             * \param samples Requested MSAA sample count.
-             * \param transparency Method for transparent commands.
-             * \param peel_layers Layer limit for depth peeling; zero requests all layers.
-             * \return False for a zero extent or out-of-date surface; unsupported
-             *         headless presentation reports an error.
-             */
-            virtual bool present(std::uint32_t width,
-                                 std::uint32_t height,
-                                 const std::vector<DrawCommand> &commands,
-                                 const vec4 &background = vec4(1, 1, 1, 1),
-                                 unsigned samples = 1,
-                                 TransparencyMethod transparency = TransparencyMethod::sorted,
-                                 unsigned peel_layers = 4) = 0;
             /// Return the number of validation errors reported by the backend.
             /// \return Cumulative backend validation-error count.
             virtual unsigned validation_errors() const = 0;
@@ -672,68 +636,10 @@ namespace easy3d {
             /// per-pixel fragment capacity (peel_layers) to reduce dropping.
             /// \return Number of fragments dropped by linked-list OIT overflow last frame.
             virtual std::uint32_t oit_dropped_fragments() const = 0;
-
-        private:
-            // Keep the grouped API from referencing the deprecated positional virtual.
-            FrameImage render_positional(std::uint32_t width,
-                                         std::uint32_t height,
-                                         const std::vector<DrawCommand> &commands,
-                                         const vec4 &background,
-                                         unsigned samples,
-                                         TransparencyMethod transparency,
-                                         unsigned peel_layers,
-                                         FrameReadback readback);
         };
 
         /// Create the build-selected headless backend; unsupported requested options throw.
         std::unique_ptr<RenderDevice> create_device(const DeviceOptions &options = {});
-
-        /**
-         * \brief Creates a headless OpenGL render device using the caller's current context.
-         * \details The caller must have initialized OpenGL and keep the creating context current
-         *      for every operation and for device destruction. The device borrows the context; it
-         *      does not create a window, surface, or OpenGL loader. OpenGL 3.2 or later is required.
-         *      The first adapter increment supports plain geometry, textures, sorted transparency,
-         *      flat/scene-depth overlays, capture, picking queries, and point selection. Unsupported
-         *      advanced commands are rejected during validation. Window presentation remains the
-         *      responsibility of the existing OpenGL viewer.
-         * \return An owning pointer to the initialized render device.
-         * \throws std::runtime_error If no suitable current OpenGL context is available.
-         * \details This factory is available only in Easy3D builds configured with OpenGL support.
-         */
-        std::unique_ptr<RenderDevice> create_opengl_device();
-
-        /**
-         * \brief Creates a headless Vulkan render device.
-         * \param validation Enables the Khronos validation layer and debug reporting. The default is \c false.
-         * \param sync_validation Enables synchronization validation; this also enables \p validation. The default is
-         *      \c false.
-         * \param profiling Enables CPU/API timing output when the device is destroyed. The process-wide
-         *      \c EASY3D_VULKAN_PROFILE environment variable also enables profiling. Defaults to \c false.
-         * \param use_native_large_points Uses the optional Vulkan \c largePoints feature when the selected device
-         *      supports it. Set to \c false to force portable expanded-point rendering. Defaults to \c true.
-         * \param device_name Optional substring that the selected physical-device name must contain. An empty string
-         *      allows any compatible device.
-         * \return An owning pointer to the initialized render device. Destroy the device before destroying any
-         *      Vulkan instance or loader resources supplied by the application; this factory creates and owns its
-         *      own instance and loader.
-         * \throws std::runtime_error If Vulkan initialization fails, no compatible Vulkan 1.2 device is available,
-         *      a requested validation layer/feature is unavailable, or required device capabilities are missing.
-         * \details This factory creates a device without a presentation surface, suitable for offscreen rendering,
-         *      selection, and other headless operations. Window presentation is not supported by the returned
-         *      device. The backend is available only in Easy3D builds configured with Vulkan support.
-         *
-         * The parameters are optional and ordered from commonly used diagnostics/device selection to less common
-         * rendering and profiling controls. For example, \c create_vulkan_device() uses defaults, while
-         * \c create_vulkan_device(true, true) enables both validation layers.
-         * \see create_device()
-         * \see backends::vulkan::create_vulkan_window_device()
-         */
-        std::unique_ptr<RenderDevice> create_vulkan_device(bool validation = false,
-                                                           bool sync_validation = false,
-                                                           bool profiling = false,
-                                                           bool use_native_large_points = true,
-                                                           const std::string &device_name = {});
 
     } // namespace graphics
 } // namespace easy3d

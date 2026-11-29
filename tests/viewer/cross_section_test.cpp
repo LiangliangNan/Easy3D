@@ -130,8 +130,8 @@ int main(int argc,char**) {
         require(annotated.rgba!=initial.rgba,"tutorial erased application overlay");
         frame(viewer);require(viewer.capture().rgba==annotated.rgba,"tutorial frame replaced application overlay");
         viewer.set_overlays({});require(viewer.capture().rgba==initial.rgba,"clearing application overlay erased shared guide");
-        auto key=glfwSetKeyCallback(viewer.window(),nullptr); glfwSetKeyCallback(viewer.window(),key);
-        auto press=[&](int code) { key(viewer.window(),code,0,GLFW_PRESS,Viewer::MODIF_ALT); frame(viewer); };
+        auto key=glfwSetKeyCallback(easy3d::test_window(viewer),nullptr); glfwSetKeyCallback(easy3d::test_window(viewer),key);
+        auto press=[&](int code) { key(easy3d::test_window(viewer),code,0,GLFW_PRESS,Viewer::MODIF_ALT); frame(viewer); };
         press(Viewer::KEY_V); const auto hidden=viewer.capture();
         require(hidden.rgba!=initial.rgba,"guide visibility shortcut did not change overlay"); same_picking(initial,hidden);
         // Probe the plane interior away from the outlines and from the cube.
@@ -149,13 +149,13 @@ int main(int argc,char**) {
         press(Viewer::KEY_C); require(viewer.capture().rgba==initial.rgba,"clipping toggle did not restore cut geometry");
         press(Viewer::KEY_X); const auto slab=viewer.capture();
         require(viewer.clipping_planes().size()==2 && hits(slab)>0 && hits(slab)<hits(initial),"cross-section did not retain a thin slab"); check_planes(viewer,slab,"after the slab toggle");
-        auto mouse=glfwSetMouseButtonCallback(viewer.window(),nullptr); glfwSetMouseButtonCallback(viewer.window(),mouse);
-        auto cursor=glfwSetCursorPosCallback(viewer.window(),nullptr); glfwSetCursorPosCallback(viewer.window(),cursor);
+        auto mouse=glfwSetMouseButtonCallback(easy3d::test_window(viewer),nullptr); glfwSetMouseButtonCallback(easy3d::test_window(viewer),mouse);
+        auto cursor=glfwSetCursorPosCallback(easy3d::test_window(viewer),nullptr); glfwSetCursorPosCallback(easy3d::test_window(viewer),cursor);
         auto drag=[&](int button,double dx,double dy) {
-            int w,h; glfwGetWindowSize(viewer.window(),&w,&h); const double x=w*.5,y=h*.5;
-            glfwSetCursorPos(viewer.window(),x,y); mouse(viewer.window(),button,GLFW_PRESS,0);
-            cursor(viewer.window(),x+dx,y+dy); glfwSetCursorPos(viewer.window(),x+dx,y+dy);
-            mouse(viewer.window(),button,GLFW_RELEASE,0); frame(viewer);
+            int w,h; glfwGetWindowSize(easy3d::test_window(viewer),&w,&h); const double x=w*.5,y=h*.5;
+            glfwSetCursorPos(easy3d::test_window(viewer),x,y); mouse(easy3d::test_window(viewer),button,GLFW_PRESS,0);
+            cursor(easy3d::test_window(viewer),x+dx,y+dy); glfwSetCursorPos(easy3d::test_window(viewer),x+dx,y+dy);
+            mouse(easy3d::test_window(viewer),button,GLFW_RELEASE,0); frame(viewer);
         };
         auto before=viewer.clipping_planes(); drag(Viewer::BUTTON_LEFT,35,15);
         require(viewer.clipping_planes()!=before,"registered left drag did not rotate clipping plane");

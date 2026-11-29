@@ -153,9 +153,10 @@ namespace easy3d {
         }
 
 
-        void ToolManager::draw_hint() const {
+        void ToolManager::append_hint(std::vector<graphics::DrawCommand> &commands, unsigned width,
+                                      unsigned height, float pixel_scale) const {
             if (current_tool_)
-                current_tool_->draw_hint();
+                current_tool_->append_hint(commands, width, height, pixel_scale);
         }
 
 

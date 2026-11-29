@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <easy3d/renderer/render_device.h>
+#include "test_options.h"
 #include <easy3d/renderer/shape.h>
 #include <algorithm>
 #include <cmath>
@@ -33,7 +34,7 @@ std::vector<DrawCommand> shaded(std::vector<DrawCommand> scene,unsigned width,un
 int main(int argc,char**) {
     try {
         const bool validation = argc > 1;
-        auto device=create_vulkan_device(validation, validation);
+        auto device=test_device(validation);
 
         const auto helper=easy3d::graphics::shape::draw_ambient_occlusion(40,30,0.5f,0.01f,1.0f,mat4::identity());
         require(helper.overlay && helper.ambient_occlusion && !helper.eye_dome_lighting &&
@@ -72,8 +73,8 @@ int main(int argc,char**) {
                 auto near_surface=quad(-1,-1,0,1,-.5f,vec4(.8f,.8f,.8f,1));near_surface.object_id=3;
                 auto far_surface=quad(0,-1,1,1,-.35f,vec4(.8f,.8f,.8f,1));far_surface.object_id=4;
                 const std::vector<DrawCommand> scene{near_surface,far_surface};
-                const auto base=device->render(width,height,scene,vec4(0),samples);
-                const auto occluded=device->render(width,height,shaded(scene,width,height),vec4(0),samples);
+                const auto base=device->render(width, height, scene, frame_options(vec4(0), samples));
+                const auto occluded=device->render(width, height, shaded(scene,width,height), frame_options(vec4(0), samples));
                 same_picking(base,occluded);
                 require(occluded.rgba!=base.rgba,"ambient occlusion was not rendered");
 
@@ -117,8 +118,8 @@ int main(int argc,char**) {
                 // A flat full-screen surface and the background keep their colors.
                 auto flat=quad(-1,-1,1,1,-.4f,vec4(.8f,.8f,.8f,1));flat.object_id=5;
                 const std::vector<DrawCommand> flat_scene{flat};
-                const auto flat_base=device->render(width,height,flat_scene,vec4(0),samples);
-                const auto flat_shaded=device->render(width,height,shaded(flat_scene,width,height),vec4(0),samples);
+                const auto flat_base=device->render(width, height, flat_scene, frame_options(vec4(0), samples));
+                const auto flat_shaded=device->render(width, height, shaded(flat_scene,width,height), frame_options(vec4(0), samples));
                 same_picking(flat_base,flat_shaded);
                 const auto center=pixel(flat_shaded,width/2,height/2),center_base=pixel(flat_base,width/2,height/2);
                 for (unsigned c=0;c<4;++c)
@@ -135,8 +136,8 @@ int main(int argc,char**) {
                 auto with_edl=combined;
                 with_edl.insert(with_edl.begin(),easy3d::graphics::shape::draw_eye_dome_lighting(
                     width,height,0.1f,1.0f,1.0f));
-                const auto edl_only=device->render(width,height,with_edl,vec4(0),samples);
-                const auto both=device->render(width,height,shaded(with_edl,width,height),vec4(0),samples);
+                const auto edl_only=device->render(width, height, with_edl, frame_options(vec4(0), samples));
+                const auto both=device->render(width, height, shaded(with_edl,width,height), frame_options(vec4(0), samples));
                 same_picking(edl_only,both);
                 require(both.rgba!=edl_only.rgba,"ambient occlusion was dropped when eye-dome lighting was present");
             }
@@ -150,7 +151,7 @@ int main(int argc,char**) {
             invalid.texture=mode==3 ? std::make_shared<Image>(1,1,std::vector<unsigned char>(4,255)) : nullptr;
             invalid.color=mode==4 ? vec4(0,0,0,1) : mode==5 ? vec4(0.5f,-1,0,1) : vec4(0.5f,0.005f,1,1);
             bool rejected=false;
-            try {device->render(33,33,{invalid});} catch (const std::invalid_argument&) {rejected=true;}
+            try {device->render(33, 33, {invalid}, frame_options());} catch (const std::invalid_argument&) {rejected=true;}
             require(rejected,"invalid ambient-occlusion flags were accepted");
         }
         require(device->validation_errors()==0,"ambient-occlusion validation errors");

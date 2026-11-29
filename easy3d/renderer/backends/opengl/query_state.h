@@ -28,7 +28,7 @@
 #ifndef EASY3D_RENDERER_BACKENDS_OPENGL_QUERY_STATE_H
 #define EASY3D_RENDERER_BACKENDS_OPENGL_QUERY_STATE_H
 
-#include <easy3d/renderer/opengl.h>
+#include <easy3d/renderer/backends/opengl/opengl.h>
 #include <vector>
 namespace easy3d {
     namespace opengl {

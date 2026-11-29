@@ -35,7 +35,7 @@ namespace easy3d {
     /**
      * \brief Per-vertex ambient occlusion computed by hemisphere ray casting.
      * \class SurfaceMeshAmbientOcclusion easy3d/algo/surface_mesh_ambient_occlusion.h
-     * \details Unlike the screen-space AmbientOcclusion rendering effect, this is a
+     * \details Unlike the screen-space ambient occlusion driven by RenderSettings, this is a
      *      view-independent bake: around every vertex a set of rays is cast into the
      *      cosine-weighted hemisphere of its normal, and the fraction of rays that
      *      escape the mesh within the search radius is stored. The result depends only

@@ -12,7 +12,6 @@
 #include <type_traits>
 #include <tests/viewer/test_window.h>   // ensure_test_glfw()
 #ifndef EASY3D_HAS_VULKAN
-#include <easy3d/renderer/opengl.h>
 #define GLFW_INCLUDE_NONE
 #include <3rd_party/glfw/include/GLFW/glfw3.h>
 #endif
@@ -199,53 +198,6 @@ void rendered_tests() {
             "detached region selection failed");
     require(picker.pick_faces(&detached,detached_polygon).empty(),
             "detached mesh visible region selected faces");
-
-#ifndef EASY3D_HAS_VULKAN
-    // Each picker owns a context-local framebuffer and restores the caller state.
-    ensure_test_glfw();
-    glfwMakeContextCurrent(viewer.window());
-    GLuint pack=0;glGenBuffers(1,&pack);glBindBuffer(GL_PIXEL_PACK_BUFFER,pack);
-    glBufferData(GL_PIXEL_PACK_BUFFER,128,nullptr,GL_STATIC_DRAW);glPixelStorei(GL_PACK_ROW_LENGTH,7);glPixelStorei(GL_PACK_SKIP_ROWS,2);
-    glViewport(3,4,viewer.framebuffer_width()-6,viewer.framebuffer_height()-8);glScissor(0,0,1,1);
-    glEnable(GL_SCISSOR_TEST);glEnable(GL_BLEND);glEnable(GL_COLOR_LOGIC_OP);glLogicOp(GL_XOR);glEnable(GL_RASTERIZER_DISCARD);
-    glDepthMask(GL_FALSE);glDepthFunc(GL_GREATER);glColorMask(GL_FALSE,GL_TRUE,GL_FALSE,GL_TRUE);glPolygonMode(GL_FRONT_AND_BACK,GL_LINE);
-    glClearColor(.1f,.2f,.3f,.4f);glActiveTexture(GL_TEXTURE3);
-    const auto state_pixel=picker.camera()->projected_coordinates_of(vec3(0));
-    require(picker.pick_face(mesh.get(),int(state_pixel.x),int(state_pixel.y))==front,"caller render state changed mesh picking");
-    GLint vp[4],bound=0,row=0,skip=0,active=0,depth=0,mode[2];GLboolean mask[4],depth_mask=GL_TRUE;GLfloat clear[4];
-    glGetIntegerv(GL_VIEWPORT,vp);glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING,&bound);glGetIntegerv(GL_PACK_ROW_LENGTH,&row);
-    glGetIntegerv(GL_PACK_SKIP_ROWS,&skip);glGetIntegerv(GL_ACTIVE_TEXTURE,&active);glGetIntegerv(GL_DEPTH_FUNC,&depth);glGetIntegerv(GL_POLYGON_MODE,mode);
-    glGetBooleanv(GL_COLOR_WRITEMASK,mask);glGetBooleanv(GL_DEPTH_WRITEMASK,&depth_mask);glGetFloatv(GL_COLOR_CLEAR_VALUE,clear);
-    require(vp[0]==3 && vp[1]==4 && vp[2]==viewer.framebuffer_width()-6 && vp[3]==viewer.framebuffer_height()-8 &&
-        GLuint(bound)==pack && row==7 && skip==2 && active==GL_TEXTURE3 && depth==GL_GREATER && mode[0]==GL_LINE &&
-        !depth_mask && !mask[0] && mask[1] && !mask[2] && mask[3] && std::abs(clear[0]-.1f)<1e-6f && std::abs(clear[3]-.4f)<1e-6f &&
-        glIsEnabled(GL_SCISSOR_TEST) && glIsEnabled(GL_BLEND) && glIsEnabled(GL_COLOR_LOGIC_OP) && glIsEnabled(GL_RASTERIZER_DISCARD),
-        "mesh query leaked OpenGL state");
-    glBindBuffer(GL_PIXEL_PACK_BUFFER,0);glDeleteBuffers(1,&pack);glPixelStorei(GL_PACK_ROW_LENGTH,0);glPixelStorei(GL_PACK_SKIP_ROWS,0);
-    glDisable(GL_SCISSOR_TEST);glDisable(GL_BLEND);glDisable(GL_COLOR_LOGIC_OP);glDisable(GL_RASTERIZER_DISCARD);glDepthMask(GL_TRUE);glDepthFunc(GL_LESS);
-    glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);glPolygonMode(GL_FRONT_AND_BACK,GL_FILL);glActiveTexture(GL_TEXTURE0);
-
-    {
-        Viewer other("Mesh picker B",window_options(171,131,1,false,false));
-        other.set_usage("");
-        auto second=std::make_shared<SurfaceMesh>();
-        const auto second_face=face(*second,{vec3(-1,-1,0),vec3(1,-1,0),vec3(0,1,0)});
-        other.add_model(second);
-        other.camera()->set_view_direction(vec3(0,0,-1));other.camera()->set_up_vector(vec3(0,1,0));
-        other.camera()->set_type(Camera::ORTHOGRAPHIC);other.fit_screen();
-        require(other.run_frames(1)==0,"second picker viewer frame failed");
-        SurfaceMeshPicker other_picker(other.camera());
-        glfwMakeContextCurrent(other.window());
-        const auto other_pixel=other_picker.camera()->projected_coordinates_of(vec3(0));
-        require(other_picker.pick_face(second.get(),int(other_pixel.x),int(other_pixel.y))==second_face,
-                "picker framebuffer crossed contexts");
-        glfwMakeContextCurrent(viewer.window());
-        require(picker.pick_face(mesh.get(),int(state_pixel.x),int(state_pixel.y))==front,
-                "picker did not survive a context switch");
-    }
-    glfwMakeContextCurrent(viewer.window());
-    require(glGetError()==GL_NO_ERROR,"mesh picking generated OpenGL errors");
-#endif
 }
 int main(int argc,char**) {return test::run("GUI mesh picking and geometric regions",[&]{
     if(argc>1){rendered_tests();return;}

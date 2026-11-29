@@ -46,7 +46,7 @@ int main(int argc,char**) {
         options.device.validation=options.device.sync_validation=argc>1;
         {
             PickerHost<TutorialModelPicker> viewer("Native model picker test"); set_size(viewer, options);
-            block_navigation_input(viewer);glfwSetKeyCallback(viewer.window(),nullptr);
+            block_navigation_input(viewer);glfwSetKeyCallback(easy3d::test_window(viewer),nullptr);
             auto* model=viewer.add_model(file); require(model!=nullptr,"model picker load failed");
             viewer.camera()->set_type(Camera::ORTHOGRAPHIC); viewer.fit_screen();
             if (viewer.device().supported_sample_counts()&4) viewer.set_samples(4);
@@ -64,7 +64,7 @@ int main(int argc,char**) {
         }
         {
             PickerHost<TutorialFacePicker> viewer("Native face picker test"); set_size(viewer, options);
-            block_navigation_input(viewer);glfwSetKeyCallback(viewer.window(),nullptr);
+            block_navigation_input(viewer);glfwSetKeyCallback(easy3d::test_window(viewer),nullptr);
             auto* model=viewer.add_model(file); require(model!=nullptr,"face picker load failed");
             auto* faces=model->renderer()->get_triangles_drawable("faces");
             viewer.camera()->set_type(Camera::ORTHOGRAPHIC); viewer.fit_screen();

@@ -39,15 +39,15 @@
  *----------------------------------------------------------*/
 
 
-#include <easy3d/renderer/shader_program.h>
+#include <easy3d/renderer/backends/opengl/shader_program.h>
 
 #include <cassert>
 #include <iostream>
 #include <fstream>
 
-#include <easy3d/renderer/opengl.h>
-#include <easy3d/renderer/opengl_util.h>
-#include <easy3d/renderer/opengl_error.h>
+#include <easy3d/renderer/backends/opengl/opengl.h>
+#include <easy3d/renderer/backends/opengl/opengl_util.h>
+#include <easy3d/renderer/backends/opengl/opengl_error.h>
 #include <easy3d/renderer/texture.h>
 #include <easy3d/renderer/texture_manager.h>
 #include <easy3d/util/logging.h>
@@ -706,7 +706,7 @@ namespace easy3d {
             glBindTexture(GL_TEXTURE_2D, previous);
             for (const auto& sampler : sampler_units_) {
                 glActiveTexture(static_cast<GLenum>(GL_TEXTURE0 + sampler.second));
-                glBindTexture(GL_TEXTURE_2D, fallback->id());
+                glBindTexture(GL_TEXTURE_2D, fallback->opengl_id());
             }
             glActiveTexture(static_cast<GLenum>(active));
         }

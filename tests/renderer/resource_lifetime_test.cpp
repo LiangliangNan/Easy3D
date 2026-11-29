@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <easy3d/renderer/render_device.h>
+#include "test_options.h"
 #include <cmath>
 #include <iostream>
 #include <new>
@@ -40,7 +41,7 @@ void check_reused_resources(RenderDevice &device) {
     draw.object_id = 71;
     draw.color = vec4(1);
 
-    const auto red = device.render(33, 33, {draw}, vec4(0));
+    const auto red = device.render(33, 33, {draw}, frame_options(vec4(0)));
     const size_t center = (16 * 33 + 16) * 4;
     require(red.rgba[center] == 255 && red.rgba[center + 2] == 0, "initial texture upload failed");
     const auto pixel = device.sample_pixel(33, 33, {draw}, 16, 16);
@@ -49,7 +50,7 @@ void check_reused_resources(RenderDevice &device) {
 
     draw.texture.reset();
     draw.texture = image_storage.make(1, 1, std::vector<unsigned char>{0, 0, 255, 255});
-    const auto blue = device.render(33, 33, {draw}, vec4(0));
+    const auto blue = device.render(33, 33, {draw}, frame_options(vec4(0)));
     require(blue.rgba[center] == 0 && blue.rgba[center + 2] == 255,
             "reused texture address retained the previous GPU image");
 
@@ -57,16 +58,16 @@ void check_reused_resources(RenderDevice &device) {
     draw.texture.reset();
     draw.geometry.reset();
     draw.geometry = geometry_storage.make(triangle(0), std::vector<uint32_t>{0, 1, 2});
-    const auto centered = device.render(33, 33, {draw}, vec4(0));
+    const auto centered = device.render(33, 33, {draw}, frame_options(vec4(0)));
     require(centered.ids[16 * 33 + 16].object == draw.object_id, "initial geometry upload failed");
 
     draw.geometry.reset();
     draw.geometry = geometry_storage.make(triangle(1.5f), std::vector<uint32_t>{0, 1, 2});
-    const auto shifted = device.render(33, 33, {draw}, vec4(0));
+    const auto shifted = device.render(33, 33, {draw}, frame_options(vec4(0)));
     require(shifted.ids[16 * 33 + 16].object == UINT32_MAX,
             "reused geometry address retained the previous GPU buffer");
 
-    const auto resized = device.render(17, 19, {}, vec4(0));
+    const auto resized = device.render(17, 19, {}, frame_options(vec4(0)));
     require(resized.width == 17 && resized.height == 19, "capture target resize failed");
 }
 
@@ -74,7 +75,7 @@ int main(int argc, char **) {
     try {
         const bool validation = argc > 1;
         for (unsigned cycle = 0; cycle < 2; ++cycle) {
-            auto device = create_vulkan_device(validation, validation);
+            auto device = test_device(validation);
             check_reused_resources(*device);
             require(device->validation_errors() == 0, "resource lifetime or synchronization validation errors");
         }

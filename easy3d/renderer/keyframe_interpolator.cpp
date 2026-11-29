@@ -24,16 +24,6 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  \endcond */
 
-/** ----------------------------------------------------------
- *
- * The code in this file is adapted from libQGLViewer with significant
- * modifications and enhancement.
- *		- libQGLViewer (Version 2.7.1, Nov 17th, 2017)
- * The original code is available at
- *      http://libqglviewer.com/
- *
- *----------------------------------------------------------*/
-
 #include <easy3d/renderer/keyframe_interpolator.h>
 
 #include <algorithm>
@@ -155,8 +145,6 @@ namespace easy3d {
             , interpolation_started_(false)
             , last_stopped_index_(0)
             , pathIsValid_(false)
-            , path_drawable_(nullptr)
-            , cameras_drawable_(nullptr)
     {
     }
 
@@ -231,7 +219,6 @@ namespace easy3d {
         pathIsValid_ = false;
         last_stopped_index_ = 0;
         playback_elapsed_ = 0.0f;
-        drop_immediate_drawables();
         return true;
     }
 
@@ -276,8 +263,6 @@ namespace easy3d {
         pathIsValid_ = false;
         path_is_periodic_ = false;
         last_stopped_index_ = 0;
-
-        drop_immediate_drawables();
     }
 
 
@@ -459,38 +444,6 @@ namespace easy3d {
     }
 
 
-    void KeyframeInterpolator::draw_cameras(const Camera *camera, float camera_width, const vec4 &color) {
-        if (keyframes_.empty())
-            return;
-        if (!pathIsValid_) {
-            drop_immediate_drawables();
-            interpolated_path_ = interpolate();
-            pathIsValid_ = true;
-        }
-        if (interpolated_path_.empty()) // interpolation may have failed.
-            return;
-
-        if (!cameras_drawable_) {
-            std::vector<vec3> points;
-            std::vector<unsigned int> indices;
-            append_camera_glyphs(camera_width, camera->field_of_view(),
-                                 static_cast<float>(camera->screen_height()) / static_cast<float>(camera->screen_width()),
-                                 points, indices);
-            if (points.size() > 1) {
-                cameras_drawable_ = new TrianglesDrawable;
-                cameras_drawable_->update_vertex_buffer(points);
-                cameras_drawable_->update_element_buffer(indices);
-                cameras_drawable_->set_uniform_coloring(color);
-            }
-        }
-
-        if (cameras_drawable_) {
-            cameras_drawable_->set_uniform_coloring(color);
-            cameras_drawable_->draw(camera);
-        }
-    }
-
-
     bool KeyframeInterpolator::update_cameras_drawable(TrianglesDrawable &drawable, const Camera *camera,
                                                        float camera_width, const vec4 &color) const {
         if (keyframes_.empty() || !camera || !(camera_width > 0.0f) || !std::isfinite(camera_width))
@@ -513,14 +466,6 @@ namespace easy3d {
         std::vector<unsigned int> indices;
         shape::create_camera(points, indices, 1.0f, 0.8f, 1.0f);
         return indices.size() / 3;
-    }
-
-
-    void KeyframeInterpolator::drop_immediate_drawables() {
-        delete path_drawable_;
-        path_drawable_ = nullptr;
-        delete cameras_drawable_;
-        cameras_drawable_ = nullptr;
     }
 
 
@@ -567,8 +512,6 @@ namespace easy3d {
 
 
     bool KeyframeInterpolator::update_path_drawable(LinesDrawable &drawable, float thickness, const vec4 &color) {
-        if (!pathIsValid_)
-            drop_immediate_drawables();
         const std::vector<vec3> points = path_segments(interpolate());
         if (points.empty())
             return false;
@@ -576,32 +519,6 @@ namespace easy3d {
         drawable.set_uniform_coloring(color);
         drawable.set_line_width(thickness);
         return true;
-    }
-
-
-    void KeyframeInterpolator::draw_path(const Camera *camera, float thickness, const vec4 &color) {
-        if (keyframes_.empty())
-            return;
-        if (!pathIsValid_) {
-            drop_immediate_drawables();
-            interpolated_path_ = interpolate();
-            pathIsValid_ = true;
-        }
-        if (interpolated_path_.empty()) // interpolation may have failed.
-            return;
-
-        if (!path_drawable_) {
-            auto points = path_segments(interpolated_path_);
-            if (points.size() > 1) {
-                path_drawable_ = new LinesDrawable;
-                path_drawable_->update_vertex_buffer(points);
-                path_drawable_->set_uniform_coloring(color);
-                path_drawable_->set_line_width(thickness);
-            }
-        }
-
-        if (path_drawable_)
-            path_drawable_->draw(camera);
     }
 
 

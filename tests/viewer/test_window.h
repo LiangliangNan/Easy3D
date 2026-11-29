@@ -4,6 +4,21 @@
 
 #include <easy3d/viewer/viewer.h>
 
+namespace easy3d { namespace detail { struct TestWindowAccess; } }
+
+namespace easy3d {
+namespace detail {
+struct TestWindowAccess {
+    static GLFWwindow* window(const ViewerBase& viewer) {
+        return viewer.window();
+    }
+};
+}
+inline GLFWwindow* test_window(const ViewerBase& viewer) {
+    return detail::TestWindowAccess::window(viewer);
+}
+}
+
 #define GLFW_INCLUDE_NONE
 #include <3rd_party/glfw/include/GLFW/glfw3.h>
 #include <cmath>
@@ -96,7 +111,7 @@ inline void set_size(Viewer& v, const TestWindow& w) {
 // camera. Hover is unaffected, and tests still inject events through the saved
 // host callbacks.
 inline void block_navigation_input(Viewer& v) {
-    if (GLFWwindow* window = v.window()) {
+    if (GLFWwindow* window = easy3d::test_window(v)) {
         glfwSetMouseButtonCallback(window, [](GLFWwindow*, int, int, int) {});
         glfwSetScrollCallback(window, [](GLFWwindow*, double, double) {});
     }

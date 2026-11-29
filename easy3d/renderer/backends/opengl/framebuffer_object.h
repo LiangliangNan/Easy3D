@@ -32,14 +32,14 @@
 #include <vector>
 
 #include <easy3d/core/types.h>
-#include <easy3d/renderer/opengl.h>
+#include <easy3d/renderer/backends/opengl/opengl.h>
 
 
 namespace easy3d {
 
     /**
      * \brief An implementation of framebuffer object (FBO).
-     * \class FramebufferObject easy3d/renderer/framebuffer_object.h
+     * \class FramebufferObject easy3d/renderer/backends/opengl/framebuffer_object.h
      * \details A framebuffer object is conceptually a structure containing pointers to GPU memory.
      *      The memory pointed to is either an OpenGL texture or an OpenGL RenderBuffer. FBOs can be
      *      used to render to one or more textures, share depth buffers between multiple sets of

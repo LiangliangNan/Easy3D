@@ -38,6 +38,10 @@
 struct GLFWwindow;
 
 namespace easy3d {
+    namespace detail {
+        class TestWindowAccess;
+    }
+
     class Camera;
     class Model;
     class Drawable;
@@ -77,6 +81,8 @@ namespace easy3d {
      * \see ViewerInput, Viewer, MultiViewer, OffScreen
      */
     class ViewerBase : public ViewerInput {
+        friend class detail::TestWindowAccess;
+
     public:
         /// Destroys the host and releases its backend resources.
         virtual ~ViewerBase();
@@ -230,14 +236,6 @@ namespace easy3d {
             return window_samples();
         }
 
-        /**
-         * \brief Return the backend's native window handle, if it has one.
-         * \return A borrowed GLFW window handle, or nullptr for a host without a
-         *         native window/context.
-         * \details The host retains ownership. Do not destroy the returned handle.
-         */
-        virtual GLFWwindow *window() const = 0; // borrowed; may have no OpenGL context
-
         /// Request a repaint; this does not guarantee that a frame is drawn immediately.
         virtual void update() const = 0;
 
@@ -291,31 +289,9 @@ namespace easy3d {
          *      replacing any renderer and drawables it already had (add custom drawables
          *      afterwards), and returns the existing entry unchanged if the same model is
          *      added again.
-         * \sa add_model(Model*, bool, bool) for the legacy ownership-transferring raw-pointer form.
          */
         virtual Model *add_model(std::shared_ptr<Model> model, bool create_drawables = true,
                                  bool fit_scene = true) = 0;
-
-        /**
-         * \brief Add a model supplied as a raw pointer, transferring ownership to the host
-         *        (legacy).
-         * \param model Pointer to a heap-allocated model; ownership is transferred to the host.
-         * \param create_drawables Whether to create standard drawables.
-         * \param fit_scene If true, fit the camera to the scene after addition; false
-         *        keeps the current view.
-         * \return The added model, or nullptr if the model is null or empty, or if
-         *         addition fails. The returned pointer is a non-owning observer; do not
-         *         delete it.
-         * \details Legacy convenience equivalent to
-         *      add_model(std::shared_ptr<Model>(model), create_drawables, fit_scene).
-         *      The host takes sole ownership and deletes the model later. After the call the
-         *      caller must not delete the model or create another shared_ptr from it, or it
-         *      would be freed twice. Ownership, renderer replacement, camera fitting and
-         *      de-duplication behave exactly as in the shared_ptr overload. Prefer the
-         *      shared_ptr overload for new code.
-         * \sa add_model(std::shared_ptr<Model>, bool, bool) for the shared-ownership form.
-         */
-        virtual Model *add_model(Model *model, bool create_drawables = true, bool fit_scene = true) = 0;
 
         /**
          * \brief Remove a model and its associated drawables.
@@ -343,25 +319,8 @@ namespace easy3d {
          *      drawable stays alive while either side still references it. Do not delete
          *      it manually. If the same drawable is already managed by the host, the
          *      existing entry is returned unchanged.
-         * \sa add_drawable(Drawable*) for the legacy ownership-transferring raw-pointer form.
          */
         virtual Drawable *add_drawable(std::shared_ptr<Drawable> drawable) = 0;
-
-        /**
-         * \brief Add a drawable supplied as a raw pointer, transferring ownership to the host
-         *        (legacy).
-         * \param drawable Pointer to the drawable; ownership is transferred to the host.
-         * \return The added drawable, or nullptr if the pointer is null. The returned
-         *         pointer is a non-owning observer; do not delete it.
-         * \details Legacy convenience equivalent to
-         *      add_drawable(std::shared_ptr<Drawable>(drawable)). The host takes sole
-         *      ownership. After the call the caller must not delete the drawable or create
-         *      another shared_ptr from it. Ownership and de-duplication behave exactly as
-         *      in add_drawable(std::shared_ptr<Drawable>). Prefer the shared_ptr overload
-         *      for new code.
-         * \sa add_drawable(std::shared_ptr<Drawable>) for the shared-ownership form.
-         */
-        virtual Drawable *add_drawable(Drawable *drawable) = 0;
 
         /**
          * \brief Remove a drawable managed directly by the host.
@@ -498,6 +457,15 @@ namespace easy3d {
         virtual bool is_animating() const = 0;
 
     protected:
+        /**
+         * \brief Return the backend's native window handle, if it has one.
+         * \return A borrowed GLFW window handle, or nullptr for a host without a
+         *         native window/context.
+         * \details Native interop only. The host retains ownership; normal clients
+         *      use the portable window operations above. Do not destroy the handle.
+         */
+        virtual GLFWwindow *window() const = 0; // borrowed; may have no OpenGL context
+
         /// \name Event hooks
         /// Subclasses override these to react to input. Coordinates are logical
         /// window units (DPI-independent, top-left origin) on both backends.

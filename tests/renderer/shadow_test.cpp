@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <easy3d/renderer/render_device.h>
+#include "test_options.h"
 #include <easy3d/renderer/shape.h>
 #include <cmath>
 #include <iostream>
@@ -35,7 +36,7 @@ mat4 light_matrix() {
 int main(int argc,char**) {
     try {
         const bool validation = argc > 1;
-        auto device=create_vulkan_device(validation, validation);
+        auto device=test_device(validation);
         const mat4 light=light_matrix();
 
         const auto helper=easy3d::graphics::shape::draw_shadow(64,64,light,.6f,.1f,.1f,10.f,128);
@@ -77,7 +78,7 @@ int main(int argc,char**) {
             if (!(device->supported_sample_counts()&samples)) continue;
             const unsigned width=128,height=128;
             const std::vector<DrawCommand> scene{receiver,caster};
-            const auto base=device->render(width,height,scene,vec4(0),samples);
+            const auto base=device->render(width, height, scene, frame_options(vec4(0), samples));
             // Shadowed receiver region, far from the caster's screen footprint.
             const size_t shadowed=pixel(base,16,112);
             // Lit receiver region on the opposite side.
@@ -90,7 +91,7 @@ int main(int argc,char**) {
                 auto commands=scene;
                 commands.insert(commands.begin(),
                                 easy3d::graphics::shape::draw_shadow(width,height,light,.6f,softness,.1f,10.f,128));
-                const auto shaded=device->render(width,height,commands,vec4(0),samples);
+                const auto shaded=device->render(width, height, commands, frame_options(vec4(0), samples));
                 same_picking(base,shaded);
                 require(shaded.ids[shadowed/4].object==UINT32_MAX,
                         "shadow background receiver changed the picking ID");
@@ -116,7 +117,7 @@ int main(int argc,char**) {
             auto clear=scene;
             clear.insert(clear.begin(),
                          easy3d::graphics::shape::draw_shadow(width,height,light,0.f,0.f,.1f,10.f,128));
-            require(device->render(width,height,clear,vec4(0),samples).rgba==base.rgba,
+            require(device->render(width, height, clear, frame_options(vec4(0), samples)).rgba==base.rgba,
                     "zero darkness changed the frame");
         }
 
@@ -132,17 +133,17 @@ int main(int argc,char**) {
             if (mode==5) command.color.x=2;
             if (mode==6) command.shadow_matrix(0,0)=NAN;
             bool rejected=false;
-            try {device->render(64,64,{command});} catch (const std::invalid_argument&) {rejected=true;}
+            try {device->render(64, 64, {command}, frame_options());} catch (const std::invalid_argument&) {rejected=true;}
             require(rejected,"invalid shadow command flags were accepted");
         }
         auto lines=caster; lines.geometry=std::make_shared<Geometry>(
             std::vector<Vertex>{Vertex{},Vertex{}},std::vector<uint32_t>{0,1},Topology::lines);
         bool rejected=false;
-        try {device->render(64,64,{lines});} catch (const std::invalid_argument&) {rejected=true;}
+        try {device->render(64, 64, {lines}, frame_options());} catch (const std::invalid_argument&) {rejected=true;}
         require(rejected,"line geometry was accepted as a shadow caster");
         auto foreground=receiver; foreground.object_id=3;
         rejected=false;
-        try {device->render(64,64,{foreground});} catch (const std::invalid_argument&) {rejected=true;}
+        try {device->render(64, 64, {foreground}, frame_options());} catch (const std::invalid_argument&) {rejected=true;}
         require(rejected,"shadow background with a foreground ID was accepted");
 
         require(device->validation_errors()==0,"shadow validation errors");

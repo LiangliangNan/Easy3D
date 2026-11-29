@@ -44,7 +44,9 @@ namespace {
 
     class RecordingDevice final : public RenderDevice {
     public:
+        Backend backend() const override { return Backend::opengl; }
         const std::string &name() const override { return name_; }
+        DeviceCapabilities capabilities() const override { return {}; }
         const std::string &driver_version() const override { return driver_; }
         std::uint32_t supported_sample_counts(PointStyle) const override { return 1; }
         std::uint32_t supported_sample_counts(LineStyle) const override { return 1; }
@@ -52,16 +54,12 @@ namespace {
         FrameImage render(std::uint32_t width,
                           std::uint32_t height,
                           const std::vector<DrawCommand> &,
-                          const vec4 &background,
-                          unsigned samples,
-                          TransparencyMethod transparency,
-                          unsigned peel_layers,
-                          FrameReadback readback) override {
-            this->background = background;
-            this->samples = samples;
-            this->transparency = transparency;
-            this->peel_layers = peel_layers;
-            this->readback = readback;
+                          const RenderOptions &options) override {
+            this->background = options.background;
+            this->samples = options.samples;
+            this->transparency = options.transparency;
+            this->peel_layers = options.peel_layers;
+            this->readback = options.readback;
             FrameImage frame;
             frame.width = width;
             frame.height = height;
@@ -77,11 +75,6 @@ namespace {
                                                const std::vector<DrawCommand> &, std::uint32_t,
                                                std::uint32_t, std::uint32_t, std::uint32_t) override {
             return {};
-        }
-
-        bool present(std::uint32_t, std::uint32_t, const std::vector<DrawCommand> &, const vec4 &,
-                     unsigned, TransparencyMethod, unsigned) override {
-            return false;
         }
 
         unsigned validation_errors() const override { return 0; }
@@ -122,9 +115,11 @@ namespace {
                 device.transparency == options.transparency && device.peel_layers == options.peel_layers &&
                 device.readback == options.readback,
                 "options overload did not forward every field");
-        const FrameImage legacy_empty_braces = api.render(31, 17, {}, {});
-        require(legacy_empty_braces.width == 31 && device.background == vec4(0),
-                "legacy empty-braces render call changed overload resolution");
+        require(api.backend() == Backend::opengl && api.capabilities().transparency_methods.empty(),
+                "backend and capability queries did not reach the device");
+        const FrameImage default_options_frame = api.render(31, 17, {}, {});
+        require(default_options_frame.width == 31 && device.background == vec4(1),
+                "empty render options did not use the documented defaults");
     }
 
     void test_value_defaults() {

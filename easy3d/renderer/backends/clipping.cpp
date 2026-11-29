@@ -38,7 +38,7 @@ namespace easy3d {
             if (!global_plane.is_enabled())
                 return normalize_clipping_planes(settings_planes);
             const vec3 n = global_plane.normal(), c = global_plane.center();
-            // Match ClippingPlane::set_program(): keep the negative-normal halfspace,
+            // Keep the negative-normal halfspace,
             // or a slab ending at the plane, rather than the opposite public Plane3.
             std::vector<vec4> planes{vec4(-n, dot(n, c))};
             if (global_plane.cross_section())

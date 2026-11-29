@@ -8,27 +8,6 @@ if(Easy3D_ENABLE_VULKAN)
 endif()
 set(public_dependencies easy3d::util easy3d::core easy3d::fileio easy3d::algo)
 
-set(renderer_headers
-        ambient_occlusion.h
-        average_color_blending.h
-        dual_depth_peeling.h
-        eye_dome_lighting.h
-        per_pixel_linked_lists_oit.h
-        shadow.h
-        soft_shadow.h
-        transparency.h
-)
-set(renderer_sources
-        ambient_occlusion.cpp
-        average_color_blending.cpp
-        dual_depth_peeling.cpp
-        eye_dome_lighting.cpp
-        per_pixel_linked_lists_oit.cpp
-        shadow.cpp
-        soft_shadow.cpp
-        transparency.cpp
-)
-
 list(APPEND renderer_headers
         obj_materials.h
         camera.h
@@ -91,26 +70,20 @@ list(APPEND renderer_sources
 if(Easy3D_ENABLE_VULKAN)
     list(APPEND renderer_sources ${backend_sources})
 else()
-list(APPEND renderer_headers
-        framebuffer_object.h
-        opengl.h
-        opengl_error.h
-        opengl_util.h
-        opengl_timer.h
-        read_pixel.h
-        shader_manager.h
-        shader_program.h
-        vertex_array_object.h
-)
-
+# OpenGL helper headers are private to the backend and are not installed.
 list(APPEND renderer_sources
-        backends/opengl/clipping_plane.cpp
-        backends/opengl/drawable_buffers.cpp
         backends/clipping.cpp
+        backends/opengl/framebuffer_object.h
+        backends/opengl/opengl.h
+        backends/opengl/opengl_error.h
+        backends/opengl/opengl_util.h
+        backends/opengl/opengl_timer.h
+        backends/opengl/read_pixel.h
+        backends/opengl/shader_manager.h
+        backends/opengl/shader_program.h
+        backends/opengl/vertex_array_object.h
         backends/opengl/overlay_renderer.cpp
         backends/opengl/render_device.cpp
-        backends/opengl/shape_draw.cpp
-        backends/opengl/drawable_lines_2D.cpp
         backends/opengl/framebuffer_object.cpp
         backends/opengl/opengl.cpp
         backends/opengl/opengl_error.cpp
@@ -232,8 +205,8 @@ list(APPEND renderer_headers ${backend_headers})
 add_module(${module} "${${module}_headers}" "${${module}_sources}" "${private_dependencies}" "${public_dependencies}")
 
 if(Easy3D_ENABLE_VULKAN)
-    # Shared headers still include GLEW through opengl.h (e.g. VertexArrayObject), so suppress
-    # its optional GLU include here too; Easy3D does not use GLU and Linux installs omit it.
+    # The private OpenGL backend still includes GLEW through opengl.h, so suppress its
+    # optional GLU include here too; Easy3D does not use GLU and Linux installs omit it.
     target_compile_definitions(easy3d_renderer PUBLIC EASY3D_HAS_VULKAN EASY3D_BACKEND_VULKAN GLEW_NO_GLU)
     target_include_directories(easy3d_renderer PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/backends/vulkan" ${Vulkan_INCLUDE_DIRS})
     if(UNIX)
@@ -266,9 +239,8 @@ if(Easy3D_ENABLE_VULKAN)
     install(FILES backends/vulkan/surface.h
             DESTINATION "${Easy3D_INSTALL_INCLUDE_DIR}/easy3d/renderer/backends/vulkan")
 else ()
-    # Install glew.h to the installation directory
+    # Install glew.h to the installation directory. The OpenGL device implementation
+    # is private to the library and is not part of the installed public API.
     install(FILES "${Easy3D_THIRD_PARTY}/glew/include/GL/glew.h"
             DESTINATION "${Easy3D_INSTALL_INCLUDE_DIR}/3rd_party/glew/include/GL")
-    install(FILES backends/opengl/render_device.h
-            DESTINATION "${Easy3D_INSTALL_INCLUDE_DIR}/easy3d/renderer/backends/opengl")
 endif()

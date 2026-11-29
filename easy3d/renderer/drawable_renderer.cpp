@@ -155,8 +155,6 @@ namespace easy3d {
                 if (d.coloring_method() != State::UNIFORM_COLOR && d.coloring_method() != State::COLOR_PROPERTY &&
                     d.coloring_method() != State::TEXTURED && d.coloring_method() != State::SCALAR_FIELD)
                     throw std::logic_error("unknown drawable coloring method");
-                if (d.is_ao_enabled() && d.has_ao_texture())
-                    throw std::logic_error("AO is not yet ported");
                 if (auto *p = dynamic_cast<const PointsDrawable *>(&d)) {
                     if (p->impostor_type() != PointsDrawable::PLAIN && p->impostor_type() != PointsDrawable::SPHERE &&
                         p->impostor_type() != PointsDrawable::SURFEL)

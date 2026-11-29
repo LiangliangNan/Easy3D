@@ -30,7 +30,7 @@
 #include <easy3d/core/surface_mesh.h>
 #include <easy3d/algo/surface_mesh_ambient_occlusion.h>
 #include <easy3d/renderer/camera.h>
-#include <easy3d/renderer/ambient_occlusion.h>
+#include <easy3d/renderer/render_settings.h>
 #include <easy3d/renderer/drawable_triangles.h>
 #include <easy3d/renderer/renderer.h>
 #include <easy3d/renderer/state.h>
@@ -46,12 +46,6 @@ using namespace easy3d;
 TutorialAmbientOcclusion::TutorialAmbientOcclusion(const std::string &title) : Viewer(title) {
     // Look from a viewpoint so the effect is better perceived
     camera()->set_view_direction(vec3(-1, -1, -1));
-
-    // Create the effect and bind it to this viewer's camera: the occlusion sampling uses the
-    // camera's projection to reason about the depth buffer in screen space.
-    ao_ = new AmbientOcclusion(camera());
-    // Start with the effect visible so the depth cues are obvious on launch.
-    ao_enabled_ = true;
     baked_ = false;
 
     // hint_ is shown in the viewer HUD; it tells the user which keys control the effect.
@@ -60,35 +54,35 @@ TutorialAmbientOcclusion::TutorialAmbientOcclusion(const std::string &title) : V
             "Press 'b' to bake ambient occlusion into vertex colors";
 }
 
-TutorialAmbientOcclusion::~TutorialAmbientOcclusion() {
-    // We created ao_ with new, so we must delete it here.
-    delete ao_;
+void TutorialAmbientOcclusion::init() {
+    Viewer::init();
 
-    // Not needed: it will be called in the destructor of the base class
-    //Viewer::cleanup();
+    // Effects are declarative: the viewer applies these settings to every frame,
+    // including file snapshots. Start with AO visible so the depth cues are obvious.
+    RenderSettings settings;
+    settings.ambient_occlusion.enabled = true;
+    set_render_settings(settings);
 }
 
 // Interactive control of the effect. Returning true marks the key as handled; any key we do
 // not recognize is forwarded to the base Viewer so navigation and other shortcuts still work.
 bool TutorialAmbientOcclusion::key_press_event(int key, int modifiers) {
     if (key == KEY_SPACE) {
-        // Toggle the effect on/off and request a redraw.
-        ao_enabled_ = !ao_enabled_;
+        // Replace the settings to toggle the effect; the viewer redraws the next frame.
+        RenderSettings settings = render_settings();
+        settings.ambient_occlusion.enabled = !settings.ambient_occlusion.enabled;
+        set_render_settings(settings);
         update();
         return true;
-    } else if (key == KEY_DOWN) {
-        // Decrease the sampling radius (finer, tighter occlusion), clamped to a small positive value.
-        if (ao_enabled_) {
-            ao_->set_radius_ratio(std::max(0.01f, ao_->radius_ratio() - 0.01f));
-            std::cout << "radius ratio: " << ao_->radius_ratio() << std::endl;
-            update();
-        }
-        return true;
-    } else if (key == KEY_UP) {
-        // Increase the sampling radius (broader, softer occlusion), clamped to 0.3.
-        if (ao_enabled_) {
-            ao_->set_radius_ratio(std::min(0.3f, ao_->radius_ratio() + 0.01f));
-            std::cout << "radius ratio: " << ao_->radius_ratio() << std::endl;
+    } else if (key == KEY_DOWN || key == KEY_UP) {
+        // Tune the sampling radius in the settings (finer with 'down', broader with 'up').
+        RenderSettings settings = render_settings();
+        if (settings.ambient_occlusion.enabled) {
+            const float delta = key == KEY_UP ? 0.01f : -0.01f;
+            settings.ambient_occlusion.radius_ratio = std::min(0.3f, std::max(
+                    0.01f, settings.ambient_occlusion.radius_ratio + delta));
+            set_render_settings(settings);
+            std::cout << "radius ratio: " << settings.ambient_occlusion.radius_ratio << std::endl;
             update();
         }
         return true;
@@ -102,6 +96,7 @@ bool TutorialAmbientOcclusion::key_press_event(int key, int modifiers) {
             return true;
         }
         auto drawable = mesh->renderer()->get_triangles_drawable("faces");
+        RenderSettings settings = render_settings();
         if (!baked_) {
             if (!mesh->is_triangle_mesh()) {
                 mesh->triangulate();
@@ -115,38 +110,21 @@ bool TutorialAmbientOcclusion::key_press_event(int key, int modifiers) {
                 drawable->update();
             }
             baked_ = true;
-            ao_enabled_ = false;
+            settings.ambient_occlusion.enabled = false;
         } else {
             if (drawable) {
                 drawable->set_uniform_coloring(vec4(1.0f, 1.0f, 1.0f, 1.0f));
                 drawable->update();
             }
             baked_ = false;
-            ao_enabled_ = true;
+            settings.ambient_occlusion.enabled = true;
             LOG(INFO) << "removed the baked ambient occlusion";
         }
+        set_render_settings(settings);
         update();
         return true;
     } else
         return Viewer::key_press_event(key, modifiers);
-}
-
-// The heart of the effect: a post-processing pass wrapped around the normal scene render.
-void TutorialAmbientOcclusion::draw() const {
-    // Nothing to shade until a model has been loaded.
-    if (!current_model()) {
-        return;
-    }
-
-    if (ao_enabled_) {
-        // Both backends render the scene inside begin()/end(): OpenGL into the
-        // effect's offscreen target, Vulkan into the viewer frame that the effect
-        // shades before presentation.
-        ao_->begin(models_); // prepare the effect's render target for this frame
-        Viewer::draw();      // render the scene normally (into the effect's target)
-        ao_->end();          // estimate occlusion from the rendered depth and composite the result
-    } else
-        Viewer::draw(); // effect disabled: plain rendering, for comparison
 }
 
 // \endcond

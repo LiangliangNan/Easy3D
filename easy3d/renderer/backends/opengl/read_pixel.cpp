@@ -24,12 +24,12 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  \endcond */
 
-#include <easy3d/renderer/read_pixel.h>
+#include <easy3d/renderer/backends/opengl/read_pixel.h>
 
 #include <cstring> // for strlen()
 
-#include <easy3d/renderer/opengl_error.h>
-#include <easy3d/renderer/opengl.h>
+#include <easy3d/renderer/backends/opengl/opengl_error.h>
+#include <easy3d/renderer/backends/opengl/opengl.h>
 #include <easy3d/util/file_system.h>
 #include <easy3d/fileio/image_io.h>
 #include <easy3d/util/logging.h>

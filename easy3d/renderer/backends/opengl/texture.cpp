@@ -25,8 +25,8 @@
  \endcond */
 
 #include <easy3d/renderer/texture.h>
-#include <easy3d/renderer/opengl.h>
-#include <easy3d/renderer/opengl_error.h>
+#include <easy3d/renderer/backends/opengl/opengl.h>
+#include <easy3d/renderer/backends/opengl/opengl_error.h>
 #include <easy3d/util/logging.h>
 #include <stdexcept>
 namespace easy3d {
@@ -129,17 +129,5 @@ namespace easy3d {
     void Texture::opengl_destroy() {
         glDeleteTextures(1, &id_);
         id_ = 0;
-    }
-    void Texture::bind(int unit) const {
-        if (!id_)
-            throw std::logic_error("CPU texture has no OpenGL realization");
-        glActiveTexture(GL_TEXTURE0 + unit);
-        glBindTexture(GL_TEXTURE_2D, id_);
-    }
-    void Texture::release() const {
-        if (!id_)
-            throw std::logic_error("CPU texture has no OpenGL realization");
-        glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, 0);
     }
 } // namespace easy3d

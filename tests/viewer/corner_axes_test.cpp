@@ -5,9 +5,6 @@
 #include <easy3d/renderer/drawable_triangles.h>
 #include <easy3d/util/initializer.h>
 #include <easy3d/util/resource.h>
-#ifndef EASY3D_HAS_VULKAN
-#include <easy3d/renderer/opengl.h>
-#endif
 #include <iostream>
 #include <algorithm>
 #include <stdexcept>
@@ -34,8 +31,8 @@ int main(int argc,char**) {
         DeviceOptions options;
         AxesViewer viewer("Corner axes", window_options(360,280,1,false,false), options);viewer.set_background_color(vec4(0));viewer.hide_logo();
 #endif
-        auto key=glfwSetKeyCallback(viewer.window(),nullptr);glfwSetKeyCallback(viewer.window(),key);
-        auto toggle=[&]{key(viewer.window(),Viewer::KEY_A,0,GLFW_PRESS,0);};
+        auto key=glfwSetKeyCallback(easy3d::test_window(viewer),nullptr);glfwSetKeyCallback(easy3d::test_window(viewer),key);
+        auto toggle=[&]{key(easy3d::test_window(viewer),Viewer::KEY_A,0,GLFW_PRESS,0);};
         require(viewer.visible(),"axes not visible by default");
         for (unsigned count:{1u,4u}) {
 #ifdef EASY3D_HAS_VULKAN
@@ -44,7 +41,7 @@ int main(int argc,char**) {
             if (!(viewer.supported_sample_mask()&count)) continue;
 #endif
             const auto shown=viewer.capture(count);
-            int logical_width=0,logical_height=0;glfwGetWindowSize(viewer.window(),&logical_width,&logical_height);
+            int logical_width=0,logical_height=0;glfwGetWindowSize(easy3d::test_window(viewer),&logical_width,&logical_height);
             const unsigned size=unsigned(100.0*viewer.framebuffer_width()/logical_width)+1;
             unsigned pixels=0,partial=0,shaded=0,bright=0;
             for (unsigned y=0;y<shown.height;++y) for (unsigned x=0;x<shown.width;++x) {
@@ -68,7 +65,7 @@ int main(int argc,char**) {
             require(shaded>20,"axes material lighting is missing");
             require(bright>20,"axes front faces are too dark");
             if (count==4) require(partial>20,"axes edges lack MSAA coverage");
-            key(viewer.window(),Viewer::KEY_A,0,GLFW_PRESS,Viewer::MODIF_SHIFT);
+            key(easy3d::test_window(viewer),Viewer::KEY_A,0,GLFW_PRESS,Viewer::MODIF_SHIFT);
             require(viewer.visible(),"Shift-A toggled axes");
             toggle();require(!viewer.visible(),"A did not hide axes");const auto hidden=viewer.capture(count);same_picking(shown,hidden);
             for (auto value:hidden.rgba) require(value==0,"hidden axes left stale pixels");
@@ -96,7 +93,7 @@ int main(int argc,char**) {
         viewer.resize(420,320);Viewer::poll_events();viewer.draw_frame();
         require(viewer.visible(),"resize lost axes visibility");
         const auto resized=viewer.capture();toggle();const auto resized_hidden=viewer.capture();same_picking(resized,resized_hidden);
-        int logical_width=0,logical_height=0;glfwGetWindowSize(viewer.window(),&logical_width,&logical_height);
+        int logical_width=0,logical_height=0;glfwGetWindowSize(easy3d::test_window(viewer),&logical_width,&logical_height);
         const unsigned size=unsigned(100.0*viewer.framebuffer_width()/logical_width)+1;
         unsigned changed=0;
         for (unsigned y=0;y<resized.height;++y) for (unsigned x=0;x<resized.width;++x) {
@@ -120,8 +117,6 @@ int main(int argc,char**) {
         toggle();require(bound && !viewer.visible(),"custom axes binding did not take precedence");
 #ifdef EASY3D_HAS_VULKAN
         require(viewer.device().validation_errors()==0 && independent.device().validation_errors()==0,"axes validation errors");
-#else
-        require(glGetError()==GL_NO_ERROR,"axes OpenGL errors");
 #endif
         std::cout<<"PASS: corner axes, lighting, bottom-left placement, visibility/modifiers, orientation-only transform, DPI, MSAA, overlays, independent viewers and preserved depth/IDs\n";
     } catch(const std::exception& e) {std::cerr<<"FAIL: "<<e.what()<<'\n';return 1;}

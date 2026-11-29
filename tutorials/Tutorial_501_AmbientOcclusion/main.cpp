@@ -38,11 +38,11 @@
  *
  * <b>Overview</b>
  *
- * This tutorial adds ambient occlusion to the standard Easy3D Viewer. The pattern is the one
- * used by most rendering-effect tutorials: subclass Viewer, own an effect object, and wrap the
- * base-class scene draw() with the effect's begin()/end() pair. The entry point below simply
- * loads a model, gives it a neutral white material, and runs the custom viewer; all of the
- * effect logic lives in the TutorialAmbientOcclusion class (shown after this file).
+ * This tutorial adds ambient occlusion to the standard Easy3D Viewer. The portable pattern is
+ * to subclass Viewer, install a RenderSettings in init(), and replace those settings when the
+ * user changes an effect parameter. The entry point below simply loads a model, gives it a
+ * neutral white material, and runs the custom viewer; all of the effect logic lives in the
+ * TutorialAmbientOcclusion class (shown after this file).
  *
  * <b>The technique</b>
  *
@@ -58,7 +58,7 @@
  * estimate how much of the hemisphere is blocked, and multiplies the shaded color by the
  * resulting per-pixel occlusion factor. The "radius ratio" parameter sets the world-space
  * extent of that neighborhood as a fraction of the scene radius: a larger ratio yields broader,
- * softer occlusion; a smaller ratio emphasizes fine creases. See the AmbientOcclusion class.
+ * softer occlusion; a smaller ratio emphasizes fine creases. See RenderSettings::ambient_occlusion.
  *
  * The second one is a per-vertex bake by hemisphere ray casting
  * (SurfaceMeshAmbientOcclusion::bake()). It is view independent and deterministic, so the
@@ -68,10 +68,10 @@
  *
  * <b>Easy3D API</b>
  *
- * - Viewer: the interactive viewer; subclass it and override draw() (to insert the effect) and
- *   key_press_event() (to control it).
- * - AmbientOcclusion: the screen-space effect. begin()/end() bracket the scene render;
- *   radius_ratio()/set_radius_ratio() tune the sampling extent as a fraction of the scene radius.
+ * - Viewer: the interactive viewer; subclass it, install RenderSettings in init(), and override
+ *   key_press_event() to control the effect by replacing those settings.
+ * - RenderSettings::ambient_occlusion: the declarative screen-space effect. Its radius_ratio
+ *   tunes the sampling extent as a fraction of the scene radius.
  * - SurfaceMeshAmbientOcclusion: the baked alternative. bake() casts hemisphere rays per vertex
  *   and stores the occlusion in "v:ao"; colorize() turns it into the vertex colors "v:ao_color".
  * - DrawableTriangles: the surface drawable; set_uniform_coloring() assigns a constant material
@@ -89,7 +89,7 @@
  * The source file of the viewer class:
  * \include{lineno} Tutorial_501_AmbientOcclusion/viewer.cpp
  *
- * \see AmbientOcclusion, Viewer, DrawableTriangles
+ * \see RenderSettings, Viewer, DrawableTriangles
  */
 
 using namespace easy3d;

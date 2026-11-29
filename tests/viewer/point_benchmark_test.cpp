@@ -6,9 +6,6 @@
 #include <easy3d/util/initializer.h>
 #include <easy3d/util/resource.h>
 #include <tests/viewer/test_window.h>   // ensure_test_glfw()
-#if !defined(EASY3D_HAS_VULKAN) && defined(_WIN32)
-#include <easy3d/renderer/opengl.h>     // wglGetProcAddress
-#endif
 #define GLFW_INCLUDE_NONE
 #include <3rd_party/glfw/include/GLFW/glfw3.h>
 #include <chrono>
@@ -47,7 +44,7 @@ void measure(Viewer &v, const char *path) {
     // copy of the static GLFW is initialized, and the window is left current, because this
     // module's record of what is current says nothing about the library's.
     ensure_test_glfw();
-    glfwMakeContextCurrent(v.window());
+    glfwMakeContextCurrent(easy3d::test_window(v));
 #ifdef _WIN32
     // Not glfwSwapInterval: it looks the current context up in the requesting module's own
     // slot, which only the module that created the context fills, so here on Windows it only

@@ -110,7 +110,8 @@ namespace easy3d {
 
             void prepare_hint(ToolButton button, int x, int y) override;
             void clear_hint() override;
-            void draw_hint() const override;
+            void append_hint(std::vector<graphics::DrawCommand> &commands, unsigned width, unsigned height,
+                             float pixel_scale) const override;
 
             std::string instruction() const override {
                 return "Left: select; Right: deselect";
@@ -118,7 +119,7 @@ namespace easy3d {
 
         protected:
             SurfaceMeshPicker *picker_;
-            // The hover cue is drawn as a face overlay (see draw_hint()), so it never touches the
+            // The hover cue is submitted as a face overlay (see append_hint()), so it never touches the
             // highlight mask that displays the selection.
             SurfaceMesh *hover_mesh_ = nullptr;
             SurfaceMesh::Face hover_face_;
@@ -135,7 +136,8 @@ namespace easy3d {
             void release(ToolButton button, int x, int y) override;
             void prepare_hint(ToolButton button, int x, int y) override;
             void clear_hint() override;
-            void draw_hint() const override;
+            void append_hint(std::vector<graphics::DrawCommand> &commands, unsigned width, unsigned height,
+                             float pixel_scale) const override;
 
             std::string instruction() const override{
                 return "Left: select; Right: deselect";
@@ -156,7 +158,8 @@ namespace easy3d {
             void press(ToolButton button, int x, int y) override;
             void prepare_hint(ToolButton button, int x, int y) override;
             void clear_hint() override;
-            void draw_hint() const override;
+            void append_hint(std::vector<graphics::DrawCommand> &commands, unsigned width, unsigned height,
+                             float pixel_scale) const override;
 
             std::string instruction() const override {
                 return "Left: select; Right: deselect";

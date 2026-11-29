@@ -734,7 +734,7 @@ void WidgetTrianglesDrawable::disableUnavailableOptions() {
     ui_->spinBoxHighlightMin->setEnabled(can_modify_highlight_range);
     ui_->spinBoxHighlightMax->setEnabled(can_modify_highlight_range);
 
-    bool can_modify_opacity = visible && viewer_->transparency();
+    bool can_modify_opacity = visible && viewer_->transparencyEnabled();
     ui_->labelOpacity->setEnabled(can_modify_opacity);
     ui_->horizontalSliderOpacity->setEnabled(can_modify_opacity);
 

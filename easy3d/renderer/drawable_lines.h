@@ -83,23 +83,6 @@ namespace easy3d {
 		 */
         void set_line_width(float width) { line_width_ = width; }
 
-		/**
-		 * \brief Draws the drawable.
-		 * \param camera The camera used for rendering.
-		 */
-        void draw(const Camera* camera) const override;
-
-    protected:
-        // without texture
-        void _draw_plain_lines(const Camera* camera) const;
-        void _draw_cylinders(const Camera* camera) const;
-        void _draw_cones(const Camera* camera) const;
-
-        // textured
-        void _draw_plain_lines_with_texture(const Camera* camera) const;
-        void _draw_cylinders_with_texture(const Camera* camera) const;
-        void _draw_cones_with_texture(const Camera* camera) const;
-
     private:
         float           line_width_;
         ImposterType    impostor_type_;

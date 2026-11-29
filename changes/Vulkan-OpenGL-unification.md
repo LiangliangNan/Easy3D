@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-27
 **Scope:** `easy3d::renderer`, the OpenGL `Viewer`, GUI pickers, effects, Mapple and its retired Mapple-Qt reference source, tutorials, tests, and Python bindings.
-**Status:** Architectural and caller audit, followed by the Milestone 2 compatibility repairs in section 8.11, the Milestone 3 declarative effect settings in section 8.12, the Milestone 4 host API and portable-scene/capture work in section 8.13, the Milestone 5 picking unification in section 8.14, the completed analytic-clipping follow-up in section 8.15, and the completed unified-effect-presentation follow-up in section 8.16. Sections 8.19–8.21 record gated retirement preparation and hosted-CI repairs; section 8.22 records the draw-path audit; section 8.23 records completed OpenGL HUD/application-overlay routing; section 8.24 records portable capture-framebuffer retirement; section 8.25 records the deprecation-marker archive and legacy AO/EDL overlay presentation-state ownership. Exact fallback framebuffers and the remaining native presentation resources are still open.
+**Status:** Architectural and caller audit, followed by the Milestone 2 compatibility repairs in section 8.11, the Milestone 3 declarative effect settings in section 8.12, the Milestone 4 host API and portable-scene/capture work in section 8.13, the Milestone 5 picking unification in section 8.14, the completed analytic-clipping follow-up in section 8.15, and the completed unified-effect-presentation follow-up in section 8.16. Sections 8.19–8.21 record gated retirement preparation and hosted-CI repairs; section 8.22 records the draw-path audit; section 8.23 records completed OpenGL HUD/application-overlay routing; section 8.24 records portable capture-framebuffer retirement; section 8.25 records the deprecation-marker archive and legacy AO/EDL overlay presentation-state ownership; section 8.26 records the coordinated 3.0-preview downstream caller cleanup after that archived surface was retired; section 8.27 records the coordinated 3.0 removal preview and its validation. Exact fallback framebuffers and the remaining native presentation resources are still open.
 
 ## Executive summary
 
@@ -70,8 +70,8 @@ Consequently, the shared device presents portable scene/effect/transparency and 
 
 | Component | Finding | Recommended treatment |
 |---|---|---|
-| `easy3d::opengl::read_pixel` | No callers outside `read_pixel.{h,cpp}`; no tests or active Python bindings. This includes single-pixel and buffer `read_color`/`read_depth`, MSAA variants, and color/depth snapshot functions. See [easy3d/renderer/read_pixel.h:55](../easy3d/renderer/read_pixel.h#L55). | Remove declarations, definitions, and CMake entries if public API breaks are acceptable. Otherwise deprecate first. |
-| `easy3d::OpenGLTimer` | No callers outside its own header/source; no tests or bindings. See [easy3d/renderer/opengl_timer.h:55](../easy3d/renderer/opengl_timer.h#L55). | Same treatment as `read_pixel`. |
+| `easy3d::opengl::read_pixel` | No callers outside `read_pixel.{h,cpp}`; no tests or active Python bindings. This includes single-pixel and buffer `read_color`/`read_depth`, MSAA variants, and color/depth snapshot functions. See [easy3d/renderer/backends/opengl/read_pixel.h:55](../easy3d/renderer/backends/opengl/read_pixel.h#L55). | Remove declarations, definitions, and CMake entries if public API breaks are acceptable. Otherwise deprecate first. |
+| `easy3d::OpenGLTimer` | No callers outside its own header/source; no tests or bindings. See [easy3d/renderer/backends/opengl/opengl_timer.h:55](../easy3d/renderer/backends/opengl/opengl_timer.h#L55). | Same treatment as `read_pixel`. |
 
 Both are listed in the OpenGL-only headers and sources at [easy3d/renderer/CMakeLists.txt:92](../easy3d/renderer/CMakeLists.txt#L92). Removing them requires no rendering adaptation.
 
@@ -81,14 +81,14 @@ The following are cleanup candidates. Public API policy still applies.
 
 | Component | Unused surface | Notes |
 |---|---|---|
-| `ShaderManager` | `create_program_from_codes()`, `all_programs()`, and the individual-file `create_program_from_files()` overload | The base-name creation overload, `get_program()`, `reload()`, and `terminate()` remain used. See [easy3d/renderer/shader_manager.h:82](../easy3d/renderer/shader_manager.h#L82). |
-| `ShaderProgram` | `set_verbose()`, `program_output()`, `is_program_valid()`, `load_binary()`, `save_binary()` | These belong to diagnostics/binary-program support with no external callers. `set_program_output()` remains used by `ShaderManager`. See [easy3d/renderer/shader_program.h:130](../easy3d/renderer/shader_program.h#L130). |
-| `VertexArrayObject` | `is_supported()`, `create_storage_buffer()`, `update_storage_buffer()`, `map_buffer()`, `unmap_buffer()` | Core array/element buffer creation and `get_buffer_data()` remain required. See [easy3d/renderer/vertex_array_object.h:59](../easy3d/renderer/vertex_array_object.h#L59). |
-| `FramebufferObject` | `is_supported()`, `attach_color_texture()`, `copy_color_to_texture()`, `copy_depth_to_texture()`, `is_bound()`, `num_color_attachments()`, `has_color_attachment()`, `has_depth_attachment()`, `depth_bits()`, `has_stencil()`, `texture_target()`, `has_color_texture()`, `has_depth_texture()`, `deactivate_read_buffer()`, and all `blit_framebuffer()` overloads | `attach_depth_texture()` is used by `OpenGLDevice`; draw/read-buffer activation and color readback remain used. See [easy3d/renderer/framebuffer_object.h:129](../easy3d/renderer/framebuffer_object.h#L129). |
+| `ShaderManager` | `create_program_from_codes()`, `all_programs()`, and the individual-file `create_program_from_files()` overload | The base-name creation overload, `get_program()`, `reload()`, and `terminate()` remain used. See [easy3d/renderer/backends/opengl/shader_manager.h:82](../easy3d/renderer/backends/opengl/shader_manager.h#L82). |
+| `ShaderProgram` | `set_verbose()`, `program_output()`, `is_program_valid()`, `load_binary()`, `save_binary()` | These belong to diagnostics/binary-program support with no external callers. `set_program_output()` remains used by `ShaderManager`. See [easy3d/renderer/backends/opengl/shader_program.h:130](../easy3d/renderer/backends/opengl/shader_program.h#L130). |
+| `VertexArrayObject` | `is_supported()`, `create_storage_buffer()`, `update_storage_buffer()`, `map_buffer()`, `unmap_buffer()` | Core array/element buffer creation and `get_buffer_data()` remain required. See [easy3d/renderer/backends/opengl/vertex_array_object.h:59](../easy3d/renderer/backends/opengl/vertex_array_object.h#L59). |
+| `FramebufferObject` | `is_supported()`, `attach_color_texture()`, `copy_color_to_texture()`, `copy_depth_to_texture()`, `is_bound()`, `num_color_attachments()`, `has_color_attachment()`, `has_depth_attachment()`, `depth_bits()`, `has_stencil()`, `texture_target()`, `has_color_texture()`, `has_depth_texture()`, `deactivate_read_buffer()`, and all `blit_framebuffer()` overloads | `attach_depth_texture()` is used by `OpenGLDevice`; draw/read-buffer activation and color readback remain used. See [easy3d/renderer/backends/opengl/framebuffer_object.h:129](../easy3d/renderer/backends/opengl/framebuffer_object.h#L129). |
 | `FramebufferObject` depth helpers | Buffer `read_depth()` overloads and `snapshot_depth()` | The vector `read_depth()` overload is tests-only; the pointer overload has no caller. `snapshot_depth()` appears only in disabled code. Single-pixel `read_depth()` remains production-used. |
 | `FramebufferObject` diagnostics | `print_attachments()`, `print_draw_buffers()`, `print_read_buffer()` | Referenced only from disabled debug code. |
-| `OpenglUtil` | Profile, vendor, renderer, version, extension, GLSL/GLEW, sample, viewport, GPU-memory, output-stream, and `get_*_info` queries | Only `init()`, `is_supported()`, and `has_extension()` have production callers. See [easy3d/renderer/opengl_util.h:47](../easy3d/renderer/opengl_util.h#L47). |
-| OpenGL error helpers | `check_gl_error()`, `check_frame_buffer_error()`, `easy3d_gl_error`, and `easy3d_frame_buffer_error` | The logging variants remain used throughout production code. See [easy3d/renderer/opengl_error.h:38](../easy3d/renderer/opengl_error.h#L38). |
+| `OpenglUtil` | Profile, vendor, renderer, version, extension, GLSL/GLEW, sample, viewport, GPU-memory, output-stream, and `get_*_info` queries | Only `init()`, `is_supported()`, and `has_extension()` have production callers. See [easy3d/renderer/backends/opengl/opengl_util.h:47](../easy3d/renderer/backends/opengl/opengl_util.h#L47). |
+| OpenGL error helpers | `check_gl_error()`, `check_frame_buffer_error()`, `easy3d_gl_error`, and `easy3d_frame_buffer_error` | The logging variants remain used throughout production code. See [easy3d/renderer/backends/opengl/opengl_error.h:38](../easy3d/renderer/backends/opengl/opengl_error.h#L38). |
 | Native `shape` functions | Textured `draw_quad_filled()` and textured `draw_full_screen_quad()` | The bound-shader fullscreen-quad overload is heavily used. See [easy3d/renderer/shape.h:87](../easy3d/renderer/shape.h#L87). |
 | `Texture` | `bind()` and `release()` | Tests-only; production rendering uses texture IDs through shader binding. Public API nonetheless. See [easy3d/renderer/texture.h:123](../easy3d/renderer/texture.h#L123). |
 
@@ -2043,3 +2043,83 @@ serial desktop CTest runs passed **OpenGL 131/131** (`build-opengl`) and **Vulka
 existing public signature, class layout, or vtable changed; the presentation helpers are private or
 protected and `frame_params()` is an additive static helper. Hosted CI was not rerun and no commit
 or push was created without approval.
+
+### 8.26 Coordinated 3.0-preview downstream caller cleanup
+
+Validation date: 2026-11-29 (static only).
+
+Section 8.25 remains the historical 2.8 compatibility archive: at that point no deprecated C++
+API, class, forwarding header, installed symbol, or Python callable had been removed. The
+3.0-preview branch subsequently performed the coordinated removal in the core library. This
+section records only the downstream callers that had to stop referencing those deleted surfaces;
+it does not reopen or reinterpret the 2.8 removal gates.
+
+**Retired Mapple-Qt reference source.** `PaintCanvas` now assembles one backend-neutral
+`graphics::DrawCommand` stream for the scene, settings effects, transparency, clipping guide, HUD,
+picked ID, tool hints, axes, manipulator, and frame-rate text. It submits the frame through
+`RenderDevice::render()` with color-only readback for snapshots and presents window frames by
+blitting the tightly packed top-row-first `FrameImage::rgba` through Qt-owned texture, shader, and
+vertex-array resources. `pointUnderPixel()` samples the same command stream with
+`RenderDevice::sample_pixel()`. Native `Drawable::draw()`/`gl_draw()` fallbacks, deleted effect
+facades, deleted shader/framebuffer/readback helpers, and direct legacy GL drawing are gone. Text
+overlays go through `TextOverlay::append()`; tool hints are screen-space command factories; and
+snapshot/video frames render through the same portable frame helper. UI controls for effects that
+no longer have a command equivalent update the documented settings state as no-ops instead of
+reconstructing deleted classes. Mapple-Qt contains no backend `#ifdef` branches.
+
+**Python and tests.** The stale commented deleted-header entries in the generated include helper
+were removed; no Python binding or callable depended on them. Viewer regressions that probed
+deleted selection hooks were rewritten to assert observable behavior: clipping tests inspect the
+effective command stream and sample clipped depth/IDs, the MultiViewer test checks command
+membership and capture pixels for assigned, hidden, and unassigned custom drawables, and the
+overlay test verifies that application overlays survive both ordinary and custom-drawable frames
+through `capture()`. Scoped renderer/viewer tests dropped deleted effect and native-draw references
+without removing the surrounding meaningful coverage.
+
+**Scope and validation.** This downstream pass edited only `applications/Mapple-Qt/**`,
+`python/**`, `tests/**`, and `changes/**`; it did not edit `easy3d/**`, `applications/Mapple/**`,
+`tutorials/**`, the root `CMakeLists.txt`, or any build directory. Targeted greps found no deleted
+API references in the scoped application, Python, or test sources; all 27 Python files parsed with
+Python's `ast` module; and `git diff --check` was clean. No build or CTest run was performed in this
+downstream pass, so build and test validation remain a parent-owned gate. No commit or push was
+created.
+
+### 8.27 3.0.0 removal preview: core surface, validation, and remaining gates
+
+Validation date: 2026-11-29.
+
+**Version and surface.** The sandbox is now version 3.0.0 (`CMakeLists.txt` and
+`EASY3D_VERSION_NR 1030000`). The coordinated removal retired the deprecated 2.8 surface listed in
+section 8.7: positional `RenderDevice::render()` and public `present()`, the old device factories,
+the legacy `graphics::VulkanSurface` facade and factory, public `OpenGLDevice` and its install
+header, the public effect facades, the public OpenGL forwarding headers and immediate-mode shape
+helpers, native drawable/state/texture handles and draw methods, raw-pointer ownership-transfer
+`add_*` APIs, public `window()`, and their Python bindings. `RenderDevice` now has one primary
+`render(..., RenderOptions)` virtual plus virtual `backend()`/`capabilities()` queries; window
+presentation lives in private `graphics::detail::PresentationDevice`.
+
+**Unified host API.** One backend-neutral `easy3d::DeviceOptions` is declared on both backends;
+fields that apply to only one backend are ignored by the other. `Viewer::set_samples()` is likewise
+declared and implemented on both backends. Effects are exclusively `RenderSettings` consumed by
+`RenderDevice` through `graphics::DrawCommand`; the public effect classes no longer exist. The M5
+frame contract is preserved: raw `capture()` excludes presentation effects, live frames and file
+snapshots include them, and `Viewer` fallback states and diagnostics remain intact. Ordinary
+Mapple, Mapple-Qt, tutorial, test, and Python callers use portable APIs; Mapple-Qt contains no
+backend `#ifdef` branches.
+
+**Validation.** Both approved trees rebuilt cleanly with `cmake --build <tree> -- -j8`. Complete
+serial CTest runs passed **OpenGL 126/126 in 114.73 seconds** (`build-opengl`) and **Vulkan 155/155
+in 391.63 seconds** (`build`, lavapipe ICD). All 28 Python files parsed with Python's `ast` module,
+final deleted-API greps found no live first-party callers, and `git diff --check` was clean. No
+commit, push, or hosted CI rerun was created.
+
+**Section 8.8 gate status.** Gates 1–3 and 7 are satisfied for the removed surface by this preview
+and its two complete suites. Gate 4 is only partly closed: ordinary public-header and installed
+consumers compile without native includes, but `viewer.h` still has a client-visible
+`EASY3D_HAS_VULKAN` class-layout branch, the installed-package smoke source still checks the backend
+macro, and the installed Vulkan `backends/vulkan/surface.h` intentionally requires native Vulkan
+headers. Closing gate 4 fully needs a backend-neutral `Viewer` PIMPL/layout decision and an
+explicit documented exception for advanced native interop. Gates 5 and 6 remain open: no published
+migration guide/release notes name this removal, and no complete 2.8.x deprecation release has
+shipped. The hosted CI rerun remains pending approval. These are release gates, not local build or
+test failures.

@@ -24,15 +24,6 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  \endcond */
 
-/** ----------------------------------------------------------
- *
- * The code in this file is adapted from libQGLViewer with significant
- * modifications and enhancement.
- *		- libQGLViewer (Version 2.7.1, Nov 17th, 2017)
- * The original code is available at
- *      http://libqglviewer.com/
- *
- *----------------------------------------------------------*/
 
 #ifndef EASY3D_RENDERER_KEYFRAME_INTERPOLATOR_H
 #define EASY3D_RENDERER_KEYFRAME_INTERPOLATOR_H
@@ -466,27 +457,6 @@ namespace easy3d {
     public:
 
         /**
-         * \brief Draws the virtual 3D cameras for the keyframes.
-         * \details Draws immediately, after the scene, which is only available on OpenGL;
-         *      use update_cameras_drawable() to draw them as scene geometry on both backends.
-         * \param camera The current camera used by the viewer.
-         * \param camera_width Controls the size of the cameras. A good value can be 5% of the scene radius, or
-         *      10% of the character height (in walking mode), for instance.
-         * \param color The color of the cameras.
-         */
-        void draw_cameras(const Camera* camera, float camera_width, const vec4& color = vec4(0.5f, 0.8f, 0.5f, 1.0f));
-
-        /**
-         * \brief Draws the interpolated camera path.
-         * \details Draws immediately, after the scene, which is only available on OpenGL;
-         *      use update_path_drawable() to draw the path as scene geometry on both backends.
-         * \param camera The current camera used by the viewer.
-         * \param thickness The thickness of the path.
-         * \param color The color of the path.
-         */
-        void draw_path(const Camera* camera, float thickness = 2.0f, const vec4& color = vec4(0.15f, 0.45f, 1.0f, 1.0f));
-
-        /**
          * \brief Fills \p drawable with the interpolated camera path, for drawing it as
          *      scene geometry.
          * \details The polyline takes part in the normal scene pass, so scene surfaces
@@ -506,8 +476,7 @@ namespace easy3d {
         /**
          * \brief Fills \p drawable with the keyframe cameras as solid glyphs, for drawing
          *      them as scene geometry.
-         * \details Unlike draw_cameras(), which draws after the scene, a drawable filled
-         *      here takes part in the normal depth pass: the back side of each glyph is
+         * \details A drawable filled here takes part in the normal depth pass: the back side of each glyph is
          *      hidden behind its front side, and scene surfaces occlude the glyphs (and
          *      the glyphs occlude them) on both backends. Add the drawable to the viewer's
          *      scene (e.g. with Viewer::add_drawable()) and refresh it when the keyframes,
@@ -537,7 +506,6 @@ namespace easy3d {
          *      In a drawable filled by update_cameras_drawable(), glyph \c i owns the
          *      triangles [i * camera_glyph_triangles(), (i + 1) * camera_glyph_triangles()),
          *      so a picked triangle \c t belongs to keyframe \c t / camera_glyph_triangles().
-         *      draw_cameras() renders the same glyph, so the count describes its geometry too.
          * \return The glyph's triangle count (7 with the current mesh). Call this instead of
          *      hard-coding the number.
          * \note The mapping assumes the drawable's element buffer holds nothing but these
@@ -637,9 +605,6 @@ namespace easy3d {
         void append_camera_glyphs(float camera_width, float fov, float aspect,
                                   std::vector<vec3>& points, std::vector<unsigned int>& indices) const;
 
-        // Releases the drawables that draw_path()/draw_cameras() build lazily.
-        void drop_immediate_drawables();
-
     private:
         // Associated frame
         Frame* frame_;
@@ -662,9 +627,6 @@ namespace easy3d {
         // is path valid? Adding new keyframes or editing a keyframe invalidates the path
         bool pathIsValid_;
         bool path_is_periodic_ = false;
-
-        LinesDrawable* path_drawable_;
-        TrianglesDrawable* cameras_drawable_;
 
     public:
         Signal<> frame_interpolated;    ///< Emitted when a frame is interpolated.

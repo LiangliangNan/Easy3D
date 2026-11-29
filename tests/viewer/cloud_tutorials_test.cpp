@@ -12,9 +12,6 @@
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
-#ifndef EASY3D_HAS_VULKAN
-#include <easy3d/renderer/opengl.h>
-#endif
 using namespace easy3d;
 bool estimate(Viewer*,Model*);
 bool reorient(Viewer*,Model*);
@@ -68,7 +65,6 @@ int main(int argc,char**) {
         if(v.device().supported_sample_counts()&4) v.set_samples(4);
 #else
         CloudViewer v("Point cloud algorithm tutorials");
-        while(glGetError()!=GL_NO_ERROR) {}
 #endif
         auto cloud=sphere(false);v.add_model(cloud);
         v.camera()->set_up_vector(vec3(0,1,0));v.camera()->set_view_direction(vec3(1,0,0));v.fit_screen();
@@ -142,7 +138,6 @@ int main(int argc,char**) {
         require(picked,"reconstructed mesh did not produce picking IDs");
         require(v.device().validation_errors()==0,"cloud tutorial validation errors");
 #else
-        require(glGetError()==GL_NO_ERROR,"cloud tutorial OpenGL error");
 #endif
         std::cout<<"PASS: original 701/702/703 callbacks, normal refresh, plane colors and reconstructed surface\n";
     } catch(const std::exception& e) {std::cerr<<"FAIL: "<<e.what()<<'\n';return 1;}

@@ -2,31 +2,29 @@
 #ifndef EASY3D_RENDERER_BACKENDS_OPENGL_RENDER_DEVICE_H
 #define EASY3D_RENDERER_BACKENDS_OPENGL_RENDER_DEVICE_H
 
-#include <easy3d/renderer/render_device.h>
+#include <easy3d/renderer/backends/presentation_device.h>
 #include <memory>
 
 namespace easy3d {
     namespace graphics {
 
+        // Private backend implementation. Not part of the installed public API.
         class OpenGLDevice
-            : public RenderDevice {
+            : public detail::PresentationDevice {
         public:
-            using RenderDevice::render;
             OpenGLDevice();
             ~OpenGLDevice() override;
 
+            Backend backend() const override;
             const std::string &name() const override;
             const std::string &driver_version() const override;
+            DeviceCapabilities capabilities() const override;
             std::uint32_t supported_sample_counts(PointStyle style = PointStyle::plain) const override;
             std::uint32_t supported_sample_counts(LineStyle style) const override;
             FrameImage render(std::uint32_t width,
                               std::uint32_t height,
                               const std::vector<DrawCommand> &commands,
-                              const vec4 &background = vec4(1, 1, 1, 1),
-                              unsigned samples = 1,
-                              TransparencyMethod transparency = TransparencyMethod::sorted,
-                              unsigned peel_layers = 4,
-                              FrameReadback readback = FrameReadback::color_depth_ids) override;
+                              const RenderOptions &options = {}) override;
             ScenePixel sample_pixel(std::uint32_t width,
                                     std::uint32_t height,
                                     const std::vector<DrawCommand> &commands,
@@ -42,10 +40,7 @@ namespace easy3d {
             bool present(std::uint32_t width,
                          std::uint32_t height,
                          const std::vector<DrawCommand> &commands,
-                         const vec4 &background = vec4(1, 1, 1, 1),
-                         unsigned samples = 1,
-                         TransparencyMethod transparency = TransparencyMethod::sorted,
-                         unsigned peel_layers = 4) override;
+                         const RenderOptions &options = {}) override;
             unsigned validation_errors() const override;
             std::vector<std::uint32_t> select_points(const PointSelectionRequest &request) override;
             std::uint64_t point_upload_count() const override;

@@ -25,6 +25,7 @@
  \endcond */
 // Copyright (C) 2026 Liangliang Nan
 #include <easy3d/renderer/render_device.h>
+#include <easy3d/renderer/backends/presentation_device.h>
 #include <easy3d/renderer/backends/clipping.h>
 #include <easy3d/renderer/backends/vulkan/loader.h>
 #include <easy3d/renderer/backends/vulkan/surface.h>
@@ -254,7 +255,7 @@ namespace easy3d {
                           bool profiling,
                           bool use_native_large_points,
                           const std::string &device_name,
-                          const ::easy3d::graphics::VulkanSurface *window = nullptr) {
+                          const backends::vulkan::VulkanSurface *window = nullptr) {
                     profile_enabled = profile_enabled || profiling;
                     library = window && window->loader ? window->loader : internal::VulkanLoader::open();
                     load_global(*library);
@@ -4431,7 +4432,7 @@ namespace easy3d {
                 }
             };
 
-            class VulkanDevice final : public RenderDevice {
+            class VulkanDevice final : public detail::PresentationDevice {
                 Context c_;
                 std::string name_;
                 std::unique_ptr<PointSelector> point_selector_;
@@ -4524,11 +4525,24 @@ namespace easy3d {
                     if (impostor_descriptors_)
                         c_.vkDestroyDescriptorSetLayout(c_.device, impostor_descriptors_, nullptr);
                 }
+                Backend backend() const override {
+                    return Backend::vulkan;
+                }
                 const std::string &name() const override {
                     return name_;
                 }
                 const std::string &driver_version() const override {
                     return c_.driver;
+                }
+                DeviceCapabilities capabilities() const override {
+                    DeviceCapabilities result;
+                    result.shadow = true;
+                    result.ambient_occlusion = true;
+                    result.eye_dome_lighting = true;
+                    result.transparency_methods = {TransparencyMethod::sorted, TransparencyMethod::average,
+                                                   TransparencyMethod::peeling, TransparencyMethod::linked_lists};
+                    result.native_large_points = c_.large_points;
+                    return result;
                 }
                 uint32_t supported_sample_counts(PointStyle) const override {
                     // Nothing shades per sample, so the usable counts depend only on the MSAA
@@ -5395,19 +5409,15 @@ namespace easy3d {
                 FrameImage render(uint32_t width,
                                   uint32_t height,
                                   const std::vector<DrawCommand> &commands,
-                                  const vec4 &background,
-                                  unsigned samples,
-                                  TransparencyMethod transparency,
-                                  unsigned peel_layers,
-                                  FrameReadback readback) override {
-                    oit_method_ = transparency;
-                    oit_layers_ = peel_layers ? peel_layers : 16u;
-                    const auto draws = prepare(width, height, commands, background, samples);
+                                  const RenderOptions &options) override {
+                    oit_method_ = options.transparency;
+                    oit_layers_ = options.peel_layers ? options.peel_layers : 16u;
+                    const auto draws = prepare(width, height, commands, options.background, options.samples);
                     // Presentation never allocates host readback storage. Allocate only for
                     // an explicitly requested capture, including eight-byte ID alignment.
                     auto result = capture_frame(c_, *target_, [&](VkCommandBuffer cmd) {
-                        encode(cmd, draws, background);
-                    }, readback);
+                        encode(cmd, draws, options.background);
+                    }, options.readback);
                     OitFrameCoordinator(*this).capture_overflow();
                     return result;
                 }
@@ -5486,10 +5496,10 @@ namespace easy3d {
                 bool present(uint32_t width,
                              uint32_t height,
                              const std::vector<DrawCommand> &commands,
-                             const vec4 &background,
-                             unsigned samples,
-                             TransparencyMethod transparency,
-                             unsigned peel_layers) override {
+                             const RenderOptions &options) override {
+                    const auto &background = options.background;
+                    const auto transparency = options.transparency;
+                    const auto peel_layers = options.peel_layers;
                     oit_method_ = transparency;
                     oit_layers_ = peel_layers ? peel_layers : 16u;
                     if (!c_.surface)
@@ -5500,7 +5510,7 @@ namespace easy3d {
                         presentation_.reset(new Presentation(c_));
                     if (!presentation_->prepare(width, height))
                         return false;
-                    const auto draws = prepare(width, height, commands, background, samples);
+                    const auto draws = prepare(width, height, commands, background, options.samples);
                     return presentation_->present(
                         width, height, target_->color.handle,
                         [&](VkCommandBuffer cmd) { encode(cmd, draws, background, false); },
@@ -5515,17 +5525,6 @@ namespace easy3d {
             return std::unique_ptr<RenderDevice>(device.release());
         }
 
-        std::unique_ptr<RenderDevice>
-        create_vulkan_device(bool validation, bool sync_validation, bool profiling,
-                             bool use_native_large_points, const std::string &device_name) {
-            DeviceOptions options;
-            options.validation = validation;
-            options.sync_validation = sync_validation;
-            options.profiling = profiling;
-            options.use_native_large_points = use_native_large_points;
-            options.device_name = device_name;
-            return create_device(options);
-        }
         namespace backends {
             namespace vulkan {
                 std::unique_ptr<RenderDevice> create_vulkan_window_device(const VulkanSurface &surface,
@@ -5537,25 +5536,6 @@ namespace easy3d {
                 }
             } // namespace vulkan
         } // namespace backends
-
-        std::unique_ptr<RenderDevice> create_vulkan_window_device(const VulkanSurface &surface,
-                                                                  bool validation,
-                                                                  bool sync_validation,
-                                                                  bool profiling,
-                                                                  bool use_native_large_points,
-                                                                  const std::string &device_name) {
-            DeviceOptions options;
-            options.validation = validation;
-            options.sync_validation = sync_validation;
-            options.profiling = profiling;
-            options.use_native_large_points = use_native_large_points;
-            options.device_name = device_name;
-            backends::vulkan::VulkanSurface interop_surface;
-            interop_surface.instance_extensions = surface.instance_extensions;
-            interop_surface.create = surface.create;
-            interop_surface.loader = surface.loader;
-            return backends::vulkan::create_vulkan_window_device(interop_surface, options);
-        }
 
     } // namespace graphics
 } // namespace easy3d

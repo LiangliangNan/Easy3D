@@ -35,12 +35,12 @@ int main(int argc,char**) {
         graphics::DrawCommand app;app.geometry=std::make_shared<graphics::Geometry>(vertices);app.color=vec4(1,0,0,1);
         v.application={app};Viewer::poll_events();v.draw_frame();v.draw_frame();
         require(!v.shown(),"frame rate is not disabled by default");
-        auto key=glfwSetKeyCallback(v.window(),nullptr);glfwSetKeyCallback(v.window(),key);
-        auto toggle=[&]{key(v.window(),Viewer::KEY_F,0,GLFW_PRESS,Viewer::MODIF_CTRL);};
+        auto key=glfwSetKeyCallback(easy3d::test_window(v),nullptr);glfwSetKeyCallback(easy3d::test_window(v),key);
+        auto toggle=[&]{key(easy3d::test_window(v),Viewer::KEY_F,0,GLFW_PRESS,Viewer::MODIF_CTRL);};
         for (unsigned count:{1u,4u}) {
             if (!(v.device().supported_sample_counts()&count)) continue;v.set_samples(count);v.draw_frame();
             const auto baseline=v.capture();const auto camera=v.camera()->model_view_projection_matrix();
-            key(v.window(),Viewer::KEY_F,0,GLFW_PRESS,Viewer::MODIF_SHIFT);
+            key(easy3d::test_window(v),Viewer::KEY_F,0,GLFW_PRESS,Viewer::MODIF_SHIFT);
             require(!v.shown(),"Shift-F toggled frame rate");
             toggle();require(v.shown() && v.rate().find("--")!=std::string::npos,"Ctrl/Command-F did not start fresh sampling");
             const auto shown=v.capture();same_picking(baseline,shown);
@@ -63,8 +63,8 @@ int main(int argc,char**) {
             toggle();require(!v.shown() && v.capture().rgba==baseline.rgba,"hiding rate did not restore original hint layout");
         }
         RateViewer independent("Independent rate", options.window(), options.device);independent.set_usage("","");
-        auto key2=glfwSetKeyCallback(independent.window(),nullptr);glfwSetKeyCallback(independent.window(),key2);
-        const auto plain=independent.capture();key2(independent.window(),Viewer::KEY_F,0,GLFW_PRESS,RateViewer::MODIF_CTRL);
+        auto key2=glfwSetKeyCallback(easy3d::test_window(independent),nullptr);glfwSetKeyCallback(easy3d::test_window(independent),key2);
+        const auto plain=independent.capture();key2(easy3d::test_window(independent),Viewer::KEY_F,0,GLFW_PRESS,RateViewer::MODIF_CTRL);
         require(independent.shown() && independent.rate().find("--")!=std::string::npos,"viewers shared frame-rate state");
         require(independent.capture().rgba!=plain.rgba,"rate without usage hint did not load font/render");
         independent.resize(610,440);Viewer::poll_events();independent.draw_frame();

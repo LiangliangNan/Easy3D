@@ -40,11 +40,10 @@
  *
  * This tutorial renders a raw point cloud that has no normal information, yet still conveys
  * shape and depth clearly, by adding Eye Dome Lighting to the standard Easy3D Viewer. It uses
- * the familiar effect pattern (see Tutorial_501_AmbientOcclusion): subclass Viewer, own an
- * effect object, and wrap the base-class scene draw() with the effect's begin()/end() pair.
- * The entry point loads the bunny point cloud, gives it a uniform color and a visible point
- * size, and runs the custom viewer; the EDL logic lives in the TutorialEyeDomeLighting class
- * (shown after this file).
+ * the familiar effect pattern (see Tutorial_501_AmbientOcclusion): subclass Viewer, install a
+ * RenderSettings in init(), and replace it to toggle the effect. The entry point loads the
+ * bunny point cloud, gives it a uniform color and a visible point size, and runs the custom
+ * viewer; the EDL logic lives in the TutorialEyeDomeLighting class (shown after this file).
  *
  * <b>The technique</b>
  *
@@ -59,14 +58,13 @@
  * regions stay bright. The darkened contours act like a shading cue and make silhouettes,
  * overlaps, and surface relief pop out, even though no surface or normal was ever computed.
  * It is cheap (one extra pass), works on any point set, and complements ambient occlusion
- * for meshes (Tutorial_501). See the EyeDomeLighting class for the implementation.
+ * for meshes (Tutorial_501). See the renderer's EDL pass for the implementation.
  *
  * <b>Easy3D API</b>
  *
- * - Viewer: the interactive viewer; subclass it and override draw() (to insert the effect)
- *   and key_press_event() (to control it).
- * - EyeDomeLighting: the effect. begin()/end() bracket the scene render; the pass reads the
- *   depth produced between them.
+ * - Viewer: the interactive viewer; subclass it, install RenderSettings in init(), and override
+ *   key_press_event() to control the effect by replacing those settings.
+ * - RenderSettings::eye_dome_lighting: the declarative flag that enables the depth-based pass.
  * - PointCloud / DrawablePoints: the data and its points drawable; set_uniform_coloring()
  *   gives all points one color (so all shading variation comes from EDL) and set_point_size()
  *   makes the splats large enough to cover the surface.
@@ -83,7 +81,7 @@
  * The source file of the viewer class:
  * \include{lineno} Tutorial_505_EyeDomeLighting/viewer.cpp
  *
- * \see EyeDomeLighting, Viewer, PointCloud, DrawablePoints, Tutorial_501_AmbientOcclusion
+ * \see RenderSettings, Viewer, PointCloud, DrawablePoints, Tutorial_501_AmbientOcclusion
  */
 
 using namespace easy3d;

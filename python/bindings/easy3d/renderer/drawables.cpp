@@ -1,14 +1,12 @@
 #include <easy3d/core/mat.h>
 #include <easy3d/core/vec.h>
 #include <easy3d/core/model.h>
-#include <easy3d/renderer/camera.h>
 #include <easy3d/renderer/drawable.h>
 #include <easy3d/renderer/drawable_lines.h>
 #include <easy3d/renderer/drawable_lines_2D.h>
 #include <easy3d/renderer/drawable_points.h>
 #include <easy3d/renderer/drawable_triangles.h>
 #include <easy3d/renderer/manipulator.h>
-#include <easy3d/renderer/vertex_array_object.h>
 
 #include <functional>
 #include <memory>
@@ -24,18 +22,6 @@
 	PYBIND11_DECLARE_HOLDER_TYPE(T, T*, false)
 	PYBIND11_MAKE_OPAQUE(std::shared_ptr<void>)
 #endif
-
-
-namespace {
-
-// Drawable owns the VAO; the Python wrapper must not delete it.
-struct VertexArrayObjectDeleter {
-    void operator()(easy3d::VertexArrayObject *) const {}
-};
-
-using VertexArrayObjectHolder = std::unique_ptr<easy3d::VertexArrayObject, VertexArrayObjectDeleter>;
-
-}
 
 
 // easy3d::Drawable file:easy3d/renderer/drawable.h line:56
@@ -54,19 +40,6 @@ struct PyCallBack_easy3d_Drawable : public easy3d::Drawable {
             return pybind11::detail::cast_safe<enum easy3d::Drawable::Type>(std::move(o));
         }
         pybind11::pybind11_fail("Tried to call pure virtual function \"Drawable::type\"");
-    }
-    void draw(const class easy3d::Camera * a0) const override {
-        pybind11::gil_scoped_acquire gil;
-        pybind11::function overload = pybind11::get_overload(static_cast<const easy3d::Drawable *>(this), "draw");
-        if (overload) {
-            auto o = overload.operator()<pybind11::return_value_policy::reference>(a0);
-            if (pybind11::detail::cast_is_temporary_value_reference<void>::value) {
-                static pybind11::detail::override_caster_t<void> caster;
-                return pybind11::detail::cast_ref<void>(std::move(o), caster);
-            }
-            return pybind11::detail::cast_safe<void>(std::move(o));
-        }
-        pybind11::pybind11_fail("Tried to call pure virtual function \"Drawable::draw\"");
     }
     void update_buffers_internal() override {
         pybind11::gil_scoped_acquire gil;
@@ -183,9 +156,6 @@ struct PyCallBack_easy3d_TrianglesDrawable : public easy3d::TrianglesDrawable {
 
 void bind_easy3d_renderer_drawables(pybind11::module_& m)
 {
-    pybind11::class_<easy3d::VertexArrayObject, VertexArrayObjectHolder>(m, "VertexArrayObject")
-            .def("id", &easy3d::VertexArrayObject::id);
-
     { // easy3d::Drawable file:easy3d/renderer/drawable.h line:56
         pybind11::class_<easy3d::Drawable, std::shared_ptr<easy3d::Drawable>, PyCallBack_easy3d_Drawable, easy3d::State> cl(m, "Drawable", "The base class for drawable objects. A drawable represent a set of points, line segments, or triangles.\n \n\n\n \n A Drawable is an abstraction for \"something that can be drawn\", e.g., a point cloud, the surface\n          of a mesh, the wireframe of a surface mesh, the vertices of a graph, the border of a polyhedral mesh.\n          A drawable manages its rendering status and controls the upload of the data to the GPU.\n          A drawable can live independently or be associated with a Model.\n          The rendering states of a drawable can be accessed/modified through the functions provided in its\n          parent class State.\n \n\n State, Renderer");
         cl.def( pybind11::init( [](){ return new PyCallBack_easy3d_Drawable(); } ), "doc");
@@ -216,21 +186,6 @@ void bind_easy3d_renderer_drawables(pybind11::module_& m)
         cl.def("bounding_box", (const class easy3d::GenericBox<3, float> & (easy3d::Drawable::*)() const) &easy3d::Drawable::bounding_box, "C++: easy3d::Drawable::bounding_box() const --> const class easy3d::GenericBox<3, float> &", pybind11::return_value_policy::automatic);
         cl.def("state", (class easy3d::State & (easy3d::Drawable::*)()) &easy3d::Drawable::state, "C++: easy3d::Drawable::state() --> class easy3d::State &", pybind11::return_value_policy::automatic);
         cl.def("set_state", (void (easy3d::Drawable::*)(const class easy3d::State &)) &easy3d::Drawable::set_state, "C++: easy3d::Drawable::set_state(const class easy3d::State &) --> void", pybind11::arg("s"));
-        cl.def("vertex_buffer", [](const easy3d::Drawable &self) {
-            return self.vertex_buffer();
-        });
-        cl.def("color_buffer", [](const easy3d::Drawable &self) {
-            return self.color_buffer();
-        });
-        cl.def("normal_buffer", [](const easy3d::Drawable &self) {
-            return self.normal_buffer();
-        });
-        cl.def("texcoord_buffer", [](const easy3d::Drawable &self) {
-            return self.texcoord_buffer();
-        });
-        cl.def("element_buffer", [](const easy3d::Drawable &self) {
-            return self.element_buffer();
-        });
         cl.def("buffer_data", (const easy3d::Drawable::BufferData &(easy3d::Drawable::*)() const) &easy3d::Drawable::buffer_data,
                "Returns the authoritative backend-neutral geometry snapshot.",
                pybind11::return_value_policy::reference_internal);
@@ -304,18 +259,11 @@ void bind_easy3d_renderer_drawables(pybind11::module_& m)
         cl.def("update_element_buffer", (void (easy3d::Drawable::*)(const class std::vector<unsigned int> &)) &easy3d::Drawable::update_element_buffer, "C++: easy3d::Drawable::update_element_buffer(const class std::vector<unsigned int> &) --> void", pybind11::arg("elements"));
         cl.def("update_element_buffer", (void (easy3d::Drawable::*)(const class std::vector<class std::vector<unsigned int> > &)) &easy3d::Drawable::update_element_buffer, "Updates the element buffer.\n \n\n This is an overload of the above update_element_buffer() method.\n \n\n Each entry must have 2 (for LinesDrawable) or 3 elements (for TrianglesDrawable).\n\nC++: easy3d::Drawable::update_element_buffer(const class std::vector<class std::vector<unsigned int> > &) --> void", pybind11::arg("elements"));
         cl.def("disable_element_buffer", (void (easy3d::Drawable::*)()) &easy3d::Drawable::disable_element_buffer, "Disables the use of the element buffer.\n \n\n This method should be used if existing vertex data is sufficient for rendering (may require\n         duplicating vertex data). The portable indices are cleared and cached native element storage is invalidated.\n\nC++: easy3d::Drawable::disable_element_buffer() --> void");
-        cl.def("update_highlight_mask", (void (easy3d::Drawable::*)(const class std::vector<float> &)) &easy3d::Drawable::update_highlight_mask, "Uploads the highlight mask: one strength in [0, 1] per rendered primitive, or an empty list to clear.\n\nC++: easy3d::Drawable::update_highlight_mask(const std::vector<float> &) --> void", pybind11::arg("strengths"));
+        cl.def("update_highlight_mask", [](easy3d::Drawable &self, const std::vector<float> &strengths) {
+            self.update_highlight_mask(strengths);
+        }, "Uploads the highlight mask: one strength in [0, 1] per rendered primitive, or an empty list to clear.\n\nC++: easy3d::Drawable::update_highlight_mask(const std::vector<float> &) --> void", pybind11::arg("strengths"));
         cl.def("highlight_mask", (const class std::vector<float> & (easy3d::Drawable::*)() const) &easy3d::Drawable::highlight_mask, "Returns the per-primitive highlight mask currently in use (empty when nothing is highlighted).\n\nC++: easy3d::Drawable::highlight_mask() const --> const std::vector<float> &", pybind11::return_value_policy::automatic);
         cl.def("num_vertices", (std::size_t (easy3d::Drawable::*)() const) &easy3d::Drawable::num_vertices, "@}\n\nC++: easy3d::Drawable::num_vertices() const --> std::size_t");
-        cl.def("draw", [](const easy3d::Drawable &self, const easy3d::Camera *camera) {
-            self.draw(camera);
-        }, pybind11::arg("camera"));
-        cl.def("gl_draw", [](const easy3d::Drawable &self) {
-            self.gl_draw();
-        });
-        cl.def("vao", [](easy3d::Drawable &self) {
-            return self.vao();
-        }, pybind11::return_value_policy::reference_internal);
 
         cl.def("update", (void (easy3d::Drawable::*)()) &easy3d::Drawable::update, "Requests realization of the rendering geometry on the next buffer access or draw.\n \n\n This works for both standard drawables (no update function required) and drawables with an update function.\n\nC++: easy3d::Drawable::update() --> void");
         cl.def("set_update_func", (void (easy3d::Drawable::*)(const class std::function<void (class easy3d::Model *, class easy3d::Drawable *)> &)) &easy3d::Drawable::set_update_func, "Setups how a drawable updates its rendering buffers.\n \n\n This function is required by only non-standard drawables for a special visualization purpose.\n      Rendering buffers of standard drawables attached to a model can be automatically updated and do not\n      require this function.\n      The drawable is considered standalone if  is \n \n\n update(), Renderer::update().\n \n\n For a subclassed drawable, you can also reimplement update_buffers_internal() for the same purpose.\n\nC++: easy3d::Drawable::set_update_func(const class std::function<void (class easy3d::Model *, class easy3d::Drawable *)> &) --> void", pybind11::arg("func"));
@@ -365,17 +313,14 @@ void bind_easy3d_renderer_drawables(pybind11::module_& m)
 		cl.def("type", (enum easy3d::Drawable::Type (easy3d::TrianglesDrawable::*)() const) &easy3d::TrianglesDrawable::type, "C++: easy3d::TrianglesDrawable::type() const --> enum easy3d::Drawable::Type");
 		cl.def("smooth_shading", (bool (easy3d::TrianglesDrawable::*)() const) &easy3d::TrianglesDrawable::smooth_shading, "C++: easy3d::TrianglesDrawable::smooth_shading() const --> bool");
 		cl.def("set_smooth_shading", (void (easy3d::TrianglesDrawable::*)(bool)) &easy3d::TrianglesDrawable::set_smooth_shading, "C++: easy3d::TrianglesDrawable::set_smooth_shading(bool) --> void", pybind11::arg("b"));
-		cl.def("opacity", (float (easy3d::TrianglesDrawable::*)() const) &easy3d::TrianglesDrawable::opacity, "Query the opacity of the drawable, in the range [0.0, 1.0].\n \n\n The opacity of the drawable.\n \n\n Opacity is effective only when transparency (e.g., DualDepthPeeling, AverageColorBlending) rendering is enabled.\n\nC++: easy3d::TrianglesDrawable::opacity() const --> float");
-		cl.def("set_opacity", (void (easy3d::TrianglesDrawable::*)(float)) &easy3d::TrianglesDrawable::set_opacity, "Set the opacity of the drawable.\n \n\n The new opacity value, in the range [0.0, 1.0].\n \n\n Opacity is effective only when transparency (e.g., DualDepthPeeling, AverageColorBlending) rendering is enabled.\n\nC++: easy3d::TrianglesDrawable::set_opacity(float) --> void", pybind11::arg("opacity"));
+		cl.def("opacity", (float (easy3d::TrianglesDrawable::*)() const) &easy3d::TrianglesDrawable::opacity, "Query the opacity of the drawable, in the range [0.0, 1.0].\n \n\n The opacity of the drawable.\n \n\n Opacity is effective only when transparency rendering is enabled.\n\nC++: easy3d::TrianglesDrawable::opacity() const --> float");
+		cl.def("set_opacity", (void (easy3d::TrianglesDrawable::*)(float)) &easy3d::TrianglesDrawable::set_opacity, "Set the opacity of the drawable.\n \n\n The new opacity value, in the range [0.0, 1.0].\n \n\n Opacity is effective only when transparency rendering is enabled.\n\nC++: easy3d::TrianglesDrawable::set_opacity(float) --> void", pybind11::arg("opacity"));
 	}
 
     { // easy3d::TrianglesDrawable2D file:easy3d/renderer/drawable_triangles_2D.h line:43
         pybind11::class_<easy3d::LinesDrawable2D, std::shared_ptr<easy3d::LinesDrawable2D>, easy3d::Drawable> cl(m, "LinesDrawable2D");
         cl.def(pybind11::init<const std::string &>(), pybind11::arg("name") = "");
         cl.def("type", &easy3d::LinesDrawable2D::type);
-        cl.def("draw", [](easy3d::LinesDrawable2D &self, const easy3d::Camera *camera) {
-            self.draw(camera);
-        }, pybind11::arg("camera"));
 
         cl.def("update_vertex_buffer",
                [](easy3d::LinesDrawable2D &self, const class std::vector<class easy3d::Vec<2, float> > &vertices, int width, int height, bool dynamic = false) -> void {

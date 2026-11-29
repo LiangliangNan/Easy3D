@@ -307,16 +307,6 @@ void WalkThrough::draw(graphics::DrawableRenderer &renderer,
     }
 }
 
-
-void WalkThrough::draw_native() const {
-    update_drawables();
-    if (cameras_drawable_ && cameras_drawable_->is_visible())
-        cameras_drawable_->draw(camera_);
-    if (path_drawable_ && path_drawable_->is_visible())
-        path_drawable_->draw(camera_);
-}
-
-
 void WalkThrough::add_keyframe(const vec3 &cam_pos, const vec3 &view_dir) {
     vec3 dir = view_dir;
     dir.z = 0; // force looking at horizontal direction

@@ -25,21 +25,17 @@
  \endcond */
 
 
-#define USE_QT_FBO
-#define SHOW_PROGRESS
 
+#define SHOW_PROGRESS
 
 #include "paint_canvas.h"
 
+#include <algorithm>
+
+#include <QImage>
 #include <QOpenGLFunctions>
 #include <QMessageBox>
 #include <QApplication>
-
-#ifdef  USE_QT_FBO
-#include <QOpenGLFramebufferObject>
-#else
-#include <easy3d/renderer/framebuffer_object.h>
-#endif
 
 #include "main_window.h"
 #include "walk_through.h"
@@ -47,6 +43,7 @@
 #include <easy3d/renderer/camera.h>
 #include <easy3d/renderer/transform.h>
 #include <easy3d/renderer/keyframe_interpolator.h>
+#include <easy3d/renderer/render_device.h>
 #include <easy3d/util/logging.h>
 
 #ifdef SHOW_PROGRESS
@@ -56,33 +53,49 @@
 
 using namespace easy3d;
 
+namespace {
+
+    QImage to_qimage(const graphics::FrameImage &frame) {
+        if (frame.width == 0 || frame.height == 0 ||
+            frame.rgba.size() != std::size_t(frame.width) * std::size_t(frame.height) * 4)
+            return {};
+        QImage image(static_cast<int>(frame.width), static_cast<int>(frame.height), QImage::Format_RGBA8888);
+        if (!image.isNull())
+            std::copy(frame.rgba.begin(), frame.rgba.end(), image.bits());
+        return image;
+    }
+
+    unsigned effective_samples(int requested, int maximum) {
+        // Easy3D counts samples the way Vulkan does - 1 means no multisampling.
+        for (int candidate = 64; candidate > 1; candidate >>= 1)
+            if (requested >= candidate && candidate <= maximum)
+                return static_cast<unsigned>(candidate);
+        return 1;
+    }
+
+} // namespace
+
+
 bool PaintCanvas::saveSnapshot(int w, int h, int samples, const QString &file_name, int back_ground, bool expand) {
     int max_samples = 0;
     makeCurrent();
     glGetIntegerv(GL_MAX_SAMPLES, &max_samples);
     doneCurrent();
-    // Easy3D counts samples the way Vulkan does - 1 means no multisampling, and a
-    // request is a power of two - so the dialog's free-form number becomes the largest
-    // supported power of two rather than failing the save.
-    int effective = 1;
-    for (int candidate = 64; candidate > 1; candidate >>= 1)
-        if (samples >= candidate && candidate <= max_samples) {
-            effective = candidate;
-            break;
-        }
-    if (effective != samples) {
+    const unsigned sample_count = effective_samples(samples, max_samples);
+    if (sample_count != static_cast<unsigned>(samples)) {
         LOG(WARNING) << "requested sample count (" << samples << ") is not available (maximum is "
-                     << max_samples << "), using " << effective;
-        samples = effective;
+                     << max_samples << "), using " << sample_count;
     }
 
-    int sub_w = static_cast<int>(static_cast<float>(width()) * dpiScaling());
-    int sub_h = static_cast<int>(static_cast<float>(height()) * dpiScaling());
+    const int sub_w = static_cast<int>(static_cast<float>(width()) * dpiScaling());
+    const int sub_h = static_cast<int>(static_cast<float>(height()) * dpiScaling());
+    if (sub_w <= 0 || sub_h <= 0 || w <= 0 || h <= 0)
+        return false;
 
-    double aspectRatio = sub_w / static_cast<double>(sub_h);
-    double newAspectRatio = w / static_cast<double>(h);
-    double zNear = camera()->z_near();
-    double zFar = camera()->z_far();
+    const double aspectRatio = sub_w / static_cast<double>(sub_h);
+    const double newAspectRatio = w / static_cast<double>(h);
+    const double zNear = camera()->z_near();
+    const double zFar = camera()->z_far();
 
     float xMin = 0.0f, yMin = 0.0f;
     if (camera()->type() == Camera::PERSPECTIVE)
@@ -105,127 +118,76 @@ bool PaintCanvas::saveSnapshot(int w, int h, int samples, const QString &file_na
     if (image.isNull()) {
         QMessageBox::warning(this, "Image saving error", "Failed to allocate the image", QMessageBox::Ok,
                              QMessageBox::NoButton);
-        doneCurrent();
         return false;
     }
 
-    double scaleX = sub_w / static_cast<double>(w);
-    double scaleY = sub_h / static_cast<double>(h);
-    double deltaX = 2.0 * xMin * scaleX;
-    double deltaY = 2.0 * yMin * scaleY;
+    const double scaleX = sub_w / static_cast<double>(w);
+    const double scaleY = sub_h / static_cast<double>(h);
+    const double deltaX = 2.0 * xMin * scaleX;
+    const double deltaY = 2.0 * yMin * scaleY;
     int nbX = w / sub_w;
     int nbY = h / sub_h;
-    // Extra subimage on the right/bottom border(s) if needed
     if (nbX * sub_w < w) ++nbX;
     if (nbY * sub_h < h) ++nbY;
 
-    // remember the current projection matrix
-    // const mat4& proj_matrix = camera()->projection_matrix(); // Liangliang: This will definitely NOT work !!!
-    const mat4 proj_matrix = camera()->projection_matrix();
+    vec4 background = background_color_;
+    if (back_ground == 1)
+        background = vec4(1.0f);
+    else if (back_ground == 2)
+        background = vec4(1.0f, 1.0f, 1.0f, 0.0f);
 
-    // temporarily don't allow updating rendering when the camera parameters are changing.
+    const mat4 proj_matrix = camera()->projection_matrix();
     easy3d::disconnect_all(&camera_->frame_modified);
 
-    makeCurrent();
-
-#ifdef USE_QT_FBO
-    QOpenGLFramebufferObjectFormat format;
-    format.setAttachment(QOpenGLFramebufferObject::CombinedDepthStencil);
-    format.setSamples(samples);
-    auto fbo = new QOpenGLFramebufferObject(sub_w, sub_h, format);
-    fbo->addColorAttachment(sub_w, sub_h);
-#else
-    auto fbo = new FramebufferObject(sub_w, sub_h, samples);
-    fbo->add_color_buffer();
-    fbo->add_depth_buffer();
-#endif
-
-    int count = 0;
+    bool success = true;
 #ifdef SHOW_PROGRESS
-    ProgressLogger progress(static_cast<std::size_t>(nbX * nbY * 1.1), false, false); // the extra 0.1 is for saving the "big" image (time-consuming)
+    ProgressLogger progress(static_cast<std::size_t>(nbX * nbY * 1.1), false, false);
 #endif
-    for (int i = 0; i < nbX; i++) {
-        for (int j = 0; j < nbY; j++) {
+    for (int i = 0; i < nbX && success; ++i) {
+        for (int j = 0; j < nbY && success; ++j) {
 #ifdef SHOW_PROGRESS
             if (progress.is_canceled()) {
                 LOG(WARNING) << "snapshot cancelled";
+                success = false;
                 break;
             }
 #endif
             if (camera()->type() == Camera::PERSPECTIVE) {
-                // change the projection matrix of the camera.
-                const mat4 &proj = transform::frustum(
+                camera()->set_projection_matrix(transform::frustum(
                         static_cast<float>(-xMin + i * deltaX),
                         static_cast<float>(-xMin + (i + 1) * deltaX),
                         static_cast<float>(yMin - (j + 1) * deltaY),
                         static_cast<float>(yMin - j * deltaY),
-                        static_cast<float>(zNear),
-                        static_cast<float>(zFar)
-                );
-                camera()->set_projection_matrix(proj);
+                        static_cast<float>(zNear), static_cast<float>(zFar)));
             } else {
-                // change the projection matrix of the camera.
-                const mat4 &proj = transform::ortho(
+                camera()->set_projection_matrix(transform::ortho(
                         static_cast<float>(-xMin + i * deltaX),
                         static_cast<float>(-xMin + (i + 1) * deltaX),
                         static_cast<float>(yMin - (j + 1) * deltaY),
                         static_cast<float>(yMin - j * deltaY),
-                        static_cast<float>(zNear),
-                        static_cast<float>(zFar)
-                );
-                camera()->set_projection_matrix(proj);
+                        static_cast<float>(zNear), static_cast<float>(zFar)));
             }
 
-            //---------------------------------------------------------------------------
+            const auto frame = renderFrame(*camera_, static_cast<unsigned>(sub_w),
+                                           static_cast<unsigned>(sub_h), background, sample_count, true);
+            const QImage sub_image = to_qimage(frame);
+            if (sub_image.isNull()) {
+                LOG(ERROR) << "failed to render a snapshot tile";
+                success = false;
+                break;
+            }
 
-            // this very important (the progress bar may interfere the framebuffer)
-            makeCurrent();
-
-            fbo->bind();
-
-            // 0: current color; 1: white; 2: transparent.
-            if (back_ground == 1)       // white
-                glClearColor(1.0f, 1.0f, 1.0f, 1.0f);
-            else if (back_ground == 2)  // transparent
-                glClearColor(1.0f, 1.0f, 1.0f, 0.0f);
-            else                        // current color
-                glClearColor(background_color_[0], background_color_[1], background_color_[2],
-                                    background_color_[3]);
-            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
-
-            draw();
-
-            fbo->release();
-
-            //---------------------------------------------------------------------------
-
-
-#ifdef USE_QT_FBO
-            const QImage subImage = fbo->toImage();
-#else
-            QImage subImage(sub_w, sub_h, QImage::Format_RGBA8888);
-            fbo->read_color(0, const_cast<unsigned char*>(subImage.constBits()), GL_RGBA);
-#endif
-
-            // Copy subImage in image
-            for (int ii = 0; ii < sub_w; ii++) {
-                int fi = i * sub_w + ii;
+            for (int ii = 0; ii < sub_w; ++ii) {
+                const int fi = i * sub_w + ii;
                 if (fi == image.width())
                     break;
-                for (int jj = 0; jj < sub_h; jj++) {
-                    int fj = j * sub_h + jj;
+                for (int jj = 0; jj < sub_h; ++jj) {
+                    const int fj = j * sub_h + jj;
                     if (fj == image.height())
                         break;
-                    image.setPixel(fi, fj, subImage.pixel(ii, jj));
+                    image.setPixel(fi, fj, sub_image.pixel(ii, jj));
                 }
             }
-            /************************************************************************/
-            // save each tile (mainly for debug purpose)
-            //QString name = QString("tmp-%1.png").arg(count);
-            //subImage.save(name);
-            //std::cout << "tile: " << count << "/" << nbX * nbY << std::endl;
-            /************************************************************************/
-            ++count;
 
 #ifdef SHOW_PROGRESS
             progress.next();
@@ -233,21 +195,9 @@ bool PaintCanvas::saveSnapshot(int w, int h, int samples, const QString &file_na
         }
     }
 
-    // this very important (the progress bar may interfere the framebuffer)
-    makeCurrent();
-    // clean
-    delete fbo;
-    // restore the clear color
-    glClearColor(background_color_[0], background_color_[1], background_color_[2], background_color_[3]);
-    doneCurrent();
-
-    // restore the projection matrix
     camera()->set_projection_matrix(proj_matrix);
-
-    // enable updating the rendering
     easy3d::connect(&camera_->frame_modified, this, static_cast<void (PaintCanvas::*)(void)>(&PaintCanvas::update));
-
-    return image.save(file_name);
+    return success && image.save(file_name);
 }
 
 
@@ -258,18 +208,15 @@ bool PaintCanvas::saveSnapshot(int w, int h, int samples, const QString &file_na
 void PaintCanvas::recordAnimation(const QString &file_name, int fps, int bit_rate, bool bk_white) {
     auto kfi = walkThrough()->interpolator();
     if (!kfi || kfi->number_of_keyframes() == 0) {
-        LOG_IF(kfi->number_of_keyframes() == 0, WARNING)
-                        << "nothing to record (camera path is empty). You may import a camera path from a file or"
-                           " creat it by adding keyframes";
+        LOG(WARNING) << "nothing to record (camera path is empty). You may import a camera path from a file or"
+                        " create it by adding keyframes";
         return;
     }
 
-    // make the image dimensions multiples of 8 (to have the same size as if video saved using ffmpeg)
     const int original_width = width();
     const int original_height = height();
     int w = original_width;
     int h = original_height;
-    //find the nearest multiples of 8
     if (original_width % 8)
         w = (original_width / 8 + 1) * 8;
     if (original_height % 8)
@@ -277,34 +224,20 @@ void PaintCanvas::recordAnimation(const QString &file_name, int fps, int bit_rat
     if (w != original_width || h != original_height)
         camera_->set_screen_width_and_height(w, h);
 
-    // temporarily don't allow updating rendering when the camera parameters are changing.
     easy3d::disconnect_all(&camera_->frame_modified);
 
     bool success = true;
     VideoEncoder encoder(file_name.toStdString(), fps, bit_rate * 1024 * 1024);
-
     const auto &frames = kfi->interpolate();
-    makeCurrent();
-
     const int fw = static_cast<int>(static_cast<float>(w) * dpiScaling());
     const int fh = static_cast<int>(static_cast<float>(h) * dpiScaling());
-
-#ifdef USE_QT_FBO
-    QOpenGLFramebufferObjectFormat format;
-    format.setAttachment(QOpenGLFramebufferObject::CombinedDepthStencil);
-    format.setSamples(samples());
-    auto fbo = new QOpenGLFramebufferObject(fw, fh, format);
-    fbo->addColorAttachment(fw, fh, GL_RGBA);
-#else
-    auto fbo = new FramebufferObject(fw, fh, samples());
-    fbo->add_color_buffer();
-    fbo->add_depth_buffer();
-#endif
+    const vec4 background = bk_white ? vec4(1.0f) : background_color_;
+    const unsigned sample_count = static_cast<unsigned>(samples() > 1 ? samples() : 1);
 
 #ifdef SHOW_PROGRESS
     ProgressLogger progress(frames.size(), true, false);
 #endif
-    for (const auto& f : frames) {
+    for (const auto &f : frames) {
 #ifdef SHOW_PROGRESS
         if (progress.is_canceled()) {
             success = false;
@@ -312,72 +245,25 @@ void PaintCanvas::recordAnimation(const QString &file_name, int fps, int bit_rat
             break;
         }
 #endif
-
         camera_->set_position(f.position());
         camera_->set_orientation(f.orientation());
 
-        // this very important (the progress bar may interfere the framebuffer)
-        makeCurrent();
-
-        fbo->bind();
-
-        if (bk_white)
-            glClearColor(1.0f, 1.0f, 1.0f, 1.0f);
-        else
-            glClearColor(background_color_[0], background_color_[1], background_color_[2],
-                                background_color_[3]);
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
-
-        draw();
-
-        fbo->release();
-
-        //---------------------------------------------------------------------------
-
-#ifdef USE_QT_FBO
-        QImage image = fbo->toImage();
-        if (image.isNull()) {
-            LOG(ERROR) << "failed to grab the framebuffer";
+        const auto frame = renderFrame(*camera_, static_cast<unsigned>(fw), static_cast<unsigned>(fh),
+                                       background, sample_count, true);
+        const QImage image = to_qimage(frame);
+        if (image.isNull() ||
+            !encoder.encode(image.constBits(), image.width(), image.height(), VideoEncoder::PIX_FMT_RGBA_8888)) {
             success = false;
             break;
         }
-        if (image.format() != QImage::Format_RGBA8888)
-            image = image.convertToFormat(QImage::Format_RGBA8888);
-        if (!encoder.encode(image.constBits(), image.width(), image.height(), VideoEncoder::PIX_FMT_RGBA_8888)) {
-            success = false;
-            break;
-        }
-#else
-        std::vector<unsigned char> image;
-        fbo->read_color(0, image, GL_RGBA);
-        if (!encoder.encode(image.data(), fw, fh, VideoEncoder::PIX_FMT_RGBA_8888)) {
-            success = false;
-            break;
-        }
-#endif
 
 #ifdef SHOW_PROGRESS
         progress.next();
 #endif
     }
 
-    // this very important (the progress bar may interfere the framebuffer)
-    makeCurrent();
-    // clean
-    delete fbo;
-    // restore the clear color
-    glClearColor(background_color_[0], background_color_[1], background_color_[2], background_color_[3]);
-    doneCurrent();
+    easy3d::connect(&camera_->frame_modified, this, static_cast<void (PaintCanvas::*)(void)>(&PaintCanvas::update));
 
-    // enable updating the rendering
-    easy3d::connect(&camera_->frame_modified, this, static_cast<void (PaintCanvas::*)(void)>(&PaintCanvas::update));  // this works
-//    easy3d::connect(&camera_->frame_modified, this, overload<PaintCanvas>(&PaintCanvas::update));  // this also works
-//    camera_->frame_modified.connect(this, static_cast<void (PaintCanvas::*)(void)> (&PaintCanvas::update));  // this also works
-//    camera_->frame_modified.connect(this, overload<PaintCanvas>(&PaintCanvas::update));  // this also works
-//    camera_->frame_modified.connect(this, &PaintCanvas::update);  // this won't work due to overloading
-//    easy3d::connect(&camera_->frame_modified, this, &PaintCanvas::update);  // this won't work due to overloading
-
-    // restore the viewer size
     if (w != original_width || h != original_height) {
         camera_->set_screen_width_and_height(original_width, original_height);
         update();
@@ -393,18 +279,16 @@ void PaintCanvas::recordAnimation(const QString &file_name, int fps, int bit_rat
 
 void PaintCanvas::recordAnimation(const QString &file_name, int, int, bool bk_white) {
     auto kfi = walkThrough()->interpolator();
-    if (kfi->number_of_keyframes() == 0) {
+    if (!kfi || kfi->number_of_keyframes() == 0) {
         LOG(WARNING) << "recording aborted (camera path is empty). You may import a camera path from a file or"
-                        " creat it by adding keyframes";
+                        " create it by adding keyframes";
         return;
     }
 
-    // make the image dimensions multiples of 8 (to have the same size as if video saved using ffmpeg)
     const int original_width = width();
     const int original_height = height();
     int w = original_width;
     int h = original_height;
-    //find the nearest multiples of 8
     if (original_width % 8)
         w = (original_width / 8 + 1) * 8;
     if (original_height % 8)
@@ -412,25 +296,13 @@ void PaintCanvas::recordAnimation(const QString &file_name, int, int, bool bk_wh
     if (w != original_width || h != original_height)
         camera_->set_screen_width_and_height(w, h);
 
-    // temporarily don't allow updating rendering when the camera parameters are changing.
     easy3d::disconnect_all(&camera_->frame_modified);
 
-    const int fw = w * dpiScaling();
-    const int fh = h * dpiScaling();
+    const int fw = static_cast<int>(static_cast<float>(w) * dpiScaling());
+    const int fh = static_cast<int>(static_cast<float>(h) * dpiScaling());
     const auto &frames = kfi->interpolate();
-    makeCurrent();
-
-#ifdef USE_QT_FBO
-    QOpenGLFramebufferObjectFormat format;
-    format.setAttachment(QOpenGLFramebufferObject::CombinedDepthStencil);
-    format.setSamples(samples());
-    QOpenGLFramebufferObject *fbo = new QOpenGLFramebufferObject(fw, fh, format);
-    fbo->addColorAttachment(fw, fh);
-#else
-    FramebufferObject* fbo = new FramebufferObject(fw, fh, samples());
-    fbo->add_color_buffer();
-    fbo->add_depth_buffer();
-#endif
+    const vec4 background = bk_white ? vec4(1.0f) : background_color_;
+    const unsigned sample_count = static_cast<unsigned>(samples() > 1 ? samples() : 1);
 
     bool success = true;
     const QString ext_less_name = file_name.left(file_name.lastIndexOf('.'));
@@ -445,40 +317,18 @@ void PaintCanvas::recordAnimation(const QString &file_name, int, int, bool bk_wh
             break;
         }
 #endif
-
         const auto &f = frames[frame_index];
         camera_->set_position(f.position());
         camera_->set_orientation(f.orientation());
 
-        // this very important (the progress bar may interfere the framebuffer)
-        makeCurrent();
-
-        fbo->bind();
-
-        if (bk_white)
-            glClearColor(1.0f, 1.0f, 1.0f, 1.0f);
-        else
-            glClearColor(background_color_[0], background_color_[1], background_color_[2],
-                                background_color_[3]);
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
-
-        draw();
-
-        fbo->release();
-
-        //---------------------------------------------------------------------------
-
-#ifdef USE_QT_FBO
-        const QImage image = fbo->toImage();
+        const auto frame = renderFrame(*camera_, static_cast<unsigned>(fw), static_cast<unsigned>(fh),
+                                       background, sample_count, true);
+        const QImage image = to_qimage(frame);
         if (image.isNull()) {
-            QMessageBox::critical(this, "Error", "Failed to grab the framebuffer!");
+            QMessageBox::critical(this, "Error", "Failed to render an animation frame!");
             success = false;
             break;
         }
-#else
-        QImage image(fw, fh, QImage::Format_RGBA8888);
-        fbo->read_color(0, const_cast<unsigned char*>(image.constBits()), GL_RGBA);
-#endif
 
         const QString full_name = ext_less_name + QString("-%1.png").arg(frame_index, 4, 10, QChar('0'));
         if (!image.save(full_name)) {
@@ -492,18 +342,8 @@ void PaintCanvas::recordAnimation(const QString &file_name, int, int, bool bk_wh
 #endif
     }
 
-    // this very important (the progress bar may interfere the framebuffer)
-    makeCurrent();
-    // clean
-    delete fbo;
-    // restore the clear color
-    glClearColor(background_color_[0], background_color_[1], background_color_[2], background_color_[3]);
-    doneCurrent();
-
-    // enable updating the rendering
     easy3d::connect(&camera_->frame_modified, this, static_cast<void (PaintCanvas::*)(void)>(&PaintCanvas::update));
 
-    // restore the viewer size
     if (w != original_width || h != original_height) {
         camera_->set_screen_width_and_height(original_width, original_height);
         update();
@@ -514,6 +354,5 @@ void PaintCanvas::recordAnimation(const QString &file_name, int, int, bool bk_wh
     else
         LOG(ERROR) << "animation recording failed";
 }
-
 
 #endif

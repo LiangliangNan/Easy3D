@@ -49,7 +49,7 @@ namespace easy3d {
     /**
      * \brief OpenGL Shader Compilation
      *
-     * \class ShaderProgram easy3d/renderer/shader_program.h
+     * \class ShaderProgram easy3d/renderer/backends/opengl/shader_program.h
      *
 	 * \details This class creates programs, loads shaders from files, associates vertex attribute names with
 	 *		locations, and works with uniforms, including blocks. It also provides access to the info logs, and many
@@ -68,7 +68,7 @@ namespace easy3d {
      *		- Call set_uniform() to set all the necessary uniforms. You may also need to call set_block(),
      *        set_block_uniform(), and/or set_block_uniform_array_element(). To know what uniforms need to
      *        be set, check your shader code or call print_active_uniforms(), print_active_uniform_blocks().
-     *		- Call the drawable's draw() function
+     *		- Submit the drawable through DrawableRenderer
      *		- Call release();
      *
      *		To retrieve the model view projection matrix, call camera's <code> model_view_projection_matrix() </code>

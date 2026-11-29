@@ -478,8 +478,8 @@ namespace easy3d {
 	 up to date.
 
 	 This matrix only reflects the Camera's internal parameters. It is the matrix the
-	 backends bind for drawing (see the per-drawable matrices computed by
-	 Drawable::draw and the picking code), so it may differ from a projection matrix
+	 backends bind for drawing (see DrawableRenderer::command() and the picking
+	 code), so it may differ from a projection matrix
 	 that a rendering pass installed itself, e.g. the one used while
 	 set_projection_matrix() was in effect or the one of a shadow-map pass.
 

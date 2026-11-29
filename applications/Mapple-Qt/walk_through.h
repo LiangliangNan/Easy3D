@@ -197,9 +197,6 @@ public:
     void draw(easy3d::graphics::DrawableRenderer &renderer,
               std::vector<easy3d::graphics::DrawCommand> &commands,
               std::uint32_t first_id, float pixel_scale = 1.0f) const;
-
-    /// Compatibility path for hosts that cannot use portable presentation.
-    void draw_native() const;
     //@}
 
     /// Returns the keyframe interpolator.

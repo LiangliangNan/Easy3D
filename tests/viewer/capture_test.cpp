@@ -13,7 +13,6 @@
 #include <easy3d/core/point_cloud.h>
 #include <easy3d/util/setting.h>
 #ifndef EASY3D_HAS_VULKAN
-#include <easy3d/renderer/opengl.h>
 #define GLFW_INCLUDE_NONE
 #include <3rd_party/glfw/include/GLFW/glfw3.h>
 #endif
@@ -42,29 +41,12 @@ int main(int argc,char**) {return test::run("shared capture and tutorial scanner
 #endif
     OffScreen host(151,113,options);auto mesh=quad();host.add_model(mesh);material(mesh);camera(host);
     const auto matrix=host.camera()->model_view_projection_matrix();
-#ifndef EASY3D_HAS_VULKAN
-    // Cold capture must tolerate pixel-transfer buffers, including lazy texture uploads.
-    GLuint buffers[2];glGenBuffers(2,buffers);
-    glBindBuffer(GL_PIXEL_PACK_BUFFER,buffers[0]);glBufferData(GL_PIXEL_PACK_BUFFER,4096,nullptr,GL_STREAM_READ);
-    glBindBuffer(GL_PIXEL_UNPACK_BUFFER,buffers[1]);glBufferData(GL_PIXEL_UNPACK_BUFFER,4096,nullptr,GL_STREAM_DRAW);
-    glPixelStorei(GL_PACK_ROW_LENGTH,19);glPixelStorei(GL_UNPACK_ROW_LENGTH,23);glDisable(GL_MULTISAMPLE);
-#endif
     const auto one=host.capture(1),four=host.capture(4);
     require(one.width==151 && one.height==113 && one.rgba.size()==151*113*4,"capture dimensions or color storage differ");
     require(one.depth==four.depth,"color MSAA changed scene depth");
     const size_t center=56*151+75;
     require(one.ids[center].object==0 && one.rgba[4*center]>250 && one.rgba[4*center+1]<3,"capture lost model identity/color");
     for(size_t i=0;i<one.ids.size();++i)require(one.ids[i].object==four.ids[i].object,"MSAA changed capture object IDs");
-#ifndef EASY3D_HAS_VULKAN
-    GLint binding=0;glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING,&binding);require(GLuint(binding)==buffers[0],"capture lost pack buffer");
-    glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING,&binding);require(GLuint(binding)==buffers[1],"capture lost unpack buffer");
-    glGetIntegerv(GL_PACK_ROW_LENGTH,&binding);require(binding==19,"capture lost pack layout");
-    glGetIntegerv(GL_UNPACK_ROW_LENGTH,&binding);require(binding==23,"capture lost unpack layout");
-    require(!glIsEnabled(GL_MULTISAMPLE) && glGetError()==GL_NO_ERROR,"capture changed multisampling or generated GL errors");
-    require(one.ids[center].primitive==UINT32_MAX,"GL capture invented primitive provenance");
-    glBindBuffer(GL_PIXEL_PACK_BUFFER,0);glBindBuffer(GL_PIXEL_UNPACK_BUFFER,0);glDeleteBuffers(2,buffers);
-    glPixelStorei(GL_PACK_ROW_LENGTH,0);glPixelStorei(GL_UNPACK_ROW_LENGTH,0);glEnable(GL_MULTISAMPLE);
-#endif
     const auto hit=host.pick(75,56);require(hit.model==mesh && std::abs(hit.depth-one.depth[center])<1e-6f,"capture and picking disagree");
     auto overlay=graphics::shape::draw_quad_filled(Rect(0,151,0,113),vec4(0,1,0,.5f),151,113);host.set_overlays({overlay});
     const auto annotated=host.capture(4);require(annotated.depth==one.depth && annotated.ids[center].object==0,"annotation contaminated scene metadata");

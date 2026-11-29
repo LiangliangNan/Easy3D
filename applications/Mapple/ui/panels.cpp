@@ -430,13 +430,15 @@ void MappleViewer::draw_rendering_panel(float x, float y, float w, float h) {
     vec4 background = background_color();
     if (ImGui::ColorEdit3("Background", background.data(), kSwatch)) {
         set_background_color(background);
+        // The shadow's virtual ground plane follows the background color.
+        apply_effect_parameters();
         update();
     }
 
     ImGui::Spacing();
-    // Qt's Global Setting panel exposed these four effects; each is a full-frame
-    // pass that owns the scene render, so at most one runs at a time. The header
-    // names the running one, and the trailing id keeps its open state stable.
+    // Qt's Global Setting panel exposed these four effects; the viewer applies them
+    // through RenderSettings, so at most one runs at a time. The header names the
+    // running one, and the trailing id keeps its open state stable.
     std::string effects_state;
     if (ao_enabled())
         effects_state = "ambient occlusion";
@@ -486,8 +488,10 @@ void MappleViewer::draw_rendering_panel(float x, float y, float w, float h) {
             int pattern = setting::effect_shadow_pattern;
             if (ImGui::Combo("Light pattern", &pattern, patterns, 5)) {
                 setting::effect_shadow_pattern = pattern;
+                // RenderSettings does not expose a sample pattern; the renderer chooses one.
                 apply_effect_parameters();
             }
+            ImGui::SetItemTooltip("Stored for compatibility; the renderer selects the sample pattern.");
             float light_distance = setting::effect_shadow_light_distance;
             if (ImGui::SliderFloat("Light distance", &light_distance, 3.0f, 50.0f, "%.0f")) {
                 setting::effect_shadow_light_distance = light_distance;
@@ -510,7 +514,7 @@ void MappleViewer::draw_rendering_panel(float x, float y, float w, float h) {
             set_transparency_enabled(transparency);
         ImGui::SetItemTooltip("Each face drawable sets its own opacity.");
         if (transparency) {
-            static const char *methods[] = {"Average color blending", "Dual depth peeling",
+            static const char *methods[] = {"Average color blending", "Depth peeling",
                                             "Per-pixel linked lists"};
             const int method = transparency_method();
             const bool combo_open = ImGui::BeginCombo("Method", methods[method]);
@@ -527,8 +531,7 @@ void MappleViewer::draw_rendering_panel(float x, float y, float w, float h) {
                     if (!supported) {
                         ImGui::EndDisabled();
                         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                            ImGui::SetTooltip("Requires OpenGL 4.3+ (macOS OpenGL is limited to "
-                                              "4.1); use the Vulkan backend.");
+                            ImGui::SetTooltip("This method is not supported by the rendering device.");
                     }
                 }
                 ImGui::EndCombo();

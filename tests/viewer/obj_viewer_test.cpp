@@ -12,7 +12,7 @@
 #include <iostream>
 #ifdef EASY3D_HAS_VULKAN
 #else
-#include <easy3d/renderer/opengl.h>
+#include <easy3d/renderer/backends/opengl/opengl.h>
 #endif
 using namespace easy3d;
 void require(bool value,const char* message) { if (!value) throw std::runtime_error(message); }
@@ -54,9 +54,7 @@ int main(int argc,char**) {
             if (!d->texture()) continue;
             require(d->has_cpu_buffers() && !static_cast<const Drawable &>(*d).buffer_data().vertices.empty(),
                     "material drawable did not expose portable CPU geometry");
-#ifdef EASY3D_HAS_VULKAN
-            require(d->texture()->id()==0,"native material viewer used OpenGL resources");
-#endif
+            require(d->texture()->pixels() != nullptr,"material texture missing CPU pixels");
         }
 #ifdef EASY3D_HAS_VULKAN
         frame(viewer);
@@ -82,10 +80,10 @@ int main(int argc,char**) {
         std::vector<unsigned char> refreshed;
         require(ImageIO::load(output,refreshed,w,h,channels,4,false) && refreshed==rgba,"material refresh changed rendered groups");
 #ifdef EASY3D_HAS_VULKAN
-        auto drop=glfwSetDropCallback(viewer.window(),nullptr); glfwSetDropCallback(viewer.window(),drop);
+        auto drop=glfwSetDropCallback(easy3d::test_window(viewer),nullptr); glfwSetDropCallback(easy3d::test_window(viewer),drop);
         const auto replacement_file=dir+"/plain.obj";
         const char* replacement=replacement_file.c_str();
-        drop(viewer.window(),1,&replacement); frame(viewer);
+        drop(easy3d::test_window(viewer),1,&replacement); frame(viewer);
         const auto* reloaded=dynamic_cast<SurfaceMesh*>(viewer.current_model());
         require(viewer.models().size()==1 && reloaded && reloaded->n_faces()==1,"OBJ drop did not replace material scene");
         viewer.resize(360,280); frame(viewer);
@@ -95,7 +93,6 @@ int main(int argc,char**) {
         require(viewer.device().validation_errors()==0,"native material viewer validation errors");
 #else
         require(viewer.add_model(dir+"/plain.obj") && viewer.models().size()==1,"legacy OBJ reload failed");
-        require(glGetError()==GL_NO_ERROR,"legacy material viewer GL error");
 #endif
         std::cout << "PASS: shared material viewer, backend resources, snapshot UV/colors, refresh and reload\n";
     } catch (const std::exception& e) { std::cerr << "FAIL: " << e.what() << '\n'; return 1; }

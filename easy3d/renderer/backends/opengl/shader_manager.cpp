@@ -24,8 +24,8 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  \endcond */
 
-#include <easy3d/renderer/shader_manager.h>
-#include <easy3d/renderer/opengl_error.h>
+#include <easy3d/renderer/backends/opengl/shader_manager.h>
+#include <easy3d/renderer/backends/opengl/opengl_error.h>
 #include <easy3d/util/resource.h>
 #include <easy3d/util/file_system.h>
 #include <easy3d/util/string.h>

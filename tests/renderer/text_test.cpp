@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <easy3d/renderer/text_layout.h>
+#include "test_options.h"
 #include <easy3d/util/resource.h>
 #include <cmath>
 #include <iostream>
@@ -96,11 +97,11 @@ int main(int argc,char** argv) {
             return 0;
         }
         const bool validation = argc > 1;
-        auto device=create_vulkan_device(validation, validation);
+        auto device=test_device(validation);
         // Independent bilinear coverage reference for a positioned glyph. This
         // catches atlas row/UV flips, pixel offsets, dark fringes and alpha errors.
         auto commands=single.commands; commands[0].color=vec4(1,0,0,0.6f);
-        const auto image=device->render(160,120,commands,vec4(0));
+        const auto image=device->render(160, 120, commands, frame_options(vec4(0)));
         const auto& quad=commands[0].geometry->vertices(); const auto& atlas=*commands[0].texture;
         unsigned coverage=0;
         for (unsigned y=0;y<120;++y) for (unsigned x=0;x<160;++x) {
@@ -125,9 +126,9 @@ int main(int argc,char** argv) {
         DrawCommand scene; scene.geometry=std::make_shared<Geometry>(v); scene.object_id=73; scene.color=vec4(0,0,1,1);
         for (unsigned samples : {1u,4u}) {
             if (!(device->supported_sample_counts()&samples)) continue;
-            const auto baseline=device->render(160,120,{scene},vec4(0),samples);
+            const auto baseline=device->render(160, 120, {scene}, frame_options(vec4(0), samples));
             auto draws=commands; draws.push_back(scene);
-            const auto composed=device->render(160,120,draws,vec4(0),samples);
+            const auto composed=device->render(160, 120, draws, frame_options(vec4(0), samples));
             unsigned changed=0;
             for (std::size_t i=0;i<baseline.ids.size();++i) {
                 require(composed.ids[i].object==baseline.ids[i].object && composed.ids[i].primitive==baseline.ids[i].primitive &&
@@ -136,12 +137,12 @@ int main(int argc,char** argv) {
                 require(composed.rgba[4*i+3]==255,"text changed opaque scene alpha");
             }
             require(changed>50,"text did not composite over scene");
-            const auto only=device->render(1000,100,pages.commands,vec4(0),samples);
+            const auto only=device->render(1000, 100, pages.commands, frame_options(vec4(0), samples));
             for (std::size_t i=0;i<only.ids.size();++i)
                 require(only.ids[i].object==UINT32_MAX && only.ids[i].primitive==UINT32_MAX && only.depth[i]==1,"text created picking hits");
         }
         auto resized=text.layout("F",240,180,TextOptions());
-        device->render(240,180,resized.commands,vec4(0));
+        device->render(240, 180, resized.commands, frame_options(vec4(0)));
         require(device->validation_errors()==0,"text validation errors");
         std::cout << "PASS: CPU text layout/UTF-8, fonts, kerning/spacing/alignment/origins, immutable multi-page atlases, Vulkan coverage/alpha, MSAA, picking/depth\n";
     } catch (const std::exception& e) { std::cerr << "FAIL: " << e.what() << '\n'; return 1; }

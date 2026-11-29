@@ -30,11 +30,12 @@
 
 #include <easy3d/core/types.h>
 #include <easy3d/renderer/render_device.h>
-#include <easy3d/renderer/shader_program.h>
-#include <easy3d/renderer/framebuffer_object.h>
+#include <easy3d/renderer/backends/opengl/shader_program.h>
+#include <easy3d/renderer/backends/opengl/framebuffer_object.h>
 #include <functional>
 namespace easy3d {
     namespace opengl {
+        // Private OpenGL backend implementation; not part of the installed portable API.
         // Per-context realization of immutable triangle annotations. Viewer owns GL state isolation.
         class OverlayRenderer {
         public:

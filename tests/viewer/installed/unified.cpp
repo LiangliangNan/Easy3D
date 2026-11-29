@@ -6,6 +6,7 @@
 #include <easy3d/renderer/drawable_triangles.h>
 #include <easy3d/util/initializer.h>
 #include <easy3d/fileio/image_io.h>
+#include <easy3d/renderer/render_device.h>
 #include <iostream>
 #ifndef EASY3D_EXPECT_VULKAN
 #error "The installed consumer must declare the configured backend"

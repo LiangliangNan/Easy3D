@@ -119,9 +119,9 @@ int main(int argc,char**) {
         v.hide();
 #endif
         ensure_test_glfw();
-        auto key=glfwSetKeyCallback(v.window(),nullptr); glfwSetKeyCallback(v.window(),key);
-        auto press=[&](int k,int mods=0){key(v.window(),k,0,GLFW_PRESS,mods);};
-        auto release=[&](int k){key(v.window(),k,0,GLFW_RELEASE,0);};
+        auto key=glfwSetKeyCallback(easy3d::test_window(v),nullptr); glfwSetKeyCallback(easy3d::test_window(v),key);
+        auto press=[&](int k,int mods=0){key(easy3d::test_window(v),k,0,GLFW_PRESS,mods);};
+        auto release=[&](int k){key(easy3d::test_window(v),k,0,GLFW_RELEASE,0);};
         // Two distinct in-memory meshes: the file overload deduplicates by name on OpenGL,
         // while add_model(shared_ptr) deduplicates by pointer identity on both backends.
         const std::string bunny=resource::directory()+"/data/bunny.ply";
@@ -231,8 +231,8 @@ int main(int argc,char**) {
         v.mouse_press_event(-10,-10,Viewer::BUTTON_LEFT,Viewer::MODIF_SHIFT);
         require(v.camera()->pivot_point()==v.camera()->scene_center(),"empty Shift-click did not reset pivot");
         v.mouse_release_event(-10,-10,Viewer::BUTTON_LEFT,Viewer::MODIF_SHIFT);
-        auto focus=glfwSetWindowFocusCallback(v.window(),nullptr);glfwSetWindowFocusCallback(v.window(),focus);
-        press(InputViewer::KEY_X); focus(v.window(),GLFW_FALSE); pos=v.camera()->position();
+        auto focus=glfwSetWindowFocusCallback(easy3d::test_window(v),nullptr);glfwSetWindowFocusCallback(easy3d::test_window(v),focus);
+        press(InputViewer::KEY_X); focus(easy3d::test_window(v),GLFW_FALSE); pos=v.camera()->position();
         v.mouse_press_event(20,20,Viewer::BUTTON_RIGHT,0);
         v.mouse_drag_event(20,50,0,30,Viewer::BUTTON_RIGHT,0);
         require(v.camera()->position()!=pos,"focus loss left a held constraint active");
@@ -240,17 +240,17 @@ int main(int argc,char**) {
         {
             // Capture the clipboard before the probe writes its sentinel, so the RAII helper
             // puts back what was there rather than leaving the sentinel behind.
-            ClipboardRestore clipboard(v.window());
-            if (clipboard_usable(v.window())) {
+            ClipboardRestore clipboard(easy3d::test_window(v));
+            if (clipboard_usable(easy3d::test_window(v))) {
                 // Paste a view the pasteboard already holds and see whether the app acts on it.
                 // That is the read leg Viewer::paste_view() needs, measured through the library
                 // rather than through this executable's own GLFW image.
                 const auto home=v.camera()->position();
                 const vec3 probe(home.x+2,home.y-1,home.z+3);
-                glfwSetClipboardString(v.window(),camera_text(probe,v.camera()->orientation()).c_str());
+                glfwSetClipboardString(easy3d::test_window(v),camera_text(probe,v.camera()->orientation()).c_str());
                 press(InputViewer::KEY_V,Viewer::MODIF_CTRL);
                 if (!paste_arrives(v,probe)) {
-                    const char* held=glfwGetClipboardString(v.window());
+                    const char* held=glfwGetClipboardString(easy3d::test_window(v));
                     std::cout << "note: Ctrl+V did not move the camera to a view the pasteboard holds (\""
                               << (held?held:"unreadable") << "\", camera " << (v.camera()->position()-probe).norm()
                               << " away), so the app cannot read the clipboard here; skipping the roundtrip\n";
@@ -262,7 +262,7 @@ int main(int argc,char**) {
                     // readable and describe the camera it copied, or there is no roundtrip left to
                     // assert about the camera. Keep a copy because the paste below replaces the
                     // buffer this text came from.
-                    const std::string written=clipboard_text(v.window());
+                    const std::string written=clipboard_text(easy3d::test_window(v));
                     vec3 written_position(0);
                     const bool copied_current=clipboard_position(written,written_position) &&
                                               (written_position-copied).norm()<1e-4f;
@@ -280,7 +280,7 @@ int main(int argc,char**) {
                             out << "clipboard camera roundtrip failed although the pasteboard held \"" << written << "\"";
                             throw std::runtime_error(out.str());
                         }
-                        glfwSetClipboardString(v.window(),"bad camera"); press(InputViewer::KEY_V,Viewer::MODIF_CTRL);
+                        glfwSetClipboardString(easy3d::test_window(v),"bad camera"); press(InputViewer::KEY_V,Viewer::MODIF_CTRL);
                         require((v.camera()->position()-copied).norm()<1e-5f,"invalid clipboard changed camera");
                     }
                 }

@@ -36,7 +36,6 @@
 namespace easy3d {
 
     class Model;
-    class LinesDrawable2D;
 
     /**
      * \brief A viewer that displays assigned scene content in a grid of views.
@@ -217,8 +216,7 @@ namespace easy3d {
         // Viewer rebases camera manipulation onto that cell.
         ivec2 interaction_origin() const override { return interaction_origin_; }
 
-        // Rebuilds the grid division lines (Vulkan: cached draw commands; OpenGL:
-        // the division drawable's geometry) after layout or size changes.
+        // Rebuilds the portable grid division commands after layout or size changes.
         void update_division();
 
         // Assembles every assigned cell's scene commands for the requested output
@@ -227,21 +225,11 @@ namespace easy3d {
                                                        std::vector<DrawSource>* sources, bool include_hidden_models = false) const override;
 
         bool read_scene_depth(int x, int y, const Camera& snapshot, float& depth) const override;
-
-        // OpenGL compatibility path for unsupported effects and legacy queries.
-#ifndef EASY3D_HAS_VULKAN
-        bool supports_portable_rendering() const;
-        void draw() const override;
-        void draw_scene(const Camera& camera, const DrawSource* source = nullptr, bool guides = false) const override;
-        void prepare_pick_view(int x, int y, int width, int height) const override;
-#endif
         //@}
 
-#ifdef EASY3D_HAS_VULKAN
         // Grid divisions cached as screen-space commands for one target size.
         mutable std::vector<graphics::DrawCommand> division_commands_;
         mutable int division_width_ = 0, division_height_ = 0;
-#endif
         // Cell that currently receives camera drags; clamped to the grid when the
         // layout changes and updated when a mouse button is pressed in another cell.
         int active_row_ = 0, active_col_ = 0;
@@ -254,18 +242,16 @@ namespace easy3d {
         struct View {
             std::vector<const Model *> models;        // the models to show in this view
             std::vector<const Drawable *> drawables;  // the drawables to show in this view
-            ivec4 viewport; // Vulkan: top-left pixels; OpenGL: bottom-left pixels.
+            ivec4 viewport; // Top-left framebuffer pixels; kept for compatibility.
         };
         // Cell contents, row-major: views_[row][col].
         std::vector<std::vector<View> > views_;
+        // Whether the portable division commands are included in each frame.
+        bool division_visible_ = true;
 
         // Origin of the cell where the ongoing drag started, so pointer coordinates are
         // translated into that cell's local space for picking and camera motion.
         ivec2 interaction_origin_ = ivec2(0);
-
-        // OpenGL cell-division lines, rebuilt on resize; Vulkan keeps them as cached
-        // draw commands (division_commands_) instead of a drawable.
-        std::unique_ptr<LinesDrawable2D> drawable_division_;
     };
 
 }

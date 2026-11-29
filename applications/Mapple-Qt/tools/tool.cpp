@@ -29,9 +29,11 @@
 #include <tools/tool_manager.h>
 #include <tools/canvas.h>
 
+#include <algorithm>
+
+#include <easy3d/algo/tessellator.h>
 #include <easy3d/renderer/shape.h>
 #include <easy3d/renderer/camera.h>
-#include <easy3d/renderer/opengl.h>
 
 
 namespace easy3d {
@@ -88,38 +90,66 @@ namespace easy3d {
             return tools_[button];
         }
 
-        void MultiTool::draw_rect(const Rect& rect) const {
-            auto w = rect.width();
-            auto h = rect.height();
-            if (w <= 0 || h <=0)
+        void MultiTool::append_rect(std::vector<graphics::DrawCommand> &commands, const Rect& rect,
+                                    unsigned width, unsigned height, float pixel_scale) const {
+            if (width == 0 || height == 0 || rect.width() <= 0 || rect.height() <= 0)
                 return;
+            const float scale = std::max(0.001f, pixel_scale);
+            const Rect scaled(rect.x_min() * scale, rect.x_max() * scale,
+                              rect.y_min() * scale, rect.y_max() * scale);
 
-            int width = tool_manager()->viewer()->camera()->screen_width();
-            int height = tool_manager()->viewer()->camera()->screen_height();
-
-            // draw the boundary of the rect
-            shape::draw_quad_wire(rect, vec4(1.0f, 0.0f, 0.0f, 1.0f), width, height, -1.0f);
-
-            // draw the transparent face
-            glEnable(GL_BLEND);
-            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-            shape::draw_quad_filled(rect, vec4(1.0f, 0.0f, 0.0f, 0.2f), width, height, -0.9f);
-            glDisable(GL_BLEND);
+            // Fill first and wire last so the boundary stays visible under alpha blending.
+            auto fill = graphics::shape::draw_quad_filled(scaled, vec4(1.0f, 0.0f, 0.0f, 0.2f), width, height);
+            fill.object_id = UINT32_MAX;
+            commands.push_back(std::move(fill));
+            commands.push_back(graphics::shape::draw_quad_wire(
+                    scaled, vec4(1.0f, 0.0f, 0.0f, 1.0f), width, height, std::max(1.0f, scale)));
         }
 
 
-        void MultiTool::draw_lasso(const Polygon2& lasso) const {
-            int width = tool_manager()->viewer()->camera()->screen_width();
-            int height = tool_manager()->viewer()->camera()->screen_height();
+        void MultiTool::append_lasso(std::vector<graphics::DrawCommand> &commands, const Polygon2& lasso,
+                                     unsigned width, unsigned height, float pixel_scale) const {
+            if (width == 0 || height == 0 || lasso.size() < 3)
+                return;
+            const float scale = std::max(0.001f, pixel_scale);
+            std::vector<vec2> points;
+            points.reserve(lasso.size());
+            for (const auto &p : lasso)
+                points.push_back(vec2(p.x * scale, p.y * scale));
 
-            // draw the boundary of the rect
-            shape::draw_polygon_wire(lasso, vec4(1.0f, 0.0f, 0.0f, 1.0f), width, height, -1.0f);
+            // Tessellate in framebuffer-pixel space; the portable command carries the
+            // same screen-space projection used by the other overlay factories.
+            Tessellator tess;
+            tess.begin_polygon(vec3(0, 0, 1));
+            tess.begin_contour();
+            for (const auto &p : points)
+                tess.add_vertex(vec3(p.x, p.y, 0));
+            tess.end_contour();
+            tess.end_polygon();
 
-            // draw the transparent face
-            glEnable(GL_BLEND);
-            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-            shape::draw_polygon_filled(lasso, vec4(1.0f, 0.0f, 0.0f, 0.2f), width, height, -0.9f);
-            glDisable(GL_BLEND);
+            std::vector<graphics::Vertex> vertices;
+            vertices.reserve(tess.vertices().size());
+            for (const auto *v : tess.vertices())
+                vertices.push_back({vec3(float((*v)[0]), float((*v)[1]), 0)});
+            std::vector<std::uint32_t> indices;
+            for (const auto &triangle : tess.elements())
+                indices.insert(indices.end(), triangle.begin(), triangle.end());
+            if (!vertices.empty() && !indices.empty()) {
+                auto fill = graphics::shape::draw_triangles(
+                        vertices, indices, graphics::screen_space_projection(width, height),
+                        vec4(1.0f, 0.0f, 0.0f, 0.2f), UINT32_MAX);
+                fill.overlay = true;
+                commands.push_back(std::move(fill));
+            }
+
+            std::vector<vec2> segments;
+            segments.reserve(points.size() * 2);
+            for (std::size_t i = 0; i < points.size(); ++i) {
+                segments.push_back(points[i]);
+                segments.push_back(points[(i + 1) % points.size()]);
+            }
+            commands.push_back(graphics::shape::draw_lines_2d(
+                    segments, vec4(1.0f, 0.0f, 0.0f, 1.0f), width, height, std::max(1.0f, scale)));
         }
 
     }

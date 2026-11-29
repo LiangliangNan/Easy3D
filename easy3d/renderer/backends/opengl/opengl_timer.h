@@ -34,7 +34,7 @@ namespace easy3d {
     /**
      * \brief Accurate timing of GPU operations.
      *
-     * \class OpenGLTimer easy3d/renderer/opengl_timer.h
+     * \class OpenGLTimer easy3d/renderer/backends/opengl/opengl_timer.h
      *
      * \details Because the GPU is based on an asynchronously processed command stream that is implicitly generated
      *      by OpenGL calls, it is not possible to determine the amount of time spent processing a set of OpenGL calls

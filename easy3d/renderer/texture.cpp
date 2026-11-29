@@ -72,11 +72,6 @@ Texture* Texture::create(const std::string& file, WrapMode wrap, FilterMode filt
     if (texture) texture->name_ = file;
     return texture;
 }
-#ifdef EASY3D_HAS_VULKAN
-void Texture::bind(int) const { throw std::logic_error("OpenGL texture binding is unavailable"); }
-void Texture::release() const { throw std::logic_error("OpenGL texture binding is unavailable"); }
-#endif
-
     void discretize_image(std::vector<unsigned char> &data, int width, int height, int channels, int num_stripes) {
         if (num_stripes >= width)
             return;

@@ -26,10 +26,8 @@
 
 #include "viewer.h"
 #include <easy3d/core/surface_mesh.h>
-#include <easy3d/renderer/drawable_triangles.h>
-#include <easy3d/renderer/shadow.h>
 #include <easy3d/renderer/camera.h>
-#include <easy3d/renderer/renderer.h>
+#include <easy3d/renderer/render_settings.h>
 
 using namespace easy3d;
 
@@ -42,64 +40,37 @@ TutorialHardShadow::TutorialHardShadow(const std::string &title) : Viewer(title)
     camera()->set_up_vector(vec3(0, 1, 0));
     camera()->set_view_direction(vec3(0, 0, 1));
 
-    // Create the shadow effect bound to this viewer's camera: the shadow test re-projects
-    // each visible surface point into the light's frame, which is derived from the scene
-    // as seen by this camera.
-    shadow_ = new Shadow(camera());
-    // Enable a virtual background plane (colored like the viewer background) that receives
-    // shadows, so the scene casts a ground shadow even without explicit floor geometry.
-    shadow_->set_virtual_background_color(background_color());
-    // Start with shadows visible so the effect is obvious on launch.
-    shadow_enabled_ = true;
-
     // hint_ is shown in the viewer HUD; it tells the user which key controls the effect.
     hint_ = "Press 'space' to switch on/off shadowing";
 }
 
-TutorialHardShadow::~TutorialHardShadow() {
-    // We created shadow_ with new, so we must delete it here.
-    delete shadow_;
+void TutorialHardShadow::init() {
+    Viewer::init();
 
-    // Not needed: it will be called in the destructor of the base class
-    //Viewer::cleanup();
+    // Effects are declarative: the viewer applies these settings to every frame,
+    // including file snapshots. Zero softness selects hard shadow-map edges.
+    RenderSettings settings;
+    settings.shadow.enabled = true;
+    settings.shadow.softness = 0.0f;
+    // A virtual background plane (colored like the viewer background) receives shadows,
+    // so the scene casts a ground shadow even without explicit floor geometry.
+    settings.shadow.virtual_background = true;
+    settings.shadow.virtual_background_color = background_color();
+    set_render_settings(settings);
 }
 
 // Interactive control of the effect. Returning true marks the key as handled; any key we do
 // not recognize is forwarded to the base Viewer so navigation and other shortcuts still work.
 bool TutorialHardShadow::key_press_event(int key, int modifiers) {
     if (key == KEY_SPACE) {
-        // Toggle shadowing on/off and request a redraw.
-        shadow_enabled_ = !shadow_enabled_;
+        // Replace the settings to toggle shadowing; the viewer redraws the next frame.
+        RenderSettings settings = render_settings();
+        settings.shadow.enabled = !settings.shadow.enabled;
+        set_render_settings(settings);
         update();
         return true;
     } else
         return Viewer::key_press_event(key, modifiers);
-}
-
-// The heart of the effect: the shadow pass wrapped around the normal scene render.
-void TutorialHardShadow::draw() const {
-    // Nothing to shade until a model has been loaded.
-    if (!current_model()) {
-        return;
-    }
-
-    // Collect every triangles drawable of every model: these are the surfaces that both
-    // cast shadows (they are rendered into the shadow map) and receive them.
-    std::vector<TrianglesDrawable *> surfaces;
-    for (auto m : models_) {
-        for (auto d : m->renderer()->triangles_drawables()) {
-            surfaces.push_back(d.get());
-        }
-    }
-    if (shadow_enabled_) {
-        // Both backends shadow the scene inside begin()/end(): begin() sets up the light
-        // frame and shadow map for the registered surfaces, and end() applies the shadow
-        // test to the scene rendered by Viewer::draw().
-        shadow_->begin(surfaces); // prepare the light-space depth pass for this frame
-        Viewer::draw();           // render the scene normally
-        shadow_->end();           // darken points the light cannot see
-    } else
-        Viewer::draw(); // effect disabled: plain rendering, for comparison
 }
 
 // \endcond

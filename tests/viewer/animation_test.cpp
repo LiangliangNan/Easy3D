@@ -66,13 +66,13 @@ int main(int argc, char**) {
             const unsigned advanced=viewer.updates;
             const auto b=viewer.capture();
             require(a.depth!=b.depth,"animation did not update depth");
-            auto key=glfwSetKeyCallback(viewer.window(),nullptr); glfwSetKeyCallback(viewer.window(),key);
-            key(viewer.window(),Viewer::KEY_F2,0,GLFW_PRESS,0);
+            auto key=glfwSetKeyCallback(easy3d::test_window(viewer),nullptr); glfwSetKeyCallback(easy3d::test_window(viewer),key);
+            key(easy3d::test_window(viewer),Viewer::KEY_F2,0,GLFW_PRESS,0);
             require(!viewer.is_animating(),"F2 did not pause animation");
             frame(viewer);
             require(viewer.capture().depth==b.depth && viewer.updates==advanced,"paused scene advanced");
             viewer.resize(191+int(samples),159+int(samples)); frame(viewer);
-            key(viewer.window(),Viewer::KEY_F2,0,GLFW_PRESS,0);
+            key(easy3d::test_window(viewer),Viewer::KEY_F2,0,GLFW_PRESS,0);
             require(viewer.is_animating(),"F2 did not resume animation"); frame(viewer);
         }
         // A callback can pause itself; its final geometry is still presented.

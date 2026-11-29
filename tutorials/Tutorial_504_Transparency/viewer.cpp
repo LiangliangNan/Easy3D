@@ -25,149 +25,110 @@
  \endcond */
 
 #include "viewer.h"
+#include <algorithm>
 #include <easy3d/core/model.h>
-#include <easy3d/renderer/average_color_blending.h>
-#include <easy3d/renderer/dual_depth_peeling.h>
-#include <easy3d/renderer/per_pixel_linked_lists_oit.h>
 #include <easy3d/renderer/drawable_triangles.h>
 #include <easy3d/renderer/renderer.h>
 #include <easy3d/renderer/camera.h>
+#include <easy3d/renderer/render_settings.h>
 
 using namespace easy3d;
+
+namespace {
+
+    // Method indices match the old tutorial cycle: 0 disabled, 1 average, 2 peeling,
+    // 3 linked lists. Only indices 1-3 map to a RenderSettings transparency method.
+    graphics::TransparencyMethod method_from_index(int method) {
+        switch (method) {
+            case 1: return graphics::TransparencyMethod::average;
+            case 3: return graphics::TransparencyMethod::linked_lists;
+            default: return graphics::TransparencyMethod::peeling;
+        }
+    }
+
+    const char *method_name(int method) {
+        switch (method) {
+            case 0: return "NULL (transparency disabled)";
+            case 1: return "Average Color Blending";
+            case 2: return "Depth Peeling";
+            case 3: return "Per Pixel Linked Lists OIT";
+            default: return "unknown";
+        }
+    }
+
+    bool method_supported(const Viewer &viewer, int method) {
+        if (method == 0)
+            return true;
+        const auto wanted = method_from_index(method);
+        const auto &supported = viewer.device().capabilities().transparency_methods;
+        return std::find(supported.begin(), supported.end(), wanted) != supported.end();
+    }
+
+} // namespace
 
 // The implementation is reproduced on the example page via \include in main.cpp, so we hide
 // it from Doxygen's separate symbol documentation to avoid documenting it twice.
 // \cond
 
 TutorialTransparency::TutorialTransparency(const std::string &title) : Viewer(title) {
-    // Start with Dual Depth Peeling: good quality on every platform (unlike per-pixel
-    // linked lists, which need OpenGL 4.3+). The effect is bound to this viewer's camera.
-    transparency_ = new DualDepthPeeling(camera());
+    // Start with depth peeling: good quality on every rendering device (unlike linked lists,
+    // which need atomic counters and storage buffers).
     method_ = 2;
     // The usage/help text is the same for every method except for the trailing method name;
     // keep the common part so each switch only appends the new name.
     hint_string_ =
         "Press 'space' to switch between different transparency techniques\n" "Press 'up/down' to increase/decrease the transparency\n\nMethod: ";
-    Viewer::set_usage("default", hint_string_ + "Dual Depth Peeling");
+    Viewer::set_usage("default", hint_string_ + method_name(method_));
 }
 
-TutorialTransparency::~TutorialTransparency() {
-    // We created transparency_ with new, so we must delete it here. Transparency has a
-    // virtual destructor, so the concrete technique is destroyed correctly.
-    delete transparency_;
+void TutorialTransparency::init() {
+    Viewer::init();
 
-    // Not needed: it will be called in the destructor of the base class
-    //Viewer::cleanup();
+    // Effects are declarative: the viewer applies these settings to every frame,
+    // including file snapshots.
+    RenderSettings settings;
+    settings.transparency.enabled = true;
+    settings.transparency.method = method_from_index(method_);
+    set_render_settings(settings);
 }
 
-// Interactive control: 'space' cycles the technique, 'up'/'down' change the opacity.
+// Interactive control: 'space' cycles the method, 'up'/'down' change the opacity.
 // Returning true marks the key as handled; unrecognized keys go to the base Viewer so
 // navigation and other shortcuts still work.
 bool TutorialTransparency::key_press_event(int key, int modifiers) {
     if (key == KEY_SPACE) {
-        // Destroy the current technique before constructing the next one; each method
-        // owns its own GPU resources (FBOs / buffers), so they cannot simply be reused.
-        if (transparency_) {
-            delete transparency_;
-            transparency_ = nullptr;
+        // Cycle through the four states: 0 disabled, 1 average, 2 peeling, 3 linked lists.
+        const int previous = method_;
+        method_ = (method_ + 1) % 4;
+        if (!method_supported(*this, method_)) {
+            std::cerr << method_name(method_) << " is not supported by this rendering device" << std::endl;
+            method_ = previous;
+            return true;
         }
 
-        // Cycle through the four states: 0 disabled, 1 ACB, 2 DDP, 3 per-pixel linked lists.
-        method_ = (method_ + 1) % 4;
-        switch (method_) {
-        case 0:
-            // No technique object: draw() falls back to plain Viewer rendering, where
-            // semi-transparent surfaces show the usual order-dependent blending artifacts.
-            set_usage("default", hint_string_ + "NULL (transparency disabled)");
-            std::cout << "Method: NULL (transparency disabled)" << std::endl;
-            break;
-        case 1:
-            // Single-pass, fast, order independent — but layers are averaged, not stacked.
-            transparency_ = new AverageColorBlending(camera());
-            set_usage("default", hint_string_ + "Average Color Blending");
-            std::cout << "Method: Average Color Blending" << std::endl;
-            break;
-        case 2:
-            // Multi-pass peeling: composites depth layers in correct order (near-exact
-            // when the number of peels covers the scene's depth complexity).
-            transparency_ = new DualDepthPeeling(camera());
-            set_usage("default", hint_string_ + "Dual Depth Peeling");
-            std::cout << "Method: Dual Depth Peeling" << std::endl;
-            break;
-        case 3:
-            // Exact OIT: store all fragments per pixel in GPU linked lists, then sort and
-            // composite. Requires atomic counters / storage buffers (OpenGL 4.3+).
-            transparency_ = new PerPixelLinkedListsOIT(camera());
-#if defined(__APPLE__) && !defined(EASY3D_HAS_VULKAN)
-            // macOS caps OpenGL at 4.1, so the linked-list shaders cannot compile there.
-            set_usage("default", hint_string_ + "Per Pixel Linked Lists OIT - NOT available on macOS with OpenGL");
-            std::cerr
-                << "PerPixelLinkedListsOIT: requires OpenGL 4.3+, current version is 4.1. macOS OpenGL is limited to 4.1. Use the Vulkan backend or DualDepthPeeling for transparency. "
-                << std::endl;
-            ;
-#else
-            set_usage("default", hint_string_ + "Per Pixel Linked Lists OIT");
-            std::cout << "Method: Per Pixel Linked Lists OIT" << std::endl;
-#endif
-            break;
-        }
+        RenderSettings settings = render_settings();
+        settings.transparency.enabled = method_ != 0;
+        if (method_ != 0)
+            settings.transparency.method = method_from_index(method_);
+        set_usage("default", hint_string_ + method_name(method_));
+        std::cout << "Method: " << method_name(method_) << std::endl;
+        set_render_settings(settings);
         update();
         return true;
-    } else if (key == KEY_DOWN) {
-        // Decrease the surface opacity (more transparent), clamped to a small positive value.
-        auto faces = current_model()->renderer()->get_triangles_drawable("faces");
+    } else if (key == KEY_DOWN || key == KEY_UP) {
+        // Change the surface opacity, clamped to a small positive value or full opacity.
+        auto *model = current_model();
+        auto *renderer = model ? model->renderer() : nullptr;
+        auto faces = renderer ? renderer->get_triangles_drawable("faces") : nullptr;
         if (faces) {
-            float o = faces->opacity();
-            if (o > 0)
-                faces->set_opacity(o - 0.1f);
-            // make sure it is valid
-            if (faces->opacity() <= 0)
-                faces->set_opacity(0.1f);
-            std::cout << "opacity: " << faces->opacity() << std::endl;
-            update();
-        }
-        return true;
-    } else if (key == KEY_UP) {
-        // Increase the surface opacity (more opaque), clamped to fully opaque (1.0).
-        auto faces = current_model()->renderer()->get_triangles_drawable("faces");
-        if (faces) {
-            float o = faces->opacity();
-            if (o > 0)
-                faces->set_opacity(o + 0.1f);
-            // make sure it is valid
-            if (faces->opacity() >= 1.0f)
-                faces->set_opacity(1.0f);
+            const float delta = key == KEY_UP ? 0.1f : -0.1f;
+            faces->set_opacity(std::min(1.0f, std::max(0.1f, faces->opacity() + delta)));
             std::cout << "opacity: " << faces->opacity() << std::endl;
             update();
         }
         return true;
     } else
         return Viewer::key_press_event(key, modifiers);
-}
-
-// Rendering with the active technique. Note the difference from the shadow/AO tutorials:
-// the Transparency interface exposes draw(surfaces), which performs all the passes of the
-// technique itself, instead of a begin()/end() pair wrapped around Viewer::draw().
-void TutorialTransparency::draw() const {
-    // Nothing to render until a model has been loaded.
-    if (!current_model()) {
-        return;
-    }
-
-    // Collect the triangle surfaces of all models; only actual triangle drawables can
-    // participate in the OIT passes.
-    std::vector<TrianglesDrawable *> surfaces;
-    for (auto m : models_) {
-        for (auto d : m->renderer()->triangles_drawables()) {
-            if (d->type() == Drawable::DT_TRIANGLES)
-                surfaces.push_back(dynamic_cast<TrianglesDrawable *>(d.get()));
-        }
-    }
-
-    if (method_ != 0)
-        transparency_->draw(surfaces); // the technique renders the surfaces with OIT
-    else
-        Viewer::draw(); // transparency disabled: plain rendering, for comparison
 }
 
 // \endcond

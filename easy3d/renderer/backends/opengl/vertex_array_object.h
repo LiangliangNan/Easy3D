@@ -28,7 +28,7 @@
 #define EASY_RENDERER_VERTEX_ARRAY_OBJECT_H
 
 #include <easy3d/core/types.h>
-#include <easy3d/renderer/opengl.h>
+#include <easy3d/renderer/backends/opengl/opengl.h>
 
 #include <string>
 
@@ -38,7 +38,7 @@ namespace easy3d {
 	/**
 	 * \brief A thin wrapper around an OpenGL Vertex Array Object (VAO).
 	 *
-	 * \class VertexArrayObject easy3d/renderer/vertex_array_object.h
+	 * \class VertexArrayObject easy3d/renderer/backends/opengl/vertex_array_object.h
 	 *
 	 * \details A VAO is an OpenGL container object that encapsulates the state needed to specify
 	 *		per-vertex attribute data to the OpenGL pipeline. To put it another way, a VAO

@@ -35,7 +35,7 @@
 #include <stdexcept>
 
 #ifndef EASY3D_HAS_VULKAN
-#include <easy3d/renderer/opengl.h>
+#include <easy3d/renderer/backends/opengl/opengl.h>
 #if defined(__APPLE__)
 #include <OpenGL/OpenGL.h>
 #elif defined(_WIN32)

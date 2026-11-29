@@ -405,8 +405,11 @@ void MappleViewer::restore_view_state() {
     }
 
     vec4 background = background_color();
-    if (read(state, "background", background))
+    if (read(state, "background", background)) {
         set_background_color(background);
+        // Keep the shadow's virtual ground plane in sync with the restored color.
+        apply_effect_parameters();
+    }
 
     const auto camera_state = state.find("camera");
     if (camera_state != state.end() && camera_state->is_object()) {

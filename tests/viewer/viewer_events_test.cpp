@@ -131,7 +131,7 @@ std::shared_ptr<SurfaceMesh> scene(EventViewer& v) {
     m->renderer()->get_triangles_drawable("faces")->set_lighting(false); return m;
 }
 void frames_and_input(bool validation) {
-    auto v=host(validation); auto mesh=scene(*v); Events e(v->window());
+    auto v=host(validation); auto mesh=scene(*v); Events e(test_window(*v));
     auto faces=mesh->renderer()->get_triangles_drawable("faces");
     v->faces=faces;
     faces->set_uniform_coloring(vec4(.8f,.2f,.1f,1));
@@ -222,15 +222,15 @@ void frames_and_input(bool validation) {
     require(v->validation_errors()==0,"portable event rendering validation errors");
 }
 void failures(bool validation) {
-    auto v=host(validation);scene(*v);Events e(v->window());
-    const auto window=v->window();
+    auto v=host(validation);scene(*v);Events e(test_window(*v));
+    const auto window=test_window(*v);
     v->throw_in_pre_draw=true;
-    require(v->run_frames(1)!=0 && v->window()==window,"frame hook error changed window");
+    require(v->run_frames(1)!=0 && test_window(*v)==window,"frame hook error changed window");
     v->throw_in_pre_draw=false;
     require(v->run_frames(1)==0,"cleared frame hook error did not restore rendering");
     v->throw_on_key=true;
     e.key(e.window,Viewer::KEY_J,0,GLFW_PRESS,0); // must not unwind through C callback
-    require(v->should_close() && v->run_frames(1)!=0 && v->window()==window,"input hook failure was hidden or switched hosts");
+    require(v->should_close() && v->run_frames(1)!=0 && test_window(*v)==window,"input hook failure was hidden or switched hosts");
 }
 }
 int main(int argc,char** argv) {

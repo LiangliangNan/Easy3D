@@ -30,14 +30,17 @@
 #define PAINT_CANVAS_H
 
 #include <easy3d/core/types.h>
+#include <easy3d/renderer/render_settings.h>
 
 #include <memory>
+#include <vector>
 
 #include <QOpenGLWidget>
 #include <QElapsedTimer>
 #include <QOpenGLFunctions>
 
 #include "tools/canvas.h"
+#include "portable_present.h"
 #include "text_overlay.h"
 
 
@@ -46,10 +49,6 @@ namespace easy3d {
     class Model;
     class LinesDrawable;
     class TrianglesDrawable;
-    class AmbientOcclusion;
-    class Shadow;
-    class Transparency;
-    class EyeDomeLighting;
     class ModelPicker;
     class SurfaceMeshPicker;
     class PointCloudPicker;
@@ -57,6 +56,7 @@ namespace easy3d {
         class DrawableRenderer;
         class RenderDevice;
         struct DrawCommand;
+        struct FrameImage;
     }
 }
 
@@ -106,14 +106,13 @@ public:
     // Returns the coordinates of the 3D point located at pixel (x,y) on screen.
     // x, y: screen point expressed in pixel units with an origin in the upper left corner.
     // found: indicates whether a point was found or not.
-    // NOTE: This method assumes that a GL context is available, and that its
-    //		 content was drawn using the Camera (i.e. using its projection and modelview
-    //		 matrices). This method hence cannot be used for offscreen Camera computations.
-    //		 Use camera_coordinates_of() and world_coordinates_of() to perform similar
-    //		 operations in that case.
+    // NOTE: The scene is rendered on demand through the portable device, so this
+    //       method does not depend on the contents of the Qt framebuffer. Use
+    //       camera_coordinates_of() and world_coordinates_of() for offscreen
+    //       Camera computations.
     //       The precision of the z-Buffer highly depends on how the z_near() and z_far()
     //       values are fitted to your scene. Loose boundaries will result in imprecision
-    //		 along the viewing direction.
+    //       along the viewing direction.
     easy3d::vec3 pointUnderPixel(const QPoint& p, bool &found);
 
 	/// \brief Take a snapshot of the screen and save it to an image file.
@@ -144,16 +143,20 @@ public:
 
 public:
 
-    easy3d::AmbientOcclusion *ao() { return ao_; }
+    const easy3d::RenderSettings &renderSettings() const { return render_settings_; }
+    void setRenderSettings(const easy3d::RenderSettings &settings);
+    void applyEffectParameters();
+
+    bool aoEnabled() const { return render_settings_.ambient_occlusion.enabled; }
     void enableAo(bool b);
 
-    easy3d::Shadow *shadow() { return shadow_; }
+    bool shadowEnabled() const { return render_settings_.shadow.enabled; }
     void enableShadow(bool b);
 
-    easy3d::Transparency *transparency() { return transparency_; }
+    bool transparencyEnabled() const { return render_settings_.transparency.enabled; }
     void enableTransparency(bool b);
 
-    easy3d::EyeDomeLighting *edl() { return edl_; }
+    bool eyeDomeLightingEnabled() const { return render_settings_.eye_dome_lighting; }
     void enableEyeDomeLighting(bool b);
 
 public slots:
@@ -226,31 +229,15 @@ protected:
      */
     void resizeGL(int width, int height) override;
 
-    /* Renders the OpenGL scene. Gets called whenever the widget needs to
-	 * be updated. Internally, it calls the following methods in order:
-     *  - preDraw(): places the camera in the world coordinate system;
-     *  - draw(): main drawing method. Should be overloaded.
-     *  - postDraw(): display of visual hints (world axis, FPS...)
-     * Note: For normal rendering, i.e., drawing triggered by the
-     *       paintEvent(), the clearing of the color and depth buffers is
-     *       done by the widget before entering paintGL(). However, if you
-     *       want to reuse the paintGL() method for offscreen rendering,
-     *       you have to clear both buffers before calling paintGL().
+    /* Renders the current frame. The scene is assembled as portable draw commands,
+     * submitted to the active RenderDevice, and blitted into the Qt-owned widget.
+     * Override draw() to customize the submitted frame.
      */
     void paintGL() override;
 
-    /* This function will be called before the main draw procedure.
-     */
-    virtual void preDraw();
-
-    /* The core method of the viewer, that draws the scene.
+    /* The core method of the viewer, that renders and presents the scene.
      */
     virtual void draw();
-
-    /* Called after draw() to draw viewer visual hints.
-     * By default, it displays axis and visual hints if the respective flags are set.
-     */
-    virtual void postDraw();
 
     // OpenGL resources (e.g., shaders, textures, VAOs) can only be destroyed when
     // there exists a valid rendering context. It is (usually) a bad idea to
@@ -286,14 +273,28 @@ protected:
 
 protected:
     void createCornerAxes();
-    void drawCornerAxes();
-    void appendCornerAxes(std::vector<easy3d::graphics::DrawCommand>& commands, std::uint32_t id);
-    void drawPickedFaceAndItsVerticesIDs();
-    void drawPickedVertexID();
-    bool drawPortable();
-    void drawNative();
-    void drawInteractionGuidesNative();
-    void drawNativeOverlays();
+    void appendCornerAxes(std::vector<easy3d::graphics::DrawCommand> &commands, std::uint32_t id,
+                          unsigned width, unsigned height, float pixel_scale);
+    void appendPickedFaceAndItsVerticesIDs(std::vector<easy3d::graphics::DrawCommand> &commands,
+                                           unsigned width, unsigned height, float pixel_scale);
+    void appendPickedVertexID(std::vector<easy3d::graphics::DrawCommand> &commands,
+                              unsigned width, unsigned height, float pixel_scale);
+
+    bool buildCommands(const easy3d::Camera &camera, std::vector<easy3d::graphics::DrawCommand> &commands,
+                       unsigned width, unsigned height, float pixel_scale, bool include_hud);
+    void appendSettingsEffects(std::vector<easy3d::graphics::DrawCommand> &commands, const easy3d::Camera &camera,
+                               unsigned width, unsigned height) const;
+    void appendClippingGuide(std::vector<easy3d::graphics::DrawCommand> &commands, const easy3d::Camera &camera,
+                             unsigned width, unsigned height) const;
+    void appendHudCommands(std::vector<easy3d::graphics::DrawCommand> &commands, const easy3d::Camera &camera,
+                           unsigned width, unsigned height, float pixel_scale);
+    easy3d::graphics::TransparencyMethod effectiveTransparencyMethod() const;
+    easy3d::graphics::RenderOptions renderOptions(const easy3d::vec4 &background, unsigned samples,
+                                                  easy3d::graphics::FrameReadback readback) const;
+    easy3d::graphics::FrameImage renderFrame(const easy3d::Camera &camera, unsigned width, unsigned height,
+                                             const easy3d::vec4 &background, unsigned samples,
+                                             bool include_hud);
+    void presentPortable(const easy3d::graphics::FrameImage &frame);
 
 protected:
     MainWindow* window_;
@@ -323,11 +324,10 @@ protected:
 
     // corner axes
     std::shared_ptr<easy3d::TrianglesDrawable> drawable_axes_;
-    // anchor sphere and manipulated frame
-    std::shared_ptr<easy3d::LinesDrawable> drawable_manip_sphere_;
 
     std::unique_ptr<easy3d::graphics::DrawableRenderer> drawable_renderer_;
     std::unique_ptr<easy3d::graphics::RenderDevice> device_;
+    mapple_qt::PortablePresenter presenter_;
 
     easy3d::ModelPicker* model_picker_;
     bool    allow_select_model_;
@@ -344,13 +344,7 @@ protected:
 
     //----------------- filters -------------------
 
-    easy3d::AmbientOcclusion* ao_;
-
-    easy3d::Transparency* transparency_;
-
-    easy3d::Shadow* shadow_;
-
-    easy3d::EyeDomeLighting* edl_;
+    easy3d::RenderSettings render_settings_;
 };
 
 

@@ -54,8 +54,8 @@ int main(int argc,char**) {
         application.color=vec4(1,0,0,.25f);
         application.model_view_projection=graphics::screen_space_projection(w,h);
         v.set_overlays({application});
-        auto focus=glfwSetWindowFocusCallback(v.window(),nullptr);glfwSetWindowFocusCallback(v.window(),focus);
-        auto key=glfwSetKeyCallback(v.window(),nullptr);glfwSetKeyCallback(v.window(),key);
+        auto focus=glfwSetWindowFocusCallback(easy3d::test_window(v),nullptr);glfwSetWindowFocusCallback(easy3d::test_window(v),focus);
+        auto key=glfwSetKeyCallback(easy3d::test_window(v),nullptr);glfwSetKeyCallback(easy3d::test_window(v),key);
         for (unsigned samples:{1u,4u}) {
             if (!(v.device().supported_sample_counts()&samples)) continue;
             v.set_samples(samples);
@@ -95,10 +95,10 @@ int main(int argc,char**) {
 #else
             const int control=Viewer::KEY_LEFT_CONTROL;
 #endif
-            key(v.window(),control,0,GLFW_RELEASE,0);
+            key(easy3d::test_window(v),control,0,GLFW_RELEASE,0);
             require(v.capture().rgba==baseline.rgba,"modifier release left stale region preview");
             // Losing focus ends the gesture, including a later stale release.
-            focus(v.window(),GLFW_FALSE);
+            focus(easy3d::test_window(v),GLFW_FALSE);
             v.mouse_release_event(x1,y1,Viewer::BUTTON_LEFT,Viewer::MODIF_CTRL);
             require(v.capture().rgba==baseline.rgba,"stale release zoomed after focus cancellation");
             int px=0,py=0;size_t hit=0;
@@ -120,7 +120,7 @@ int main(int argc,char**) {
             v.mouse_drag_event(x1,y1,x1-x0,y1-y0,Viewer::BUTTON_LEFT,Viewer::MODIF_CTRL);
             Viewer::poll_events();require(v.draw_frame(),"hint presentation failed");
             same_picking(region,v.capture());
-            focus(v.window(),GLFW_FALSE);
+            focus(easy3d::test_window(v),GLFW_FALSE);
         }
         // Expiration also applies to explicit captures when no frames were drawn.
         const auto baseline=v.capture();
@@ -134,12 +134,12 @@ int main(int argc,char**) {
         v.mouse_press_event(v.width()/4,v.height()/4,Viewer::BUTTON_LEFT,Viewer::MODIF_CTRL);
         v.mouse_drag_event(v.width()/2,v.height()/2,v.width()/4,v.height()/4,Viewer::BUTTON_LEFT,Viewer::MODIF_CTRL);
         v.resize(257,211);Viewer::poll_events();v.draw_frame();
-        const auto resized=v.capture(); focus(v.window(),GLFW_FALSE);
+        const auto resized=v.capture(); focus(easy3d::test_window(v),GLFW_FALSE);
         require(v.capture().rgba==resized.rgba,"resize did not cancel stale pixel-coordinate hint");
         v.clear_scene();
         const auto empty=v.capture();
         for (auto id:empty.ids) require(id.object==UINT32_MAX,"clear retained scene pick IDs");
-        key(v.window(),Viewer::KEY_A,0,GLFW_PRESS,0); // persistent corner axes survive scene clearing
+        key(easy3d::test_window(v),Viewer::KEY_A,0,GLFW_PRESS,0); // persistent corner axes survive scene clearing
         const auto no_axes=v.capture();same_picking(empty,no_axes);
         for (auto c:no_axes.rgba) require(c==255,"clear retained interaction or application overlays");
         require(v.device().validation_errors()==0,"interaction overlay validation errors");

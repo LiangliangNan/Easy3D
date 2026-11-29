@@ -107,7 +107,8 @@ namespace easy3d {
 
             void prepare_hint(ToolButton button, int x, int y) override;
             void clear_hint() override;
-            void draw_hint() const override;
+            void append_hint(std::vector<graphics::DrawCommand> &commands, unsigned width, unsigned height,
+                             float pixel_scale) const override;
 
             std::string instruction() const override {
                 return "Left: select; Right: deselect";
@@ -115,7 +116,7 @@ namespace easy3d {
 
         protected:
             PointCloudPicker *picker_;
-            // The hover cue is drawn as a screen-space marker (see draw_hint()), so it never touches
+            // The hover cue is submitted as a screen-space marker (see append_hint()), so it never touches
             // the highlight mask that displays the selection.
             PointCloud *hover_cloud_ = nullptr;
             PointCloud::Vertex hover_vertex_;
@@ -131,7 +132,8 @@ namespace easy3d {
             void press(ToolButton button, int x, int y) override;
             void prepare_hint(ToolButton button, int x, int y) override;
             void clear_hint() override;
-            void draw_hint() const override;
+            void append_hint(std::vector<graphics::DrawCommand> &commands, unsigned width, unsigned height,
+                             float pixel_scale) const override;
 
             std::string instruction() const override {
                 return "Left: select; Right: deselect";
@@ -152,7 +154,8 @@ namespace easy3d {
             void press(ToolButton button, int x, int y) override;
             void prepare_hint(ToolButton button, int x, int y) override;
             void clear_hint() override;
-            void draw_hint() const override;
+            void append_hint(std::vector<graphics::DrawCommand> &commands, unsigned width, unsigned height,
+                             float pixel_scale) const override;
 
             std::string instruction() const override {
                 return "Left: select; Right: deselect";

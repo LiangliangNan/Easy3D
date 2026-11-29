@@ -24,15 +24,15 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  \endcond */
 
-#include <easy3d/renderer/opengl_util.h>
+#include <easy3d/renderer/backends/opengl/opengl_util.h>
 
 #include <iostream>
 #include <cstdio>	// for vsnprintf()
 #include <cstdarg>	// for va_start() and va_end()
 #include <string>	// for to_string()
 
-#include <easy3d/renderer/opengl_error.h>
-#include <easy3d/renderer/opengl.h>
+#include <easy3d/renderer/backends/opengl/opengl_error.h>
+#include <easy3d/renderer/backends/opengl/opengl.h>
 #include <easy3d/util/logging.h>
 
 

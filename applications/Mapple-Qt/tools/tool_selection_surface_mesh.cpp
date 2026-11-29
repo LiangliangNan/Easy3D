@@ -30,11 +30,11 @@
 #include <tools/canvas.h>
 
 #include <easy3d/gui/picker_model.h>
+#include <easy3d/algo/tessellator.h>
 #include <easy3d/gui/picker_surface_mesh.h>
 #include <easy3d/renderer/camera.h>
 #include <easy3d/renderer/drawable_triangles.h>
 #include <easy3d/renderer/manipulator.h>
-#include <easy3d/renderer/opengl.h>
 #include <easy3d/renderer/renderer.h>
 #include <easy3d/renderer/buffer.h>
 #include <easy3d/renderer/shape.h>
@@ -136,8 +136,10 @@ namespace easy3d {
             hover_face_ = SurfaceMesh::Face();
         }
 
-        void MultitoolSurfaceMeshFaceSelectionClick::draw_hint() const {
-            if (!hover_mesh_ || !hover_face_.is_valid())
+        void MultitoolSurfaceMeshFaceSelectionClick::append_hint(std::vector<graphics::DrawCommand> &commands,
+                                                                 unsigned width, unsigned height,
+                                                                 float pixel_scale) const {
+            if (!hover_mesh_ || !hover_face_.is_valid() || width == 0 || height == 0)
                 return;
 
             bool exists = false;
@@ -160,20 +162,34 @@ namespace easy3d {
                 if ((mvp * vec4(p, 1.0f)).w <= 0.0f) // the face crosses the eye plane: no fill this frame
                     return;
                 const vec3 proj = camera->projected_coordinates_of(p);
-                polygon.push_back(vec2(proj.x, proj.y));
+                polygon.push_back(vec2(proj.x * pixel_scale, proj.y * pixel_scale));
             }
             if (polygon.size() < 3)
                 return;
 
-            glEnable(GL_BLEND);
-            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-            // The cue is drawn every frame: it must not write depth, or it would hide later 3D hints
-            // (the manipulator frame) drawn in front of the face.
-            glDepthMask(GL_FALSE);
-            shape::draw_polygon_filled(polygon, vec4(setting::highlight_color.xyz(), 0.35f),
-                                       camera->screen_width(), camera->screen_height(), -0.9f);
-            glDepthMask(GL_TRUE);
-            glDisable(GL_BLEND);
+            Tessellator tess;
+            tess.begin_polygon(vec3(0, 0, 1));
+            tess.begin_contour();
+            for (const auto &p : polygon)
+                tess.add_vertex(vec3(p.x, p.y, 0));
+            tess.end_contour();
+            tess.end_polygon();
+
+            std::vector<graphics::Vertex> vertices;
+            vertices.reserve(tess.vertices().size());
+            for (const auto *v : tess.vertices())
+                vertices.push_back({vec3(float((*v)[0]), float((*v)[1]), 0)});
+            std::vector<std::uint32_t> indices;
+            for (const auto &triangle : tess.elements())
+                indices.insert(indices.end(), triangle.begin(), triangle.end());
+            if (vertices.empty() || indices.empty())
+                return;
+
+            auto fill = graphics::shape::draw_triangles(
+                    vertices, indices, graphics::screen_space_projection(width, height),
+                    vec4(setting::highlight_color.xyz(), 0.35f), UINT32_MAX);
+            fill.overlay = true;
+            commands.push_back(std::move(fill));
         }
 
 
@@ -247,8 +263,10 @@ namespace easy3d {
             end_ = vec2(0, 0);
         }
 
-        void MultitoolSurfaceMeshFaceSelectionRect::draw_hint() const {
-            draw_rect(Rect(start_, end_));
+        void MultitoolSurfaceMeshFaceSelectionRect::append_hint(std::vector<graphics::DrawCommand> &commands,
+                                                                unsigned width, unsigned height,
+                                                                float pixel_scale) const {
+            append_rect(commands, Rect(start_, end_), width, height, pixel_scale);
         }
 
         // ------------------ Lasso Select -----------------------
@@ -321,8 +339,10 @@ namespace easy3d {
             lasso_.clear();
         }
 
-        void MultitoolSurfaceMeshFaceSelectionLasso::draw_hint() const {
-            draw_lasso(lasso_);
+        void MultitoolSurfaceMeshFaceSelectionLasso::append_hint(std::vector<graphics::DrawCommand> &commands,
+                                                                 unsigned width, unsigned height,
+                                                                 float pixel_scale) const {
+            append_lasso(commands, lasso_, width, height, pixel_scale);
         }
 
     }

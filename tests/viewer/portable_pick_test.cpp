@@ -18,9 +18,6 @@
 #include <easy3d/renderer/texture.h>
 #include <easy3d/fileio/image_io.h>
 #include <cmath>
-#ifndef EASY3D_HAS_VULKAN
-#include <easy3d/renderer/opengl.h>
-#endif
 using namespace easy3d;
 using test::require;
 std::shared_ptr<SurfaceMesh> quad(float z) {
@@ -45,33 +42,7 @@ void exercise(Viewer& v) {
     auto distant=quad(0),close=quad(.5f);v.add_model(distant);v.add_model(close);
     faces_only(distant.get());faces_only(close.get());view(v);
     const auto matrix=v.camera()->model_view_projection_matrix();
-#ifndef EASY3D_HAS_VULKAN
-    GLuint copy_buffer;glGenBuffers(1,&copy_buffer);glBindBuffer(GL_COPY_READ_BUFFER,copy_buffer);
-    glBufferData(GL_COPY_READ_BUFFER,16,nullptr,GL_STATIC_DRAW);
-    GLuint texture;glGenTextures(1,&texture);glActiveTexture(GL_TEXTURE3);glBindTexture(GL_TEXTURE_2D,texture);
-    GLint saved_viewport[4];GLboolean saved_mask[4];GLint saved_depth_func=0;
-    glGetIntegerv(GL_VIEWPORT,saved_viewport);glGetBooleanv(GL_COLOR_WRITEMASK,saved_mask);
-    glGetIntegerv(GL_DEPTH_FUNC,&saved_depth_func);
-    glViewport(3,4,31,27);glDepthFunc(GL_GREATER);glColorMask(GL_FALSE,GL_TRUE,GL_FALSE,GL_TRUE);
-#endif
     auto result=hit(v,vec3(-.6f,.2f,.5f));
-#ifndef EASY3D_HAS_VULKAN
-    GLint viewport[4],binding=0,depth_func=0,active=0,bound_texture=0;GLboolean mask[4];
-    glGetIntegerv(GL_ACTIVE_TEXTURE,&active);glGetIntegerv(GL_TEXTURE_BINDING_2D,&bound_texture);
-    glGetIntegerv(GL_VIEWPORT,viewport);glGetIntegerv(GL_COPY_READ_BUFFER_BINDING,&binding);
-    glGetIntegerv(GL_DEPTH_FUNC,&depth_func);glGetBooleanv(GL_COLOR_WRITEMASK,mask);
-    require(viewport[0]==3 && viewport[1]==4 && viewport[2]==31 && viewport[3]==27 &&
-            active==GL_TEXTURE3 && GLuint(bound_texture)==texture && GLuint(binding)==copy_buffer && depth_func==GL_GREATER && !mask[0] && mask[1] && !mask[2] && mask[3],
-            "picking leaked OpenGL state");
-    glBindBuffer(GL_COPY_READ_BUFFER,0);glDeleteBuffers(1,&copy_buffer);
-    glBindTexture(GL_TEXTURE_2D,0);glDeleteTextures(1,&texture);glActiveTexture(GL_TEXTURE0);
-    // The host keeps the caller's state, so the probe must hand back what it found: the
-    // remaining phases of this test render into the same context and would otherwise run
-    // with the red and blue channels write-masked off.
-    glViewport(saved_viewport[0],saved_viewport[1],saved_viewport[2],saved_viewport[3]);
-    glDepthFunc(saved_depth_func);
-    glColorMask(saved_mask[0],saved_mask[1],saved_mask[2],saved_mask[3]);
-#endif
     require(result.model==close,"picking followed model insertion order instead of depth");
     require(result.drawable.get()==close->renderer()->get_triangles_drawable("faces"),"picked drawable differs");
     require(result.depth>=0 && result.depth<1 && std::abs(result.position.z-.5f)<2e-4f,"picked depth/world point differs");

@@ -88,7 +88,7 @@ namespace {
         require(snapshot->vertices.empty() && snapshot->revision == 0,
                 "new drawable does not have empty portable geometry");
         require(&triangles.buffer_data() == snapshot,
-                "compatibility buffer_data overload changed snapshot identity");
+                "portable read-only buffer_data() changed snapshot identity");
 
         triangles.update_vertex_buffer({vec3(0, 0, 0), vec3(1, 0, 0), vec3(0, 1, 0)});
         triangles.update_element_buffer({0, 1, 2});

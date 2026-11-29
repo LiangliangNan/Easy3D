@@ -77,11 +77,11 @@ int main(int argc,char**) {
         // Validate actual source pixels, independent of the first capture's timing.
         image_pixels(v,initial,root+"images/0000.jpg");
         if (v.device().supported_sample_counts()&4) {v.set_samples(4);frame(v);same_picking(initial,v.capture(),"MSAA changed scene depth");}
-        auto key=glfwSetKeyCallback(v.window(),nullptr);glfwSetKeyCallback(v.window(),key);
-        auto press=[&](int code) {key(v.window(),code,0,GLFW_PRESS,0);frame(v);};
-        auto cursor=glfwSetCursorPosCallback(v.window(),nullptr);glfwSetCursorPosCallback(v.window(),cursor);
+        auto key=glfwSetKeyCallback(easy3d::test_window(v),nullptr);glfwSetKeyCallback(easy3d::test_window(v),key);
+        auto press=[&](int code) {key(easy3d::test_window(v),code,0,GLFW_PRESS,0);frame(v);};
+        auto cursor=glfwSetCursorPosCallback(easy3d::test_window(v),nullptr);glfwSetCursorPosCallback(easy3d::test_window(v),cursor);
         auto hover=[&](int x,int y) {
-            cursor(v.window(),x,y);
+            cursor(easy3d::test_window(v),x,y);
             // Render the injected event before polling unrelated native cursor events.
             require(v.draw_frame(),"synthetic hover frame did not present");
         };

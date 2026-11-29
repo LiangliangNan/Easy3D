@@ -44,33 +44,24 @@
 #include <easy3d/gui/picker.h>
 #include <easy3d/gui/picker_point_cloud.h>
 #include <easy3d/gui/picker_surface_mesh.h>
-#include <easy3d/renderer/ambient_occlusion.h>
-#include <easy3d/renderer/average_color_blending.h>
 #include <easy3d/renderer/buffer.h>
 #include <easy3d/renderer/clipping_plane.h>
 #include <easy3d/renderer/drawable.h>
 #include <easy3d/renderer/drawable_points.h>
 #include <easy3d/renderer/drawable_lines.h>
 #include <easy3d/renderer/drawable_triangles.h>
-#include <easy3d/renderer/dual_depth_peeling.h>
-#include <easy3d/renderer/eye_dome_lighting.h>
 #include <easy3d/renderer/keyframe_interpolator.h>
 #include <easy3d/renderer/manipulated_camera_frame.h>
 #include <easy3d/renderer/manipulated_frame.h>
 #include <easy3d/renderer/manipulator.h>
-#include <easy3d/renderer/per_pixel_linked_lists_oit.h>
 #include <easy3d/renderer/renderer.h>
 #include <easy3d/renderer/render_device.h>
+#include <easy3d/renderer/render_settings.h>
 #include <easy3d/renderer/shape.h>
-#include <easy3d/renderer/soft_shadow.h>
 #include <easy3d/renderer/texture.h>
 #include <easy3d/util/dialog.h>
 #include <easy3d/util/file_system.h>
 #include <easy3d/util/setting.h>
-
-#ifndef EASY3D_HAS_VULKAN
-#include <easy3d/renderer/opengl.h>     // glGetString(GL_VERSION)
-#endif
 
 #define GLFW_INCLUDE_NONE
 #include <3rd_party/glfw/include/GLFW/glfw3.h>
@@ -160,7 +151,15 @@ namespace {
         switch (method) {
             case 0: return "average color blending";
             case 2: return "per-pixel linked lists";
-            default: return "dual depth peeling";
+            default: return "depth peeling";
+        }
+    }
+
+    graphics::TransparencyMethod transparency_method_from_index(int method) {
+        switch (method) {
+            case 0: return graphics::TransparencyMethod::average;
+            case 2: return graphics::TransparencyMethod::linked_lists;
+            default: return graphics::TransparencyMethod::peeling;
         }
     }
 
@@ -240,19 +239,12 @@ MappleViewer::~MappleViewer() {
         cancel();
         if (process_job_->thread.joinable())
             process_job_->thread.join();
-        delete process_job_->result;
+        process_job_->result.reset();
         process_job_.reset();
     }
     // The guide drawables would otherwise outlive the scene cleanup (this class holds
     // them too) and free their buffers after the window and device are gone.
     release_camera_path_guides();
-    // The effects own framebuffers and shader programs, so they must go while the
-    // graphics device is still alive. Destroying the shadow/AO/EDL objects also
-    // unregisters them from the per-camera effect registries.
-    transparency_.reset();
-    shadow_.reset();
-    edl_.reset();
-    ao_.reset();
     // Destroy the ImGui context and its font texture while the viewer (and its graphics
     // device) is still alive.
     imgui_.reset();
@@ -349,24 +341,16 @@ void MappleViewer::init() {
     // cached segment layout across frames and is invalidated by edit_camera_path_timing().
     keyframe_timeline_.reset(new KeyframeTimeline(kfi_.get()));
 
-    // Recreate the effect that was enabled in the previous session. The effect objects
-    // are cheap until used, but they must exist before the first frame draws.
-    transparency_method_ = setting::effect_transparency_method;
-    if (transparency_method_ < 0 || transparency_method_ > 2 || !transparency_method_supported(transparency_method_)) {
-        if (transparency_method_ != 1)
-            LOG(WARNING) << "transparency method " << transparency_method_
-                         << " is not available; using dual depth peeling";
-        transparency_method_ = 1;
+    // Restore the effect enabled in the previous session as declarative RenderSettings.
+    // The viewer installs them on both live frames and file snapshots.
+    if (setting::effect_transparency_method < 0 || setting::effect_transparency_method > 2 ||
+        !transparency_method_supported(setting::effect_transparency_method)) {
+        if (setting::effect_transparency_method != 1)
+            LOG(WARNING) << "transparency method " << setting::effect_transparency_method
+                         << " is not available; using depth peeling";
+        setting::effect_transparency_method = 1;
     }
-    setting::effect_transparency_method = transparency_method_;
-    if (setting::effect_ao_enabled)
-        set_ao_enabled(true);
-    else if (setting::effect_edl_enabled)
-        set_edl_enabled(true);
-    else if (setting::effect_shadow_enabled)
-        set_shadow_enabled(true);
-    else if (setting::effect_transparency_enabled)
-        set_transparency_enabled(true);
+    apply_effect_parameters();
 
 #ifdef EASY3D_HAS_VULKAN
     LOG(INFO) << "Mapple UI ready (Vulkan)";
@@ -411,50 +395,6 @@ void MappleViewer::post_resize(int w, int h) {
     Viewer::post_resize(w, h);
     if (imgui_)
         imgui_->set_display_size(w, h);
-}
-
-void MappleViewer::draw() const {
-    // The effects wrap the same scene render the viewer would perform; the clipping
-    // plane guide and the model drawables are all part of Viewer::draw(). The Qt app
-    // had the same arrangement with the effect classes' own begin()/end().
-    if (!ao_ && !edl_ && !shadow_ && !transparency_) {
-        Viewer::draw();
-        return;
-    }
-
-    std::vector<TrianglesDrawable *> surfaces;
-    for (const auto &model : models()) {
-        Renderer *renderer = model->renderer();
-        if (!renderer || !renderer->is_visible())
-            continue;
-        for (const auto &drawable : renderer->triangles_drawables())
-            if (drawable->is_visible())
-                surfaces.push_back(drawable.get());
-    }
-
-    if (shadow_) {
-        // The virtual ground follows the viewer's background color, as in Qt.
-        shadow_->set_virtual_background_color(background_color());
-        shadow_->begin(surfaces);
-        Viewer::draw();
-        shadow_->end();
-    } else if (transparency_) {
-        // The transparency pass renders the surfaces itself; with no visible
-        // triangles there is nothing to composite, so fall back to the scene.
-        if (!surfaces.empty()) {
-            transparency_->draw(surfaces);
-        } else {
-            Viewer::draw();
-        }
-    } else if (ao_) {
-        ao_->begin(models());
-        Viewer::draw();
-        ao_->end();
-    } else if (edl_) {
-        edl_->begin();
-        Viewer::draw();
-        edl_->end();
-    }
 }
 
 void MappleViewer::update_camera_path_guides() {
@@ -569,111 +509,67 @@ void MappleViewer::advance_camera_path() {
 }
 
 void MappleViewer::set_ao_enabled(bool enabled) {
-    const bool was = ao_ != nullptr;
+    const bool was = setting::effect_ao_enabled;
     if (enabled) {
-        set_edl_enabled(false);
-        set_shadow_enabled(false);
-        set_transparency_enabled(false);
+        setting::effect_edl_enabled = false;
+        setting::effect_shadow_enabled = false;
+        setting::effect_transparency_enabled = false;
     }
-    if (enabled && !ao_) {
-        ao_.reset(new AmbientOcclusion(camera()));
-        apply_effect_parameters();
-    } else if (!enabled)
-        ao_.reset();
     setting::effect_ao_enabled = enabled;
     if (was != enabled)
         LOG(INFO) << "ambient occlusion " << (enabled ? "enabled" : "disabled");
-    update();
+    apply_effect_parameters();
 }
 
 void MappleViewer::set_edl_enabled(bool enabled) {
-    const bool was = edl_ != nullptr;
+    const bool was = setting::effect_edl_enabled;
     if (enabled) {
-        set_ao_enabled(false);
-        set_shadow_enabled(false);
-        set_transparency_enabled(false);
+        setting::effect_ao_enabled = false;
+        setting::effect_shadow_enabled = false;
+        setting::effect_transparency_enabled = false;
     }
-    if (enabled && !edl_)
-        edl_.reset(new EyeDomeLighting(camera()));
-    else if (!enabled)
-        edl_.reset();
     setting::effect_edl_enabled = enabled;
     if (was != enabled)
         LOG(INFO) << "eye dome lighting " << (enabled ? "enabled" : "disabled");
-    update();
+    apply_effect_parameters();
 }
 
 void MappleViewer::set_shadow_enabled(bool enabled) {
-    const bool was = shadow_ != nullptr;
+    const bool was = setting::effect_shadow_enabled;
     if (enabled) {
-        set_ao_enabled(false);
-        set_edl_enabled(false);
-        set_transparency_enabled(false);
+        setting::effect_ao_enabled = false;
+        setting::effect_edl_enabled = false;
+        setting::effect_transparency_enabled = false;
     }
-    if (enabled && !shadow_) {
-        shadow_.reset(new SoftShadow(camera()));
-        apply_effect_parameters();
-    } else if (!enabled)
-        shadow_.reset();
     setting::effect_shadow_enabled = enabled;
     if (was != enabled)
         LOG(INFO) << "soft shadow " << (enabled ? "enabled" : "disabled");
-    update();
+    apply_effect_parameters();
 }
 
 void MappleViewer::set_transparency_enabled(bool enabled) {
-    const bool was = transparency_ != nullptr;
+    const bool was = setting::effect_transparency_enabled;
     if (enabled) {
-        set_ao_enabled(false);
-        set_edl_enabled(false);
-        set_shadow_enabled(false);
+        setting::effect_ao_enabled = false;
+        setting::effect_edl_enabled = false;
+        setting::effect_shadow_enabled = false;
     }
-    if (enabled && !transparency_)
-        create_transparency();
-    else if (!enabled)
-        transparency_.reset();
     setting::effect_transparency_enabled = enabled;
     if (was != enabled)
         LOG(INFO) << "transparency " << (enabled ? "enabled" : "disabled");
-    update();
+    apply_effect_parameters();
 }
 
-bool MappleViewer::transparency_method_supported(int method) {
+int MappleViewer::transparency_method() const {
+    return setting::effect_transparency_method;
+}
+
+bool MappleViewer::transparency_method_supported(int method) const {
     if (method < 0 || method > 2)
         return false;
-    if (method != 2)
-        return true;
-#ifdef EASY3D_HAS_VULKAN
-    return true;
-#else
-    // The linked lists need SSBOs and atomics, i.e. OpenGL 4.3+; macOS caps at 4.1.
-    const char *version = reinterpret_cast<const char *>(glGetString(GL_VERSION));
-    int major = 0, minor = 0;
-    return version && std::sscanf(version, "%d.%d", &major, &minor) == 2 &&
-           (major > 4 || (major == 4 && minor >= 3));
-#endif
-}
-
-void MappleViewer::create_transparency() {
-    switch (transparency_method_) {
-        case 0:
-            transparency_.reset(new AverageColorBlending(camera()));
-            break;
-        case 2: {
-            auto *oit = new PerPixelLinkedListsOIT(camera());
-            oit->set_max_fragments_per_pixel(setting::effect_transparency_fragments);
-            transparency_.reset(oit);
-            break;
-        }
-        default:
-            transparency_method_ = 1;
-            {
-                auto *peeling = new DualDepthPeeling(camera());
-                peeling->set_max_peels(setting::effect_transparency_peels);
-                transparency_.reset(peeling);
-            }
-            break;
-    }
+    const auto wanted = transparency_method_from_index(method);
+    const auto &supported = device().capabilities().transparency_methods;
+    return std::find(supported.begin(), supported.end(), wanted) != supported.end();
 }
 
 void MappleViewer::set_transparency_method(int method) {
@@ -684,35 +580,70 @@ void MappleViewer::set_transparency_method(int method) {
                      << "\" is not available on this backend";
         return;
     }
-    const bool changed = method != transparency_method_;
-    transparency_method_ = method;
+    const bool changed = method != setting::effect_transparency_method;
     setting::effect_transparency_method = method;
-    if (changed && transparency_) {
-        transparency_.reset();
-        create_transparency();
+    if (changed)
         LOG(INFO) << "transparency method: " << transparency_method_name(method);
-        update();
-    }
+    apply_effect_parameters();
+}
+
+bool MappleViewer::ao_enabled() const {
+    return render_settings().ambient_occlusion.enabled;
+}
+
+bool MappleViewer::edl_enabled() const {
+    return render_settings().eye_dome_lighting;
+}
+
+bool MappleViewer::shadow_enabled() const {
+    return render_settings().shadow.enabled;
+}
+
+bool MappleViewer::transparency_enabled() const {
+    return render_settings().transparency.enabled;
 }
 
 void MappleViewer::apply_effect_parameters() {
-    if (ao_) {
-        ao_->set_radius_ratio(setting::effect_ao_radius_ratio);
-        ao_->set_intensity(setting::effect_ao_intensity);
-        ao_->set_bias(setting::effect_ao_bias);
+    // Effects are mutually exclusive in Mapple. Persisted settings from an older session
+    // can still hold several flags, so resolve them here with the same priority the old
+    // init() used: AO, EDL, shadow, then transparency.
+    if (setting::effect_ao_enabled) {
+        setting::effect_edl_enabled = false;
+        setting::effect_shadow_enabled = false;
+        setting::effect_transparency_enabled = false;
+    } else if (setting::effect_edl_enabled) {
+        setting::effect_shadow_enabled = false;
+        setting::effect_transparency_enabled = false;
+    } else if (setting::effect_shadow_enabled) {
+        setting::effect_transparency_enabled = false;
     }
-    if (shadow_) {
-        shadow_->set_sample_pattern(
-                static_cast<SoftShadow::SamplePattern>(setting::effect_shadow_pattern));
-        shadow_->set_light_distance(setting::effect_shadow_light_distance);
-        shadow_->set_softness(setting::effect_shadow_softness);
-        shadow_->set_darkness(setting::effect_shadow_darkness);
-    }
-    if (auto *peeling = dynamic_cast<DualDepthPeeling *>(transparency_.get())) {
-        if (peeling->max_peels() != setting::effect_transparency_peels)
-            peeling->set_max_peels(setting::effect_transparency_peels);
-    } else if (auto *oit = dynamic_cast<PerPixelLinkedListsOIT *>(transparency_.get()))
-        oit->set_max_fragments_per_pixel(setting::effect_transparency_fragments);
+
+    // Start from the viewer's settings so the clipping planes configured elsewhere
+    // are preserved. All effect values come from the persisted rendering settings.
+    RenderSettings settings = render_settings();
+    settings.shadow.enabled = setting::effect_shadow_enabled;
+    settings.shadow.light_distance = std::max(1.1f, setting::effect_shadow_light_distance);
+    settings.shadow.softness = std::min(1.0f, std::max(0.0f, setting::effect_shadow_softness));
+    settings.shadow.darkness = std::min(1.0f, std::max(0.0f, setting::effect_shadow_darkness));
+    // Mapple has always shown a virtual ground plane colored like the background.
+    settings.shadow.virtual_background = true;
+    settings.shadow.virtual_background_color = background_color();
+
+    settings.ambient_occlusion.enabled = setting::effect_ao_enabled;
+    settings.ambient_occlusion.radius_ratio = std::max(0.001f, setting::effect_ao_radius_ratio);
+    settings.ambient_occlusion.intensity = std::min(1.0f, std::max(0.0f, setting::effect_ao_intensity));
+    settings.ambient_occlusion.bias = std::max(0.0f, setting::effect_ao_bias);
+    settings.eye_dome_lighting = setting::effect_edl_enabled;
+
+    settings.transparency.enabled = setting::effect_transparency_enabled;
+    settings.transparency.method = transparency_method_from_index(setting::effect_transparency_method);
+    // Zero used to mean "unbounded" for peeling; RenderSettings requires a count.
+    const int layers = setting::effect_transparency_method == 2
+                       ? setting::effect_transparency_fragments
+                       : setting::effect_transparency_peels;
+    settings.transparency.layers = static_cast<unsigned>(std::max(1, layers));
+
+    set_render_settings(settings);
     update();
 }
 

@@ -204,14 +204,12 @@ namespace easy3d {
         using Viewer::device;
         //@}
     private:
-#ifndef EASY3D_HAS_VULKAN
         /**
          * \brief Make the hidden OpenGL context current for the calling thread.
-         * \details Required before any GL resource use or capture; Vulkan builds
-         *      manage the device explicitly and need no context activation.
+         * \details Required before any GL resource use or capture in OpenGL builds;
+         *      Vulkan builds manage the device explicitly, so this is a no-op there.
          */
         void activate() const;
-#endif
     };
 } // namespace easy3d
 #endif

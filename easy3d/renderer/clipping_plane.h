@@ -31,8 +31,6 @@
 
 namespace easy3d {
 
-    class Camera;
-    class ShaderProgram;
     class Manipulator;
 
     /**
@@ -112,20 +110,6 @@ namespace easy3d {
         /// Set cross-section thickness as a relative fraction of the scene radius.
         /// \param w Relative thickness.
         void set_cross_section_width(float w) { cross_section_width_ = w; }
-
-        /// sets up the shader program for rendering.
-        /// \param program Shader program to configure.
-        void set_program(ShaderProgram *program) const;
-        /// Configure whether a primitive is rejected when a vertex is clipped.
-        /// \param program The shader program.
-        /// \param plane_clipping_discard Controls clipping plane behavior.
-        ///     - true: discard a primitive when any vertex is clipped.
-        ///     - false: use standard geometric plane clipping.
-        void set_discard_primitives(ShaderProgram *program, bool plane_clipping_discard) const;
-
-        /// Draw the plane guide using the supplied camera.
-        /// \param cam Camera used to compute the guide's screen-space representation.
-        void draw(const Camera* cam) const;
 
         /// Return the manipulator attached to the clipping plane.
         /// \return Non-owning manipulator pointer.

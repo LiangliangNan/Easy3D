@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "test_window.h"
+#include <easy3d/renderer/backends/opengl/opengl.h>
 #include <easy3d/viewer/offscreen.h>
 #include <easy3d/viewer/viewer.h>
-#include <easy3d/renderer/framebuffer_object.h>
 #include <easy3d/renderer/render_device.h>
 #include <easy3d/renderer/shape.h>
 #include <easy3d/renderer/drawable_renderer.h>
@@ -10,8 +10,6 @@
 #include <easy3d/renderer/drawable_triangles.h>
 #include <easy3d/renderer/drawable_lines_2D.h>
 #include <easy3d/renderer/camera.h>
-#include <easy3d/renderer/eye_dome_lighting.h>
-#include <easy3d/renderer/opengl.h>
 #include <easy3d/util/initializer.h>
 
 #include <cmath>
@@ -108,15 +106,22 @@ namespace {
         require(blank.depth[pixel(17, 8, 6)] == 1, "empty scene depth was not cleared");
         require(blank.ids[pixel(17, 8, 6)].object == UINT32_MAX &&
                 blank.ids[pixel(17, 8, 6)].primitive == UINT32_MAX, "empty scene IDs were not cleared");
-        const FrameImage color_only = device.render(17, 13, {}, vec4(.1f, .2f, .3f, .4f), 1,
-                                                    TransparencyMethod::sorted, 4, FrameReadback::color);
+        RenderOptions color_only_options;
+        color_only_options.background = vec4(.1f, .2f, .3f, .4f);
+        color_only_options.samples = 1;
+        color_only_options.transparency = TransparencyMethod::sorted;
+        color_only_options.peel_layers = 4;
+        color_only_options.readback = FrameReadback::color;
+        const FrameImage color_only = device.render(17, 13, {}, color_only_options);
         require(color_only.depth.empty() && color_only.ids.empty(),
                 "color-only readback copied scene data");
         require(color_only.rgba == blank.rgba, "color-only readback changed color pixels");
 
+        RenderOptions black;
+        black.background = vec4(0);
         auto scene = rectangle(-1, -1, 1, 1, 0, vec4(0, 0, 1, 1));
         scene.object_id = 13;
-        const FrameImage frame = device.render(65, 65, {scene}, vec4(0));
+        const FrameImage frame = device.render(65, 65, {scene}, black);
         probe(frame, 10, 10, 0, 0, 255);
         probe(frame, 54, 54, 0, 0, 255);
         require(frame.ids[pixel(65, 32, 32)].object == 13 &&
@@ -130,7 +135,7 @@ namespace {
         right.object_id = 15;
         right.viewport = ivec4(32, 0, 32, 32);
         const auto full_width_overlay = graphics::shape::draw_quad_filled(Rect(0, 64, 0, 16), vec4(0, 1, 0, 1), 64, 32);
-        const auto adjacent_overlay = device.render(64, 32, {left, right, full_width_overlay}, vec4(0));
+        const auto adjacent_overlay = device.render(64, 32, {left, right, full_width_overlay}, black);
         probe(adjacent_overlay, 8, 8, 0, 255, 0);
         probe(adjacent_overlay, 56, 8, 0, 255, 0);
         probe(adjacent_overlay, 8, 24, 255, 0, 0);
@@ -141,7 +146,7 @@ namespace {
         reordered.geometry = std::make_shared<Geometry>(scene.geometry->vertices(),
                                                        std::vector<uint32_t>{2, 1, 0, 3, 2, 0},
                                                        Topology::triangles, std::vector<uint32_t>{71, 72});
-        const FrameImage reordered_frame = device.render(65, 65, {reordered}, vec4(0));
+        const FrameImage reordered_frame = device.render(65, 65, {reordered}, black);
         unsigned first_triangle = 0, second_triangle = 0;
         for (const auto &id : reordered_frame.ids) {
             first_triangle += id.primitive == 71;
@@ -154,7 +159,7 @@ namespace {
                 255, 0, 0, 255, 255, 0, 0, 255});
         auto textured = rectangle(-1, -1, 1, 1, 0, vec4(1));
         textured.texture = image;
-        const FrameImage texture_frame = device.render(65, 65, {textured}, vec4(0));
+        const FrameImage texture_frame = device.render(65, 65, {textured}, black);
         probe(texture_frame, 32, 54, 255, 0, 0);
         probe(texture_frame, 32, 10, 0, 255, 0);
 
@@ -172,23 +177,23 @@ namespace {
         hidden.object_id = 99;
         auto visible = rectangle(-1, -1, 1, 1, -.5f, vec4(1, 0, 0, .5f), true, true);
         visible.object_id = 99;
-        const FrameImage hidden_frame = device.render(65, 65, {hidden, scene}, vec4(0));
+        const FrameImage hidden_frame = device.render(65, 65, {hidden, scene}, black);
         probe(hidden_frame, 32, 32, 0, 0, 255);
         require(same_ids(hidden_frame, frame) && hidden_frame.depth == frame.depth,
                 "depth annotation changed scene picking/depth");
-        const FrameImage visible_frame = device.render(65, 65, {visible, scene}, vec4(0));
+        const FrameImage visible_frame = device.render(65, 65, {visible, scene}, black);
         probe(visible_frame, 32, 32, 128, 0, 128);
         require(same_ids(visible_frame, frame) && visible_frame.depth == frame.depth,
                 "visible annotation changed scene picking/depth");
         auto flat = rectangle(-1, -1, 1, 1, 1, vec4(0, 1, 0, 1), true);
-        probe(device.render(65, 65, {flat, visible, scene}, vec4(0)), 32, 32, 0, 255, 0);
+        probe(device.render(65, 65, {flat, visible, scene}, black), 32, 32, 0, 255, 0);
         auto highlighted = rectangle(-1, -1, 1, 1, 1, vec4(0, 1, 0, 1), true);
         auto highlighted_vertices = highlighted.geometry->vertices();
         for (auto &vertex : highlighted_vertices)
             vertex.highlight = vec4(1, 0, 0, 1);
         highlighted.geometry = std::make_shared<Geometry>(std::move(highlighted_vertices),
                                                          highlighted.geometry->indices(), Topology::triangles);
-        probe(device.render(65, 65, {highlighted, scene}, vec4(0)), 32, 32, 0, 255, 0);
+        probe(device.render(65, 65, {highlighted, scene}, black), 32, 32, 0, 255, 0);
 
         auto hud_far = rectangle(-1, -1, 1, 1, .5f, vec4(1, 0, 0, 1), true);
         hud_far.overlay_independent_depth = true;
@@ -197,13 +202,13 @@ namespace {
         for (unsigned samples : {1u, 4u}) {
             if (!(device.supported_sample_counts() & samples))
                 continue;
-            const FrameImage hud_frame = device.render(65, 65, {hud_far, hud_near, scene}, vec4(0), samples);
-            const FrameImage hud_reversed = device.render(65, 65, {hud_near, hud_far, scene}, vec4(0), samples);
+            const FrameImage hud_frame = [&]{ RenderOptions o; o.background=vec4(0); o.samples=samples; return device.render(65, 65, {hud_far, hud_near, scene}, o); }();
+            const FrameImage hud_reversed = [&]{ RenderOptions o; o.background=vec4(0); o.samples=samples; return device.render(65, 65, {hud_near, hud_far, scene}, o); }();
             probe(hud_frame, 32, 32, 0, 255, 0);
             require(hud_reversed.rgba == hud_frame.rgba, "independent HUD ignored nearest-surface depth");
             require(same_ids(hud_frame, frame) && hud_frame.depth == frame.depth,
                     "independent HUD changed scene picking or depth");
-            probe(device.render(65, 65, {flat, hud_near, hud_far, scene}, vec4(0), samples), 32, 32, 0, 255, 0);
+            probe([&]{ RenderOptions o; o.background=vec4(0); o.samples=samples; return device.render(65, 65, {flat, hud_near, hud_far, scene}, o); }(), 32, 32, 0, 255, 0);
         }
 
         auto farther = rectangle(-1, -1, 1, 1, .5f, vec4(0, 0, 1, 1));
@@ -212,7 +217,7 @@ namespace {
         auto nearer = rectangle(-1, -1, 1, 1, -.5f, vec4(1, 0, 0, .5f));
         nearer.object_id = 22;
         nearer.transparent = true;
-        const FrameImage sorted = device.render(65, 65, {nearer, farther}, vec4(0));
+        const FrameImage sorted = device.render(65, 65, {nearer, farther}, black);
         probe(sorted, 32, 32, 128, 0, 128);
         require(sorted.ids[pixel(65, 32, 32)].object == 22, "nearest transparent surface was not pickable");
 
@@ -220,7 +225,7 @@ namespace {
         ranged_farther.set_depth_range(vec2(.6f, .8f));
         auto ranged_nearer = nearer;
         ranged_nearer.set_depth_range(vec2(0, .2f));
-        const FrameImage range_sorted = device.render(65, 65, {ranged_nearer, ranged_farther}, vec4(0));
+        const FrameImage range_sorted = device.render(65, 65, {ranged_nearer, ranged_farther}, black);
         probe(range_sorted, 32, 32, 128, 0, 128);
         require(range_sorted.ids[pixel(65, 32, 32)].object == 22,
                 "transparent sorting ignored mapped depth ranges");
@@ -233,7 +238,7 @@ namespace {
         points.object_id = 33;
         points.point_size = 12;
         points.color = vec4(1, 0, 0, 1);
-        const FrameImage point_frame = device.render(64, 48, {points}, vec4(0));
+        const FrameImage point_frame = device.render(64, 48, {points}, black);
         unsigned hits = 0;
         for (const auto &id : point_frame.ids) {
             if (id.object == 33) {
@@ -246,9 +251,9 @@ namespace {
         auto ranged_point = points;
         ranged_point.point_style = PointStyle::sphere;
         ranged_point.sphere_radius = .5f;
-        const FrameImage unscaled_impostor = device.render(64, 48, {ranged_point}, vec4(0));
+        const FrameImage unscaled_impostor = device.render(64, 48, {ranged_point}, black);
         ranged_point.set_depth_range(vec2(.4f, .6f));
-        const FrameImage impostor_depth = device.render(64, 48, {ranged_point}, vec4(0));
+        const FrameImage impostor_depth = device.render(64, 48, {ranged_point}, black);
         probe(impostor_depth, 32, 24, 255, 0, 0);
         const float expected_depth = .4f + .2f * unscaled_impostor.depth[pixel(64, 32, 24)];
         // Portable depth endpoints are quantized to 15 bits.
@@ -264,8 +269,8 @@ namespace {
         if (device.supported_sample_counts() & 4) {
             auto msaa_scene = rectangle(-.8f, -.8f, .8f, .8f, 0, vec4(0, 0, 1, 1));
             msaa_scene.object_id = 13;
-            const FrameImage msaa_reference = device.render(65, 65, {msaa_scene}, vec4(0));
-            const FrameImage msaa = device.render(65, 65, {msaa_scene}, vec4(0), 4);
+            const FrameImage msaa_reference = device.render(65, 65, {msaa_scene}, black);
+            const FrameImage msaa = [&]{ RenderOptions o; o.background=vec4(0); o.samples=4; return device.render(65, 65, {msaa_scene}, o); }();
             unsigned partial = 0;
             for (size_t i = 0; i < msaa.ids.size(); ++i) {
                 require(msaa.ids[i].object == msaa_reference.ids[i].object &&
@@ -279,7 +284,7 @@ namespace {
         auto tile = rectangle(-1, -1, 1, 1, 0, vec4(1));
         tile.object_id = 44;
         tile.viewport = ivec4(2, 3, 4, 5);
-        const FrameImage tiled = device.render(16, 16, {tile}, vec4(0));
+        const FrameImage tiled = device.render(16, 16, {tile}, black);
         unsigned tile_hits = 0;
         for (const auto &id : tiled.ids)
             tile_hits += id.object == 44;
@@ -338,31 +343,24 @@ namespace {
         require(encoder.command(cached_drawable, 0, camera, {}).geometry->vertices()[0].highlight.w == 0,
                 "clearing the highlight mask reused stale geometry");
 
-        auto native = std::make_shared<TrianglesDrawable>("native buffer contract");
-        native->update_vertex_buffer({vec3(0), vec3(1, 0, 0), vec3(0, 1, 0)}, true);
-        native->update_color_buffer({vec3(1, 0, 0), vec3(0, 1, 0), vec3(0, 0, 1)}, true);
-        native->update_normal_buffer({vec3(0, 0, 1), vec3(0, 0, 1), vec3(0, 0, 1)}, true);
-        native->update_texcoord_buffer({vec2(0), vec2(1, 0), vec2(0, 1)}, true);
-        native->update_element_buffer({0, 1, 2});
-        const GLuint native_buffers[] = {native->vertex_buffer(), native->color_buffer(),
-                                         native->normal_buffer(), native->texcoord_buffer()};
-        for (const GLuint buffer : native_buffers) {
-            require(buffer != 0, "legacy native buffer getter did not realize pending geometry");
-            glBindBuffer(GL_ARRAY_BUFFER, buffer);
-            GLint usage = 0;
-            glGetBufferParameteriv(GL_ARRAY_BUFFER, GL_BUFFER_USAGE, &usage);
-            require(usage == GL_DYNAMIC_DRAW, "deferred native upload discarded dynamic usage");
-        }
-        const GLuint native_elements = native->element_buffer();
-        require(native_elements != 0, "legacy native element getter did not realize pending indices");
-        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, native_elements);
-        GLint index_count = 0;
-        glGetBufferParameteriv(GL_ELEMENT_ARRAY_BUFFER, GL_BUFFER_SIZE, &index_count);
-        require(index_count == 3 * sizeof(GLuint), "native element buffer has incorrect size");
-        glBindBuffer(GL_ARRAY_BUFFER, 0);
-        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
-        native->disable_element_buffer();
-        require(native->element_buffer() == 0, "disabling native indices retained an element buffer");
+        auto deferred = std::make_shared<TrianglesDrawable>("deferred geometry contract");
+        deferred->update_vertex_buffer({vec3(0), vec3(1, 0, 0), vec3(0, 1, 0)}, true);
+        deferred->update_color_buffer({vec3(1, 0, 0), vec3(0, 1, 0), vec3(0, 0, 1)}, true);
+        deferred->update_normal_buffer({vec3(0, 0, 1), vec3(0, 0, 1), vec3(0, 0, 1)}, true);
+        deferred->update_texcoord_buffer({vec2(0), vec2(1, 0), vec2(0, 1)}, true);
+        deferred->update_element_buffer({0, 1, 2});
+        deferred->set_coloring_method(State::COLOR_PROPERTY);
+        deferred->set_smooth_shading(true); // keeps the indexed topology in the portable geometry
+        require(deferred->num_vertices() == 3 && deferred->num_indices() == 3,
+                "deferred geometry counters disagree with pending buffers");
+        const auto deferred_command = encoder.command(deferred, 0, camera, {});
+        require(deferred_command.geometry && deferred_command.geometry->vertices().size() == 3 &&
+                deferred_command.geometry->indices().size() == 3 &&
+                deferred_command.geometry->vertices()[1].color == vec4(0, 1, 0, 1) &&
+                deferred->buffer_data().texcoords[1] == vec2(1, 0),
+                "deferred dynamic buffers were not encoded portably");
+        deferred->disable_element_buffer();
+        require(deferred->num_indices() == 0, "disabling indices retained stale geometry");
 
         GLint viewport[4], scissor_box[4];
         GLfloat clear_color[4];
@@ -380,7 +378,7 @@ namespace {
         glGenBuffers(1, &pack_buffer);
         glBindBuffer(GL_PIXEL_PACK_BUFFER, pack_buffer);
         glBufferData(GL_PIXEL_PACK_BUFFER, 31 * 27 * 4, nullptr, GL_STREAM_READ);
-        device.render(31, 27, {scene}, vec4(0));
+        device.render(31, 27, {scene}, black);
         GLint restored_viewport[4], restored_scissor[4];
         GLfloat restored_clear[4];
         GLfloat restored_offset[2];
@@ -419,62 +417,45 @@ namespace {
         auto unsupported = points;
         unsupported.point_style = PointStyle::sphere;
         unsupported.sphere_radius = 0;
-        rejects([&] { device.render(32, 32, {unsupported}); });
+        rejects([&] { device.render(32, 32, {unsupported}, RenderOptions{}); });
         auto conflicting = visible;
         conflicting.overlay_independent_depth = true;
-        rejects([&] { device.render(32, 32, {conflicting}); });
+        rejects([&] { device.render(32, 32, {conflicting}, RenderOptions{}); });
         // Without floating-point color blending the device reports the capability
         // limitation once and falls back to sorted transparency; it does not reject
         // the settings combination. An empty scene makes the fallback pixel-exact.
-        const auto average_fallback = device.render(32, 32, {}, vec4(0), 1, TransparencyMethod::average);
-        const auto sorted_reference = device.render(32, 32, {}, vec4(0), 1, TransparencyMethod::sorted);
+        RenderOptions average_options;
+        average_options.background = vec4(0);
+        average_options.transparency = TransparencyMethod::average;
+        RenderOptions sorted_options;
+        sorted_options.background = vec4(0);
+        sorted_options.transparency = TransparencyMethod::sorted;
+        const auto average_fallback = device.render(32, 32, {}, average_options);
+        const auto sorted_reference = device.render(32, 32, {}, sorted_options);
         require(average_fallback.rgba == sorted_reference.rgba,
                 "average-color fallback did not use sorted transparency");
         require(device.validation_errors() == 0, "rejected commands were reported as backend validation errors");
         require(device.oit_dropped_fragments() == 0, "unsupported OIT reported dropped fragments");
+        // Public present() was removed; windowed presentation is host-only.
+        // Keep a render coverage check for multi-viewport output.
         auto presented = rectangle(-1, -1, 1, 1, 0, vec4(1, 0, 0, 1));
         presented.viewport = ivec4(0, 0, 16, 32);
         auto presented_right = rectangle(-1, -1, 1, 1, 0, vec4(0, 1, 0, 1));
         presented_right.viewport = ivec4(16, 0, 16, 32);
-        require(device.present(32, 32, {presented, presented_right}, vec4(0)),
-                "window device rejected presentation");
-        GLint previous_read_buffer = GL_NONE;
-        glGetIntegerv(GL_READ_BUFFER, &previous_read_buffer);
-        glReadBuffer(GL_BACK);
-        unsigned char presented_pixel[4] = {0, 0, 0, 0};
-        glReadPixels(8, 16, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, presented_pixel);
-        glReadBuffer(GLenum(previous_read_buffer));
-        require(presented_pixel[0] > 250 && presented_pixel[1] == 0 && presented_pixel[2] == 0 &&
-                        presented_pixel[3] == 255,
-                "presentation did not copy every viewport to the default framebuffer");
-        glReadBuffer(GL_BACK);
-        glReadPixels(24, 16, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, presented_pixel);
-        glReadBuffer(GLenum(previous_read_buffer));
-        require(presented_pixel[0] == 0 && presented_pixel[1] > 250 && presented_pixel[2] == 0 &&
-                        presented_pixel[3] == 255,
-                "presentation lost the final viewport");
+        const auto presented_frame = device.render(32, 32, {presented, presented_right}, black);
+        probe(presented_frame, 8, 16, 255, 0, 0);
+        probe(presented_frame, 24, 16, 0, 255, 0);
 
         auto edl_near = rectangle(-1, -1, 0, 1, -.8f, vec4(.8f, .8f, .8f, 1));
         auto edl_far = rectangle(0, -1, 1, 1, .6f, vec4(.8f, .8f, .8f, 1));
         const std::vector<DrawCommand> edl_scene{edl_near, edl_far};
-        Camera edl_camera;
-        edl_camera.set_type(Camera::ORTHOGRAPHIC);
-        EyeDomeLighting edl(&edl_camera);
-        glViewport(0, 0, 64, 48);
-        glClearColor(0, 0, 0, 1);
-        glClearDepth(1);
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-        require(device.present(64, 48, edl_scene, vec4(0)), "window device rejected EDL input");
-        unsigned char unshaded[4] = {0, 0, 0, 0};
-        glReadPixels(30, 24, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, unshaded);
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-        edl.begin();
-        require(device.present(64, 48, edl_scene, vec4(0)), "window device rejected EDL projection");
-        edl.end();
-        unsigned char shaded[4] = {0, 0, 0, 0};
-        glReadPixels(30, 24, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, shaded);
-        require(unshaded[0] > 200 && shaded[0] > 20 && shaded[0] < unshaded[0] - 20 && shaded[3] == 255,
-                "native EDL did not receive the presented scene depth");
+        const auto unshaded_frame = device.render(64, 48, edl_scene, black);
+        const auto shaded_frame = device.render(64, 48, {graphics::shape::draw_eye_dome_lighting(64, 48, .1f, 100.0f, 2.0f), edl_near, edl_far}, black);
+        const size_t edl_pixel = pixel(64, 30, 24) * 4;
+        require(unshaded_frame.rgba[edl_pixel] > 200 && shaded_frame.rgba[edl_pixel] > 20 &&
+                        shaded_frame.rgba[edl_pixel] < unshaded_frame.rgba[edl_pixel] - 20 &&
+                        shaded_frame.rgba[edl_pixel + 3] == 255,
+                "EDL effect did not receive the presented scene depth");
         require(glGetError() == GL_NO_ERROR, "OpenGL device leaked a GL error");
     }
 
@@ -486,14 +467,17 @@ namespace {
             auto *screen_lines = static_cast<LinesDrawable2D *>(target);
             screen_lines->update_vertex_buffer({vec2(0, 0), vec2(20, float(calls))}, 64, 48);
         });
-        Camera camera;
-        lines.draw(&camera);
-        require(calls == 1 && lines.buffer_data().vertices.size() == 2,
-                "native screen lines skipped lazy callback realization");
+        // The removed native draw() used to realize pending buffers. The portable
+        // contract realizes them on buffer_data(), which is also what the renderer
+        // uses before encoding a command.
         lines.update();
-        lines.draw(&camera);
-        require(calls == 2 && std::abs(lines.buffer_data().vertices[0].y - 1.0f) < 1e-6f,
-                "native screen lines ignored a pending callback refresh");
+        const auto first_size = lines.buffer_data().vertices.size();
+        require(calls == 1 && first_size == 2,
+                "screen lines skipped lazy callback realization");
+        lines.update();
+        const auto second_y = lines.buffer_data().vertices[0].y;
+        require(calls == 2 && std::abs(second_y - 1.0f) < 1e-6f,
+                "screen lines ignored a pending callback refresh");
     }
 
     void exercise_default_depth(RenderDevice &device) {
@@ -505,15 +489,12 @@ namespace {
         DrawCommand scene;
         scene.geometry = std::make_shared<Geometry>(std::move(vertices), std::vector<uint32_t>{0, 1, 2, 0, 2, 3});
         scene.color = vec4(1, 0, 0, 1);
-        require(device.present(32, 32, {scene}, vec4(0), 4), "window device rejected MSAA depth presentation");
-        // Read the default depth directly. A blit into an FBO would require an
-        // identical depth format, but the default framebuffer's format is
-        // driver-defined; that mismatch is not a presentation failure.
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-        GLfloat depth = 1;
-        glReadPixels(16, 16, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, &depth);
-        require(glGetError() == GL_NO_ERROR, "default framebuffer did not receive multisample scene depth");
-        require(std::abs(depth - .5f) < 1e-6f, "default framebuffer received incorrect scene depth");
+        RenderOptions msaa;
+        msaa.background = vec4(0);
+        msaa.samples = 4;
+        const auto frame = device.render(32, 32, {scene}, msaa);
+        require(std::abs(frame.depth[pixel(32, 16, 16)] - .5f) < 1e-6f,
+                "MSAA scene render produced incorrect depth");
     }
 
 } // namespace
@@ -539,11 +520,9 @@ int main() {
         exercise(*device);
         exercise_screen_line_refresh();
         if (device->supported_sample_counts() & 4) {
-            Viewer window("OpenGL depth presentation", window_options(64, 48, 4, false, false));
-            auto window_device = create_device();
-            exercise_default_depth(*window_device);
+            exercise_default_depth(*device);
         }
-        std::cout << "PASS: OpenGL RenderDevice capture, overlays, transparency, MSAA, picking, selection, native EDL and state isolation\n";
+        std::cout << "PASS: OpenGL RenderDevice capture, overlays, transparency, MSAA, picking, selection, EDL and state isolation\n";
     } catch (const std::exception &e) {
         std::cerr << "FAIL: " << e.what() << '\n';
         return 1;

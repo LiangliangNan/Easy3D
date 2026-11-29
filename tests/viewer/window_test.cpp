@@ -80,7 +80,7 @@ int main(int argc, char**) {
             require(rejected, "negative sample count was accepted");
         }
         Viewer viewer("Vulkan window test", options.window(), options.device);
-        require(glfwGetWindowAttrib(viewer.window(), GLFW_CLIENT_API) == GLFW_NO_API, "window created a graphics context");
+        require(glfwGetWindowAttrib(easy3d::test_window(viewer), GLFW_CLIENT_API) == GLFW_NO_API, "window created a graphics context");
         require(glfwGetCurrentContext() == nullptr, "OpenGL context exists in native test");
         auto* model = viewer.add_model(resource::directory() + "/data/bunny.ply");
         require(model, "test mesh could not load");
@@ -115,26 +115,26 @@ int main(int argc, char**) {
         require(!found, "out-of-range depth picking returned a hit");
         // Camera controls travel through the registered native callbacks, including
         // error containment at the C ABI boundary, rather than test-only setters.
-        auto scroll = glfwSetScrollCallback(viewer.window(), nullptr);
-        glfwSetScrollCallback(viewer.window(), scroll);
+        auto scroll = glfwSetScrollCallback(easy3d::test_window(viewer), nullptr);
+        glfwSetScrollCallback(easy3d::test_window(viewer), scroll);
         const auto before = viewer.camera()->position();
-        scroll(viewer.window(), 0, 2);
+        scroll(easy3d::test_window(viewer), 0, 2);
         require((viewer.camera()->position() - before).norm() > 0, "wheel callback did not zoom");
-        auto key = glfwSetKeyCallback(viewer.window(), nullptr);
-        glfwSetKeyCallback(viewer.window(), key);
+        auto key = glfwSetKeyCallback(easy3d::test_window(viewer), nullptr);
+        glfwSetKeyCallback(easy3d::test_window(viewer), key);
         const auto projection = viewer.camera()->type();
-        key(viewer.window(), Viewer::KEY_P, 0, GLFW_PRESS, 0);
+        key(easy3d::test_window(viewer), Viewer::KEY_P, 0, GLFW_PRESS, 0);
         require(viewer.camera()->type() != projection, "key callback did not change projection");
-        key(viewer.window(), Viewer::KEY_F, 0, GLFW_PRESS, 0);
-        auto cursor = glfwSetCursorPosCallback(viewer.window(), nullptr);
-        glfwSetCursorPosCallback(viewer.window(), cursor);
-        auto mouse = glfwSetMouseButtonCallback(viewer.window(), nullptr);
-        glfwSetMouseButtonCallback(viewer.window(), mouse);
-        glfwSetCursorPos(viewer.window(), 60, 50);
+        key(easy3d::test_window(viewer), Viewer::KEY_F, 0, GLFW_PRESS, 0);
+        auto cursor = glfwSetCursorPosCallback(easy3d::test_window(viewer), nullptr);
+        glfwSetCursorPosCallback(easy3d::test_window(viewer), cursor);
+        auto mouse = glfwSetMouseButtonCallback(easy3d::test_window(viewer), nullptr);
+        glfwSetMouseButtonCallback(easy3d::test_window(viewer), mouse);
+        glfwSetCursorPos(easy3d::test_window(viewer), 60, 50);
         const auto direction = viewer.camera()->view_direction();
-        mouse(viewer.window(), Viewer::BUTTON_LEFT, GLFW_PRESS, 0);
-        cursor(viewer.window(), 90, 75);
-        mouse(viewer.window(), Viewer::BUTTON_LEFT, GLFW_RELEASE, 0);
+        mouse(easy3d::test_window(viewer), Viewer::BUTTON_LEFT, GLFW_PRESS, 0);
+        cursor(easy3d::test_window(viewer), 90, 75);
+        mouse(easy3d::test_window(viewer), Viewer::BUTTON_LEFT, GLFW_RELEASE, 0);
         require((viewer.camera()->view_direction() - direction).norm() > 0, "mouse callback did not rotate");
         std::set<std::pair<int, int>> extents;
         for (unsigned i = 0; i < 8; ++i) {
@@ -213,9 +213,9 @@ int main(int argc, char**) {
         frame(viewer);
         {
             ThrowingViewer bad("Callback error containment", options.window(), options.device);
-            auto callback = glfwSetKeyCallback(bad.window(), nullptr);
-            glfwSetKeyCallback(bad.window(), callback);
-            callback(bad.window(), Viewer::KEY_A, 0, GLFW_PRESS, 0);
+            auto callback = glfwSetKeyCallback(easy3d::test_window(bad), nullptr);
+            glfwSetKeyCallback(easy3d::test_window(bad), callback);
+            callback(easy3d::test_window(bad), Viewer::KEY_A, 0, GLFW_PRESS, 0);
             bool reported = false;
             try { bad.draw_frame(); }
             catch (const std::runtime_error& e) { reported = std::string(e.what()) == "expected callback failure"; }
@@ -276,14 +276,14 @@ int main(int argc, char**) {
             const auto position=run_viewer.camera()->position();
             require(run_viewer.run(false)==0 && run_viewer.frames==2 &&
                     run_viewer.camera()->position()==position, "run(false) changed camera or stopped early");
-            glfwSetWindowShouldClose(run_viewer.window(), GLFW_FALSE);
+            glfwSetWindowShouldClose(easy3d::test_window(run_viewer), GLFW_FALSE);
             run_viewer.frames=0;
             require(run_viewer.run(true)==0 && run_viewer.frames==2 &&
                     run_viewer.camera()->position()!=position, "run(true) did not fit and run until close");
             require(run_viewer.device().validation_errors()==0, "run parity validation errors");
         }
         require(viewer.device().validation_errors() == 0, "presentation validation errors");
-        key(viewer.window(), Viewer::KEY_ESCAPE, 0, GLFW_PRESS, 0);
+        key(easy3d::test_window(viewer), Viewer::KEY_ESCAPE, 0, GLFW_PRESS, 0);
         require(viewer.should_close(), "close callback failed");
         std::cout << "PASS: native WSI, scene, capture, callbacks, resize, hide/show, multiple devices/windows, close\n";
     } catch (const std::exception& e) { std::cerr << "FAIL: " << e.what() << '\n'; return 1; }

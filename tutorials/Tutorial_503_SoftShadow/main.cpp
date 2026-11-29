@@ -39,10 +39,10 @@
  * <b>Overview</b>
  *
  * This tutorial upgrades the hard shadow mapping of Tutorial_502_HardShadow to soft shadows.
- * The program structure is identical — subclass Viewer, own an effect object, wrap the scene
- * draw() with begin()/end() — only the effect class changes from Shadow to SoftShadow (a
- * subclass of Shadow). The entry point loads the same indoor scene (room.obj) with a neutral
- * gray material; all shadow logic lives in the TutorialSoftShadow class (shown after this file).
+ * The program structure is identical — subclass Viewer and install RenderSettings in init() —
+ * only the shadow softness changes from 0 to a positive value. The entry point loads the same
+ * indoor scene (room.obj) with a neutral gray material; all shadow logic lives in the
+ * TutorialSoftShadow class (shown after this file).
  *
  * <b>The technique</b>
  *
@@ -56,17 +56,16 @@
  * Closer Filtering (PCF) — average many binary depth comparisons over that kernel to get a
  * fractional visibility. The result is shadows that are crisp where an object touches the
  * floor and grow softer with distance ("contact hardening"), which is a strong realism cue.
- * Easy3D exposes a softness parameter (scales the simulated light size) and several sample
- * patterns trading quality against speed. See the SoftShadow class for the implementation
- * and links to the original NVIDIA paper.
+ * Easy3D exposes a softness parameter (scales the simulated light size) in RenderSettings and
+ * chooses an appropriate sample pattern for the active rendering device. See the renderer's
+ * shadow pass for the implementation and links to the original NVIDIA paper.
  *
  * <b>Easy3D API</b>
  *
- * - Viewer: the interactive viewer; subclass it and override draw() (to insert the effect) and
- *   key_press_event() (to control it).
- * - SoftShadow: the PCSS effect, derived from Shadow, so it uses the same begin(surfaces)/end()
- *   protocol and the same virtual-background receiver plane. set_softness() and
- *   set_sample_pattern() tune quality (not used here; defaults apply).
+ * - Viewer: the interactive viewer; subclass it, install RenderSettings in init(), and override
+ *   key_press_event() to control the effect by replacing those settings.
+ * - RenderSettings::shadow: the declarative shadow settings. A positive softness selects the
+ *   PCSS path; virtual_background/virtual_background_color enable and color the virtual plane.
  * - DrawableTriangles: the surface drawable; set_uniform_coloring() assigns a constant material
  *   color and set_smooth_shading(true) interpolates normals, so the penumbra gradient is easy
  *   to read.
@@ -83,7 +82,7 @@
  * The source file of the viewer class:
  * \include{lineno} Tutorial_503_SoftShadow/viewer.cpp
  *
- * \see SoftShadow, Shadow, Viewer, DrawableTriangles, Tutorial_502_HardShadow
+ * \see RenderSettings, Viewer, DrawableTriangles, Tutorial_502_HardShadow
  */
 
 using namespace easy3d;

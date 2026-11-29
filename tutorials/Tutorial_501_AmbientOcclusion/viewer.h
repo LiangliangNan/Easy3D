@@ -32,36 +32,25 @@
 /**
  * \brief A Viewer that renders the scene with screen-space ambient occlusion.
  *
- * This class illustrates the standard way to add a post-processing effect to Easy3D:
- * derive from Viewer, own an effect object, and override draw() so the base-class scene
- * render is sandwiched between the effect's begin() and end() calls. key_press_event() is
- * overridden to let the user toggle the effect and tune its radius interactively.
+ * This class illustrates the portable way to enable a rendering effect in Easy3D:
+ * derive from Viewer, install a RenderSettings in init(), and let the viewer apply it
+ * to every frame. key_press_event() is overridden to let the user toggle the effect
+ * and tune its radius interactively by replacing the settings.
  */
-
-// Forward declaration only: the header does not need the full AmbientOcclusion definition
-// (a pointer member is enough), so we avoid pulling its heavy header into every includer.
-namespace easy3d {
-    class AmbientOcclusion;
-}
 
 class TutorialAmbientOcclusion : public easy3d::Viewer {
 public:
-    // Builds the viewer and creates the ambient occlusion effect bound to its camera.
+    // Builds the viewer; the ambient-occlusion settings are installed in init().
     explicit TutorialAmbientOcclusion(const std::string &title = "");
-    // Releases the owned effect. The base-class destructor handles the rest of the cleanup.
-    ~TutorialAmbientOcclusion() override;
 
 protected:
+    // Installs the initial RenderSettings after the viewer's device is ready.
+    void init() override;
     // Handles 'space' (toggle), 'up'/'down' (radius), and 'b' (bake); forwards other keys to Viewer.
     bool key_press_event(int key, int modifiers) override;
-    // Renders the scene, applying ambient occlusion when enabled (see viewer.cpp).
-    void draw() const override;
 
 private:
-    easy3d::AmbientOcclusion
-        *ao_;         //!< The owned ambient occlusion effect (created with new, deleted in the destructor).
-    bool ao_enabled_; //!< Whether the effect is currently applied; toggled with the space key.
-    bool baked_;      //!< Whether the mesh currently shows the baked (vertex-color) occlusion instead.
+    bool baked_; //!< Whether the mesh currently shows the baked (vertex-color) occlusion instead.
 };
 
 #endif // EASY3D_TUTORIAL_AMBIENT_OCCLUSION_H

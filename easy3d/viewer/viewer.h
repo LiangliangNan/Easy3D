@@ -36,9 +36,7 @@
 #include <chrono>
 #include <type_traits>
 #include <easy3d/renderer/render_device.h>
-#ifdef EASY3D_HAS_VULKAN
 #include <easy3d/renderer/camera.h>
-#endif
 
 struct GLFWwindow;
 
@@ -47,11 +45,10 @@ namespace easy3d {
         class GlfwRuntime;
     }
 
-    namespace opengl {
-        class OverlayRenderer;
-    }
-
     namespace graphics {
+        namespace detail {
+            class PresentationDevice;
+        }
         class DrawableRenderer;
         class TextLayoutEngine;
         struct DrawCommand;
@@ -94,13 +91,13 @@ namespace easy3d {
     };
 
 // Host-construction options, distinct from graphics::DeviceOptions used by low-level factories.
-#ifdef EASY3D_HAS_VULKAN
     /**
-     * \brief Options for creating a Vulkan-backed Viewer.
-     * \details Vulkan is selected by the Easy3D build configuration; these
-     *      settings do not switch an existing viewer between graphics backends.
+     * \brief Options for creating a host viewer on the configured backend.
+     * \details One type is exposed on both backends so clients do not need a backend
+     *      macro. Fields that only apply to one backend are ignored by the other.
      */
     struct DeviceOptions {
+        // Vulkan fields.
         /// Request Vulkan validation layers; construction fails if they are unavailable.
         bool validation = false;
         /// Request synchronization validation; this also enables validation layers.
@@ -112,14 +109,8 @@ namespace easy3d {
         bool use_native_large_points = true;
         /// Optional substring used to select a matching physical-device name.
         std::string device_name = {};
-    };
-#else
-    /**
-     * \brief Requested OpenGL context settings for a Viewer.
-     * \details OpenGL is selected by the Easy3D build configuration. The requested
-     * context must support at least OpenGL 3.2.
-     */
-    struct DeviceOptions {
+
+        // OpenGL fields. The requested context must support at least OpenGL 3.2.
         /// Requested OpenGL context major version (at least 3).
         int major = 3;
         /// Requested OpenGL context minor version (at least 2).
@@ -129,7 +120,6 @@ namespace easy3d {
         /// Requested stencil-buffer precision in bits.
         int stencil_bits = 8;
     };
-#endif
 
     /**
      * \brief The default viewer implementation for both OpenGL and Vulkan backends.
@@ -216,18 +206,6 @@ namespace easy3d {
 
         /// Hide the viewer window.
         void hide() override;
-
-        /**
-         * \brief Return the borrowed native GLFW window handle.
-         * \return The viewer's window, or nullptr for a windowless Vulkan
-         *         OffScreen host.
-         * \details The viewer owns the handle; callers must not destroy it.
-         *      A non-null handle does not by itself guarantee that its graphics
-         *      context is current.
-         */
-        GLFWwindow *window() const override {
-            return window_;
-        }
 
         /**
          * \brief Terminate the viewer.
@@ -321,8 +299,8 @@ namespace easy3d {
          *   1 measured 2x on macOS) while 0 asks for none; \c GL_SAMPLES then reports
          *   0 for a plain window. Viewer::create_window() maps the unified 1 to that
          *   0, and this function maps the received value back: the stored count is 0
-         *   or 1 exactly when multisampling is off. FramebufferObject applies the same
-         *   rule, allocating plain single-sample storage for a request of 1.
+         *   or 1 exactly when multisampling is off. The render device applies the same
+         *   rule, treating a request of 1 as single-sample storage.
          */
         int samples() const {
             return samples_ > 1 ? samples_ : 1;
@@ -362,17 +340,17 @@ namespace easy3d {
          *      samples are unavailable.
          */
         unsigned supported_sample_mask() const;
-#ifdef EASY3D_HAS_VULKAN
         /**
-         * \brief Set the Vulkan window's multisample count.
+         * \brief Set the viewer's multisample count.
          * \param samples Power-of-two count; 1 disables MSAA, see
          *      \ref multisample_counts. A count the device cannot do steps down to the
-         *      largest supported count, which samples() then reports.
+         *      largest supported count, which samples() then reports. On Vulkan this
+         *      recreates the swapchain; on OpenGL it changes subsequent offscreen
+         *      captures/snapshots (an existing GLFW context keeps its own sample count).
          * \throws std::invalid_argument if the count is 0, not a power of two, or above
          *      64. Nothing steps down here; support is checked against the device.
          */
         void set_samples(unsigned samples);
-#endif
 
         /**
          * \brief Query the framebuffer-to-window scale for high-DPI displays.
@@ -481,32 +459,10 @@ namespace easy3d {
          *
          *        Adding the same model again returns the existing entry unchanged (no
          *        new renderer, no re-fit).
-         * \sa add_model(Model*, bool, bool) for the legacy ownership-transferring raw-pointer form.
          */
         Model *add_model(std::shared_ptr<Model> model,
                          bool create_drawables = true,
                          bool fit_scene = true) override;
-        /**
-         * \brief Add a model supplied as a raw pointer, transferring ownership (legacy).
-         * \param model Pointer to a heap-allocated model; ownership is transferred to the viewer.
-         * \param create_drawables If true, create the model's standard
-         *        rendering drawables.
-         * \param fit_scene If true, fit the camera to the scene after addition; false
-         *        keeps the current view.
-         * \return The added model, or nullptr if the model is null or empty, or if
-         *        addition fails. The returned pointer is a non-owning observer owned by
-         *        the viewer; do not delete it.
-         * \details Legacy convenience equivalent to
-         *        add_model(std::shared_ptr<Model>(model), create_drawables, fit_scene).
-         *        The viewer takes sole ownership and deletes the model when it is removed or
-         *        the viewer is destroyed. After this call the caller must neither delete
-         *        the model nor wrap it in another shared_ptr (either would free it twice).
-         *        Ownership, renderer replacement, camera fitting and de-duplication behave
-         *        exactly as in the shared_ptr overload. Prefer the shared_ptr overload for
-         *        new code.
-         * \sa add_model(std::shared_ptr<Model>, bool, bool) for the shared-ownership form.
-         */
-        Model *add_model(Model *model, bool create_drawables = true, bool fit_scene = true) override;
 
         /**
          * \brief Delete a model. The memory of the model will be released and its existing drawables
@@ -558,26 +514,8 @@ namespace easy3d {
          *        geometry that is not owned by a Model. Unlike add_model, this does not
          *        create a renderer and does not fit the camera. If the same drawable is
          *        already managed by the viewer, it is returned unchanged (no duplicate).
-         * \sa add_drawable(Drawable*) for the legacy ownership-transferring raw-pointer form.
          */
         Drawable *add_drawable(std::shared_ptr<Drawable> drawable) override;
-        /**
-         * \brief Add a standalone drawable supplied as a raw pointer, transferring
-         *        ownership (legacy).
-         * \param drawable Drawable pointer; ownership is transferred to the viewer.
-         * \return The added drawable, or nullptr if the pointer is null. The returned
-         *        pointer is a non-owning observer owned by the viewer; do not delete it.
-         * \details Legacy convenience equivalent to
-         *        add_drawable(std::shared_ptr<Drawable>(drawable)). The viewer takes sole
-         *        ownership and deletes the drawable when it is removed or the viewer is
-         *        destroyed. After this call the caller must neither delete it nor wrap it
-         *        in another shared_ptr (either would free it twice). Ownership and
-         *        de-duplication behave exactly as in
-         *        add_drawable(std::shared_ptr<Drawable>). Prefer the shared_ptr overload
-         *        for new code.
-         * \sa add_drawable(std::shared_ptr<Drawable>) for the shared-ownership form.
-         */
-        Drawable *add_drawable(Drawable *drawable) override;
 
         /**
          * \brief Delete a standalone drawable managed by the viewer.
@@ -902,10 +840,9 @@ namespace easy3d {
          * \brief Select point indices intersecting a graphics selection request.
          * \param request Selection region, point data, and selection options.
          * \return Indices into the request's point data selected by the backend.
-         * \details This is GPU-backed selection. For portable requests, obtain
-         *      point data with point_resource(). OpenGL requests must use a native
-         *      point resource created by this viewer; Vulkan also accepts CPU
-         *      PointData.
+         * \details This is device-backed selection. Obtain point data with
+         *      point_resource() for this viewer, or supply CPU PointData created
+         *      by the caller.
          */
         std::vector<std::uint32_t> select_points(const graphics::PointSelectionRequest &request) const;
 
@@ -914,9 +851,9 @@ namespace easy3d {
          * \param drawable Drawable whose positions are requested.
          * \return Shared point data for the drawable.
          * \details Positions are not clipped and are shared by rendering and
-         *      selection. OpenGL resources are native snapshots usable only by the
-         *      viewer that created them. Position extraction is refreshed when
-         *      needed; attribute-only buffer changes retain the position data.
+         *      selection. The returned device-agnostic data is owned by this viewer
+         *      and remains valid for its lifetime. Position extraction is refreshed
+         *      when needed; attribute-only buffer changes retain the position data.
          * \throws std::invalid_argument if drawable is null, is not a point
          *      drawable, or is not managed by this viewer.
          */
@@ -991,6 +928,18 @@ namespace easy3d {
         //@}
 
     protected:
+        /**
+         * \brief Return the borrowed native GLFW window handle.
+         * \return The viewer's window, or nullptr for a windowless Vulkan
+         *         OffScreen host.
+         * \details Native interop only. The viewer owns the handle; subclasses
+         *      and the test-access friend may use it, but callers must not destroy
+         *      it. A non-null handle does not guarantee a current graphics context.
+         */
+        GLFWwindow *window() const override {
+            return window_;
+        }
+
         /**
          * \brief Draw the current scene.
          * \details Called between pre_draw() and post_draw(). The base
@@ -1086,11 +1035,10 @@ namespace easy3d {
         void paste_view();
 
     protected:
-        // Reads the scene depth of one framebuffer pixel (x, y, top-left origin): renders
-        // the whole scene with the snapshot camera into a framebuffer-sized, single-sample
-        // target and samples its depth center. The flag reports a primitive hit on Vulkan
-        // (unset object id); the OpenGL pass has no id to test and always returns true, so
-        // callers additionally reject the far-plane depth of background pixels.
+        // Reads the scene depth of one framebuffer pixel (x, y, top-left origin) from a
+        // fresh single-sample device query using the supplied camera. The flag reports
+        // whether a scene primitive was hit; callers additionally reject the far-plane
+        // depth of background pixels.
         bool read_scene_depth(int x, int y, const Camera &snapshot, float &depth) const override;
 
         // Sample count the backend window actually uses, for the base class's
@@ -1145,6 +1093,12 @@ namespace easy3d {
         // Capture HUD policy; OffScreen/MultiViewer are scene-only. File snapshots never
         // carry the Viewer HUD, on either backend.
         bool snapshot_hud_ = true;
+        // Top-left output rectangle currently being rendered. Nonzero only for tiled
+        // snapshots; overlay commands map from the host framebuffer to the full output
+        // image and are clipped to this rectangle before submission.
+        mutable ivec4 overlay_tile_ = ivec4(0);
+        // Suppresses repaint requests while a snapshot temporarily changes the camera.
+        mutable bool snapshot_update_suppressed_ = false;
         // Identifies the model and/or standalone drawable that produced a draw command.
         struct DrawSource {
             std::shared_ptr<Model> model;
@@ -1198,13 +1152,26 @@ namespace easy3d {
                                      const Camera &camera, int width, int height) const;
         // Validate current settings values before presentation/fallback selection.
         // Backend support and fallback policy are owned by RenderDevice.
-        // Non-virtual so MultiViewer can gate its fallback exactly like Viewer::draw().
+        // Non-virtual so every host validates exactly like Viewer::draw().
         void validate_render_settings_for_presentation() const;
+        // Resolve settings to what the current device can actually present, applying
+        // capability-based fallbacks and warnings. Neither raw capture nor file
+        // snapshots use this path: only windowed presentation and snapshot frames do.
+        // Non-virtual so MultiViewer cells use exactly the same fallback policy.
+        RenderSettings presentation_render_settings() const;
         // Remove only the transparency flag introduced by RenderSettings from raw
         // capture commands; legacy transparency state remains untouched.
         void strip_settings_transparency(std::vector<graphics::DrawCommand> &commands,
                                          const std::vector<DrawSource> &sources,
                                          const std::vector<graphics::DrawCommand> &source_commands) const;
+        // Render one file-snapshot tile through the virtual draw() into the selected
+        // backend device. The projection is applied for the duration of the call and
+        // restored afterwards; overlay_tile_ selects the output rectangle.
+        graphics::FrameImage render_snapshot_frame(int width,
+                                                   int height,
+                                                   const mat4 &projection,
+                                                   const vec4 &background,
+                                                   unsigned samples) const;
         // Backend-neutral render-settings state access. The Vulkan branch keeps the
         // declarative effect settings in Viewer::Impl; the OpenGL branch keeps them in
         // the per-viewer OpenGL state; implementations dispatch through those holders so
@@ -1216,23 +1183,12 @@ namespace easy3d {
         void backend_set_clipping_planes(const std::vector<vec4> &planes);
         //@}
 
-        // Read-only result of the current frame's presentation. The frame driver
-        // resets it and the device presenter marks it; native compatibility
-        // presenters only consume it. Vulkan always returns false because every
-        // overlay is composed into the command stream.
-        bool overlays_presented() const;
+    protected:
+        // Internal presentation interface for windowed hosts. The device is configured
+        // by the host's private backend adapter and is never exposed to applications.
+        graphics::detail::PresentationDevice &query_presentation_device() const;
 
     private:
-        // Called once by each frame driver, after pre_draw() and before the virtual
-        // draw(), so a capture performed in pre_draw() cannot leak into the live frame.
-        void reset_overlay_presentation() const;
-        // Called only after RenderDevice successfully presented a command stream containing
-        // every overlay intended for the current target.
-        void mark_overlays_presented() const;
-        // Draws overlays deferred by a legacy compositing effect (AO/EDL) onto the
-        // final framebuffer. Returns true when it consumed the deferred state.
-        bool draw_deferred_overlays(bool include_hud) const;
-
 #ifdef EASY3D_HAS_VULKAN
     private:
         struct Window;
@@ -1244,24 +1200,6 @@ namespace easy3d {
         // Rebuilds the corner axes, pivot mark and hint commands, skipping the work
         // while the window size, DPI, flags and hint text are all unchanged.
         void update_interaction_overlays(bool force = false) const;
-
-        // Renders one transparency method (1 average color blending, 2 depth peeling,
-        // 3 per-pixel linked lists) over the frame's triangle drawables and
-        // composites the result over the opaque scene.
-        void draw_transparency(const std::vector<TrianglesDrawable *> &surfaces, int method, int peels);
-
-        // Renders one file-snapshot frame through the virtual draw() into an
-        // offscreen image of the requested size, clear color and sample count,
-        // then restores the camera. OpenGL binds a framebuffer around draw();
-        // the device has no framebuffer to bind, so the offscreen target lives
-        // in Impl and draw() submits into it while this runs. Like the OpenGL
-        // snapshot, the file frame carries no Viewer HUD.
-        bool snapshot_frame(int width,
-                            int height,
-                            const mat4 &projection,
-                            const vec4 &background,
-                            unsigned samples,
-                            graphics::FrameImage &image);
 
         // Window-backed construction: adopts an already created GLFW window host and
         // builds the render device for it. The public constructor delegates here.
@@ -1327,24 +1265,6 @@ namespace easy3d {
 #else
 
 	protected:
-        // Scene pass used by the query paths: with a source it draws only that model or
-        // standalone drawable through query_draw(); otherwise every visible model
-        // drawable and every standalone drawable. With guides it also draws the
-        // clipping-plane guide and the screen-space lines depth-test free, on top.
-        virtual void draw_scene(const Camera& snapshot, const DrawSource* source = nullptr, bool guides = false) const;
-        // Selects the framebuffer region used by the primitive-ID picking pass.
-        // All four arguments are in framebuffer pixels (top-left origin).
-        virtual void prepare_pick_view(int x, int y, int width, int height) const;
-        // Returns true when every visible query drawable and effect is supported by
-        // the backend-neutral OpenGL device.
-        bool supports_device_query(const Camera &camera, int width, int height, bool guides) const;
-        // Builds the same scene order as draw_scene(), assigning stable object IDs.
-        bool device_query_commands(const Camera &camera,
-                                   int width,
-                                   int height,
-                                   bool guides,
-                                   std::vector<graphics::DrawCommand> &commands,
-                                   std::vector<DrawSource> *sources = nullptr) const;
         graphics::RenderDevice &query_device() const;
         void prune_drawable_cache() const;
         // Creates the GLFW window and its context: sets the window hints from the two
@@ -1375,15 +1295,16 @@ namespace easy3d {
         struct GraphicsResources;
         GraphicsResources &graphics_resources() const;
 
+        // Submits one fully composed frame: live frames go to the private
+        // presentation device, snapshot frames to the offscreen render device.
+        void submit(const std::vector<graphics::DrawCommand> &commands,
+                    const RenderSettings &settings) const;
+
         // Keeps GLFW initialized while any viewer window lives, and supplies the
         // hidden window used as the share context for new GL windows.
         std::shared_ptr<detail::GlfwRuntime> runtime_;
 
     protected:
-
-        // Draws the retained custom overlay commands (foreground == true selects the
-        // set drawn after the built-in HUD, false the scene-depth set).
-        void draw_overlays(bool foreground) const;
 
         // Assembles the current built-in HUD and/or application overlay commands for
         // submission through graphics::RenderDevice. Viewports are mapped from the
@@ -1400,20 +1321,14 @@ namespace easy3d {
         // pivot cross
         std::unique_ptr<LinesDrawable2D> drawable_pivot_;
 
-        // Retains the overlay/annotation command sets registered through
-        // set_viewer_overlays()/set_viewer_annotations() and replays them in draw_overlays().
-        std::unique_ptr<opengl::OverlayRenderer> overlay_renderer_;
-        // Keeps built-in HUD text separate from application overlays and their draw order.
-        mutable std::unique_ptr<opengl::OverlayRenderer> hud_overlay_renderer_;
+        // Overlay/annotation and HUD command sets are retained in GraphicsResources
+        // and submitted as ordinary DrawCommands through the render device.
         // Reuses the former point-selector storage slot to preserve the 2.8
         // class layout while holding backend-neutral command/query resources.
         mutable std::unique_ptr<GraphicsResources> graphics_resources_;
         // Scratch buffer that clipping_planes() fills with the active ClippingPlane
         // instance's planes, normalized, so the const getter can return them by reference.
         mutable std::vector<vec4> selection_planes_;
-        // Viewport tile (x, y, w, h) currently rendered; nonzero only while a tiled
-        // snapshot is in flight, and used to keep overlays aligned inside the tile.
-        mutable ivec4 overlay_tile_ = ivec4(0);
 #endif
     };
 }

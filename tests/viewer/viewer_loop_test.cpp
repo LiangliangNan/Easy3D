@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <easy3d/viewer/viewer.h>
 #ifdef EASY3D_TEST_OPENGL_VIEWER
-#include <easy3d/renderer/opengl.h>
+#include <easy3d/renderer/backends/opengl/opengl.h>
 #endif
 using TestHost = easy3d::Viewer;
 #include <easy3d/core/surface_mesh.h>
@@ -116,15 +116,15 @@ void exercise(bool validation) {
     require(viewer.initializations == 1 && viewer.before == 0 && viewer.after == 0,
             "capture did not initialize exactly once without advancing frame hooks");
     const auto camera = viewer.camera()->model_view_projection_matrix();
-    const int visibility = glfwGetWindowAttrib(viewer.window(), GLFW_VISIBLE);
+    const int visibility = glfwGetWindowAttrib(easy3d::test_window(viewer), GLFW_VISIBLE);
     require(viewer.run_frames(2) == 0 && viewer.before >= 2 && viewer.after == 2, "bounded frame budget was not exact");
-    require(glfwGetWindowAttrib(viewer.window(), GLFW_VISIBLE) == visibility, "bounded run showed/hidden the window");
+    require(glfwGetWindowAttrib(easy3d::test_window(viewer), GLFW_VISIBLE) == visibility, "bounded run showed/hidden the window");
     same_camera(camera, viewer.camera()->model_view_projection_matrix());
     const auto prepared = viewer.before;
-    auto refresh = glfwSetWindowRefreshCallback(viewer.window(), nullptr);
-    glfwSetWindowRefreshCallback(viewer.window(), refresh);
+    auto refresh = glfwSetWindowRefreshCallback(easy3d::test_window(viewer), nullptr);
+    glfwSetWindowRefreshCallback(easy3d::test_window(viewer), refresh);
     require(refresh != nullptr, "refresh callback missing");
-    refresh(viewer.window()); refresh(viewer.window()); TestHost::poll_events();
+    refresh(easy3d::test_window(viewer)); refresh(easy3d::test_window(viewer)); TestHost::poll_events();
     require(viewer.before == prepared && viewer.after == 2, "event delivery rendered an unbudgeted frame");
     one_frame(viewer);
     require(viewer.after == 3, "single-frame execution failed");
@@ -145,31 +145,31 @@ void exercise(bool validation) {
     require(!viewer.draw_frame() && viewer.should_close() && viewer.after == closed_after && viewer.ticks == animated_ticks + 2,
             "close during animation still drew a frame");
     require(viewer.run_frames(1) == 0 && viewer.after == closed_after, "closed window consumed a frame");
-    glfwSetWindowShouldClose(viewer.window(), GLFW_FALSE); viewer.set_animation(false);
+    glfwSetWindowShouldClose(easy3d::test_window(viewer), GLFW_FALSE); viewer.set_animation(false);
     viewer.close_at = viewer.after + 2;
     const auto preserved = viewer.camera()->model_view_projection_matrix();
     require(viewer.run(false) == 0 && viewer.after == viewer.close_at, "run(false) did not run until close");
     same_camera(preserved, viewer.camera()->model_view_projection_matrix());
-    glfwSetWindowShouldClose(viewer.window(), GLFW_FALSE);
+    glfwSetWindowShouldClose(easy3d::test_window(viewer), GLFW_FALSE);
     viewer.camera()->set_position(viewer.camera()->position() + vec3(2, 3, 4));
     const auto displaced = viewer.camera()->position();
     viewer.close_at = viewer.after + 2;
     require(viewer.run(true) == 0 && viewer.after == viewer.close_at && viewer.camera()->position() != displaced,
             "run(true) did not fit the scene and run until close");
-    glfwSetWindowShouldClose(viewer.window(), GLFW_FALSE); viewer.close_at = 0;
+    glfwSetWindowShouldClose(easy3d::test_window(viewer), GLFW_FALSE); viewer.close_at = 0;
     viewer.hide(); viewer.resize(163, 123); viewer.set_position(30, 40);
     require(viewer.run_frames(1) == 0, "bounded run failed after resize/hide");
     int w = 0, h = 0, logical_w = 0, logical_h = 0;
     viewer.framebuffer_size(w, h); viewer.viewer_size(logical_w, logical_h);
-    int actual_w = 0, actual_h = 0; glfwGetWindowSize(viewer.window(), &actual_w, &actual_h);
+    int actual_w = 0, actual_h = 0; glfwGetWindowSize(easy3d::test_window(viewer), &actual_w, &actual_h);
     require(w == viewer.framebuffer_width() && h == viewer.framebuffer_height() && w > 0 && h > 0 &&
             logical_w == actual_w && logical_h == actual_h, "window/framebuffer getters disagree");
-    const auto window = viewer.window(); const auto presented = viewer.after;
+    const auto window = easy3d::test_window(viewer); const auto presented = viewer.after;
     viewer.throw_frame = true;
     bool failed = false;
     try { viewer.draw_frame(); } catch (const std::runtime_error&) { failed = true; }
     require(failed && viewer.after == presented, "direct rendering failure was swallowed or posted a frame");
-    require(viewer.run_frames(1) != 0 && viewer.window() == window, "loop failure destroyed/replaced its window");
+    require(viewer.run_frames(1) != 0 && easy3d::test_window(viewer) == window, "loop failure destroyed/replaced its window");
     viewer.throw_frame = false;
     require(viewer.run_frames(1) == 0 && viewer.after == presented + 1, "rendering failure left the host unusable");
     require(viewer.initializations == 1, "bounded/repeated runs reinitialized the host");
@@ -212,17 +212,17 @@ void callback_failure(bool validation) {
     // post_draw on the final budgeted frame. Close must not conceal any of them.
     for (unsigned route = 0; route < 3; ++route) {
         LoopViewer viewer(validation); scene(viewer); viewer.throw_key = true;
-        auto key = glfwSetKeyCallback(viewer.window(), nullptr); glfwSetKeyCallback(viewer.window(), key);
+        auto key = glfwSetKeyCallback(easy3d::test_window(viewer), nullptr); glfwSetKeyCallback(easy3d::test_window(viewer), key);
         require(key != nullptr, "keyboard callback missing");
-        if (route == 0) key(viewer.window(), Viewer::KEY_F9, 0, GLFW_PRESS, 0);
+        if (route == 0) key(easy3d::test_window(viewer), Viewer::KEY_F9, 0, GLFW_PRESS, 0);
         else if (route == 1) {
             viewer.set_animation(true);
             viewer.animation_func_ = [&](TestHost*) {
-                key(viewer.window(), Viewer::KEY_F9, 0, GLFW_PRESS, 0); return true;
+                key(easy3d::test_window(viewer), Viewer::KEY_F9, 0, GLFW_PRESS, 0); return true;
             };
         } else viewer.inject_key_after_frame = true;
-        const auto window = viewer.window();
-        require(viewer.run_frames(1) != 0 && viewer.window() == window,
+        const auto window = easy3d::test_window(viewer);
+        require(viewer.run_frames(1) != 0 && easy3d::test_window(viewer) == window,
                 "callback failure was hidden by close/frame budget or switched hosts");
         bool failed = false;
         try { viewer.draw_frame(); } catch (const std::runtime_error& e) {

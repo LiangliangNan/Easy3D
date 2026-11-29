@@ -104,25 +104,10 @@ namespace easy3d {
         ~Texture();
 
         /**
-         * \brief Get the OpenGL texture ID.
-         * \return The texture ID, or zero for CPU-only textures.
-         */
-        unsigned int id() const { return id_; }
-        /**
          * \brief Get the name of the texture.
          * \return The name of the texture.
          */
         const std::string &name() const { return name_; }
-        /**
-         * \brief Bind the texture to a texture unit.
-         * \param unit Zero-based texture unit to bind to.
-         * \details In OpenGL builds, a valid current context is required.
-         */
-        void bind(int unit = 0) const;
-        /**
-         * \brief Release the texture.
-         */
-        void release() const;
         /**
          * \brief Get the width of the texture.
          * \return The width of the texture.
@@ -165,6 +150,10 @@ namespace easy3d {
         Texture();
         bool opengl_upload();
         void opengl_destroy();
+        unsigned int opengl_id() const { return id_; }
+
+        // Native OpenGL state is private to the backend and its shader adapter.
+        friend class ShaderProgram;
 
         //copying disabled
         Texture(const Texture &);

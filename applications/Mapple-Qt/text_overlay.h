@@ -31,18 +31,20 @@
 #include <string>
 
 #include <easy3d/core/types.h>
+#include <easy3d/renderer/render_device.h>
+
+#include <vector>
 
 
 namespace easy3d {
-    class ShaderProgram;
     namespace graphics {
         class TextLayoutEngine;
     }
 }
 
 
-// Draws single-line UTF-8 text with the backend-independent TextLayoutEngine and a tiny OpenGL pass.
-// All coordinates are in framebuffer pixels. A current OpenGL context is required for draw().
+// Lays out single-line UTF-8 text as backend-independent draw commands. No current
+// OpenGL context or host-owned shader is needed; the commands are composited by RenderDevice.
 class TextOverlay {
 public:
     TextOverlay();
@@ -52,13 +54,14 @@ public:
     bool add_font(const std::string &file);
     std::size_t num_fonts() const;
 
-    // (x, y) is the upper-left corner of the text box, measured from the upper-left corner of the viewport.
-    void draw(const std::string &text, float x, float y, float font_size, std::size_t font_id,
-              const easy3d::vec3 &color = easy3d::vec3(0, 0, 0)) const;
+    // (x, y) is the upper-left corner of the text box, measured from the upper-left corner of
+    // the framebuffer. Coordinates and font size are in framebuffer pixels.
+    void append(const std::string &text, float x, float y, float font_size, std::size_t font_id,
+                const easy3d::vec3 &color, unsigned width, unsigned height,
+                std::vector<easy3d::graphics::DrawCommand> &commands) const;
 
 private:
     std::unique_ptr<easy3d::graphics::TextLayoutEngine> engine_;
-    mutable std::unique_ptr<easy3d::ShaderProgram> shader_;
 };
 
 #endif

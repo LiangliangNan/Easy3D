@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "render_device.h"
 
-#include <easy3d/renderer/framebuffer_object.h>
-#include <easy3d/renderer/opengl.h>
+#include <easy3d/renderer/backends/opengl/framebuffer_object.h>
+#include <easy3d/renderer/backends/opengl/opengl.h>
 #include <easy3d/renderer/backends/opengl/overlay_renderer.h>
 #include <easy3d/renderer/backends/opengl/query_state.h>
 #include <easy3d/renderer/backends/clipping.h>
@@ -2748,12 +2748,27 @@ void main() {
 
         OpenGLDevice::~OpenGLDevice() = default;
 
+        Backend OpenGLDevice::backend() const {
+            return Backend::opengl;
+        }
+
         const std::string &OpenGLDevice::name() const {
             return impl_->name;
         }
 
         const std::string &OpenGLDevice::driver_version() const {
             return impl_->driver;
+        }
+
+        DeviceCapabilities OpenGLDevice::capabilities() const {
+            DeviceCapabilities result;
+            result.shadow = true;
+            result.ambient_occlusion = true;
+            result.eye_dome_lighting = true;
+            result.transparency_methods = {TransparencyMethod::sorted, TransparencyMethod::average,
+                                           TransparencyMethod::peeling, TransparencyMethod::linked_lists};
+            result.native_large_points = impl_->gl_major > 3 || (impl_->gl_major == 3 && impl_->gl_minor >= 2);
+            return result;
         }
 
         std::uint32_t OpenGLDevice::supported_sample_counts(PointStyle) const {
@@ -2767,15 +2782,14 @@ void main() {
         }
 
         FrameImage OpenGLDevice::render(uint32_t width, uint32_t height, const std::vector<DrawCommand> &commands,
-                                        const vec4 &background, unsigned samples, TransparencyMethod transparency,
-                                        unsigned peel_layers, FrameReadback readback) {
-            if (readback != FrameReadback::color && readback != FrameReadback::color_depth_ids)
+                                        const RenderOptions &options) {
+            if (options.readback != FrameReadback::color && options.readback != FrameReadback::color_depth_ids)
                 impl_->reject("unknown frame readback mode");
             opengl::QueryState state;
             state.prepare(int(width), int(height));
-            impl_->render(width, height, commands, background, samples, readback, true, true, false,
-                          transparency, peel_layers);
-            FrameImage result = impl_->capture(width, height, readback);
+            impl_->render(width, height, commands, options.background, options.samples, options.readback,
+                          true, true, false, options.transparency, options.peel_layers);
+            FrameImage result = impl_->capture(width, height, options.readback);
             impl_->check_error();
             return result;
         }
@@ -2829,8 +2843,11 @@ void main() {
         }
 
         bool OpenGLDevice::present(uint32_t width, uint32_t height, const std::vector<DrawCommand> &commands,
-                                   const vec4 &background, unsigned samples, TransparencyMethod transparency,
-                                   unsigned peel_layers) {
+                                   const RenderOptions &options) {
+            const auto &background = options.background;
+            const auto samples = options.samples;
+            const auto transparency = options.transparency;
+            const auto peel_layers = options.peel_layers;
             opengl::QueryState state;
             state.prepare(int(width), int(height));
             GLint destination_samples = 0;
@@ -3007,10 +3024,6 @@ void main() {
             if (!options.device_name.empty())
                 throw std::invalid_argument("OpenGL does not support physical-device selection");
             return std::unique_ptr<RenderDevice>(new OpenGLDevice);
-        }
-
-        std::unique_ptr<RenderDevice> create_opengl_device() {
-            return create_device(DeviceOptions{});
         }
 
     } // namespace graphics

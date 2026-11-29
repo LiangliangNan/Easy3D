@@ -24,12 +24,12 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  \endcond */
 
-#include <easy3d/renderer/vertex_array_object.h>
+#include <easy3d/renderer/backends/opengl/vertex_array_object.h>
 
 #include <cassert>
 
-#include <easy3d/renderer/opengl_error.h>
-#include <easy3d/renderer/opengl_util.h>
+#include <easy3d/renderer/backends/opengl/opengl_error.h>
+#include <easy3d/renderer/backends/opengl/opengl_util.h>
 #include <easy3d/util/logging.h>
 
 

@@ -42,6 +42,13 @@ CI workflow, the README no longer lists Qt as an optional backend, and the retir
 backend only. The ImGui app `applications/Mapple` is the supported Mapple; no Easy3D tree is
 configured with Qt any more.
 
+Status: 2026-11-29 — the 3.0.0 removal preview keeps Mapple on the backend-neutral host API:
+renderer panels write `RenderSettings`, Transparency/EDL/AO/shadow effects come from
+`RenderDevice` commands, and no application-level backend `#ifdef` or effect-facade ownership
+remains. The retired Mapple-Qt reference source was migrated separately in section 8.26 of
+`changes/Vulkan-OpenGL-unification.md`. Both approved trees rebuilt and their full serial suites
+passed OpenGL 126/126 and Vulkan 155/155; see section 8.27 of that report.
+
 ## Decision
 
 Rebuild Mapple on ImGui instead of adding a Qt Vulkan widget.

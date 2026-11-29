@@ -1,19 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "test_window.h"
 #include <easy3d/viewer/viewer.h>
-#include <easy3d/renderer/ambient_occlusion.h>
-#include <easy3d/renderer/average_color_blending.h>
 #include <easy3d/renderer/camera.h>
 #include <easy3d/renderer/drawable_triangles.h>
+#include <easy3d/renderer/render_settings.h>
 #include <easy3d/renderer/renderer.h>
 #include <easy3d/core/surface_mesh.h>
 #include <easy3d/fileio/image_io.h>
-#include <easy3d/renderer/shadow.h>
-#include <easy3d/renderer/soft_shadow.h>
 #include <easy3d/renderer/texture.h>
-#ifndef EASY3D_HAS_VULKAN
-#include <easy3d/renderer/opengl.h>
-#endif
 #include <easy3d/util/initializer.h>
 #include <easy3d/util/resource.h>
 #include <fstream>
@@ -66,71 +60,21 @@ size_t count_blue(const std::vector<unsigned char>& pixels) {
     return count;
 }
 
-// A tutorial that brackets its effects inside draw(), as Tutorials 501 and 504
-// do. Everything this function adds must therefore appear in a file snapshot.
+// Effects are driven through RenderSettings/DrawCommand flags.
+void clear_settings(Viewer& viewer) { viewer.set_render_settings(RenderSettings{}); }
+
 struct EffectViewer : Viewer {
     using Viewer::Viewer;
-    ~EffectViewer() override { delete occlusion_; delete blending_; delete shadow_; delete hard_shadow_; }
-    void enable_effects() {
-        occlusion_ = new AmbientOcclusion(camera());
-        blending_ = new AverageColorBlending(camera());
-        shadow_ = new SoftShadow(camera());
-        shadow_->set_virtual_background_color(background_color());
-        hard_shadow_ = new Shadow(camera());
-        hard_shadow_->set_virtual_background_color(background_color());
-    }
     std::vector<TrianglesDrawable*> surfaces() const {
         std::vector<TrianglesDrawable*> result;
         for (auto& model : models_)
             for (auto& drawable : model->renderer()->triangles_drawables())
-                result.push_back(dynamic_cast<TrianglesDrawable*>(drawable.get()));
+                if (auto* t = dynamic_cast<TrianglesDrawable*>(drawable.get()))
+                    result.push_back(t);
         return result;
     }
     mutable int draws = 0;
-    bool occlude = false, blend = false, cast_shadow = false, cast_hard_shadow = false;
-    std::vector<TrianglesDrawable*> blend_surfaces;
-    // PaintCanvas's sequence: generate the AO term, hand it to the drawables,
-    // then draw. OpenGL only, since generate() exists on that backend alone.
-    bool mapple_ao = false;
-    void draw() const override {
-        ++draws;
-#ifndef EASY3D_HAS_VULKAN
-        if (mapple_ao && occlusion_) {
-            const unsigned int texture = occlusion_->generate(models_);
-            for (auto* surface : surfaces())
-                surface->set_ao_texture(texture);
-            Viewer::draw();
-            return;
-        }
-#endif
-        if (occlude && occlusion_) {
-            occlusion_->begin(models_);
-            Viewer::draw();
-            occlusion_->end();
-            return;
-        }
-        if (cast_shadow && shadow_) {
-            shadow_->begin(surfaces());
-            Viewer::draw();
-            shadow_->end();
-            return;
-        }
-        if (cast_hard_shadow && hard_shadow_) {
-            hard_shadow_->begin(surfaces());
-            Viewer::draw();
-            hard_shadow_->end();
-            return;
-        }
-        if (blend && blending_) {
-            blending_->draw(blend_surfaces.empty() ? surfaces() : blend_surfaces);
-            return;
-        }
-        Viewer::draw();
-    }
-    AmbientOcclusion* occlusion_ = nullptr;
-    AverageColorBlending* blending_ = nullptr;
-    SoftShadow* shadow_ = nullptr;
-    Shadow* hard_shadow_ = nullptr;
+    void draw() const override { ++draws; Viewer::draw(); }
 };
 
 int main(int argc,char** argv) {
@@ -157,7 +101,6 @@ int main(int argc,char** argv) {
         {
         const int width=320,height=240,samples=1;
         EffectViewer v("Snapshot effects",window_options(width,height,samples,false,false,true),options);
-        v.enable_effects();
         require(v.add_model(resource::directory()+"/data/room.obj"),"scene missing");
         v.camera()->set_up_vector(vec3(0,1,0));
         v.camera()->set_view_direction(vec3(0,0,1));
@@ -194,62 +137,83 @@ int main(int argc,char** argv) {
 
         // Viewer::capture() deliberately stays a raw scene frame: it renders the
         // command list, not draw(), so the same effects must not appear in it.
-        v.occlude = true; v.blend = true;
-        require(v.capture().rgba==live.rgba,"capture() is no longer a raw scene frame");
-        v.occlude = false; v.blend = false;
+        {
+            RenderSettings settings;
+            settings.ambient_occlusion.enabled = true;
+            settings.transparency.enabled = true;
+            settings.transparency.method = graphics::TransparencyMethod::average;
+            v.set_render_settings(settings);
+            require(v.capture().rgba==live.rgba,"capture() is no longer a raw scene frame");
+            clear_settings(v);
+        }
 
-        // Ambient occlusion is injected by Viewer::draw() from the parameters
-        // published inside the tutorial's draw() override.
-        v.occlude = true;
-        require(v.snapshot(output_path(output_dir,"cross-backend-ao.png"),1,1,1),"occluded snapshot failed");
-        const auto ao=read_snapshot(output_path(output_dir,"cross-backend-ao.png"),fw,fh);
-        require(ao!=plain,
-                "ambient occlusion is missing from the file snapshot");
-        require(all_opaque(ao),"the ambient-occlusion snapshot is not opaque");
-        write_rgba(output_path(output_dir,"ambient-occlusion.rgba"),ao,fw,fh);
-        v.occlude = false;
+        // Ambient occlusion via RenderSettings.
+        {
+            RenderSettings settings;
+            settings.ambient_occlusion.enabled = true;
+            v.set_render_settings(settings);
+            require(v.snapshot(output_path(output_dir,"cross-backend-ao.png"),1,1,1),"occluded snapshot failed");
+            const auto ao=read_snapshot(output_path(output_dir,"cross-backend-ao.png"),fw,fh);
+            require(ao!=plain, "ambient occlusion is missing from the file snapshot");
+            require(all_opaque(ao),"the ambient-occlusion snapshot is not opaque");
+            write_rgba(output_path(output_dir,"ambient-occlusion.rgba"),ao,fw,fh);
+            clear_settings(v);
+        }
 
-        v.cast_shadow = true;
-        require(v.snapshot(output_path(output_dir,"cross-backend-shadow.png"),1,1,1),"shadow snapshot failed");
-        const auto shadow=read_snapshot(output_path(output_dir,"cross-backend-shadow.png"),fw,fh);
-        require(shadow!=plain,"soft shadows are missing from the file snapshot");
-        // The shadow darkens the virtual background receiver's color only: the image
-        // must stay opaque, otherwise a viewer composites the shadow with its own
-        // background and the shadow looks washed out.
-        require(all_opaque(shadow),"the shadow snapshot is not opaque");
-        write_rgba(output_path(output_dir,"soft-shadow.rgba"),shadow,fw,fh);
-        v.cast_shadow = false;
+        {
+            RenderSettings settings;
+            settings.shadow.enabled = true;
+            settings.shadow.softness = 1.0f;
+            settings.shadow.virtual_background = true;
+            settings.shadow.virtual_background_color = v.background_color();
+            v.set_render_settings(settings);
+            require(v.snapshot(output_path(output_dir,"cross-backend-shadow.png"),1,1,1),"shadow snapshot failed");
+            const auto shadow=read_snapshot(output_path(output_dir,"cross-backend-shadow.png"),fw,fh);
+            require(shadow!=plain,"soft shadows are missing from the file snapshot");
+            require(all_opaque(shadow),"the shadow snapshot is not opaque");
+            write_rgba(output_path(output_dir,"soft-shadow.rgba"),shadow,fw,fh);
+            clear_settings(v);
+        }
 
-        // The hard-shadow pass draws the receiver through its own shader, which had
-        // the same alpha defect: its visibility is the shadow factor as well.
-        v.cast_hard_shadow = true;
-        require(v.snapshot(output_path(output_dir,"cross-backend-hard-shadow.png"),1,1,1),"hard-shadow snapshot failed");
-        const auto hard=read_snapshot(output_path(output_dir,"cross-backend-hard-shadow.png"),fw,fh);
-        require(hard!=plain,"hard shadows are missing from the file snapshot");
-        require(all_opaque(hard),"the hard-shadow snapshot is not opaque");
-        v.cast_hard_shadow = false;
+        {
+            RenderSettings settings;
+            settings.shadow.enabled = true;
+            settings.shadow.softness = 0.0f;
+            settings.shadow.virtual_background = true;
+            settings.shadow.virtual_background_color = v.background_color();
+            v.set_render_settings(settings);
+            require(v.snapshot(output_path(output_dir,"cross-backend-hard-shadow.png"),1,1,1),"hard-shadow snapshot failed");
+            const auto hard=read_snapshot(output_path(output_dir,"cross-backend-hard-shadow.png"),fw,fh);
+            require(hard!=plain,"hard shadows are missing from the file snapshot");
+            require(all_opaque(hard),"the hard-shadow snapshot is not opaque");
+            clear_settings(v);
+        }
 
-        // The transparency method is chosen inside draw() as well, and reaches
-        // the device through the same capture.
-        v.blend = true;
-        for (auto* surface : v.surfaces()) surface->set_opacity(.5f);
-        require(v.snapshot(output_path(output_dir,"cross-backend-blended.png"),1,1,1),"blended snapshot failed");
-        const auto blended=read_snapshot(output_path(output_dir,"cross-backend-blended.png"),fw,fh);
-        require(blended!=plain,
-                "the transparency method of draw() is missing from the file snapshot");
-        require(all_opaque(blended),"the transparency snapshot is not opaque");
-        write_rgba(output_path(output_dir,"average-transparency.rgba"),blended,fw,fh);
-        v.blend = false;
-        for (auto* surface : v.surfaces()) surface->set_opacity(1.0f);
+        {
+            for (auto* surface : v.surfaces()) surface->set_opacity(.5f);
+            RenderSettings settings;
+            settings.transparency.enabled = true;
+            settings.transparency.method = graphics::TransparencyMethod::average;
+            v.set_render_settings(settings);
+            require(v.snapshot(output_path(output_dir,"cross-backend-blended.png"),1,1,1),"blended snapshot failed");
+            const auto blended=read_snapshot(output_path(output_dir,"cross-backend-blended.png"),fw,fh);
+            require(blended!=plain, "the transparency method is missing from the file snapshot");
+            require(all_opaque(blended),"the transparency snapshot is not opaque");
+            write_rgba(output_path(output_dir,"average-transparency.rgba"),blended,fw,fh);
+            clear_settings(v);
+            for (auto* surface : v.surfaces()) surface->set_opacity(1.0f);
+        }
 
-        // A scaled frame keeps the same content policy at another size, which
-        // also exercises the camera override and its restoration.
-        v.occlude = true;
-        require(v.snapshot(output_path(output_dir,"cross-backend-scaled.png"),2,4,1),"scaled snapshot failed");
-        const auto scaled=read_snapshot(output_path(output_dir,"cross-backend-scaled.png"),fw*2,fh*2);
-        require(all_opaque(scaled),"the scaled snapshot is not opaque");
-        write_rgba(output_path(output_dir,"scaled-msaa.rgba"),scaled,fw*2,fh*2);
-        v.occlude = false;
+        {
+            RenderSettings settings;
+            settings.ambient_occlusion.enabled = true;
+            v.set_render_settings(settings);
+            require(v.snapshot(output_path(output_dir,"cross-backend-scaled.png"),2,4,1),"scaled snapshot failed");
+            const auto scaled=read_snapshot(output_path(output_dir,"cross-backend-scaled.png"),fw*2,fh*2);
+            require(all_opaque(scaled),"the scaled snapshot is not opaque");
+            write_rgba(output_path(output_dir,"scaled-msaa.rgba"),scaled,fw*2,fh*2);
+            clear_settings(v);
+        }
 
         // The default background is the viewer's current color, not white. The
         // top-right corner is clear of the centered scene and of every HUD element.
@@ -320,58 +284,9 @@ int main(int argc,char** argv) {
 #endif
         }
 
-#ifndef EASY3D_HAS_VULKAN
-        {
-        // Mapple enables AO on the drawables before any AO term exists, then
-        // hands them the generated texture on every frame. An enabled flag with
-        // a zero texture used to bind an unloadable unit 1, which macOS
-        // reported and which the surface shader sampled as black.
-        EffectViewer v("AO texture handoff",window_options(320,240,1,false,false,true),options);
-        v.enable_effects();
-        require(v.add_model(resource::directory()+"/data/room.obj"),"AO handoff scene missing");
-        v.camera()->set_up_vector(vec3(0,1,0));
-        v.camera()->set_view_direction(vec3(0,0,1));
-        v.fit_screen();
-        for (auto* surface : v.surfaces()) {
-            surface->set_coloring_method(State::UNIFORM_COLOR);
-            surface->set_color(vec4(.7f,.5f,.3f,1.0f));
-        }
-        Viewer::poll_events();v.draw_frame();
-        const int fw=v.framebuffer_width(),fh=v.framebuffer_height();
-        require(v.snapshot(output_path(output_dir,"opengl-ao-handoff-plain.png"),1,1,1),
-                "AO handoff plain snapshot failed");
-        const auto plain=read_snapshot(output_path(output_dir,"opengl-ao-handoff-plain.png"),fw,fh);
-        require(v.snapshot(output_path(output_dir,"opengl-ao-handoff-plain-scaled.png"),2,1,1),
-                "scaled AO handoff plain snapshot failed");
-        const auto plain_scaled=read_snapshot(output_path(output_dir,"opengl-ao-handoff-plain-scaled.png"),fw*2,fh*2);
-
-        for (auto* surface : v.surfaces())
-            surface->enable_ao(true);   // the AO texture is still 0
-        while (glGetError()!=GL_NO_ERROR) {}
-        require(v.snapshot(output_path(output_dir,"opengl-ao-handoff-flag-only.png"),1,1,1),
-                "AO flag-only snapshot failed");
-        const auto flagged=read_snapshot(output_path(output_dir,"opengl-ao-handoff-flag-only.png"),fw,fh);
-        require(flagged==plain,"an enabled AO flag without a texture changed the frame");
-        require(glGetError()==GL_NO_ERROR,"the AO flag-only frame left a GL error");
-
-        v.mapple_ao=true;
-        require(v.snapshot(output_path(output_dir,"opengl-ao-handoff.png"),1,1,1),
-                "AO handoff snapshot failed");
-        const auto ao=read_snapshot(output_path(output_dir,"opengl-ao-handoff.png"),fw,fh);
-        require(ao!=plain,"the generated AO term did not reach the frame");
-        // The scaled snapshot re-creates the AO textures, so the drawables hold
-        // ids that no longer exist while generate() rebuilds the term.
-        require(v.snapshot(output_path(output_dir,"opengl-ao-handoff-scaled.png"),2,1,1),
-                "scaled AO handoff snapshot failed");
-        const auto ao_scaled=read_snapshot(output_path(output_dir,"opengl-ao-handoff-scaled.png"),fw*2,fh*2);
-        require(ao_scaled!=plain_scaled,"the re-created AO term did not reach the scaled frame");
-        require(glGetError()==GL_NO_ERROR,"the AO handoff left a GL error");
-        }
-#endif
 
         {
         EffectViewer v("Textured average transparency",window_options(320,240,1,false,false,true),options);
-        v.enable_effects();
         auto mesh=std::make_shared<SurfaceMesh>();
         auto a=mesh->add_vertex(vec3(-2,-1,0)), b=mesh->add_vertex(vec3(0,-1,0));
         auto c=mesh->add_vertex(vec3(0,1,0)), d=mesh->add_vertex(vec3(-2,1,0));
@@ -406,8 +321,10 @@ int main(int argc,char** argv) {
         require(v.snapshot(output_path(output_dir,"cross-backend-average-textured-plain.png"),1,1,1),
                 "textured plain snapshot failed");
         const auto plain=read_snapshot(output_path(output_dir,"cross-backend-average-textured-plain.png"),fw,fh);
-        v.blend=true;
-        v.blend_surfaces={faces};
+        RenderSettings settings;
+        settings.transparency.enabled = true;
+        settings.transparency.method = graphics::TransparencyMethod::average;
+        v.set_render_settings(settings);
         require(v.snapshot(output_path(output_dir,"cross-backend-average-textured.png"),1,1,1),
                 "textured average-transparency snapshot failed");
         const auto image=read_snapshot(output_path(output_dir,"cross-backend-average-textured.png"),fw,fh);

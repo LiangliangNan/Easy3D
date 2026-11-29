@@ -41,8 +41,6 @@ namespace easy3d {
     class Model;
     class Camera;
     class Manipulator;
-    class ShaderProgram;
-    class VertexArrayObject;
 
     /**
      * \brief Base class for objects drawn as points, line segments, or triangles.
@@ -177,7 +175,6 @@ namespace easy3d {
          * \details Pending model or callback updates are realized before returning.
          */
         const BufferData& buffer_data() const;
-        const BufferData& buffer_data();
 
         /**
          * \brief Associate rendered triangles with source SurfaceMesh faces.
@@ -212,32 +209,6 @@ namespace easy3d {
          *      a pick pass).
          */
         const std::vector<float> &highlight_mask() const { return highlight_strengths_; }
-
-        /**
-         * \brief Returns the vertex buffer ID.
-         * \return The vertex buffer ID.
-         */
-        unsigned int vertex_buffer() const;
-        /**
-         * \brief Returns the color buffer ID.
-         * \return The color buffer ID.
-         */
-        unsigned int color_buffer() const;
-        /**
-         * \brief Returns the normal buffer ID.
-         * \return The normal buffer ID.
-         */
-        unsigned int normal_buffer() const;
-        /**
-         * \brief Returns the texture coordinate buffer ID.
-         * \return The texture coordinate buffer ID.
-         */
-        unsigned int texcoord_buffer() const;
-        /**
-         * \brief Returns the element buffer ID.
-         * \return The element buffer ID.
-         */
-        unsigned int element_buffer() const;
 
         /**
          * \brief Creates/Updates the vertex buffer.
@@ -284,8 +255,8 @@ namespace easy3d {
         /**
          * \brief Disables the use of the element buffer.
          * \details This method should be used if existing vertex data is sufficient for rendering (may require
-         *         duplicating vertex data). It clears the portable indices and invalidates the cached native
-         *         element buffer; native resources are released or reused during a later upload.
+         *         duplicating vertex data). It clears the portable indices and resets the primitive counts and
+         *         highlight mask; backends no longer cache native element buffers in the drawable.
          */
         void disable_element_buffer();
 
@@ -300,45 +271,10 @@ namespace easy3d {
          */
         std::size_t num_indices() const { return num_indices_; }
 
-        /**
-         * \brief Returns the vertex array object of this drawable.
-         * \return The vertex array object.
-         */
-        VertexArrayObject *vao() {
-            if (!vao_) throw std::logic_error("vao() is OpenGL-only");
-#ifndef EASY3D_HAS_VULKAN
-            opengl_realize_buffers();
-#endif
-            return vao_.get();
-        }
-        /**
-         * \brief Returns the vertex array object of this drawable (const version).
-         * \return The vertex array object.
-         */
-        const VertexArrayObject *vao() const {
-            if (!vao_) throw std::logic_error("vao() is OpenGL-only");
-#ifndef EASY3D_HAS_VULKAN
-            const_cast<Drawable*>(this)->opengl_realize_buffers();
-#endif
-            return vao_.get();
-        }
         ///@}
 
         /// \name Rendering
         ///@{
-
-        /**
-         * \brief Draws the drawable.
-         * \param camera The camera used for rendering.
-         */
-        virtual void draw(const Camera *camera) const = 0;
-
-        /**
-         * \brief Draws the drawable using OpenGL.
-         * \details This function should be called when your shader program is in use,
-         *          i.e., between glUseProgram(id) and glUseProgram(0).
-         */
-        void gl_draw() const;
 
         /**
          * \brief Requests an update of the rendering buffers.
@@ -420,80 +356,23 @@ namespace easy3d {
 
     private:
         void realize_buffers();
-        friend class LinesDrawable2D;
-        friend class Viewer;
-#ifndef EASY3D_HAS_VULKAN
-        // OpenGL buffer back ends called from the backend-neutral public and
-        // protected entry points above; each keeps the cached GL names and the
-        // vertex/index counts in sync with what is actually uploaded.
-        // Creates the vertex array object that owns all of this drawable's buffers.
-        void opengl_initialize();
-        // Deletes every attribute buffer and resets the cached buffer names.
-        void opengl_release_buffers();
-        // Releases only the element buffer, so geometry is drawn from the vertex arrays.
-        void opengl_disable_element_buffer();
-        // Uploads positions into the position buffer bound to the vertex array object.
-        void opengl_update_vertex_buffer(const std::vector<vec3>&, bool);
-        // Uploads per-vertex colors into the color buffer.
-        void opengl_update_color_buffer(const std::vector<vec3>&, bool);
-        // Uploads per-vertex normals into the normal buffer.
-        void opengl_update_normal_buffer(const std::vector<vec3>&, bool);
-        // Uploads per-vertex texture coordinates into the texcoord buffer.
-        void opengl_update_texcoord_buffer(const std::vector<vec2>&, bool);
-        // Uploads the index array into the element buffer.
-        void opengl_update_element_buffer(const std::vector<unsigned int>&);
-        // Uploads the per-primitive highlight mask and rebuilds the lookup texture.
-        void opengl_update_highlight_mask(const std::vector<float>&);
-
-        // Version of the position storage, bumped on every buffer change so that
-        // point selection can tell that its cached snapshot is stale.
-        unsigned long long point_revision_ = 0;
-#endif
 
     protected:
         // Refreshes the portable geometry from the model or user update function and
-        // recomputes the bounding box and element counts before native upload.
+        // recomputes the bounding box and element counts.
         virtual void update_buffers_internal();
 
-        // Clears the portable snapshot and native buffers, and resets vertex/index counts
-        // and the bounding box.
+        // Clears the portable snapshot and resets vertex/index counts and the bounding box.
         void clear();
 
         // Drops the per-primitive highlight mask; called whenever the geometry changes,
         // because the mask is indexed by the primitives of a specific upload.
         void reset_highlight_mask();
 
-#ifndef EASY3D_HAS_VULKAN
-        // Realizes pending CPU data and native buffers before legacy native access.
-        void opengl_realize_buffers();
-
-        // Framebuffer-to-logical pixel scale of the currently bound OpenGL viewport:
-        // queries GL_VIEWPORT and divides its width by camera.screen_width(), which is
-        // the DPI scale for a window, the cell scale for a MultiViewer, or the output
-        // scale for a snapshot (1 when the camera reports no width). Plain points and
-        // lines rasterize in framebuffer pixels, so their logical sizes are multiplied
-        // by this factor before glPointSize()/glLineWidth(); impostor radii are
-        // world-space and need no such scaling. This is the same target-to-camera ratio
-        // that the Vulkan draw_commands() applies as pixel_scale; it equals
-        // dpi_scaling() only when the target is the window framebuffer, so do not
-        // substitute dpi_scaling() for it.
-        static float viewport_pixel_scale(const Camera& camera);
-
-        // Binds the highlight mask lookup texture (unit 2) and points the program's
-        // highlight_mask sampler at it. Also tells the program whether a mask exists,
-        // so a program reused by an unhighlighted drawable never samples a stale texture.
-        void opengl_bind_highlight_mask(ShaderProgram* program) const;
-        // Unbinds the highlight mask after drawing.
-        void opengl_release_highlight_mask() const;
-#endif
-
     protected:
         std::string name_;  //!< The name of the drawable.
         Model *model_;      //!< The model to which the drawable is attached.
         mutable Box3 bbox_;         //!< The bounding box of the drawable.
-
-        // vertex array object
-        std::shared_ptr<VertexArrayObject> vao_;    //!< The vertex array object.
 
         mutable std::size_t num_vertices_;  //!< The number of vertices.
         mutable std::size_t num_indices_;   //!< The number of indices.
@@ -502,33 +381,17 @@ namespace easy3d {
         mutable bool buffers_ready_;        //!< Whether model extraction or a client upload has realized the CPU buffers.
 
     private:
-        // These flags occupy the alignment padding that precedes update_func_ in
-        // the 2.8 layout; adding storage here would shift every derived class.
+        // Track client-supplied attributes so a model-driven refresh preserves them.
         mutable unsigned int client_colors_ : 1;
         mutable unsigned int client_normals_ : 1;
         mutable unsigned int client_texcoords_ : 1;
         mutable unsigned int client_indices_ : 1;
         mutable unsigned int realizing_ : 1;
-#ifndef EASY3D_HAS_VULKAN
-        mutable unsigned int opengl_upload_needed_ : 1;
-        mutable unsigned int opengl_highlight_needed_ : 1;
-        mutable unsigned int dynamic_vertices_ : 1;
-        mutable unsigned int dynamic_colors_ : 1;
-        mutable unsigned int dynamic_normals_ : 1;
-        mutable unsigned int dynamic_texcoords_ : 1;
-#endif
 
     protected:
         std::function<void(Model*, Drawable*)> update_func_;    //!< The update function.
 
-        unsigned int vertex_buffer_;    //!< The vertex buffer ID.
-        unsigned int color_buffer_;     //!< The color buffer ID.
-        unsigned int normal_buffer_;    //!< The normal buffer ID.
-        unsigned int texcoord_buffer_;  //!< The texture coordinate buffer ID.
-        unsigned int element_buffer_;   //!< The element buffer ID.
-        unsigned int highlight_texture_;    //!< The highlight mask texture ID; owned by the OpenGL backend.
-        mutable std::size_t highlight_primitives_;  //!< Number of primitives described by highlight_texture_; 0 = no mask.
-        mutable std::vector<float> highlight_strengths_;  //!< Per-primitive strengths backing the mask; empty = no mask.
+        mutable std::vector<float> highlight_strengths_;  //!< Per-primitive strengths; empty = no mask.
 
         // drawables not attached to a model can also be manipulated
         std::shared_ptr<Manipulator> manipulator_;   //!< The manipulator for the drawable.

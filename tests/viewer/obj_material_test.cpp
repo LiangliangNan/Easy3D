@@ -58,7 +58,7 @@ int main(int argc,char**) {
         for (const auto& part:asset.mesh->renderer()->triangles_drawables()) {
             require(part->has_cpu_buffers(),"OBJ material created GL buffers without a context");
             part->set_lighting(false);
-            if (part->texture()) require(part->texture()->id()==0,"OBJ material created a GL texture in CPU mode");
+            if (part->texture()) require(part->texture()->pixels() != nullptr,"OBJ material created a GL texture without CPU pixels");
         }
         const auto single=renderer.capture();
         probe(renderer.camera(),single,vec3(-1.5f,.5f,0),0,0,255);

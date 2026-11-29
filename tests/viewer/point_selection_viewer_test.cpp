@@ -39,7 +39,7 @@ struct Input {
     int button=-1;
     GLFWkeyfun key;
     explicit Input(SelectionHost& v):viewer(v) {
-        key=glfwSetKeyCallback(v.window(),nullptr); glfwSetKeyCallback(v.window(),key);
+        key=glfwSetKeyCallback(easy3d::test_window(v),nullptr); glfwSetKeyCallback(easy3d::test_window(v),key);
     }
     void move(vec2 p) {
         const auto delta=p-position; position=p;
@@ -51,7 +51,7 @@ struct Input {
     void release(int code) {
         viewer.mouse_release_event(int(position.x),int(position.y),code,0); button=-1;
     }
-    void shortcut(int code) { key(viewer.window(),code,0,GLFW_PRESS,0); }
+    void shortcut(int code) { key(easy3d::test_window(viewer),code,0,GLFW_PRESS,0); }
 };
 vec2 project(Viewer& viewer,vec3 p) {
     const auto q=viewer.world_to_window(p);

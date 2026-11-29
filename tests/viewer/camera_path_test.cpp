@@ -60,9 +60,9 @@ void core_playback() {
     require(!path.advance_interpolation() && !path.is_interpolation_started(),"detached target left playback active");
 }
 void tutorial_keys(PathViewer& v) {
-    auto key=glfwSetKeyCallback(v.window(),nullptr);glfwSetKeyCallback(v.window(),key);
+    auto key=glfwSetKeyCallback(easy3d::test_window(v),nullptr);glfwSetKeyCallback(easy3d::test_window(v),key);
     require(key!=nullptr,"keyboard callback missing");
-    auto press=[&](int code,int mods=0){key(v.window(),code,0,GLFW_PRESS,mods);};
+    auto press=[&](int code,int mods=0){key(easy3d::test_window(v),code,0,GLFW_PRESS,mods);};
     const std::vector<vec3> poses={vec3(0,0,100),vec3(60,0,100),vec3(60,60,80)};
     for (const auto& pose:poses) {
         v.camera()->set_position(pose);v.camera()->look_at(vec3(0));press(Viewer::KEY_K);

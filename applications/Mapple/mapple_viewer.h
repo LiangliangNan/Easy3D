@@ -56,18 +56,14 @@
 class KeyframeTimeline;
 class ImGuiLayer;
 namespace easy3d {
-    class AmbientOcclusion;
     class Drawable;
-    class EyeDomeLighting;
     class KeyframeInterpolator;
     class LinesDrawable;
     class Model;
     class PointCloudPicker;
-    class SoftShadow;
     class TrianglesDrawable;
     class SurfaceMeshPicker;
     class Texture;
-    class Transparency;
     class VideoEncoder;
     namespace graphics { struct DrawCommand; }
 }
@@ -107,18 +103,13 @@ public:
     easy3d::Model *add_model(std::shared_ptr<easy3d::Model> model, bool create_drawables = true,
                              bool fit_scene = true) override;
 
-    // The raw-pointer and file-name forms stay visible; both forward to the override.
+    // The file-name form stays visible; it forwards to the shared_ptr override.
     using easy3d::Viewer::add_model;
 
 protected:
     void init() override;
 
     void pre_draw() override;
-
-    // Wraps the scene render in the enabled effect (ambient occlusion, eye dome
-    // lighting, soft shadow, or transparency); snapshots and recordings go through
-    // this too, so they capture the effect.
-    void draw() const override;
 
     void post_resize(int w, int h) override;
 
@@ -286,9 +277,9 @@ private:
 
     // ---- rendering effects (ui/panels.cpp) ----
 
-    // The effects are full-frame passes that own the scene render, so only one runs
-    // at a time: enabling one turns the others off (the Qt app's Global Setting panel
-    // enforced the same rules between shadow, transparency, AO and EDL).
+    // The effects are declarative RenderSettings flags, so only one runs at a time:
+    // enabling one turns the others off (the Qt app's Global Setting panel enforced
+    // the same rules between shadow, transparency, AO and EDL).
     void set_ao_enabled(bool enabled);
 
     void set_edl_enabled(bool enabled);
@@ -297,24 +288,22 @@ private:
 
     void set_transparency_enabled(bool enabled);
 
-    // Transparency method: 0 average color blending, 1 dual depth peeling, 2 per-pixel
-    // linked lists. Rebuilds the effect when it is running and records the choice in
-    // setting::effect_transparency_method.
+    // Transparency method: 0 average color blending, 1 depth peeling, 2 per-pixel
+    // linked lists. Records the choice in setting::effect_transparency_method.
     void set_transparency_method(int method);
-    int transparency_method() const { return transparency_method_; }
-    // Whether \p method can run on this backend: the linked lists need Vulkan or
-    // OpenGL 4.3+ (macOS OpenGL is limited to 4.1).
-    static bool transparency_method_supported(int method);
+    int transparency_method() const;
+    // Whether \p method is advertised by the active rendering device.
+    bool transparency_method_supported(int method) const;
 
-    bool ao_enabled() const { return ao_ != nullptr; }
+    bool ao_enabled() const;
 
-    bool edl_enabled() const { return edl_ != nullptr; }
+    bool edl_enabled() const;
 
-    bool shadow_enabled() const { return shadow_ != nullptr; }
+    bool shadow_enabled() const;
 
-    bool transparency_enabled() const { return transparency_ != nullptr; }
+    bool transparency_enabled() const;
 
-    // Pushes the effect parameters in settings_ into the live effects and redraws.
+    // Pushes the effect parameters in easy3d::setting into RenderSettings and redraws.
     void apply_effect_parameters();
 
     // ui/menu.cpp
@@ -374,8 +363,8 @@ private:
         bool cancelable = false;        // the algorithm polls ProgressLogger::is_canceled()
         bool cancel_requested = false;
         bool failed = false;            // the algorithm threw; it was logged in the thread
-        easy3d::Model *target = nullptr; // the model the command edits
-        easy3d::Model *result = nullptr; // new model handed to the viewer on finalize
+        easy3d::Model *target = nullptr;                  // the model the command edits
+        std::shared_ptr<easy3d::Model> result;            // new model handed to the viewer on finalize
         std::chrono::steady_clock::time_point start;
     };
 
@@ -1037,17 +1026,6 @@ private:
     ProcessOp process_op_ = ProcessOp::NONE;
     ProcessParams process_params_;
     std::unique_ptr<ProcessJob> process_job_;
-
-    // Created in init() (they allocate GPU resources), dropped in the destructor
-    // before the graphics device dies with the viewer.
-    std::unique_ptr<easy3d::AmbientOcclusion> ao_;
-    std::unique_ptr<easy3d::EyeDomeLighting> edl_;
-    std::unique_ptr<easy3d::SoftShadow> shadow_;
-    std::unique_ptr<easy3d::Transparency> transparency_;
-    int transparency_method_ = 1;
-
-    // Builds transparency_ for transparency_method_ and the current parameters.
-    void create_transparency();
 
     // The recording that owns the screen and blocks scene input until it finishes
     // or is cancelled.

@@ -265,9 +265,8 @@ int main(int argc, char**) {
                 "Vulkan depth differs from Easy3D Camera projection");
         custom->update_vertex_buffer({vec3(-0.5f, -0.5f, 0), vec3(0.5f, -0.5f, 0), vec3(0, 0.5f, 0)});
         require(hits(renderer.capture()) > 20, "custom geometry replacement did not render");
-        bool rejected = false;
-        try { custom->gl_draw(); } catch (const std::logic_error&) { rejected = true; }
-        require(rejected, "GL-only API did not reject CPU drawable");
+        require(custom->buffer_data().vertices.size() == 3,
+                "CPU drawable lost its portable geometry after replacement");
         if (renderer.device().supported_sample_counts() & 4) {
             custom->set_uniform_coloring(vec4(1, 0, 0, 1)); custom->set_lighting(false);
             require(renderer.render("vulkan-msaa.png", 1, 4, 2), "four-sample snapshot failed");
@@ -300,7 +299,7 @@ int main(int argc, char**) {
         renderer.set_overlays({});
         // Test the throwing API for expected failures, keeping normal test output
         // free from the user-facing error logger of the bool render() wrapper.
-        rejected = false;
+        bool rejected = false;
         try { renderer.capture(3); } catch (const std::invalid_argument&) { rejected = true; }
         require(rejected, "invalid sample count was accepted");
         require(renderer.device().validation_errors() == 0, "Vulkan validation reported errors");

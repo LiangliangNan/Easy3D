@@ -24,13 +24,13 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  \endcond */
 
-#include <easy3d/renderer/framebuffer_object.h>
+#include <easy3d/renderer/backends/opengl/framebuffer_object.h>
 
 #include <algorithm>
 #include <cstring>
 
-#include <easy3d/renderer/opengl_error.h>
-#include <easy3d/renderer/opengl_util.h>
+#include <easy3d/renderer/backends/opengl/opengl_error.h>
+#include <easy3d/renderer/backends/opengl/opengl_util.h>
 #include <easy3d/fileio/image_io.h>
 #include <easy3d/util/file_system.h>
 #include <easy3d/util/logging.h>

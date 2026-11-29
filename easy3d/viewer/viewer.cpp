@@ -48,16 +48,13 @@
 #include <easy3d/core/poly_mesh.h>
 #include <easy3d/renderer/camera.h>
 #include <easy3d/renderer/frustum.h>
+#include <easy3d/renderer/backends/presentation_device.h>
 #include <easy3d/renderer/renderer.h>
 #include <easy3d/renderer/manipulator.h>
 #include <easy3d/renderer/manipulated_camera_frame.h>
 #include <easy3d/renderer/transform.h>
 #include <easy3d/renderer/shape.h>
 #include <easy3d/renderer/clipping_plane.h>
-#include <easy3d/renderer/shadow.h>
-#include <easy3d/renderer/soft_shadow.h>
-#include <easy3d/renderer/ambient_occlusion.h>
-#include <easy3d/renderer/eye_dome_lighting.h>
 #include <easy3d/renderer/drawable_points.h>
 #include <easy3d/renderer/drawable_lines.h>
 #include <easy3d/renderer/drawable_lines_2D.h>
@@ -91,47 +88,34 @@
 #include <3rd_party/glfw/include/GLFW/glfw3.h> // for glfw functions
 
 #ifdef EASY3D_HAS_VULKAN
-#include <easy3d/renderer/transparency.h>
-#include <easy3d/renderer/eye_dome_lighting.h>
-#include <easy3d/renderer/ambient_occlusion.h>
-#include <easy3d/renderer/soft_shadow.h>
-#include <easy3d/renderer/backends/vulkan/clipping_plane.h>
 #include <easy3d/renderer/backends/vulkan/surface.h>
 #else
 #include <easy3d/viewer/multi_viewer.h>
-#include <easy3d/renderer/opengl.h> // for gl functions
-#include <easy3d/renderer/backends/opengl/overlay_renderer.h>
-#include <easy3d/renderer/backends/opengl/query_state.h>
-#include <easy3d/renderer/shader_program.h>
-#include <easy3d/renderer/shader_manager.h>
-#include <easy3d/renderer/soft_shadow.h>
-#include <easy3d/renderer/ambient_occlusion.h>
-#include <easy3d/renderer/eye_dome_lighting.h>
-#include <easy3d/renderer/average_color_blending.h>
-#include <easy3d/renderer/dual_depth_peeling.h>
-#include <easy3d/renderer/per_pixel_linked_lists_oit.h>
-#include <easy3d/renderer/opengl_util.h>
-#include <easy3d/renderer/opengl_error.h>
-#include <easy3d/renderer/texture_manager.h>
-#include <easy3d/renderer/framebuffer_object.h>
-#include <easy3d/util/string.h>
+// Backend-private GL helpers stay inside this implementation; the public
+// renderer/opengl*.h facades are gone.
+#include <easy3d/renderer/backends/opengl/opengl.h>
+#include <easy3d/renderer/backends/opengl/opengl_error.h>
+#include <easy3d/renderer/backends/opengl/opengl_util.h>
 #include <easy3d/core/matrix.h>
 #endif
 
 
 namespace easy3d {
 #ifndef EASY3D_HAS_VULKAN
+    // Defined with the OpenGL state near the end of this translation unit; declared
+    // here so the backend-neutral snapshot helper can use them.
+    void configure_opengl_snapshot(const Viewer *viewer, int width, int height,
+                                   unsigned samples, const vec4 &background);
+    const graphics::FrameImage &opengl_snapshot_image(const Viewer *viewer);
+    void finish_opengl_snapshot(const Viewer *viewer);
+
     struct Viewer::GraphicsResources {
         std::unique_ptr<graphics::DrawableRenderer> drawable_renderer;
         std::unique_ptr<graphics::RenderDevice> query_device;
-        // Retained application overlays. The native OverlayRenderer remains only for
-        // the exact fallback frame; portable frames submit these commands instead.
+        // Application overlays are retained as commands and composed into every
+        // presentation and file-snapshot submission.
         std::vector<graphics::DrawCommand> overlays;
         bool overlays_foreground = false;
-        mutable bool overlays_presented = false;
-        // True while a legacy AO/EDL wrapper owns the framebuffer. Its end() pass
-        // overwrites the whole target, so overlays must wait for post_draw().
-        mutable bool overlays_deferred = false;
     };
 
     Viewer::GraphicsResources &Viewer::graphics_resources() const {
@@ -291,102 +275,74 @@ namespace easy3d {
             }
         }
 
-#ifdef EASY3D_HAS_VULKAN
-        // The Vulkan facade publishes a complete frame for application-owned shadows.
-        // The OpenGL facade keeps its effect objects private, so there an active
-        // legacy shadow uses the exact native fallback instead.
-        template <typename Source>
-        void append_legacy_shadow(std::vector<graphics::DrawCommand> &commands,
-                                  const std::vector<Source> &sources, const Camera &cam,
-                                  int width, int height, Shadow *active_shadow) {
-            if (!active_shadow || width <= 0 || height <= 0)
-                return;
-            Shadow::FrameData data;
-            if (!Shadow::frame_data(&cam, data))
-                return;
-            const mat4 clip_to_shadow = data.shadow_matrix * inverse(cam.model_view_projection_matrix());
-            const auto &surfaces = active_shadow->surfaces();
-            for (size_t i = 0; i < sources.size() && i < commands.size(); ++i) {
-                auto *triangles = dynamic_cast<TrianglesDrawable *>(sources[i].drawable.get());
-                if (!triangles || std::find(surfaces.begin(), surfaces.end(), triangles) == surfaces.end())
-                    continue;
-                if (!commands[i].geometry || commands[i].geometry->topology() != graphics::Topology::triangles)
-                    continue;
-                commands[i].shadow_caster = true;
-                commands[i].shadow_matrix = clip_to_shadow;
-                commands[i].shadow_map_size = data.shadow_map_size;
+        // Portable guide for the process-wide clipping plane. It replaces the
+        // native ClippingPlane::draw() path on both backends so snapshots, captures,
+        // queries and live frames all compose the same command stream.
+        std::vector<graphics::DrawCommand> clipping_guide_commands(const Camera &cam, int width, int height) {
+            const ClippingPlane &plane = *ClippingPlane::instance();
+            if (!plane.is_enabled() || !plane.is_visible() || width <= 0 || height <= 0 || !plane.manipulator())
+                return {};
+            const float radius = plane.scene_radius();
+            const std::vector<vec3> corners{vec3(-radius, -radius, 0), vec3(radius, -radius, 0),
+                                            vec3(radius, radius, 0), vec3(-radius, radius, 0)};
+            std::vector<graphics::Vertex> vertices;
+            for (unsigned i : {0u, 1u, 2u, 0u, 2u, 3u}) {
+                graphics::Vertex vertex;
+                vertex.position = corners[i];
+                vertices.push_back(vertex);
             }
-            if (!data.background_corners.empty()) {
-                std::vector<graphics::Vertex> vertices(4);
-                for (unsigned i = 0; i < 4; ++i)
-                    vertices[i].position = data.background_corners[i];
-                graphics::DrawCommand background;
-                background.geometry = std::make_shared<graphics::Geometry>(
-                    std::move(vertices), std::vector<uint32_t>{0, 1, 2, 0, 2, 3});
-                background.color = data.background_color;
-                background.object_id = UINT32_MAX;
-                background.model_view_projection = cam.model_view_projection_matrix();
-                background.shadow_background = true;
-                background.shadow_matrix = clip_to_shadow;
-                background.shadow_map_size = data.shadow_map_size;
-                commands.push_back(std::move(background));
+            const mat4 mvp = cam.model_view_projection_matrix() * plane.manipulator()->frame()->matrix();
+            graphics::DrawCommand fill;
+            fill.geometry = std::make_shared<graphics::Geometry>(std::move(vertices));
+            fill.model_view_projection = mvp;
+            fill.color = plane.color();
+            fill.object_id = UINT32_MAX;
+            fill.overlay = fill.overlay_depth_test = true;
+
+            const std::vector<vec3> edges{corners[0], corners[1], corners[1], corners[2],
+                                          corners[2], corners[3], corners[3], corners[0]};
+            auto wire = graphics::shape::draw_lines_3d(edges, std::vector<vec3>(8, vec3(1)), mvp,
+                                                       unsigned(width), unsigned(height));
+            wire.color = plane.color();
+            wire.object_id = UINT32_MAX;
+            return {fill, wire};
+        }
+
+        void report_dropped_fragments(const graphics::RenderDevice &device,
+                                      graphics::TransparencyMethod method) {
+            const auto dropped = device.oit_dropped_fragments();
+            if (method == graphics::TransparencyMethod::linked_lists && dropped > 0)
+                LOG_N_TIMES(1, WARNING) << "per-pixel linked lists dropped " << dropped
+                                        << " transparent fragments; increase RenderSettings::transparency.layers";
+        }
+
+        int picked_face_index(SurfaceMesh *mesh, const Drawable *drawable, std::uint32_t primitive) {
+            if (!mesh || !drawable || primitive == UINT32_MAX)
+                return -1;
+            // Source provenance is authoritative; it preserves original face handles
+            // across triangulation and explicit custom-drawable mappings.
+            const auto &faces = drawable->buffer_data().source_faces;
+            if (primitive < faces.size() && faces[primitive] >= 0) {
+                const SurfaceMesh::Face face(faces[primitive]);
+                if (mesh->is_valid(face) && !mesh->is_deleted(face))
+                    return int(face.idx());
             }
-            commands.insert(commands.begin(),
-                            graphics::shape::draw_shadow(unsigned(width), unsigned(height), clip_to_shadow,
-                                                         data.darkness, data.softness, data.light_near,
-                                                         data.light_far, data.shadow_map_size));
+            // Buffer edits invalidate provenance. The face property still maps the
+            // unchanged draw order for the default surface drawable.
+            const auto *renderer = mesh->renderer();
+            if (!renderer || renderer->get_triangles_drawable("faces", false) != drawable)
+                return -1;
+            const auto ranges = mesh->get_face_property<std::pair<int, int> >("f:triangle_range");
+            if (!ranges)
+                return -1;
+            for (auto face : mesh->faces()) {
+                const auto range = ranges[face];
+                if (range.first >= 0 && primitive >= std::uint32_t(range.first) &&
+                    primitive <= std::uint32_t(range.second))
+                    return int(face.idx());
+            }
+            return -1;
         }
-#endif
-
-        void append_legacy_ao(std::vector<graphics::DrawCommand> &commands, const Camera &cam,
-                              int width, int height) {
-#ifdef EASY3D_HAS_VULKAN
-            float radius_ratio, bias, intensity;
-            mat4 projection;
-            if (width <= 0 || height <= 0 ||
-                !AmbientOcclusion::frame_params(&cam, radius_ratio, bias, intensity, projection))
-                return;
-            const float radius = std::max(cam.scene_radius() * radius_ratio, 1e-4f);
-            commands.insert(commands.begin(), graphics::shape::draw_ambient_occlusion(
-                                                  unsigned(width), unsigned(height), radius, bias, intensity, projection));
-#else
-            (void)commands;
-            (void)cam;
-            (void)width;
-            (void)height;
-#endif
-        }
-
-        void append_legacy_edl(std::vector<graphics::DrawCommand> &commands, const Camera &cam,
-                               int width, int height) {
-#ifdef EASY3D_HAS_VULKAN
-            float z_near, z_far, scene_size;
-            if (width <= 0 || height <= 0 ||
-                !EyeDomeLighting::frame_params(&cam, z_near, z_far, scene_size))
-                return;
-            commands.insert(commands.begin(), graphics::shape::draw_eye_dome_lighting(
-                                                  unsigned(width), unsigned(height), z_near, z_far, scene_size));
-#else
-            (void)commands;
-            (void)cam;
-            (void)width;
-            (void)height;
-#endif
-        }
-
-#ifndef EASY3D_HAS_VULKAN
-        // OpenGL's legacy AO/EDL wrappers render the scene into their own FBO and
-        // overwrite the whole framebuffer in end(). Any overlay submitted with the
-        // scene would be lost, so the viewer defers overlays to post_draw() instead.
-        bool legacy_compositing_effect_active(const Camera &cam) {
-            float radius_ratio, bias, intensity;
-            mat4 projection;
-            if (AmbientOcclusion::frame_params(&cam, radius_ratio, bias, intensity, projection))
-                return true;
-            float z_near, z_far, scene_size;
-            return EyeDomeLighting::frame_params(&cam, z_near, z_far, scene_size);
-        }
-#endif
     }
 
     void Viewer::validate_render_settings_for_presentation() const {
@@ -414,27 +370,56 @@ namespace easy3d {
         }
     }
 
+    RenderSettings Viewer::presentation_render_settings() const {
+        RenderSettings result = render_settings();
+        const auto capabilities = device().capabilities();
+        if (result.shadow.enabled && !capabilities.shadow) {
+            LOG_N_TIMES(1, WARNING) << "device does not support shadows; ignoring RenderSettings shadow";
+            result.shadow.enabled = false;
+        }
+        if (result.ambient_occlusion.enabled && !capabilities.ambient_occlusion) {
+            LOG_N_TIMES(1, WARNING) << "device does not support ambient occlusion; ignoring RenderSettings ambient occlusion";
+            result.ambient_occlusion.enabled = false;
+        }
+        if (result.eye_dome_lighting && !capabilities.eye_dome_lighting) {
+            LOG_N_TIMES(1, WARNING) << "device does not support eye-dome lighting; ignoring RenderSettings eye_dome_lighting";
+            result.eye_dome_lighting = false;
+        }
+        if (result.transparency.enabled) {
+            const auto &supported = capabilities.transparency_methods;
+            const auto requested = result.transparency.method;
+            if (std::find(supported.begin(), supported.end(), requested) == supported.end()) {
+                graphics::TransparencyMethod fallback = graphics::TransparencyMethod::sorted;
+                bool found = false;
+                for (auto candidate : {graphics::TransparencyMethod::sorted, graphics::TransparencyMethod::average,
+                                       graphics::TransparencyMethod::peeling,
+                                       graphics::TransparencyMethod::linked_lists}) {
+                    if (std::find(supported.begin(), supported.end(), candidate) != supported.end()) {
+                        fallback = candidate;
+                        found = true;
+                        break;
+                    }
+                }
+                LOG_N_TIMES(1, WARNING) << "device does not support the requested transparency method; "
+                                        << (found ? "using a supported method" : "using sorted transparency");
+                result.transparency.method = fallback;
+            }
+        }
+        return result;
+    }
+
 #ifndef EASY3D_HAS_VULKAN
-    // 2.8 keeps Viewer's public layout unchanged; this scratch state is owned by
-    // the implementation and erased by cleanup/destruction.
+    // Portable scratch state owned by the implementation and erased by cleanup.
     struct ViewerOpenGLState {
         bool snapshot_active = false;
         int snapshot_width = 0, snapshot_height = 0;
         unsigned snapshot_samples = 1;
         vec4 snapshot_background = vec4(0);
+        graphics::FrameImage snapshot_image;
         vec2 pivot_pixel = vec2(0);
         std::chrono::steady_clock::time_point pivot_expires;
         std::vector<graphics::DrawCommand> corner_axes_commands;
         RenderSettings render_settings;
-        // Native effect objects remain for exact fallbacks; their framebuffers are
-        // context resources, so the cache is released before the context is destroyed.
-        std::unique_ptr<Shadow> settings_shadow;
-        const Camera *settings_shadow_camera = nullptr;
-        std::unique_ptr<AmbientOcclusion> settings_ao;
-        std::unique_ptr<EyeDomeLighting> settings_edl;
-        std::unique_ptr<AverageColorBlending> settings_average;
-        std::unique_ptr<DualDepthPeeling> settings_peeling;
-        std::unique_ptr<PerPixelLinkedListsOIT> settings_linked;
     };
     std::unordered_map<const Viewer *, ViewerOpenGLState> &opengl_viewer_states() {
         static std::unordered_map<const Viewer *, ViewerOpenGLState> states;
@@ -442,15 +427,6 @@ namespace easy3d {
     }
     ViewerOpenGLState &opengl_viewer_state(const Viewer *viewer) {
         return opengl_viewer_states()[viewer];
-    }
-    void clear_opengl_effect_cache(ViewerOpenGLState &state) {
-        state.settings_shadow.reset();
-        state.settings_shadow_camera = nullptr;
-        state.settings_ao.reset();
-        state.settings_edl.reset();
-        state.settings_average.reset();
-        state.settings_peeling.reset();
-        state.settings_linked.reset();
     }
     void configure_opengl_snapshot(const Viewer *viewer, int width, int height,
                                    unsigned samples, const vec4 &background) {
@@ -460,9 +436,15 @@ namespace easy3d {
         state.snapshot_height = height;
         state.snapshot_samples = samples;
         state.snapshot_background = background;
+        state.snapshot_image = graphics::FrameImage();
+    }
+    const graphics::FrameImage &opengl_snapshot_image(const Viewer *viewer) {
+        return opengl_viewer_state(viewer).snapshot_image;
     }
     void finish_opengl_snapshot(const Viewer *viewer) {
-        opengl_viewer_state(viewer).snapshot_active = false;
+        auto &state = opengl_viewer_state(viewer);
+        state.snapshot_active = false;
+        state.snapshot_image = graphics::FrameImage();
     }
 #endif
 
@@ -556,11 +538,10 @@ namespace easy3d {
         RenderSettings render_settings;
         std::vector<vec4> clipping_planes;
         mutable std::vector<vec4> shared_clipping_planes;
-        mutable vulkan::ClippingPlaneRenderer clipping_plane_renderer;
         graphics::DrawableRenderer drawable_renderer;
 
         // While active, draw() renders the file-snapshot frame into an offscreen
-        // image instead of presenting it; snapshot_frame() owns the state.
+        // image instead of presenting it; render_snapshot_frame() owns the state.
         struct SnapshotFrame {
             bool active = false;
             int width = 0, height = 0;
@@ -571,41 +552,38 @@ namespace easy3d {
 
         void frame_size(int &width, int &height) const {
             if (snapshot.active) {
-                width = snapshot.width;
-                height = snapshot.height;
+                // snapshot.width/height describe the full output image for overlay
+                // mapping; a tiled frame rasterizes only the selected rectangle.
+                width = owner.overlay_tile_.z > 0 ? owner.overlay_tile_.z : snapshot.width;
+                height = owner.overlay_tile_.w > 0 ? owner.overlay_tile_.w : snapshot.height;
             } else
                 owner.framebuffer_size(width, height);
         }
 
-        void report_dropped_fragments(graphics::TransparencyMethod method) const {
-            if (method == graphics::TransparencyMethod::linked_lists && device && device->oit_dropped_fragments() > 0)
-                LOG_N_TIMES(1, WARNING) << "per-pixel linked lists dropped "
-                                        << device->oit_dropped_fragments()
-                                        << " transparent fragments; increase RenderSettings::transparency.layers";
-        }
-
-        bool submit(std::vector<graphics::DrawCommand> commands,
-                    graphics::TransparencyMethod method = graphics::TransparencyMethod::sorted,
-                    unsigned peel_layers = 0) {
+        bool submit(std::vector<graphics::DrawCommand> commands, const RenderSettings &settings) {
             int width = 0, height = 0;
             frame_size(width, height);
             if (width <= 0 || height <= 0)
                 return false;
+            graphics::RenderOptions options;
+            options.background = snapshot.active ? snapshot.background : owner.background_color();
+            options.samples = snapshot.active ? snapshot.samples : unsigned(owner.samples());
+            options.transparency = settings.transparency.enabled ? settings.transparency.method
+                                                                 : graphics::TransparencyMethod::sorted;
+            options.peel_layers = settings.transparency.enabled ? settings.transparency.layers : 4u;
+            options.readback = graphics::FrameReadback::color;
             if (!snapshot.active) {
-                const bool presented = device->present(unsigned(width), unsigned(height), commands, owner.background_color(),
-                                                       unsigned(owner.samples()), method, peel_layers);
-                report_dropped_fragments(method);
+                auto *presenter = dynamic_cast<graphics::detail::PresentationDevice *>(device.get());
+                if (!presenter)
+                    throw std::logic_error("Vulkan viewer device does not support window presentation");
+                const bool presented =
+                    presenter->present(unsigned(width), unsigned(height), commands, options);
+                report_dropped_fragments(*device, options.transparency);
                 return presented;
             }
             // File snapshots keep only the color image, so skip the depth/ID readback.
-            graphics::RenderOptions options;
-            options.background = snapshot.background;
-            options.samples = snapshot.samples;
-            options.transparency = method;
-            options.peel_layers = peel_layers;
-            options.readback = graphics::FrameReadback::color;
             snapshot.image = device->render(unsigned(width), unsigned(height), commands, options);
-            report_dropped_fragments(method);
+            report_dropped_fragments(*device, options.transparency);
             return true;
         }
 
@@ -657,14 +635,6 @@ namespace easy3d {
             return device->render(uint32_t(width), uint32_t(height), std::move(commands), options);
         }
     };
-
-    void Viewer::append_settings_effects(std::vector<graphics::DrawCommand> &commands,
-                                         const Camera &camera, int width, int height) const {
-        if (commands.empty())
-            return;
-        validate_render_settings(impl_->render_settings);
-        build_settings_effects(commands, camera, width, height, impl_->render_settings);
-    }
 
     namespace {
         const char *const default_manual =
@@ -920,6 +890,72 @@ namespace easy3d {
         backend_set_render_settings(settings);
     }
 
+    void Viewer::append_settings_effects(std::vector<graphics::DrawCommand> &commands,
+                                         const Camera &camera, int width, int height) const {
+        if (commands.empty())
+            return;
+        const RenderSettings settings = presentation_render_settings();
+        build_settings_effects(commands, camera, width, height, settings);
+    }
+
+    graphics::FrameImage Viewer::render_snapshot_frame(int width,
+                                                       int height,
+                                                       const mat4 &projection,
+                                                       const vec4 &background,
+                                                       unsigned samples) const {
+        if (width <= 0 || height <= 0)
+            throw std::invalid_argument("snapshot dimensions must be positive");
+        Camera *cam = const_cast<Camera *>(camera());
+        const mat4 original_projection = cam->projection_matrix();
+        // A snapshot must not schedule repaints while it temporarily changes the
+        // camera. Suppressing Viewer::update() keeps other signal listeners intact.
+        struct UpdateGuard {
+            const Viewer *viewer;
+            bool old;
+            explicit UpdateGuard(const Viewer *v)
+                : viewer(v), old(v->snapshot_update_suppressed_) {
+                viewer->snapshot_update_suppressed_ = true;
+            }
+            ~UpdateGuard() { viewer->snapshot_update_suppressed_ = old; }
+        } guard(this);
+        try {
+#ifdef EASY3D_HAS_VULKAN
+            auto &frame = impl_->snapshot;
+            frame.width = width;
+            frame.height = height;
+            frame.samples = samples;
+            frame.background = background;
+            frame.image = graphics::FrameImage();
+            frame.active = true;
+#else
+            configure_opengl_snapshot(this, width, height, samples, background);
+#endif
+            cam->set_projection_matrix(projection);
+            draw();
+#ifdef EASY3D_HAS_VULKAN
+            auto result = std::move(frame.image);
+            frame.active = false;
+#else
+            graphics::FrameImage result = opengl_snapshot_image(this);
+            finish_opengl_snapshot(this);
+#endif
+            cam->set_projection_matrix(original_projection);
+            const size_t expected_w = overlay_tile_.z > 0 ? size_t(overlay_tile_.z) : size_t(width);
+            const size_t expected_h = overlay_tile_.w > 0 ? size_t(overlay_tile_.w) : size_t(height);
+            if (result.rgba.size() != expected_w * expected_h * 4)
+                throw std::runtime_error("the captured frame does not match the requested size");
+            return result;
+        } catch (...) {
+#ifdef EASY3D_HAS_VULKAN
+            impl_->snapshot.active = false;
+#else
+            finish_opengl_snapshot(this);
+#endif
+            cam->set_projection_matrix(original_projection);
+            throw;
+        }
+    }
+
     unsigned Viewer::validation_errors() const {
 #ifdef EASY3D_HAS_VULKAN
         return device().validation_errors();
@@ -976,6 +1012,8 @@ namespace easy3d {
     }
 
     void Viewer::update() const {
+        if (snapshot_update_suppressed_)
+            return;
         glfwPostEmptyEvent();
     }
 
@@ -1163,10 +1201,6 @@ namespace easy3d {
 #ifdef EASY3D_HAS_VULKAN
         update_interaction_overlays();
 #endif
-        // A capture may run in pre_draw(); start a fresh presentation scope for the
-        // live frame after it. Overrides of draw() inherit a clean state even when
-        // they replace Viewer::draw() (Mapple's legacy transparency path, for example).
-        reset_overlay_presentation();
         draw();
         update_frame_rate();
         post_draw();
@@ -1176,59 +1210,6 @@ namespace easy3d {
         if (callback_error_)
             std::rethrow_exception(callback_error_);
         return true;
-    }
-
-    void Viewer::reset_overlay_presentation() const {
-#ifndef EASY3D_HAS_VULKAN
-        auto &resources = graphics_resources();
-        resources.overlays_presented = false;
-        resources.overlays_deferred = false;
-#endif
-    }
-
-    void Viewer::mark_overlays_presented() const {
-#ifndef EASY3D_HAS_VULKAN
-        graphics_resources().overlays_presented = true;
-#endif
-    }
-
-    bool Viewer::draw_deferred_overlays(bool include_hud) const {
-#ifndef EASY3D_HAS_VULKAN
-        auto &resources = graphics_resources();
-        if (!resources.overlays_deferred)
-            return false;
-        resources.overlays_deferred = false;
-        const bool foreground = resources.overlays_foreground;
-        if (!foreground)
-            draw_overlays(false);
-        if (include_hud) {
-            auto commands = overlay_commands(true, false);
-            if (!commands.empty()) {
-                if (!hud_overlay_renderer_)
-                    hud_overlay_renderer_.reset(new opengl::OverlayRenderer);
-                hud_overlay_renderer_->set(std::move(commands), true);
-                opengl::QueryState state;
-                state.prepare(framebuffer_width(), framebuffer_height());
-                hud_overlay_renderer_->draw(true, framebuffer_width(), framebuffer_height(), overlay_tile_, {});
-            } else if (hud_overlay_renderer_) {
-                hud_overlay_renderer_->set({}, true);
-            }
-        }
-        if (foreground)
-            draw_overlays(true);
-        return true;
-#else
-        (void)include_hud;
-        return false;
-#endif
-    }
-
-    bool Viewer::overlays_presented() const {
-#ifndef EASY3D_HAS_VULKAN
-        return graphics_resources().overlays_presented;
-#else
-        return false;
-#endif
     }
 
     int Viewer::run(bool see_all) {
@@ -1300,16 +1281,6 @@ namespace easy3d {
         return model.get();
     }
 
-    Model *Viewer::add_model(Model *model, bool create, bool fit_scene) {
-        if (!model)
-            return nullptr;
-        // Do not manufacture a second shared_ptr control block for an owned model.
-        for (const auto &current : models_)
-            if (current.get() == model)
-                return model;
-        return add_model(std::shared_ptr<Model>(model), create, fit_scene);
-    }
-
     Model *Viewer::add_model(const std::string &file_path, bool create_drawables, bool fit_scene) {
 #ifndef EASY3D_HAS_VULKAN
         glfwMakeContextCurrent(window_);
@@ -1379,10 +1350,6 @@ namespace easy3d {
         return drawable.get();
     }
 
-    Drawable *Viewer::add_drawable(Drawable *drawable) {
-        return add_drawable(std::shared_ptr<Drawable>(drawable));
-    }
-
     bool Viewer::delete_drawable(Drawable *drawable) {
 #ifndef EASY3D_HAS_VULKAN
         glfwMakeContextCurrent(window_);
@@ -1420,13 +1387,9 @@ namespace easy3d {
             update_interaction_overlays();
         }
 #else
-        if (overlay_renderer_)
-            overlay_renderer_->set({}, false);
         auto &resources = graphics_resources();
         resources.overlays.clear();
         resources.overlays_foreground = false;
-        resources.overlays_presented = false;
-        resources.overlays_deferred = false;
 #endif
     }
 
@@ -1910,12 +1873,7 @@ namespace easy3d {
         } else if (modifiers == 0 && key == KEY_A) {
             show_corner_axes_ = !show_corner_axes_;
         } else if (modifiers == 0 && key == KEY_R) {
-#ifdef EASY3D_HAS_VULKAN
-            LOG(WARNING) << "This viewer shortcut is not yet available in the Vulkan backend";
-#else
-            // Reload the shader(s) - useful for writing/debugging shader code.
-            ShaderManager::reload();
-#endif
+            LOG(WARNING) << "shader reloading is not available with the portable render device";
         } else
             input_.key = key;
         return false;
@@ -1925,7 +1883,7 @@ namespace easy3d {
 
 namespace easy3d {
     std::vector<graphics::DrawCommand> Viewer::draw_commands(
-        const Camera &cam, int width, int, std::vector<DrawSource> *sources, bool include_hidden_models) const {
+        const Camera &cam, int width, int height, std::vector<DrawSource> *sources, bool include_hidden_models) const {
 #ifdef EASY3D_HAS_VULKAN
         impl_->drawable_renderer.prune();
 #else
@@ -2009,13 +1967,11 @@ namespace easy3d {
         }
         for (size_t i = 0; i < drawables_.size(); ++i)
             append(drawables_[i], uint32_t(models_.size() + i), nullptr, false);
-#ifdef EASY3D_HAS_VULKAN
-        const auto guide = impl_->clipping_plane_renderer.draw(*ClippingPlane::instance(), cam);
-        for (auto command : guide) {
-            command.object_id = UINT32_MAX;
-            commands.push_back(std::move(command));
-        }
-#endif
+        // The process-wide clipping-plane guide is a portable overlay command on
+        // both backends, so captures, queries, snapshots and live frames compose
+        // the same frame instead of taking a native drawing path.
+        const auto guide = clipping_guide_commands(cam, width, height);
+        commands.insert(commands.end(), guide.begin(), guide.end());
         return commands;
     }
 } // namespace easy3d
@@ -2025,21 +1981,34 @@ namespace easy3d {
     std::vector<graphics::DrawCommand> Viewer::frame_commands(
         const Camera &cam, int width, int height, std::vector<DrawSource> *sources, bool include_hud) const {
         auto commands = draw_commands(cam, width, height, sources);
-        // Recorded overlay viewports use the host framebuffer's pixels. Keep
-        // their NDC transforms and scale the clip rectangles for file output.
+        // Recorded overlay viewports use the host framebuffer's pixels. Map them to
+        // the full output image, then clip to the tile currently being rasterized.
         const int fw = framebuffer_width(), fh = framebuffer_height();
+        const int output_w = impl_->snapshot.active ? impl_->snapshot.width : width;
+        const int output_h = impl_->snapshot.active ? impl_->snapshot.height : height;
+        const bool tiled = overlay_tile_.z > 0 && overlay_tile_.w > 0;
+        const int tile_x = tiled ? overlay_tile_.x : 0;
+        const int tile_y = tiled ? overlay_tile_.y : 0;
+        const int tile_w = tiled ? overlay_tile_.z : output_w;
+        const int tile_h = tiled ? overlay_tile_.w : output_h;
         const auto append_overlays = [&](const std::vector<graphics::DrawCommand> &source) {
             for (auto command : source) {
                 auto &v = command.viewport;
-                if (v.z > 0 && v.w > 0 && fw > 0 && fh > 0 && (width != fw || height != fh)) {
-                    const int x = int(std::lround(double(v.x) * width / fw));
-                    const int y = int(std::lround(double(v.y) * height / fh));
-                    const int right = int(std::lround(double(v.x + v.z) * width / fw));
-                    const int bottom = int(std::lround(double(v.y + v.w) * height / fh));
-                    if (right <= x || bottom <= y)
-                        continue;
+                if (v == ivec4(0) || fw <= 0 || fh <= 0)
+                    v = ivec4(0, 0, output_w, output_h);
+                else {
+                    const int x = int(std::lround(double(v.x) * output_w / fw));
+                    const int y = int(std::lround(double(v.y) * output_h / fh));
+                    const int right = int(std::lround(double(v.x + v.z) * output_w / fw));
+                    const int bottom = int(std::lround(double(v.y + v.w) * output_h / fh));
                     v = ivec4(x, y, right - x, bottom - y);
                 }
+                const int left = std::max(0, v.x - tile_x), top = std::max(0, v.y - tile_y);
+                const int right = std::min(tile_w, v.x + v.z - tile_x);
+                const int bottom = std::min(tile_h, v.y + v.w - tile_y);
+                if (right <= left || bottom <= top)
+                    continue;
+                command.viewport = ivec4(left, top, right - left, bottom - top);
                 commands.push_back(std::move(command));
             }
         };
@@ -2070,10 +2039,6 @@ namespace easy3d {
         camera()->set_up_vector(vec3(0, 0, 1));
         camera()->set_view_direction(vec3(-1, 0, 0));
         camera()->show_entire_scene();
-        // Transparency effects only know the camera. Rendering and presentation stay
-        // in the viewer, as in Viewer::draw().
-        Transparency::set_frame_renderer(camera(), [this](const std::vector<TrianglesDrawable *> &surfaces, int method,
-                                                          int peels) { draw_transparency(surfaces, method, peels); });
     }
     void Viewer::release_device() {
         impl_->device.reset();
@@ -2144,13 +2109,8 @@ namespace easy3d {
         result.primitive = id.primitive;
         result.depth = sample.depth;
         result.position = pixel_to_world(px, py, result.depth);
-        const auto &faces = result.drawable->cpu_buffers().source_faces;
-        auto *mesh = dynamic_cast<SurfaceMesh *>(result.model.get());
-        if (mesh && id.primitive < faces.size()) {
-            const SurfaceMesh::Face f(faces[id.primitive]);
-            if (mesh->is_valid(f) && !mesh->is_deleted(f))
-                result.face_index = f.idx();
-        }
+        result.face_index = picked_face_index(dynamic_cast<SurfaceMesh *>(result.model.get()),
+                                              result.drawable.get(), id.primitive);
         return result;
     }
     bool Viewer::read_scene_depth(int x, int y, const Camera &snapshot, float &depth) const {
@@ -2162,6 +2122,12 @@ namespace easy3d {
     }
     const graphics::RenderDevice &Viewer::device() const {
         return *impl_->device;
+    }
+    graphics::detail::PresentationDevice &Viewer::query_presentation_device() const {
+        auto *device = dynamic_cast<graphics::detail::PresentationDevice *>(impl_->device.get());
+        if (!device)
+            throw std::logic_error("Vulkan viewer device does not support window presentation");
+        return *device;
     }
     std::vector<std::uint32_t> Viewer::select_points(const graphics::PointSelectionRequest &request) const {
         return impl_->device->select_points(request);
@@ -2187,75 +2153,16 @@ namespace easy3d {
     void Viewer::draw() const {
         int width = 0, height = 0;
         impl_->frame_size(width, height);
-        const auto &settings = render_settings();
-        Shadow *active_shadow = Shadow::active(camera());
-        const bool legacy_shadow = !settings.shadow.enabled && active_shadow;
-        std::vector<DrawSource> sources;
-        auto commands =
-            frame_commands(*camera(), width, height, legacy_shadow ? &sources : nullptr, !impl_->snapshot.active);
-        impl_->apply_settings_effects(commands, *camera(), width, height);
-        if (legacy_shadow)
-            append_legacy_shadow(commands, sources, *camera(), width, height, active_shadow);
-        if (!settings.ambient_occlusion.enabled)
-            append_legacy_ao(commands, *camera(), width, height);
-        if (!settings.eye_dome_lighting)
-            append_legacy_edl(commands, *camera(), width, height);
-        if (settings.transparency.enabled)
-            impl_->submit(std::move(commands), settings.transparency.method, settings.transparency.layers);
-        else
-            impl_->submit(std::move(commands));
-    }
-    void Viewer::draw_transparency(const std::vector<TrianglesDrawable *> &surfaces, int method, int peels) {
-        int width = 0, height = 0;
-        impl_->frame_size(width, height);
-        std::vector<DrawSource> sources;
-        auto commands = frame_commands(*camera(), width, height, &sources, !impl_->snapshot.active);
-        for (size_t i = 0; i < sources.size() && i < commands.size(); ++i) {
-            auto *triangles = dynamic_cast<TrianglesDrawable *>(sources[i].drawable.get());
-            if (!triangles || std::find(surfaces.begin(), surfaces.end(), triangles) == surfaces.end())
-                continue;
-            if (commands[i].geometry && commands[i].geometry->topology() == graphics::Topology::triangles) {
-                commands[i].transparent = true;
-                commands[i].color.w = triangles->opacity();
-            }
+        try {
+            validate_render_settings_for_presentation();
+        } catch (const std::exception &e) {
+            LOG_N_TIMES(1, WARNING) << "invalid render settings: " << e.what();
+            throw;
         }
-        const auto transparency = method == 1   ? graphics::TransparencyMethod::average
-                                  : method == 2 ? graphics::TransparencyMethod::peeling
-                                  : method == 3 ? graphics::TransparencyMethod::linked_lists
-                                                : graphics::TransparencyMethod::sorted;
-        impl_->submit(std::move(commands), transparency, peels > 0 ? unsigned(peels) : 0u);
-    }
-    bool Viewer::snapshot_frame(int width,
-                                int height,
-                                const mat4 &projection,
-                                const vec4 &background,
-                                unsigned samples,
-                                graphics::FrameImage &image) {
-        auto &frame = impl_->snapshot;
-        // Keep the camera's logical screen dimensions: only the projection changes
-        // for the output frustum. draw_commands() then scales plain point/line sizes
-        // by output/logical and impostors keep their relative size, as on OpenGL.
-        const mat4 source_projection = camera()->projection_matrix();
-        struct Restore {
-            Viewer &self;
-            mat4 projection;
-            ~Restore() {
-                self.impl_->snapshot.active = false;
-                self.camera()->set_projection_matrix(projection);
-            }
-        } restore{*this, source_projection};
-        frame.width = width;
-        frame.height = height;
-        frame.samples = samples;
-        frame.background = background;
-        frame.image = graphics::FrameImage();
-        frame.active = true;
-        camera()->set_projection_matrix(projection);
-        draw();
-        if (frame.image.rgba.size() != size_t(width) * size_t(height) * 4)
-            throw std::runtime_error("the captured frame does not match the requested size");
-        image = std::move(frame.image);
-        return true;
+        const RenderSettings settings = presentation_render_settings();
+        auto commands = frame_commands(*camera(), width, height, nullptr, !impl_->snapshot.active);
+        build_settings_effects(commands, *camera(), width, height, settings);
+        impl_->submit(std::move(commands), settings);
     }
     void Viewer::cleanup() {
         release_device();
@@ -2296,18 +2203,12 @@ namespace easy3d {
             camera()->set_up_vector(vec3(0, 0, 1));
             camera()->set_view_direction(vec3(-1, 0, 0));
             camera()->show_entire_scene();
-            // Transparency effects only know the camera, so route their frames back to
-            // this viewer for rendering and presentation.
-            Transparency::set_frame_renderer(camera(),
-                                             [this](const std::vector<TrianglesDrawable *> &surfaces, int method,
-                                                    int peels) { draw_transparency(surfaces, method, peels); });
             VLOG(1) << "Vulkan device: " << impl_->device->name() << ", driver: "
                     << impl_->device->driver_version() << ", Samples: " << window_host_->samples;
         } catch (...) {
             // A failed derived constructor destroys members before base classes.
             // Release the Vulkan surface before member-owned native-window cleanup.
             glfwSetWindowUserPointer(window_host_->handle, nullptr);
-            Transparency::set_frame_renderer(camera(), nullptr);
             release_device();
             throw;
         }
@@ -2317,7 +2218,6 @@ namespace easy3d {
         // while the member-owned GLFW window (and its Metal layer on macOS) still live.
         if (window_)
             glfwSetWindowUserPointer(window_, nullptr);
-        Transparency::set_frame_renderer(camera(), nullptr);
         release_device();
         LOG(INFO) << "viewer terminated. Bye!";
     }
@@ -2455,8 +2355,19 @@ namespace easy3d {
 } // namespace easy3d
 #else // OpenGL
 namespace easy3d {
+    namespace {
+        using QueryContext = detail::OpenGLContextScope;
+    }
+
     float Viewer::dpi_scaling() const {
         return dpi_scaling_;
+    }
+    void Viewer::set_samples(unsigned samples) {
+        if (!samples || samples > 64 || (samples & (samples - 1))) // (samples & (samples - 1)) is a bitwise trick to check whether samples is a power of two
+            throw std::invalid_argument("viewer sample count must be a power of two from 1 to 64");
+        // The GLFW window's sample count is fixed at creation; this updates the
+        // count used by subsequent offscreen captures and file snapshots.
+        samples_ = int(supported_sample_count(int(samples)));
     }
     Viewer::Viewer(const std::string &title,
                    const WindowOptions &window,
@@ -2792,17 +2703,9 @@ namespace easy3d {
         camera_.reset();
         opengl_viewer_state(this).corner_axes_commands.clear();
         text_layout_.reset();
-        hud_overlay_renderer_.reset();
-        overlay_renderer_.reset();
         graphics_resources_.reset();
 
         clear_scene();
-        clear_opengl_effect_cache(opengl_viewer_state(this));
-
-        if (runtime_->last_opengl_window()) {
-            ShaderManager::terminate();
-            TextureManager::terminate();
-        }
 
         const auto closing = window_;
         runtime_->detach_opengl_window(window_);
@@ -2879,9 +2782,14 @@ namespace easy3d {
             axes.object_id = UINT32_MAX;
             opengl_viewer_state(this).corner_axes_commands.push_back(std::move(axes));
         }
+        auto &state = opengl_viewer_state(this);
+        // Overlay commands are recorded in host framebuffer pixels and mapped to
+        // output/tile coordinates when the frame is composed.
+        int target_w, target_h;
+        framebuffer_size(target_w, target_h);
         const mat4 &projection = transform::ortho(-1, 1, -1, 1, -1, 1);
         const mat4 &view = camera_->orientation().inverse().matrix();
-        for (auto &axes : opengl_viewer_state(this).corner_axes_commands) {
+        for (auto &axes : state.corner_axes_commands) {
             axes.model_view_projection = projection * view;
             axes.model_view = view;
             axes.model = view;
@@ -2889,9 +2797,8 @@ namespace easy3d {
             axes.projection = projection;
             axes.eye = vec3(0);
             axes.light = vec3(setting::light_position);
-            const int size = std::max(1, std::min({static_cast<int>(100 * dpi_scaling()),
-                                                  framebuffer_width(), framebuffer_height()}));
-            axes.viewport = ivec4(0, framebuffer_height() - size, size, size);
+            const int size = std::max(1, std::min({static_cast<int>(100 * dpi_scaling()), target_w, target_h}));
+            axes.viewport = ivec4(0, target_h - size, size, size);
             axes.set_depth_range(vec2(0.0f, 0.01f));
             axes.overlay = true;
             axes.overlay_depth_test = false;
@@ -2907,21 +2814,21 @@ namespace easy3d {
     std::vector<graphics::DrawCommand> Viewer::overlay_commands(bool include_hud, bool include_app) const {
         std::vector<graphics::DrawCommand> result;
         auto &state = opengl_viewer_state(this);
-        GLint viewport[4] = {0, 0, 0, 0};
-        glGetIntegerv(GL_VIEWPORT, viewport);
         const int source_w = framebuffer_width(), source_h = framebuffer_height();
+        const int output_w = state.snapshot_active ? state.snapshot_width : source_w;
+        const int output_h = state.snapshot_active ? state.snapshot_height : source_h;
         const bool tiled = overlay_tile_.z > 0 && overlay_tile_.w > 0;
-        const int output_w = tiled ? overlay_tile_.z : viewport[2];
-        const int output_h = tiled ? overlay_tile_.w : viewport[3];
+        const int tile_w = tiled ? overlay_tile_.z : output_w;
+        const int tile_h = tiled ? overlay_tile_.w : output_h;
         const int tile_x = tiled ? overlay_tile_.x : 0;
         const int tile_y = tiled ? overlay_tile_.y : 0;
 
         const auto append = [&](const std::vector<graphics::DrawCommand> &source) {
             for (auto command : source) {
                 ivec4 v = command.viewport;
-                if (v == ivec4(0))
+                if (v == ivec4(0) || source_w <= 0 || source_h <= 0)
                     v = ivec4(0, 0, output_w, output_h);
-                else if (source_w > 0 && source_h > 0) {
+                else {
                     const int x = int(std::lround(double(v.x) * output_w / source_w));
                     const int y = int(std::lround(double(v.y) * output_h / source_h));
                     const int right = int(std::lround(double(v.x + v.z) * output_w / source_w));
@@ -2929,8 +2836,8 @@ namespace easy3d {
                     v = ivec4(x, y, right - x, bottom - y);
                 }
                 const int left = std::max(0, v.x - tile_x), top = std::max(0, v.y - tile_y);
-                const int right = std::min(viewport[2], v.x + v.z - tile_x);
-                const int bottom = std::min(viewport[3], v.y + v.w - tile_y);
+                const int right = std::min(tile_w, v.x + v.z - tile_x);
+                const int bottom = std::min(tile_h, v.y + v.w - tile_y);
                 if (right <= left || bottom <= top)
                     continue;
                 command.viewport = ivec4(left, top, right - left, bottom - top);
@@ -2980,427 +2887,64 @@ namespace easy3d {
         return result;
     }
 
-    void Viewer::post_draw() {
-        if (overlays_presented())
-            return;
-        // A legacy AO/EDL composite owns the final framebuffer. Its overlays were
-        // deliberately kept out of the scene submission and are drawn here instead.
-        if (draw_deferred_overlays(true))
-            return;
-        auto commands = overlay_commands(true, false);
+    void Viewer::post_draw() {}
 
-        if (!commands.empty()) {
-            if (!hud_overlay_renderer_)
-                hud_overlay_renderer_.reset(new opengl::OverlayRenderer);
-            hud_overlay_renderer_->set(std::move(commands), true);
-            opengl::QueryState state;
-            state.prepare(framebuffer_width(), framebuffer_height());
-            hud_overlay_renderer_->draw(true, framebuffer_width(), framebuffer_height(), overlay_tile_, {});
-        } else if (hud_overlay_renderer_) {
-            hud_overlay_renderer_->set({}, true);
+    void Viewer::submit(const std::vector<graphics::DrawCommand> &commands,
+                        const RenderSettings &settings) const {
+        auto &state = opengl_viewer_state(this);
+        const bool tiled = state.snapshot_active && overlay_tile_.z > 0 && overlay_tile_.w > 0;
+        const int width = state.snapshot_active ? (tiled ? overlay_tile_.z : state.snapshot_width) : framebuffer_width();
+        const int height = state.snapshot_active ? (tiled ? overlay_tile_.w : state.snapshot_height) : framebuffer_height();
+        if (width <= 0 || height <= 0)
+            throw std::runtime_error("cannot submit a frame with an empty render target");
+
+        graphics::RenderOptions options;
+        options.background = state.snapshot_active ? state.snapshot_background : background_color();
+        options.samples = state.snapshot_active ? state.snapshot_samples : unsigned(samples());
+        options.transparency = settings.transparency.enabled ? settings.transparency.method
+                                                             : graphics::TransparencyMethod::sorted;
+        options.peel_layers = settings.transparency.enabled ? settings.transparency.layers : 4u;
+        options.readback = graphics::FrameReadback::color;
+
+        if (state.snapshot_active) {
+            // File snapshots are offscreen frames: the render device owns the target
+            // and the color readback. draw() still runs the virtual scene hook.
+            state.snapshot_image = query_device().render(uint32_t(width), uint32_t(height), commands, options);
+            if (state.snapshot_image.rgba.size() != size_t(width) * size_t(height) * 4)
+                throw std::runtime_error("snapshot frame did not match the requested size");
+        } else {
+            // Windowed frames never read back: the private presenter queues the same
+            // command stream on the configured surface.
+            query_presentation_device().present(uint32_t(width), uint32_t(height), commands, options);
         }
-        draw_overlays(true);
+        report_dropped_fragments(query_device(), options.transparency);
     }
-    namespace {
-        bool opengl_linked_lists_available() {
-            GLint major = 0, minor = 0;
-            glGetIntegerv(GL_MAJOR_VERSION, &major);
-            glGetIntegerv(GL_MINOR_VERSION, &minor);
-            return major > 4 || (major == 4 && minor >= 3);
-        }
-
-        bool opengl_float_blending_available() {
-            GLint major = 0, minor = 0;
-            glGetIntegerv(GL_MAJOR_VERSION, &major);
-            glGetIntegerv(GL_MINOR_VERSION, &minor);
-            return major > 4 || (major == 4 && minor >= 4) ||
-                   glewIsSupported("GL_ARB_color_buffer_float") ||
-                   glewIsSupported("GL_EXT_color_buffer_float") ||
-                   glewIsSupported("GL_EXT_float_blend");
-        }
-
-        Shadow *prepare_settings_shadow(ViewerOpenGLState &state, Camera *camera, const ShadowSettings &settings) {
-            const bool soft = settings.softness > 0.0f;
-            auto *current = dynamic_cast<SoftShadow *>(state.settings_shadow.get());
-            if (!state.settings_shadow || state.settings_shadow_camera != camera ||
-                (soft ? current == nullptr : current != nullptr)) {
-                if (soft)
-                    state.settings_shadow.reset(new SoftShadow(camera));
-                else
-                    state.settings_shadow.reset(new Shadow(camera));
-                state.settings_shadow_camera = camera;
-            }
-            state.settings_shadow->set_shadow_map_size(int(settings.map_size));
-            state.settings_shadow->set_light_distance(settings.light_distance);
-            state.settings_shadow->set_darkness(settings.darkness);
-            state.settings_shadow->set_virtual_background(settings.virtual_background);
-            state.settings_shadow->set_virtual_background_color(settings.virtual_background_color);
-            if (soft)
-                static_cast<SoftShadow *>(state.settings_shadow.get())->set_softness(settings.softness);
-            return state.settings_shadow.get();
-        }
-
-        Transparency *prepare_settings_transparency(ViewerOpenGLState &state, Camera *camera,
-                                                    graphics::TransparencyMethod method, unsigned layers) {
-            switch (method) {
-                case graphics::TransparencyMethod::average:
-                    if (!state.settings_average)
-                        state.settings_average.reset(new AverageColorBlending(camera));
-                    return state.settings_average.get();
-                case graphics::TransparencyMethod::peeling:
-                    if (!state.settings_peeling)
-                        state.settings_peeling.reset(new DualDepthPeeling(camera));
-                    state.settings_peeling->set_max_peels(int(layers));
-                    return state.settings_peeling.get();
-                case graphics::TransparencyMethod::linked_lists:
-                    if (!state.settings_linked)
-                        state.settings_linked.reset(new PerPixelLinkedListsOIT(camera));
-                    state.settings_linked->set_max_fragments_per_pixel(int(layers));
-                    return state.settings_linked.get();
-                case graphics::TransparencyMethod::sorted:
-                    break;
-            }
-            return nullptr;
-        }
-    } // namespace
 
     void Viewer::draw() const {
         auto &state = opengl_viewer_state(this);
-        const RenderSettings &settings = state.render_settings;
-        // A legacy AO/EDL wrapper owns the framebuffer until its end() composite.
-        // Overlays submitted with the scene would be overwritten, so defer them to
-        // post_draw(). The frame driver already reset the presentation state.
-        const bool defer_overlays = legacy_compositing_effect_active(*camera());
-        graphics_resources().overlays_deferred = defer_overlays;
+        const bool tiled = state.snapshot_active && overlay_tile_.z > 0 && overlay_tile_.w > 0;
+        const int width = state.snapshot_active ? (tiled ? overlay_tile_.z : state.snapshot_width) : framebuffer_width();
+        const int height = state.snapshot_active ? (tiled ? overlay_tile_.w : state.snapshot_height) : framebuffer_height();
+
         // Settings values are checked before any fallback choice. Backend support
         // and fallback policy belong to RenderDevice; setters already validate, and
         // repeating it here keeps direct state edits honest too.
         try {
-            validate_render_settings(settings);
+            validate_render_settings_for_presentation();
         } catch (const std::exception &e) {
             LOG_N_TIMES(1, WARNING) << "invalid render settings: " << e.what();
             throw;
         }
 
-        Shadow *active_shadow = Shadow::active(camera());
-        if (settings.shadow.enabled && active_shadow && active_shadow != state.settings_shadow.get())
-            LOG_N_TIMES(1, WARNING) << "RenderSettings shadow takes precedence over the legacy active shadow";
-        GLint viewport[4] = {0, 0, 0, 0};
-        glGetIntegerv(GL_VIEWPORT, viewport);
-        const int width = viewport[2], height = viewport[3];
-        const bool effects_enabled = settings.shadow.enabled || settings.ambient_occlusion.enabled ||
-                                     settings.eye_dome_lighting;
-        const bool transparency_enabled = settings.transparency.enabled;
-        // An application-owned active legacy shadow requires the exact native
-        // fallback: Shadow::begin()/end() only bracket the pass, and the composite
-        // is produced by Shadow::draw().
-        const bool legacy_shadow = !settings.shadow.enabled && active_shadow;
+        const RenderSettings settings = presentation_render_settings();
+        auto commands = draw_commands(*camera(), width, height);
+        build_settings_effects(commands, *camera(), width, height, settings);
 
-        // Only visible content that cannot be encoded as DrawCommand uses the exact
-        // native pass. Invisible drawables do not contribute to command assembly.
-        // The device owns every settings effect and every transparency method.
-        bool portable = width > 0 && height > 0 && !legacy_shadow;
-        const auto supported = [&](const std::shared_ptr<Drawable> &d) {
-            if (!d || !d->is_visible())
-                return true;
-            if (d->is_ao_enabled() && d->has_ao_texture()) {
-                LOG_N_TIMES(1, WARNING) << "native drawable fallback: AO on '" << d->name() << "'";
-                return false;
-            }
-            const Drawable &drawable = *d;
-            const bool result = typeid(drawable) == typeid(TrianglesDrawable) ||
-                                typeid(drawable) == typeid(LinesDrawable) ||
-                                typeid(drawable) == typeid(PointsDrawable) ||
-                                typeid(drawable) == typeid(LinesDrawable2D);
-            if (!result)
-                LOG_N_TIMES(1, WARNING) << "native drawable fallback: custom type '" << d->name() << "' ("
-                                        << typeid(drawable).name() << ")";
-            return result;
-        };
-        for (const auto &m : models_) {
-            if (!m->renderer() || !m->renderer()->is_visible())
-                continue;
-            for (const auto &d : m->renderer()->triangles_drawables())
-                portable = portable && supported(d);
-            for (const auto &d : m->renderer()->lines_drawables())
-                portable = portable && supported(d);
-            for (const auto &d : m->renderer()->points_drawables())
-                portable = portable && supported(d);
-        }
-        for (const auto &d : drawables_)
-            portable = portable && supported(d);
-
-        const auto warn_native_clipping = [&]() {
-            if (!settings.clipping_planes.empty() && !ClippingPlane::instance()->is_enabled()) {
-                LOG_N_TIMES(1, WARNING) << "OpenGL native rendering applies the process-wide clipping plane only; "
-                                           "RenderSettings::clipping_planes are ignored";
-            }
-        };
-        const auto submit = [&](std::vector<graphics::DrawCommand> commands,
-                                graphics::TransparencyMethod method, unsigned layers) {
-            query_device().present(uint32_t(width), uint32_t(height), commands,
-                                   state.snapshot_active ? state.snapshot_background : background_color(),
-                                   state.snapshot_active ? state.snapshot_samples : unsigned(samples()),
-                                   method, layers);
-            if (method == graphics::TransparencyMethod::linked_lists &&
-                query_device().oit_dropped_fragments() > 0)
-                LOG_N_TIMES(1, WARNING) << "per-pixel linked lists dropped "
-                                        << query_device().oit_dropped_fragments()
-                                        << " transparent fragments; increase RenderSettings::transparency.layers";
-        };
-
-        const auto visible_triangles = [&]() {
-            std::vector<TrianglesDrawable *> surfaces;
-            for (const auto &model : models_) {
-                if (!model->renderer()->is_visible())
-                    continue;
-                for (const auto &d : model->renderer()->triangles_drawables())
-                    if (d->is_visible())
-                        surfaces.push_back(d.get());
-            }
-            for (const auto &d : drawables_) {
-                if (!d->is_visible())
-                    continue;
-                if (auto *triangles = dynamic_cast<TrianglesDrawable *>(d.get()))
-                    surfaces.push_back(triangles);
-            }
-            return surfaces;
-        };
-        const auto native_scene = [&](bool skip_all_triangles, Shadow *skip_shadow) {
-            const auto shadow_surface = [&](TrianglesDrawable *d) {
-                if (!skip_shadow)
-                    return false;
-                const auto &surfaces = skip_shadow->surfaces();
-                return std::find(surfaces.begin(), surfaces.end(), d) != surfaces.end();
-            };
-            for (const auto m : models_) {
-                if (!m->renderer()->is_visible())
-                    continue;
-                std::size_t count = 0;
-                for (auto d : m->renderer()->lines_drawables()) {
-                    if (d->is_visible()) {
-                        d->draw(camera());
-                        easy3d_debug_log_gl_error
-                        ++count;
-                    }
-                }
-                for (auto d : m->renderer()->points_drawables()) {
-                    if (d->is_visible())
-                        d->draw(camera());
-                    easy3d_debug_log_gl_error
-                }
-                if (count > 0) {
-                    glEnable(GL_POLYGON_OFFSET_FILL);
-                    glPolygonOffset(0.5f, -0.0001f);
-                }
-                for (auto d : m->renderer()->triangles_drawables()) {
-                    if (!d->is_visible() || skip_all_triangles || shadow_surface(d.get()))
-                        continue;
-                    d->draw(camera());
-                    easy3d_debug_log_gl_error
-                }
-                if (count > 0)
-                    glDisable(GL_POLYGON_OFFSET_FILL);
-            }
-            for (auto d : drawables_) {
-                if (!d->is_visible())
-                    continue;
-                if (skip_all_triangles && dynamic_cast<TrianglesDrawable *>(d.get()))
-                    continue;
-                d->draw(camera());
-            }
-        };
-
-        if (portable) {
-            std::vector<graphics::DrawCommand> commands;
-            try {
-                commands = draw_commands(*camera(), width, height);
-                build_settings_effects(commands, *camera(), width, height, settings);
-                if (!settings.ambient_occlusion.enabled)
-                    append_legacy_ao(commands, *camera(), width, height);
-                if (!settings.eye_dome_lighting)
-                    append_legacy_edl(commands, *camera(), width, height);
-                // File snapshots retain application overlays but exclude the built-in
-                // HUD, matching the historical post_draw() behavior. Legacy AO/EDL
-                // composites overwrite the target, so their overlays are deferred.
-                if (!defer_overlays) {
-                    const auto overlays = overlay_commands(!state.snapshot_active, true);
-                    commands.insert(commands.end(), overlays.begin(), overlays.end());
-                }
-            } catch (const std::exception &e) {
-                LOG_N_TIMES(1, WARNING) << "native drawable fallback: command preparation failed: " << e.what();
-                portable = false;
-            }
-            // Presentation may already have updated the destination; never redraw natively after it starts.
-            if (portable) {
-                if (transparency_enabled)
-                    submit(std::move(commands), settings.transparency.method, settings.transparency.layers);
-                else
-                    submit(std::move(commands), graphics::TransparencyMethod::sorted, 4);
-                graphics_resources().drawable_renderer->prune();
-                if (!defer_overlays)
-                    mark_overlays_presented();
-            }
-        }
-
-        if (!portable) {
-            warn_native_clipping();
-            if (effects_enabled) {
-                if (transparency_enabled)
-                    LOG_N_TIMES(1, WARNING) << "OpenGL native effects cannot be composed with the RenderSettings "
-                                               "transparency pass; rendering the effects without transparency";
-                if (settings.ambient_occlusion.enabled && settings.eye_dome_lighting)
-                    LOG_N_TIMES(1, WARNING) << "OpenGL cannot compose ambient occlusion with eye-dome lighting; "
-                                               "eye-dome lighting takes precedence";
-
-                Shadow *effect_shadow = nullptr;
-                const std::vector<TrianglesDrawable *> *effect_surfaces = nullptr;
-                std::vector<TrianglesDrawable *> settings_surfaces;
-                if (settings.shadow.enabled) {
-                    if (active_shadow && active_shadow != state.settings_shadow.get())
-                        LOG_N_TIMES(1, WARNING) << "RenderSettings shadow takes precedence over the legacy active shadow";
-                    settings_surfaces = visible_triangles();
-                    effect_shadow = prepare_settings_shadow(state, const_cast<Camera *>(camera()), settings.shadow);
-                    effect_surfaces = &settings_surfaces;
-                } else if (active_shadow) {
-                    effect_shadow = active_shadow;
-                    effect_surfaces = &active_shadow->surfaces();
-                }
-
-                EyeDomeLighting *edl = nullptr;
-                AmbientOcclusion *ao = nullptr;
-                if (settings.eye_dome_lighting) {
-                    if (!state.settings_edl)
-                        state.settings_edl.reset(new EyeDomeLighting(const_cast<Camera *>(camera())));
-                    edl = state.settings_edl.get();
-                    edl->begin();
-                } else if (settings.ambient_occlusion.enabled) {
-                    if (!state.settings_ao)
-                        state.settings_ao.reset(new AmbientOcclusion(const_cast<Camera *>(camera())));
-                    ao = state.settings_ao.get();
-                    ao->set_radius_ratio(settings.ambient_occlusion.radius_ratio);
-                    ao->set_bias(settings.ambient_occlusion.bias);
-                    ao->set_intensity(settings.ambient_occlusion.intensity);
-                    ao->begin(models_);
-                }
-
-                native_scene(settings.shadow.enabled, settings.shadow.enabled ? nullptr : effect_shadow);
-                if (effect_shadow && !effect_surfaces->empty())
-                    effect_shadow->draw(*effect_surfaces);
-                if (edl)
-                    edl->end();
-                else if (ao)
-                    ao->end();
-            } else if (transparency_enabled) {
-                graphics::TransparencyMethod method = settings.transparency.method;
-                if (method == graphics::TransparencyMethod::linked_lists && !opengl_linked_lists_available()) {
-                    LOG_N_TIMES(1, WARNING) << "OpenGL per-pixel linked lists require OpenGL 4.3; "
-                                               "falling back to depth peeling";
-                    method = graphics::TransparencyMethod::peeling;
-                } else if (method == graphics::TransparencyMethod::average && !opengl_float_blending_available()) {
-                    LOG_N_TIMES(1, WARNING) << "OpenGL average-color blending requires floating-point color blending; "
-                                               "falling back to depth peeling";
-                    method = graphics::TransparencyMethod::peeling;
-                }
-                // Every native transparency method bypasses the legacy shadow because
-                // native_scene() excludes it, so diagnose that once regardless of method.
-                if (active_shadow)
-                    LOG_N_TIMES(1, WARNING) << "the legacy active shadow cannot be combined with RenderSettings "
-                                               "transparency; ignoring the legacy shadow";
-                if (method == graphics::TransparencyMethod::sorted) {
-                    LOG_N_TIMES(1, WARNING) << "sorted transparency fallback: depth peeling";
-                    method = graphics::TransparencyMethod::peeling;
-                }
-                const unsigned layers = std::min(settings.transparency.layers,
-                                                  unsigned(std::numeric_limits<int>::max()));
-                native_scene(true, nullptr);
-                if (auto *transparency = prepare_settings_transparency(
-                        state, const_cast<Camera *>(camera()), method, layers))
-                    transparency->draw(visible_triangles());
-            } else {
-                // Preserve the exact legacy frame: exclude the shadow caster surfaces
-                // from the ordinary scene, then let Shadow::draw() render its own
-                // shadow map and composite.
-                native_scene(false, active_shadow);
-                if (active_shadow)
-                    active_shadow->draw(active_shadow->surfaces());
-            }
-        }
-
-
-        // draw the clipping plane (not in postDraw so it can be effective when taking snapshots)
-        ClippingPlane::instance()->draw(camera());
-        easy3d_debug_log_gl_error
-        draw_overlays(false);
-    }
-    void Viewer::append_settings_effects(std::vector<graphics::DrawCommand> &commands,
-                                         const Camera &camera, int width, int height) const {
-        if (commands.empty())
-            return;
-        validate_render_settings(opengl_viewer_state(this).render_settings);
-        build_settings_effects(commands, camera, width, height, opengl_viewer_state(this).render_settings);
-    }
-
-    namespace {
-        using QueryContext = detail::OpenGLContextScope;
-        using opengl::QueryState;
-        void query_draw(const Drawable *drawable, const Camera &camera) {
-            if (!drawable || !drawable->is_visible() || dynamic_cast<const LinesDrawable2D *>(drawable))
-                return;
-            // Unsupported states use the exact native drawable implementation,
-            // including application overrides. Custom Viewer::draw() and frame
-            // hooks do not run in a scene query.
-            drawable->draw(&camera);
-        }
-    } // namespace
-
-    bool Viewer::supports_device_query(const Camera &camera, int width, int height, bool guides) const {
-        if (width <= 0 || height <= 0)
-            return false;
-        const auto supported = [&](const std::shared_ptr<Drawable> &drawable) {
-            if (!drawable || !drawable->is_visible())
-                return true;
-            if (dynamic_cast<LinesDrawable2D *>(drawable.get())) {
-                if (!guides)
-                    return true;
-                const auto *lines = static_cast<const LinesDrawable2D *>(drawable.get());
-                return lines->coloring_method() == State::UNIFORM_COLOR &&
-                       std::abs(lines->line_width() * float(width) / float(camera.screen_width()) - 1.0f) < 1e-6f;
-            }
-            if (drawable->coloring_method() != State::UNIFORM_COLOR &&
-                drawable->coloring_method() != State::COLOR_PROPERTY &&
-                drawable->coloring_method() != State::TEXTURED &&
-                drawable->coloring_method() != State::SCALAR_FIELD)
-                return false;
-            if (drawable->color().w != 1.0f ||
-                (drawable->is_ao_enabled() && drawable->has_ao_texture()))
-                return false;
-            const bool textured = drawable->coloring_method() == State::TEXTURED ||
-                                  drawable->coloring_method() == State::SCALAR_FIELD;
-            if (textured && (!drawable->texture() || !drawable->texture()->pixels()))
-                return false;
-            const Drawable &value = *drawable;
-            return typeid(value) == typeid(PointsDrawable) ||
-                   typeid(value) == typeid(LinesDrawable) ||
-                   typeid(value) == typeid(TrianglesDrawable);
-        };
-        for (const auto &model : models_) {
-            if (!model->renderer() || !model->renderer()->is_visible())
-                continue;
-            for (const auto &d : model->renderer()->triangles_drawables())
-                if (!supported(d))
-                    return false;
-            for (const auto &d : model->renderer()->lines_drawables())
-                if (!supported(d))
-                    return false;
-            for (const auto &d : model->renderer()->points_drawables())
-                if (!supported(d))
-                    return false;
-        }
-        for (const auto &d : drawables_)
-            if (!supported(d))
-                return false;
-        return true;
+        // File snapshots keep application annotations but exclude the built-in HUD.
+        // Both are ordinary commands now; no viewer-owned overlay pass remains.
+        const auto overlays = overlay_commands(!state.snapshot_active, true);
+        commands.insert(commands.end(), overlays.begin(), overlays.end());
+        submit(commands, settings);
     }
 
     void Viewer::prune_drawable_cache() const {
@@ -3416,43 +2960,15 @@ namespace easy3d {
         return *device;
     }
 
-    const graphics::RenderDevice &Viewer::device() const {
-        return query_device();
+    graphics::detail::PresentationDevice &Viewer::query_presentation_device() const {
+        auto *device = dynamic_cast<graphics::detail::PresentationDevice *>(&query_device());
+        if (!device)
+            throw std::logic_error("OpenGL viewer device does not support window presentation");
+        return *device;
     }
 
-    bool Viewer::device_query_commands(const Camera &camera,
-                                       int width,
-                                       int height,
-                                       bool guides,
-                                       std::vector<graphics::DrawCommand> &commands,
-                                       std::vector<DrawSource> *sources) const {
-        if (!supports_device_query(camera, width, height, guides))
-            return false;
-        if (const auto *multi_viewer = dynamic_cast<const MultiViewer *>(this))
-            commands = multi_viewer->draw_commands(camera, width, height, sources);
-        else
-            commands = draw_commands(camera, width, height, sources);
-        if (!guides) {
-            std::vector<DrawSource> visible_sources;
-            for (auto &command : commands) {
-                if (command.overlay) {
-                    if (sources)
-                        continue;
-                    command.object_id = UINT32_MAX;
-                } else if (sources) {
-                    const auto source_id = command.object_id;
-                    command.object_id = uint32_t(visible_sources.size());
-                    visible_sources.push_back(sources->at(source_id));
-                }
-            }
-            if (sources)
-                *sources = std::move(visible_sources);
-            commands.erase(std::remove_if(commands.begin(), commands.end(), [](const graphics::DrawCommand &command) {
-                return command.overlay;
-            }), commands.end());
-        }
-        graphics_resources().drawable_renderer->prune();
-        return true;
+    const graphics::RenderDevice &Viewer::device() const {
+        return query_device();
     }
 
     std::shared_ptr<const graphics::PointData> Viewer::point_resource(Drawable *drawable) const {
@@ -3480,50 +2996,12 @@ namespace easy3d {
         return query_device().select_points(request);
     }
     void Viewer::set_overlays(std::vector<graphics::DrawCommand> commands, bool foreground) {
-        QueryContext context(window_);
-        QueryState state;
-        state.prepare(framebuffer_width(), framebuffer_height());
         for (auto &command : commands)
             command.overlay = true;
         auto &resources = graphics_resources();
-        resources.overlays = commands;
+        resources.overlays = std::move(commands);
         resources.overlays_foreground = foreground;
-        // The native copy is retained for the exact fallback path, where the scene is
-        // drawn outside RenderDevice and cannot be recomposed from commands.
-        if (!overlay_renderer_)
-            overlay_renderer_.reset(new opengl::OverlayRenderer);
-        overlay_renderer_->set(std::move(commands), foreground);
         update();
-    }
-    void Viewer::draw_overlays(bool foreground) const {
-        if (overlays_presented() || graphics_resources().overlays_deferred || !overlay_renderer_)
-            return;
-        QueryState state;
-        GLint viewport[4];
-        glGetIntegerv(GL_VIEWPORT, viewport);
-        state.prepare(viewport[2], viewport[3]);
-        glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
-        overlay_renderer_->draw(foreground, framebuffer_width(), framebuffer_height(), overlay_tile_,
-                                [&](int width, int height) {
-                                    QueryState depth_state;
-                                    depth_state.prepare(width, height);
-                                    Camera snapshot(*camera());
-                                    snapshot.frame()->set_pivot_point(camera()->pivot_point());
-                                    snapshot.projection_matrix();
-                                    snapshot.model_view_matrix();
-                                    mat4 projection = camera()->projection_matrix();
-                                    if (overlay_tile_.z > 0) {
-                                        mat4 full = mat4::identity();
-                                        full(0, 0) = float(viewport[2]) / width;
-                                        full(1, 1) = float(viewport[3]) / height;
-                                        full(0, 3) = float(2 * overlay_tile_.x + viewport[2]) / width - 1;
-                                        full(1, 3) = 1 - float(2 * overlay_tile_.y + viewport[3]) / height;
-                                        projection = full * projection;
-                                    }
-                                    snapshot.set_projection_matrix(projection);
-                                    snapshot.set_model_view_matrix(camera()->model_view_matrix());
-                                    draw_scene(snapshot);
-                                });
     }
     unsigned Viewer::supported_sample_mask() const {
         // Offscreen multisample storage is capped by GL_MAX_SAMPLES, and reading it
@@ -3542,23 +3020,17 @@ namespace easy3d {
     graphics::FrameImage Viewer::capture(unsigned count, graphics::FrameReadback readback) const {
         if (!count || count > 64 || (count & (count - 1)))
             throw std::invalid_argument("invalid capture sample count");
-        reset_overlay_presentation();
-        QueryContext context(window_);
-        QueryState state;
-        GLint extent = 0;
-        glGetIntegerv(GL_MAX_RENDERBUFFER_SIZE, &extent);
-        const int w = framebuffer_width(), h = framebuffer_height();
-        if (w <= 0 || h <= 0 || w > extent || h > extent)
-            throw std::invalid_argument("unsupported capture dimensions");
-        // The dimensions are not negotiable but the quality is: a count above
-        // GL_MAX_SAMPLES renders at the largest supported one, as on Vulkan.
-        count = unsigned(supported_sample_count(int(count)));
-        state.prepare(w, h);
+        detail::OpenGLContextScope context(window_);
         auto *self = const_cast<Viewer *>(this);
         if (!initialized_) {
             self->init();
             self->initialized_ = true;
         }
+        const int w = framebuffer_width(), h = framebuffer_height();
+        if (w <= 0 || h <= 0)
+            throw std::invalid_argument("unsupported capture dimensions");
+        count = unsigned(supported_sample_count(int(count)));
+
         Camera snapshot(*camera());
         snapshot.frame()->set_pivot_point(camera()->pivot_point());
         snapshot.projection_matrix();
@@ -3568,129 +3040,30 @@ namespace easy3d {
         for (unsigned i = 0; i < 16; ++i)
             if (!std::isfinite(snapshot.model_view_projection_matrix()[i]))
                 throw std::invalid_argument("nonfinite capture camera");
-        graphics::FrameImage frame;
-        frame.width = w;
-        frame.height = h;
-        std::vector<graphics::DrawCommand> scene_commands;
-        const bool device_scene = device_query_commands(snapshot, w, h, false, scene_commands);
-        // capture() keeps the stable model/standalone IDs used by pick(). Querying
-        // sources would renumber them, so build a parallel source-mapped command
-        // list to recover drawable colors, including for MultiViewer hosts.
-        std::vector<DrawSource> scene_sources;
+
+        // capture() stays a raw scene-command frame: it carries the viewer HUD and
+        // application overlays, but none of the effects driven by RenderSettings.
+        auto commands = draw_commands(snapshot, w, h);
+        std::vector<DrawSource> sources;
         std::vector<graphics::DrawCommand> source_commands;
         if (render_settings().transparency.enabled) {
             if (const auto *multi_viewer = dynamic_cast<const MultiViewer *>(this))
-                source_commands = multi_viewer->draw_commands(snapshot, w, h, &scene_sources);
+                source_commands = multi_viewer->draw_commands(snapshot, w, h, &sources);
             else
-                source_commands = draw_commands(snapshot, w, h, &scene_sources);
+                source_commands = draw_commands(snapshot, w, h, &sources);
         }
-        // Presentation transparency is a RenderSettings effect, so it must not
-        // alter the raw in-memory capture.
-        strip_settings_transparency(scene_commands, scene_sources, source_commands);
-        auto color_commands = scene_commands;
-        if (device_scene) {
-            std::vector<graphics::DrawCommand> all_commands;
-            if (const auto *multi_viewer = dynamic_cast<const MultiViewer *>(this))
-                all_commands = multi_viewer->draw_commands(snapshot, w, h, nullptr, false);
-            else
-                all_commands = draw_commands(snapshot, w, h);
-            for (const auto &command : all_commands)
-                if (command.overlay)
-                    color_commands.push_back(command);
-            glViewport(0, 0, w, h);
-            const auto host_overlays = overlay_commands(snapshot_hud_, true);
-            color_commands.insert(color_commands.end(), host_overlays.begin(), host_overlays.end());
-        }
-        const auto bg = background_color();
-        if (device_scene) {
-            // Portable frames no longer need a Viewer-owned capture target: the device
-            // resolves and reads its own color attachment while keeping scene depth/IDs
-            // scene-only. Metadata is still read from a separate scene-only pass below.
-            graphics::RenderOptions options;
-            options.background = bg;
-            options.samples = count;
-            options.readback = graphics::FrameReadback::color;
-            frame = query_device().render(uint32_t(w), uint32_t(h), color_commands, options);
-            mark_overlays_presented();
-        } else {
-            // Exact native fallback states cannot be expressed as DrawCommands, so they
-            // still need a local target for draw_scene() and the native overlay passes.
-            FramebufferObject color(w, h, int(count));
-            if (!color.add_color_buffer() || !color.add_depth_buffer(GL_DEPTH_COMPONENT32F) || !color.bind())
-                throw std::runtime_error("cannot create capture color target");
-            state.prepare(w, h);
-            glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-            glClearColor(bg.x, bg.y, bg.z, bg.w);
-            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
-            draw_scene(snapshot, nullptr, true);
-            glViewport(0, 0, w, h);
-            draw_overlays(false);
-            if (snapshot_hud_)
-                self->Viewer::post_draw();
-            else
-                draw_overlays(true);
-            glDisable(GL_SCISSOR_TEST);
-            glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
-            if (!color.read_color(0, frame.rgba, GL_RGBA, true))
-                throw std::runtime_error("cannot read capture color");
-        }
-        if (readback == graphics::FrameReadback::color_depth_ids) {
-            if (device_scene) {
-                auto metadata = query_device().render(
-                    uint32_t(w), uint32_t(h), scene_commands, background_color(), 1,
-                    graphics::TransparencyMethod::sorted, 4, readback);
-                frame.depth = std::move(metadata.depth);
-                frame.ids = std::move(metadata.ids);
-                for (auto &id : frame.ids)
-                    id.primitive = UINT32_MAX;
-            } else {
-                FramebufferObject depth(w, h, 0);
-                if (!depth.add_color_buffer() || !depth.add_depth_buffer(GL_DEPTH_COMPONENT32F) || !depth.bind())
-                    throw std::runtime_error("cannot create capture depth target");
-                frame.depth.assign(size_t(w) * h, 1);
-                frame.ids.assign(size_t(w) * h, {UINT32_MAX, UINT32_MAX});
-                std::vector<float> candidate(frame.depth.size());
-                const auto append = [&](const std::shared_ptr<Model> &model, const std::shared_ptr<Drawable> &drawable,
-                                        uint32_t id) {
-                    if (!drawable->is_visible() || dynamic_cast<LinesDrawable2D *>(drawable.get()))
-                        return;
-                    state.prepare(w, h);
-                    glClear(GL_DEPTH_BUFFER_BIT);
-                    DrawSource source{model, drawable};
-                    draw_scene(snapshot, &source);
-                    glReadPixels(0, 0, w, h, GL_DEPTH_COMPONENT, GL_FLOAT, candidate.data());
-                    for (int y = 0; y < h; ++y)
-                        for (int x = 0; x < w; ++x) {
-                            const auto p = size_t(y) * w + x;
-                            const auto d = candidate[size_t(h - 1 - y) * w + x];
-                            if (d >= 0 && d < frame.depth[p]) {
-                                frame.depth[p] = d;
-                                frame.ids[p] = {id, UINT32_MAX};
-                            }
-                        }
-                };
-                if (models_.size() + drawables_.size() >= UINT32_MAX)
-                    throw std::length_error("too many capture objects");
-                for (size_t i = 0; i < models_.size(); ++i) {
-                    const auto &model = models_[i];
-                    if (!model->renderer())
-                        continue;
-                    for (const auto &d : model->renderer()->triangles_drawables())
-                        append(model, d, uint32_t(i));
-                    for (const auto &d : model->renderer()->lines_drawables())
-                        append(model, d, uint32_t(i));
-                    for (const auto &d : model->renderer()->points_drawables())
-                        append(model, d, uint32_t(i));
-                }
-                for (size_t i = 0; i < drawables_.size(); ++i)
-                    append(nullptr, drawables_[i], uint32_t(models_.size() + i));
-            }
-        }
-        return frame;
-    }
-    void Viewer::prepare_pick_view(int, int, int width, int height) const {
-        glDisable(GL_SCISSOR_TEST);
-        glViewport(0, 0, width, height);
+        strip_settings_transparency(commands, sources, source_commands);
+        const ivec4 saved_tile = overlay_tile_;
+        overlay_tile_ = ivec4(0);
+        const auto overlays = overlay_commands(snapshot_hud_, true);
+        overlay_tile_ = saved_tile;
+        commands.insert(commands.end(), overlays.begin(), overlays.end());
+
+        graphics::RenderOptions options;
+        options.background = background_color();
+        options.samples = count;
+        options.readback = readback;
+        return query_device().render(uint32_t(w), uint32_t(h), commands, options);
     }
     Viewer::PickResult Viewer::pick(int x, int y) const {
         PickResult result;
@@ -3699,163 +3072,32 @@ namespace easy3d {
             return result;
         int fw, fh;
         framebuffer_size(fw, fh);
-        QueryContext context(window_);
-        Camera snapshot(*camera());
-        snapshot.projection_matrix();
-        snapshot.model_view_matrix();
-        snapshot.set_projection_matrix(camera()->projection_matrix());
-        snapshot.set_model_view_matrix(camera()->model_view_matrix());
-        std::vector<graphics::DrawCommand> commands;
+        detail::OpenGLContextScope context(window_);
+
         std::vector<DrawSource> sources;
-        if (device_query_commands(snapshot, fw, fh, false, commands, &sources)) {
-            const auto pixel = query_device().sample_pixel(
-                uint32_t(fw), uint32_t(fh), commands, uint32_t(px), uint32_t(py));
-            if (pixel.id.object == UINT32_MAX || pixel.id.object >= sources.size())
-                return result;
-            result.model = sources[pixel.id.object].model;
-            result.drawable = sources[pixel.id.object].drawable;
-            result.primitive = pixel.id.primitive;
-            result.depth = pixel.depth;
-        } else {
-            // Unsupported drawable and effect states still use the exact native
-            // drawable shaders. Draw each candidate separately and retain the nearest.
-            QueryState state;
-            state.prepare(fw, fh);
-            FramebufferObject target(fw, fh, 0);
-            if (!target.add_color_buffer() || !target.add_depth_buffer(GL_DEPTH_COMPONENT32F) ||
-                !target.is_valid() || !target.bind())
-                throw std::runtime_error("cannot create picking framebuffer");
-            const auto sample = [&](const std::shared_ptr<Drawable> &drawable,
-                                    const std::shared_ptr<Model> &model) {
-                if (!drawable->is_visible() || dynamic_cast<LinesDrawable2D *>(drawable.get()))
-                    return;
-                state.prepare(fw, fh);
-                glClear(GL_DEPTH_BUFFER_BIT);
-                DrawSource source{model, drawable};
-                draw_scene(snapshot, &source);
-                float depth = 1;
-                glReadPixels(px, fh - 1 - py, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, &depth);
-                if (depth >= 0 && depth < result.depth) {
-                    result.model = model;
-                    result.drawable = drawable;
-                    result.depth = depth;
-                }
-            };
-            for (const auto &model : models_) {
-                const auto *renderer = model->renderer();
-                if (!renderer)
-                    continue;
-                for (const auto &d : renderer->triangles_drawables())
-                    sample(d, model);
-                for (const auto &d : renderer->lines_drawables())
-                    sample(d, model);
-                for (const auto &d : renderer->points_drawables())
-                    sample(d, model);
-            }
-            for (const auto &d : drawables_)
-                sample(d, nullptr);
-            if (!result)
-                return result;
-            if (result.drawable->type() == Drawable::DT_TRIANGLES) {
-                const std::string name = "selection/selection_single_primitive";
-                auto *program = ShaderManager::get_program(name);
-                if (!program)
-                    program = ShaderManager::create_program_from_files(name, {{ShaderProgram::POSITION, "vtx_position"}});
-                if (!program)
-                    throw std::runtime_error("picking requires the selection shader '" + name + "'");
-                state.prepare(fw, fh);
-                prepare_pick_view(px, py, fw, fh);
-                glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-                glClearColor(1, 1, 1, 1);
-                glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-                program->bind();
-                const mat4 MANIP = result.drawable->manipulated_matrix();
-                program->set_uniform("MANIP", MANIP)
-                    ->set_uniform("MVP_MANIP", snapshot.model_view_projection_matrix() * MANIP);
-                ClippingPlane::instance()->set_program(program);
-                ClippingPlane::instance()->set_discard_primitives(program, result.drawable->plane_clip_discard_primitive());
-                result.drawable->gl_draw();
-                program->release();
-                unsigned char rgba[4] = {255, 255, 255, 255};
-                glReadPixels(px, fh - 1 - py, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
-                const int id = color::encode(rgba[0], rgba[1], rgba[2], rgba[3]);
-                if (id >= 0)
-                    result.primitive = uint32_t(id);
-            }
-        }
-        if (!result)
+        const auto commands = draw_commands(*camera(), fw, fh, &sources);
+        const auto sample = query_device().sample_pixel(
+            uint32_t(fw), uint32_t(fh), commands, uint32_t(px), uint32_t(py));
+        if (sample.id.object == UINT32_MAX || sample.id.object >= sources.size() || sample.depth >= 1.0f)
             return result;
+        result.model = sources[sample.id.object].model;
+        result.drawable = sources[sample.id.object].drawable;
+        result.primitive = sample.id.primitive;
+        result.depth = sample.depth;
         result.position = pixel_to_world(px, py, result.depth);
-        auto *mesh = dynamic_cast<SurfaceMesh *>(result.model.get());
-        if (mesh && result.primitive != UINT32_MAX &&
-            result.model->renderer()->get_triangles_drawable("faces", false) == result.drawable.get()) {
-            const auto ranges = mesh->get_face_property<std::pair<int, int>>("f:triangle_range");
-            if (ranges)
-                for (auto face : mesh->faces()) {
-                    const auto range = ranges[face];
-                    if (range.first >= 0 && result.primitive >= uint32_t(range.first) &&
-                        result.primitive <= uint32_t(range.second)) {
-                        result.face_index = face.idx();
-                        break;
-                    }
-                }
-        }
+        result.face_index = picked_face_index(dynamic_cast<SurfaceMesh *>(result.model.get()),
+                                              result.drawable.get(), result.primitive);
         return result;
     }
     bool Viewer::read_scene_depth(int x, int y, const Camera &snapshot, float &depth) const {
         // x/y are framebuffer pixels; the camera carries logical screen dimensions.
         const int fw = framebuffer_width(), fh = framebuffer_height();
-        QueryContext context(window_);
-        std::vector<graphics::DrawCommand> commands;
-        if (device_query_commands(snapshot, fw, fh, false, commands)) {
-            const auto pixel = query_device().sample_pixel(
-                uint32_t(fw), uint32_t(fh), commands, uint32_t(x), uint32_t(y));
-            depth = pixel.depth;
-            return pixel.id.object != UINT32_MAX;
-        }
-        QueryState state;
-        state.prepare(fw, fh);
-        FramebufferObject target(fw, fh, 0);
-        if (!target.add_color_buffer() || !target.add_depth_buffer(GL_DEPTH_COMPONENT32F) || !target.is_valid())
-            throw std::runtime_error("cannot create single-sample scene depth framebuffer");
-        if (!target.bind())
-            throw std::runtime_error("cannot bind scene depth framebuffer");
-        glClear(GL_DEPTH_BUFFER_BIT);
-        draw_scene(snapshot);
-        glReadPixels(x, fh - 1 - y, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, &depth);
-        return depth < 1.0f;
-    }
-    void Viewer::draw_scene(const Camera &snapshot, const DrawSource *source, bool guides) const {
-        if (source) {
-            if (source->model && (!source->model->renderer() || !source->model->renderer()->is_visible()))
-                return;
-            query_draw(source->drawable.get(), snapshot);
-            return;
-        }
-        for (const auto &model : models_) {
-            const auto *renderer = model->renderer();
-            if (!renderer || !renderer->is_visible())
-                continue;
-            for (const auto &d : renderer->triangles_drawables())
-                query_draw(d.get(), snapshot);
-            for (const auto &d : renderer->lines_drawables())
-                query_draw(d.get(), snapshot);
-            for (const auto &d : renderer->points_drawables())
-                query_draw(d.get(), snapshot);
-        }
-        for (const auto &drawable : drawables_)
-            query_draw(drawable.get(), snapshot);
-        if (guides) {
-            ClippingPlane::instance()->draw(&snapshot);
-            glDisable(GL_DEPTH_TEST);
-            glDepthMask(GL_FALSE);
-            for (const auto &d : drawables_)
-                if (d->is_visible())
-                    if (auto *flat = dynamic_cast<LinesDrawable2D *>(d.get()))
-                        flat->draw(&snapshot);
-            glEnable(GL_DEPTH_TEST);
-            glDepthMask(GL_TRUE);
-        }
+        detail::OpenGLContextScope context(window_);
+        const auto commands = draw_commands(snapshot, fw, fh);
+        const auto pixel = query_device().sample_pixel(
+            uint32_t(fw), uint32_t(fh), commands, uint32_t(x), uint32_t(y));
+        depth = pixel.depth;
+        return pixel.id.object != UINT32_MAX;
     }
 } // namespace easy3d
 #endif // !EASY3D_HAS_VULKAN

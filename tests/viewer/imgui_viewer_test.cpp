@@ -81,59 +81,59 @@ void run(bool validation) {
     require(ImGui::GetDrawData() && ImGui::GetDrawData()->TotalVtxCount>0,"ImGui did not produce menu geometry");
     const int closed_vertices=ImGui::GetDrawData()->TotalVtxCount;
     const float menu_y=v.bar_height()*.5f;
-    glfwFocusWindow(v.window());glfwSetCursorPos(v.window(),15,menu_y);
-    auto cursor=glfwSetCursorPosCallback(v.window(),nullptr);glfwSetCursorPosCallback(v.window(),cursor);
-    auto enter=glfwSetCursorEnterCallback(v.window(),nullptr);glfwSetCursorEnterCallback(v.window(),enter);
-    auto focus=glfwSetWindowFocusCallback(v.window(),nullptr);glfwSetWindowFocusCallback(v.window(),focus);
+    glfwFocusWindow(easy3d::test_window(v));glfwSetCursorPos(easy3d::test_window(v),15,menu_y);
+    auto cursor=glfwSetCursorPosCallback(easy3d::test_window(v),nullptr);glfwSetCursorPosCallback(easy3d::test_window(v),cursor);
+    auto enter=glfwSetCursorEnterCallback(easy3d::test_window(v),nullptr);glfwSetCursorEnterCallback(easy3d::test_window(v),enter);
+    auto focus=glfwSetWindowFocusCallback(easy3d::test_window(v),nullptr);glfwSetWindowFocusCallback(easy3d::test_window(v),focus);
     require(cursor && enter && focus,"GUI pointer/focus callbacks missing");
     for(int i=0;i<100;++i) {
         Viewer::poll_events();
         // Feed a complete synthetic pointer sequence. OS focus/enter notifications
         // can lag replacement windows; do not mix a synthetic click with stale hover.
-        focus(v.window(),GLFW_TRUE);glfwSetCursorPos(v.window(),15,menu_y);
-        enter(v.window(),GLFW_TRUE);cursor(v.window(),15,menu_y);
+        focus(easy3d::test_window(v),GLFW_TRUE);glfwSetCursorPos(easy3d::test_window(v),15,menu_y);
+        enter(easy3d::test_window(v),GLFW_TRUE);cursor(easy3d::test_window(v),15,menu_y);
         require(v.draw_frame(),"GUI hover frame failed");
         if(ImGui::GetIO().WantCaptureMouse && std::abs(ImGui::GetIO().MousePos.x-15)<.5f && std::abs(ImGui::GetIO().MousePos.y-menu_y)<.5f) break;
         glfwWaitEventsTimeout(.01);
     }
     require(ImGui::GetIO().WantCaptureMouse,"GUI menu hover did not settle");
-    auto button=glfwSetMouseButtonCallback(v.window(),nullptr);glfwSetMouseButtonCallback(v.window(),button);
+    auto button=glfwSetMouseButtonCallback(easy3d::test_window(v),nullptr);glfwSetMouseButtonCallback(easy3d::test_window(v),button);
     require(button,"GUI button callback missing");
-    glfwSetCursorPos(v.window(),15,menu_y);cursor(v.window(),15,menu_y);
-    button(v.window(),Viewer::BUTTON_LEFT,GLFW_PRESS,0);v.draw_frame();
+    glfwSetCursorPos(easy3d::test_window(v),15,menu_y);cursor(easy3d::test_window(v),15,menu_y);
+    button(easy3d::test_window(v),Viewer::BUTTON_LEFT,GLFW_PRESS,0);v.draw_frame();
     require(ImGui::GetIO().MouseDown[0],"GUI button press did not reach ImGui");
-    glfwSetCursorPos(v.window(),15,menu_y);cursor(v.window(),15,menu_y);
-    button(v.window(),Viewer::BUTTON_LEFT,GLFW_RELEASE,0);v.draw_frame();
+    glfwSetCursorPos(easy3d::test_window(v),15,menu_y);cursor(easy3d::test_window(v),15,menu_y);
+    button(easy3d::test_window(v),Viewer::BUTTON_LEFT,GLFW_RELEASE,0);v.draw_frame();
     if (!ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopup))
         std::cerr<<"GUI pointer: "<<ImGui::GetIO().MousePos.x<<","<<ImGui::GetIO().MousePos.y
-                 <<" menu height="<<v.bar_height()<<" focus="<<glfwGetWindowAttrib(v.window(),GLFW_FOCUSED)
+                 <<" menu height="<<v.bar_height()<<" focus="<<glfwGetWindowAttrib(easy3d::test_window(v),GLFW_FOCUSED)
                  <<" capture="<<ImGui::GetIO().WantCaptureMouse<<" down="<<ImGui::GetIO().MouseDown[0]<<'\n';
     require(ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopup),"File menu did not open through the GLFW callback chain");
     require(v.draw_frame(),"GUI popup layout frame failed");
     require(ImGui::GetDrawData()->TotalVtxCount>closed_vertices,"File menu did not produce popup geometry");
-    auto escape=glfwSetKeyCallback(v.window(),nullptr);glfwSetKeyCallback(v.window(),escape);
-    escape(v.window(),Viewer::KEY_ESCAPE,0,GLFW_PRESS,0);escape(v.window(),Viewer::KEY_ESCAPE,0,GLFW_RELEASE,0);
+    auto escape=glfwSetKeyCallback(easy3d::test_window(v),nullptr);glfwSetKeyCallback(easy3d::test_window(v),escape);
+    escape(easy3d::test_window(v),Viewer::KEY_ESCAPE,0,GLFW_PRESS,0);escape(easy3d::test_window(v),Viewer::KEY_ESCAPE,0,GLFW_RELEASE,0);
     require(v.draw_frame() && !v.should_close(),"closing the menu escaped to Viewer");
     v.input=true;
     for(int i=0;i<5;++i) {require(v.draw_frame(),"text input focus frame failed");if(ImGui::GetIO().WantTextInput) break;}
     require(ImGui::GetIO().WantTextInput,"GUI text field did not take focus");
-    auto character=glfwSetCharCallback(v.window(),nullptr);glfwSetCharCallback(v.window(),character);
+    auto character=glfwSetCharCallback(easy3d::test_window(v),nullptr);glfwSetCharCallback(easy3d::test_window(v),character);
     require(character,"GUI character callback missing");
-    character(v.window(),'A');character(v.window(),0x03a9);v.draw_frame();
+    character(easy3d::test_window(v),'A');character(easy3d::test_window(v),0x03a9);v.draw_frame();
     require(std::strstr(v.text,"A") && std::strstr(v.text,"\xce\xa9"),"UTF-8 text entry did not reach ImGui");
     v.input=false;v.draw_frame();
     const auto matrix=v.camera()->model_view_projection_matrix();
-    auto key=glfwSetKeyCallback(v.window(),nullptr);glfwSetKeyCallback(v.window(),key);
-    auto scroll=glfwSetScrollCallback(v.window(),nullptr);glfwSetScrollCallback(v.window(),scroll);
+    auto key=glfwSetKeyCallback(easy3d::test_window(v),nullptr);glfwSetKeyCallback(easy3d::test_window(v),key);
+    auto scroll=glfwSetScrollCallback(easy3d::test_window(v),nullptr);glfwSetScrollCallback(easy3d::test_window(v),scroll);
     require(key && scroll,"ImGui callback chain missing");
     const auto projection=v.camera()->type();
     ImGui::GetIO().WantCaptureKeyboard=true;
-    key(v.window(),Viewer::KEY_P,0,GLFW_PRESS,0);key(v.window(),Viewer::KEY_P,0,GLFW_RELEASE,0);
+    key(easy3d::test_window(v),Viewer::KEY_P,0,GLFW_PRESS,0);key(easy3d::test_window(v),Viewer::KEY_P,0,GLFW_RELEASE,0);
     require(v.camera()->type()==projection,"GUI keyboard capture leaked to Viewer");
-    ImGui::GetIO().WantCaptureMouse=true;scroll(v.window(),0,1);
+    ImGui::GetIO().WantCaptureMouse=true;scroll(easy3d::test_window(v),0,1);
     require(same(matrix,v.camera()->model_view_projection_matrix()),"GUI mouse capture moved the camera");
     ImGui::GetIO().WantCaptureKeyboard=false;
-    key(v.window(),Viewer::KEY_P,0,GLFW_PRESS,0);key(v.window(),Viewer::KEY_P,0,GLFW_RELEASE,0);
+    key(easy3d::test_window(v),Viewer::KEY_P,0,GLFW_PRESS,0);key(easy3d::test_window(v),Viewer::KEY_P,0,GLFW_RELEASE,0);
     require(v.camera()->type()!=projection,"uncaptured Viewer shortcut was lost");
     v.camera()->set_type(projection);
     v.large_probe=true;require(v.draw_frame(),"large GUI draw list failed");

@@ -9,10 +9,10 @@ been retired (the ImGui `applications/Mapple` now runs on both backends); the Qt
 viewer tutorials were retired; Python bindings deliberately cover the
 supported backend-neutral API rather than backend internals.
 
-**Current status (2026-11-28):** ordinary portable scene rendering, settings effects,
-transparency, picking, and raw capture are implemented for both configured backends. The
-Milestone 4 OpenGL HUD/application-overlay migration and capture-framebuffer retirement, the
-Milestone 5 `Viewer::set_samples()` gap, and Milestones 6 and 7 remain open. Milestone 6 preparation completed
+**Current status (2026-11-29):** ordinary portable scene rendering, settings effects,
+transparency, picking, and raw capture are implemented for both configured backends. The 3.0.0
+removal preview deleted the section 8.7 deprecated public surface; the exact native fallback
+framebuffer and the full backend-neutral `Viewer` layout decision remain open. Milestone 6 preparation completed
 a gated retirement audit, moved the remaining native OpenGL implementation sources into the private
 backend source tree without changing the installed API, deleted the Vulkan-only
 `scan_visible_points()` helper, enabled CI `.github/workflows/tests.yml` (converted from the inactive
@@ -29,6 +29,15 @@ starting a native redraw over partial output. A hosted CI rerun remains pending 
 [section 8.21](Vulkan-OpenGL-unification.md#821-hosted-ci-follow-up-oit-picking-ids-on-mesalavapipe)
 and [section 8.22](Vulkan-OpenGL-unification.md#822-draw-path-proofreading-and-fallback-selection-repairs)
 of the unification report.
+
+**3.0 removal preview (2026-11-29):** the coordinated removal deleted the deprecated public API,
+Python bindings, forwarding headers, install entries, and test dependencies listed in section 8.7.
+`RenderDevice` now exposes one `render(..., RenderOptions)` virtual plus virtual backend/capability
+queries; presentation is private. `DeviceOptions` and `Viewer::set_samples()` are unified across
+both builds, and effects are configured only through `RenderSettings`/`DrawCommand`. Both approved
+trees rebuilt cleanly, and full serial suites passed **OpenGL 126/126 in 114.73 seconds** and
+**Vulkan 155/155 in 391.63 seconds** under the lavapipe ICD. Section 8.8 gates 4–6 and the hosted
+CI rerun remain open; see [section 8.27](Vulkan-OpenGL-unification.md#827-300-removal-preview-core-surface-validation-and-remaining-gates).
 
 **Constructor simplification (2026-11-27):** all three rendering hosts now take
 `easy3d::DeviceOptions` directly, with backend-specific fields selected by the build. The

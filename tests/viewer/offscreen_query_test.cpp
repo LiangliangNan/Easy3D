@@ -11,7 +11,7 @@
 #include <easy3d/fileio/image_io.h>
 #include <tests/viewer/test_window.h>   // ensure_test_glfw()
 #ifndef EASY3D_HAS_VULKAN
-#include <easy3d/renderer/opengl.h>
+#include <easy3d/renderer/backends/opengl/opengl.h>
 #define GLFW_INCLUDE_NONE
 #include <3rd_party/glfw/include/GLFW/glfw3.h>
 #endif
@@ -63,7 +63,8 @@ int main(int argc,char**) {return test::run("shared OffScreen queries, selection
     auto overlay=graphics::shape::draw_quad_filled(Rect(0,161,0,127),vec4(0,1,0,.5f),161,127);
     a.set_overlays({overlay});
     for(int samples:{1,4}) {
-        require(a.render("overlay.png",1.5f,samples,2),"annotated offscreen file render failed");Pixels image("overlay.png");
+        require(a.render("overlay.png",1.5f,samples,2),"annotated offscreen file render failed");
+        Pixels image("overlay.png");
         require(image.w==242 && image.h==191,"offscreen scaled canvas follows hidden-window DPI");
         const auto p=image.at(image.w/2,image.h/2);
         require(std::abs(int(p[0])-127)<=2 && std::abs(int(p[1])-128)<=2 && p[2]<3 && p[3]==255,"offscreen annotation alpha or scene color differs");
@@ -84,7 +85,7 @@ int main(int argc,char**) {return test::run("shared OffScreen queries, selection
     // the same thing where it can be seen - it is still there only if the calls below handed
     // this context back.
     ensure_test_glfw();
-    glfwMakeContextCurrent(window.window());
+    glfwMakeContextCurrent(easy3d::test_window(window));
     GLuint marker=0;glGenBuffers(1,&marker);glBindBuffer(GL_PIXEL_PACK_BUFFER,marker);
     verify(a,mesh,0);a.point_resource(points.get());a.select_points(request);a.set_overlays({overlay});
     GLint current=0;glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING,&current);
@@ -99,7 +100,8 @@ int main(int argc,char**) {return test::run("shared OffScreen queries, selection
     require(rejected,"offscreen unprojection accepted nonfinite depth");
     a.set_overlays({overlay});a.clear_scene();
     require(!a.pick(86,66) && a.select_points(request)==std::vector<uint32_t>{1},"clear_scene retained geometry or invalidated a retained GPU point snapshot");
-    require(a.render("cleared.png",1,4,1),"cleared offscreen file render failed");Pixels cleared("cleared.png");
+    require(a.render("cleared.png",1,4,1),"cleared offscreen file render failed");
+    Pixels cleared("cleared.png");
     require(std::all_of(cleared.rgba.begin(),cleared.rgba.end(),[](unsigned char c){return c==255;}),"clear_scene retained offscreen annotations or HUD");
     points.reset();
 #ifdef EASY3D_HAS_VULKAN

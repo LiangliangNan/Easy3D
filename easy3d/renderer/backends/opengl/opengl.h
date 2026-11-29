@@ -32,7 +32,7 @@
  * Make it easier to include the OpenGL header file.
  *
  * Always include this file, i.e.,
- *      #include <easy3d/opengl/opengl.h>
+ *      #include <easy3d/renderer/backends/opengl/opengl.h>
  * instead of any of the following:
  *      #include <OpenGL/gl.h>
  *      #include <GL/gl.h>

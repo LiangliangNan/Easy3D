@@ -16,6 +16,7 @@
 #include <3rd_party/glfw/include/GLFW/glfw3.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <iostream>
 #include <fstream>
 #include <stdexcept>
@@ -29,19 +30,11 @@ struct Grid : MultiViewer {
     using Viewer::mouse_drag_event;
     using Viewer::mouse_release_event;
     // The cell rects MultiViewer built, not a re-derivation of them: a change to
-    // update_division() has to show up here. views_ stores Vulkan rects in top-left
-    // framebuffer pixels and OpenGL ones bottom-left, so cell() is raw and bounds()
-    // hands out the top-left convention the pixel math below expects.
+    // update_division() has to show up here. Cell rects use top-left framebuffer
+    // pixels on both backends, so the same convention feeds the pixel math below.
     using MultiViewer::views_;
     const ivec4& cell(int row,int col) const { return views_[row][col].viewport; }
-    ivec4 bounds(int row,int col) const {
-        const auto& stored=cell(row,col);
-#ifdef EASY3D_HAS_VULKAN
-        return stored;
-#else
-        return ivec4(stored.x,framebuffer_height()-stored.y-stored.w,stored.z,stored.w);
-#endif
-    }
+    ivec4 bounds(int row,int col) const { return cell(row,col); }
     // The exact integer partition of the framebuffer that the cells must form. Stated
     // from the framebuffer extent only: scaling a logical-window rect by dpi_scaling()
     // - the double scaling of issue #179 - is what this test must reject.
@@ -52,9 +45,7 @@ struct Grid : MultiViewer {
     }
     using MultiViewer::active_row_;
     using MultiViewer::active_col_;
-#ifndef EASY3D_HAS_VULKAN
-    using MultiViewer::supports_portable_rendering;
-#endif
+    using MultiViewer::draw_commands;
     mutable int draw_calls = 0;
     int custom_draw_calls() const { return draw_calls; }
 protected:
@@ -94,6 +85,23 @@ void material(Model* m,const vec4& color) {
     auto* r=m->renderer();for(auto d:r->lines_drawables()) d->set_visible(false);for(auto d:r->points_drawables()) d->set_visible(false);
     auto* d=r->get_triangles_drawable("faces");d->set_lighting(false);d->set_uniform_coloring(color);
 }
+std::size_t scene_command_count(const std::vector<graphics::DrawCommand>& commands) {
+    std::size_t count=0;
+    for(const auto& command:commands) count+=!command.overlay;
+    return count;
+}
+bool has_scene_command(const std::vector<graphics::DrawCommand>& commands,std::uint32_t object_id) {
+    for(const auto& command:commands)
+        if(!command.overlay && command.object_id==object_id) return true;
+    return false;
+}
+std::uint32_t standalone_id(const Grid& grid,const Drawable* drawable) {
+    const auto& drawables=grid.drawables();
+    const auto it=std::find_if(drawables.begin(),drawables.end(),
+        [drawable](const std::shared_ptr<Drawable>& d){return d.get()==drawable;});
+    require(it!=drawables.end(),"standalone drawable is not owned by the grid");
+    return static_cast<std::uint32_t>(grid.models().size()+std::distance(drawables.begin(),it));
+}
 void frame(Grid& grid) {
     for(int i=0;i<100;++i) {Viewer::poll_events();if(grid.draw_frame()) return;glfwWaitEventsTimeout(.01);}
     throw std::runtime_error("multi-view frame did not present");
@@ -132,11 +140,7 @@ void check_cells(const Grid& grid) {
     for(int row=0;row<grid.rows();++row) for(int col=0;col<grid.columns();++col) {
         const auto want=grid.partition(row,col),got=grid.cell(row,col);
         require(got.z==want.z && got.w==want.w,"cell size is not the framebuffer partition");
-#ifdef EASY3D_HAS_VULKAN
-        require(got.x==want.x && got.y==want.y,"Vulkan cell is not stored in top-left framebuffer pixels");
-#else
-        require(got.x==want.x && got.y==fh-want.y-want.w,"OpenGL cell is not stored in bottom-left framebuffer pixels");
-#endif
+        require(got.x==want.x && got.y==want.y,"cell is not stored in top-left framebuffer pixels");
         require(got.x>=0 && got.y>=0 && got.x+got.z<=fw && got.y+got.w<=fh,"cell escapes the framebuffer");
         area+=long(got.z)*got.w;
     }
@@ -263,34 +267,48 @@ int main(int argc,char**) {
         require(ImageIO::load("multiview-divider.png",portable,pw,ph,pc,4,false),"portable divider snapshot unreadable");
         require_dividers(portable,pw,ph);
 #ifndef EASY3D_HAS_VULKAN
-        auto fallback=std::make_shared<NativeFallbackPoints>("native fallback");grid.add_drawable(fallback);
+        const auto baseline_commands = grid.draw_commands(
+                *grid.camera(), grid.framebuffer_width(), grid.framebuffer_height(), nullptr);
+        const auto baseline_scene_commands = scene_command_count(baseline_commands);
+        auto fallback=std::make_shared<NativeFallbackPoints>("custom drawable");grid.add_drawable(fallback);
         fallback->update_vertex_buffer({vec3(0)});fallback->set_point_size(23);fallback->set_lighting(false);fallback->set_uniform_coloring(vec4(1,1,0,1));
         fallback->set_visible(true);
-        require(grid.supports_portable_rendering(),"an unassigned custom drawable disabled portable rendering");
+        const auto fallback_id=standalone_id(grid,fallback.get());
+        const auto unassigned_commands = grid.draw_commands(
+                *grid.camera(), grid.framebuffer_width(), grid.framebuffer_height(), nullptr);
+        require(scene_command_count(unassigned_commands)==baseline_scene_commands &&
+                !has_scene_command(unassigned_commands,fallback_id),
+                "unassigned custom drawable entered the portable command stream");
         require(grid.snapshot("multiview-unassigned-custom.png",1,4,0),"unassigned custom drawable snapshot failed");
         std::vector<unsigned char> unassigned;int uw,uh,uc;
         require(ImageIO::load("multiview-unassigned-custom.png",unassigned,uw,uh,uc,4,false),"unassigned custom snapshot unreadable");
         require(uw==pw && uh==ph && unassigned==portable,"an unassigned custom drawable changed the portable frame");
         grid.assign(0,2,fallback.get());
-        require(!grid.supports_portable_rendering(),"a visible assigned custom drawable did not select native fallback");
+        const auto assigned_commands = grid.draw_commands(
+                *grid.camera(), grid.framebuffer_width(), grid.framebuffer_height(), nullptr);
+        require(has_scene_command(assigned_commands,fallback_id),
+                "visible assigned custom drawable was omitted from the portable command stream");
         fallback->set_visible(false);
-        require(grid.supports_portable_rendering(),"an invisible assigned custom drawable disabled portable rendering");
+        const auto hidden_commands = grid.draw_commands(
+                *grid.camera(), grid.framebuffer_width(), grid.framebuffer_height(), nullptr);
+        require(!has_scene_command(hidden_commands,fallback_id),
+                "invisible assigned custom drawable remained in the portable command stream");
         require(grid.snapshot("multiview-hidden-custom.png",1,4,0),"hidden custom drawable snapshot failed");
         std::vector<unsigned char> hidden;int hw,hh,hc;
         require(ImageIO::load("multiview-hidden-custom.png",hidden,hw,hh,hc,4,false),"hidden custom snapshot unreadable");
         require(hw==pw && hh==ph && hidden==portable,"an invisible custom drawable changed the portable frame");
         fallback->set_visible(true);
-        require(grid.snapshot("multiview-native-fallback.png",1,4,0),"visible native fallback snapshot failed");
+        require(grid.snapshot("multiview-assigned-custom.png",1,4,0),"visible custom drawable snapshot failed");
         std::vector<unsigned char> visible;int vw,vh,vc;
-        require(ImageIO::load("multiview-native-fallback.png",visible,vw,vh,vc,4,false),"visible native fallback snapshot unreadable");
+        require(ImageIO::load("multiview-assigned-custom.png",visible,vw,vh,vc,4,false),"visible custom snapshot unreadable");
         color_at(visible,vw,5*vw/6,vh/4,vec4(1,1,0,1));
         bool fallback_found=false;
         grid.point_under_pixel(5*grid.width()/6,grid.height()/4,fallback_found);
-        require(fallback_found,"native fallback did not answer a MultiViewer depth query");
+        require(fallback_found,"assigned custom drawable did not answer a MultiViewer depth query");
         const auto fallback_hit=grid.pick_cell(grid.bounds(0,2));
-        require(fallback_hit.drawable.get()==fallback.get(),"native fallback picking lost its source drawable");
+        require(fallback_hit.drawable.get()==fallback.get(),"custom drawable picking lost its source drawable");
         fallback->set_visible(false);
-        require(grid.delete_drawable(fallback.get()),"native fallback fixture removal failed");
+        require(grid.delete_drawable(fallback.get()),"custom drawable fixture removal failed");
 #endif
         grid.set_division_visible(false);
         point->set_point_size(300);auto large=grid.capture();const auto empty=grid.bounds(0,2);

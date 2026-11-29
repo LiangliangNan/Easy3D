@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <easy3d/renderer/render_device.h>
+#include "test_options.h"
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
@@ -33,7 +34,7 @@ void verify(const FrameImage& frame) {
 int main(int argc,char**) {
     try {
         const bool validation = argc > 1;
-        auto device=create_vulkan_device(validation, validation);
+        auto device=test_device(validation);
         for (unsigned samples:{1u,4u}) {
             if (!(device->supported_sample_counts()&samples)) continue;
             for (unsigned width:{65u,83u,41u}) {
@@ -48,16 +49,16 @@ int main(int argc,char**) {
                 // never be sampled as scene depth and a depth-tested annotation.
                 for (bool widget:{false,true}) {
                     std::vector<DrawCommand> scene{left,upper,guide};if (widget) scene.push_back(hud);
-                    const auto base=device->render(width,height,scene,vec4(0),samples);
-                    scene.push_back(preview);const auto image=device->render(width,height,scene,vec4(0),samples);
+                    const auto base=device->render(width, height, scene, frame_options(vec4(0), samples));
+                    scene.push_back(preview);const auto image=device->render(width, height, scene, frame_options(vec4(0), samples));
                     same_picking(base,image);verify(image);
                     require(base.rgba!=image.rgba,"depth texture was not rendered");
                     // A new surface depth must be visible on this frame, rather
                     // than sampling the target from its preceding render.
                     scene[0]=quad(-1,-1,-.1f,1,.2f,vec4(1,0,0,1));scene[0].object_id=7;
-                    const auto changed=device->render(width,height,scene,vec4(0),samples);verify(changed);
+                    const auto changed=device->render(width, height, scene, frame_options(vec4(0), samples));verify(changed);
                     require(changed.rgba!=image.rgba,"depth preview retained stale frame");
-                    const auto empty=device->render(width,height,{preview},vec4(0),samples);verify(empty);
+                    const auto empty=device->render(width, height, {preview}, frame_options(vec4(0), samples));verify(empty);
                     for (size_t i=0;i<empty.ids.size();++i)
                         require(empty.depth[i]==1 && empty.ids[i].object==UINT32_MAX && empty.ids[i].primitive==UINT32_MAX,"empty preview became a scene surface");
                 }
@@ -67,7 +68,7 @@ int main(int argc,char**) {
         for (unsigned mode=0;mode<4;++mode) {
             invalid.overlay=mode!=0;invalid.overlay_depth_test=mode==1;invalid.overlay_independent_depth=mode==2;
             invalid.texture=mode==3 ? std::make_shared<Image>(1,1,std::vector<unsigned char>(4,255)) : nullptr;
-            bool rejected=false;try {device->render(33,33,{invalid});} catch(const std::invalid_argument&) {rejected=true;}
+            bool rejected=false;try {device->render(33, 33, {invalid}, frame_options());} catch(const std::invalid_argument&) {rejected=true;}
             require(rejected,"invalid scene-depth texture flags were accepted");
         }
         require(device->validation_errors()==0,"depth texture validation errors");

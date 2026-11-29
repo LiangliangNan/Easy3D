@@ -36,153 +36,11 @@
 
 namespace easy3d {
 
-#ifndef EASY3D_HAS_VULKAN
-    class LinesDrawable;
-#endif
-
     /**
-     * \brief A collection of functions for rendering basic shapes
+     * \brief A collection of functions for preparing basic shape geometry.
      * \namespace easy3d::shape
      */
     namespace shape {
-
-#ifndef EASY3D_HAS_VULKAN
-        /// \name Functions for drawing
-        // @{
-
-        /**
-         * \brief Draws a wire quad defined in the screen space.
-         * \param rect The quad.
-         * \param color The color.
-         * \param width The width of the viewer.
-         * \param height The height of the viewer.
-         * \param depth The depth at which the quad will be drawn. The depth value is the Normalized Device Coordinates
-         *              within the range [-1.0, 1.0], corresponding to the near and far clipping planes, respectively.
-         */
-        void draw_quad_wire(const Rect &rect, const vec4 &color, int width, int height, float depth);
-
-        /**
-         * \brief Draws a solid quad defined in the screen space.
-         * \param rect The quad.
-         * \param color The color.
-         * \param width The width of the viewer.
-         * \param height The height of the viewer.
-         * \param depth The depth at which the quad will be drawn. The depth value is the Normalized Device Coordinates
-         *              within the range [-1.0, 1.0], corresponding to the near and far clipping planes, respectively.
-         */
-        void draw_quad_filled(const Rect &rect, const vec4 &color, int width, int height, float depth);
-
-        /**
-         * \brief Draws a solid quad defined in the screen space.
-         * \param rect The quad.
-         * \param texture The texture.
-         * \param width The width of the viewer.
-         * \param height The height of the viewer.
-         * \param depth The depth at which the quad will be drawn. The depth value is the Normalized Device Coordinates
-         *              within the range [-1.0, 1.0], corresponding to the near and far clipping planes, respectively.
-         */
-        void draw_quad_filled(const Rect &rect, unsigned int texture, int width, int height, float depth);
-
-        /**
-         * \brief Draws a full screen textured quad.
-         * \param texture The texture.
-         * \param depth The depth at which the quad will be drawn. The depth value is the Normalized Device Coordinates
-         *              within the range [-1.0, 1.0], corresponding to the near and far clipping planes, respectively.
-         */
-        void draw_full_screen_quad(unsigned int texture, float depth);
-
-        /**
-         * \brief Draws a quad visualizing a depth texture in a region.
-         * \details This is function is similar to draw_quad_filled(... int texture...). The only difference is that
-         * a depth texture is rendered as a gray scale image. For depth textures from off-screen rendering (usually
-         * from an FBO), the depth values are stored in the R component of the texture.
-         * \param rect The quad.
-         * \param texture The texture.
-         * \param width The width of the viewer.
-         * \param height The height of the viewer.
-         * \param depth The depth at which the quad will be drawn. The depth value is the Normalized Device Coordinates
-         *              within the range [-1.0, 1.0], corresponding to the near and far clipping planes, respectively.
-         */
-        void draw_depth_texture(const Rect &rect, unsigned int texture, int width, int height, float depth);
-
-        /**
-         * \brief Draws a quad defined in the screen space using a bound shader.
-         * \details It binds the vertex position and UVs arrays to the given attribute array indices and draws the quad.
-         * \param position_attrib The vertex attribute array index that represents position in the current shader.
-         * \param texcoord_attrib The vertex attribute array index that represents 2D UVs in the current shader.
-         * \param x The x coordinate of the min corner of the quad.
-         * \param y The y coordinate of the min corner of the quad.
-         * \param w The width of the quad.
-         * \param h The height of the quad.
-         * \param vpw The width of the viewport (of the viewer).
-         * \param vph The height of the viewport (of the viewer).
-         * \param depth The depth at which the quad will be drawn. The depth value is the Normalized Device Coordinates
-         *              within the range [-1.0, 1.0], corresponding to the near and far clipping planes, respectively.
-         */
-        void draw_quad(unsigned int position_attrib, unsigned int texcoord_attrib, int x, int y, int w, int h, int vpw,
-                       int vph, float depth);
-
-        /**
-         * \brief Draws a full screen quad using the bound shader.
-         * \details It binds the vertex position and UVs arrays to the given attribute array indices and draws the quad.
-         * \param position_attrib The vertex attribute array index that represents position in the current shader.
-         * \param texcoord_attrib The vertex attribute array index that represents 2D UVs in the current shader.
-         * \param depth The depth at which the quad will be drawn. The depth value is the Normalized Device Coordinates
-         *              within the range [-1.0, 1.0], corresponding to the near and far clipping planes, respectively.
-         */
-        void draw_full_screen_quad(unsigned int position_attrib, unsigned int texcoord_attrib, float depth);
-
-        /**
-         * \brief Draws a polygon (line loop) in the screen space.
-         * \param polygon The polygon.
-         * \param color The color.
-         * \param width The width of the viewer.
-         * \param height The height of the viewer.
-         * \param depth The depth at which the polygon will be drawn. The depth value is the Normalized Device Coordinates
-         *              within the range [-1.0, 1.0], corresponding to the near and far clipping planes, respectively.
-         */
-        void draw_polygon_wire(const Polygon2 &polygon, const vec4 &color, int width, int height, float depth);
-
-        /**
-         * \brief Draws a filled polygon in the screen space.
-         * \param polygon The polygon.
-         * \param color The color.
-         * \param width The width of the viewer.
-         * \param height The height of the viewer.
-         * \param depth The depth at which the polygon will be drawn. The depth value is the Normalized Device Coordinates
-         *              within the range [-1.0, 1.0], corresponding to the near and far clipping planes, respectively.
-         *
-         * To make the polygon transparent, do the following
-         *  \code
-         *      glEnable(GL_BLEND);
-         *      glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-         *      draw_polygon_filled(...);
-         *      glDisable(GL_BLEND);
-         *  \endcode
-         */
-        void draw_polygon_filled(const Polygon2 &polygon, const vec4 &color, int width, int height, float depth);
-
-        /**
-         * \brief Draws the outline (the 3 big circles) of a sphere.
-         * \param drawable The drawable.
-         * \param mvp The model view projection matrix.
-         * \param m The transformation matrix defining the sphere's location, radius, and orientation.
-         * \param axes \c true will also draw the three main axes.
-         */
-        void draw_sphere_big_circles(LinesDrawable *drawable, const mat4 &mvp, const mat4 &m, bool axes = true);
-
-        /**
-         * \brief Draws a box.
-         * \param drawable The drawable.
-         * \param mvp The model view projection matrix.
-         * \param m The transformation matrix defining the box's location, sizes, and orientation.
-         * \param abstracted \c true to draw an abstracted version (only part of its corners).
-         */
-        void draw_box_wire(LinesDrawable *drawable, const mat4 &mvp, const mat4 &m, bool abstracted = false);
-        // @}
-#endif
-
-
 
         /// \name Functions for creating basic shapes (data preparation) for rendering
         // @{
@@ -379,6 +237,7 @@ namespace easy3d {
     }
 
 }
+
 
 namespace easy3d { namespace graphics { namespace shape {
 // Backend-independent scene and overlay command factories.

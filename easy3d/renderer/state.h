@@ -320,20 +320,13 @@ namespace easy3d {
          * \return \c true if AO is enabled, \c false otherwise.
          */
         bool is_ao_enabled() const { return ao_enabled_; }
-        bool has_ao_texture() const { return ao_texture_ != 0; }
         /**
          * \brief Enables or disables AO.
          * \param b \c true to enable AO, \c false to disable.
-         * \details Changing the flag withdraws the AO term previously published
-         *      by set_ao_texture(); publish it again after enabling. A drawable
-         *      whose term has not been published yet renders unoccluded.
+         * \details Ambient occlusion is resolved from RenderSettings through the
+         *      render device; drawables no longer publish native AO handles.
          */
-        void enable_ao(bool b) { ao_enabled_ = b; ao_texture_ = 0; }
-        /**
-         * \brief Sets the AO texture.
-         * \param tex The AO texture.
-         */
-        void set_ao_texture(unsigned int tex) { ao_texture_ = tex; }
+        void enable_ao(bool b) { ao_enabled_ = b; }
 
         /**
          * \brief Checks if the value range of a scalar field is clamped.
@@ -470,7 +463,6 @@ namespace easy3d {
         float texture_fractional_repeat_;
 
         bool ao_enabled_;
-        unsigned int ao_texture_;
 
         bool clamp_range_;
         float clamp_lower_;

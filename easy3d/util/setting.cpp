@@ -57,8 +57,8 @@ namespace easy3d {
         float effect_shadow_light_distance = 50.0f;
         float effect_shadow_softness = 0.5f;
         float effect_shadow_darkness = 0.6f;
-        int effect_shadow_pattern = 2;  // SoftShadow::SP_Poisson_64_128
-        int effect_transparency_method = 1;  // DualDepthPeeling
+        int effect_shadow_pattern = 2;  // Poisson 64x128, retained settings index
+        int effect_transparency_method = 1;  // dual depth peeling, retained settings index
         int effect_transparency_peels = 4;
         int effect_transparency_fragments = 8;
 

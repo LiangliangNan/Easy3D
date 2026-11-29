@@ -27,6 +27,7 @@
 
 #include "paint_canvas.h"
 
+#include <algorithm>
 #include <limits>
 #include <typeinfo>
 
@@ -35,7 +36,6 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QStatusBar>
-#include <QOpenGLFramebufferObject>
 
 #include <easy3d/core/surface_mesh.h>
 #include <easy3d/core/point_cloud.h>
@@ -45,22 +45,16 @@
 #include <easy3d/renderer/drawable_triangles.h>
 #include <easy3d/renderer/drawable_renderer.h>
 #include <easy3d/renderer/render_device.h>
+#include <easy3d/renderer/render_settings.h>
 #include <easy3d/renderer/renderer.h>
-#include <easy3d/renderer/shader_program.h>
-#include <easy3d/renderer/shader_manager.h>
 #include <easy3d/renderer/shape.h>
 #include <easy3d/renderer/transform.h>
+#include <easy3d/renderer/frustum.h>
+#include <easy3d/renderer/backends/clipping.h>
 #include <easy3d/renderer/camera.h>
 #include <easy3d/renderer/manipulated_camera_frame.h>
 #include <easy3d/renderer/keyframe_interpolator.h>
-#include <easy3d/renderer/ambient_occlusion.h>
-#include <easy3d/renderer/soft_shadow.h>
-#include <easy3d/renderer/dual_depth_peeling.h>
-#include <easy3d/renderer/eye_dome_lighting.h>
-#include <easy3d/renderer/opengl_util.h>
-#include <easy3d/renderer/opengl_error.h>
 #include <easy3d/renderer/clipping_plane.h>
-#include <easy3d/renderer/texture_manager.h>
 #include <easy3d/renderer/manipulator.h>
 #include <easy3d/renderer/buffer.h>
 #include <easy3d/util/resource.h>
@@ -85,6 +79,196 @@ static struct Init {
     Init() { setting::background_color = vec4(1, 1, 1, 1); }
 } init;
 
+
+namespace {
+
+    // Light-space data for the declarative shadow frame. Mapple-Qt has no access to
+    // Viewer's private effect builder, so it assembles the same portable commands here.
+    struct SettingsShadowFrame {
+        mat4 shadow_matrix;
+        std::vector<vec3> background_corners;
+        vec4 background_color = vec4(0);
+        unsigned shadow_map_size = 1024;
+        float darkness = 0;
+        float softness = 0;
+        float light_near = 1;
+        float light_far = 2;
+    };
+
+    bool compute_settings_shadow_frame(const Camera &camera, const ShadowSettings &settings,
+                                       SettingsShadowFrame &data) {
+        if (!settings.enabled)
+            return false;
+
+        Frustum camera_frustum(Frustum::PERSPECTIVE);
+        camera_frustum.set_perspective(float(camera.field_of_view()) + 0.2f,
+                                       float(camera.aspect_ratio()),
+                                       float(camera.z_near()), float(camera.z_far()));
+        const vec3 &position = camera.position();
+        camera_frustum.orient(position, position + camera.view_direction(), camera.up_vector());
+
+        Frustum light_frustum(Frustum::PERSPECTIVE);
+        const vec3 &center = camera.scene_center();
+        const mat3 transform = transform::normal_matrix(inverse(camera.model_view_matrix()));
+        vec3 direction = normalize(transform * vec3(-vec3(setting::light_position)));
+        const float radius = camera.scene_radius();
+        const vec3 light_position = center - direction * radius * std::max(1.1f, settings.light_distance);
+        light_frustum.orient(light_position, center, transform * vec3(0, 1, 0));
+
+        float max_z = -std::numeric_limits<float>::max();
+        float min_z = std::numeric_limits<float>::max();
+        const mat4 light_view = light_frustum.view_matrix();
+        const vec4 center_in_light = light_view * vec4(center, 1.0f);
+        max_z = std::max(max_z, center_in_light.z + radius);
+        min_z = std::min(min_z, center_in_light.z - radius);
+        if (!settings.virtual_background) {
+            for (const auto &point : camera_frustum.vertices()) {
+                const vec4 projected = light_view * vec4(point, 1.0f);
+                min_z = std::min(min_z, projected.z);
+            }
+        }
+        float near_distance = -max_z;
+        float far_distance = -min_z;
+        far_distance = std::min(far_distance, near_distance + radius * 10.0f);
+
+        float max_x = -std::numeric_limits<float>::max();
+        float max_y = -std::numeric_limits<float>::max();
+        light_frustum.set_ortho(-1.0f, 1.0f, -1.0f, 1.0f, near_distance, far_distance);
+        const mat4 initial_shadow_matrix = light_frustum.projection_matrix() * light_view;
+        const vec4 center_projected = initial_shadow_matrix * vec4(center, 1.0f);
+        max_x = std::max(max_x, center_projected.x + radius);
+        max_y = std::max(max_y, center_projected.y + radius);
+        near_distance = std::max(near_distance, 0.001f);
+        light_frustum.set_frustum(max_x * 2.0f, max_y * 2.0f, near_distance, far_distance);
+
+        if (settings.virtual_background) {
+            const vec3 normal = normalize(transform * vec3(setting::light_position));
+            const float offset = radius * 0.002f;
+            const vec3 background_center = light_frustum.far_center() + normal * offset;
+            const vec3 up = light_frustum.up_vector();
+            const vec3 dx = normalize(cross(up, normal)) * light_frustum.far_width();
+            const vec3 dy = normalize(up) * light_frustum.far_width();
+            data.background_corners = {background_center - dx - dy, background_center + dx - dy,
+                                       background_center + dx + dy, background_center - dx + dy};
+        } else
+            data.background_corners.clear();
+
+        const mat4 clip_to_texture(
+                vec4(0.5f, 0.0f, 0.0f, 0.0f),
+                vec4(0.0f, 0.5f, 0.0f, 0.0f),
+                vec4(0.0f, 0.0f, 0.5f, 0.0f),
+                vec4(0.5f, 0.5f, 0.5f, 1.0f)
+        );
+        data.shadow_matrix = clip_to_texture * light_frustum.projection_matrix() * light_view;
+        data.background_color = settings.virtual_background_color;
+        data.shadow_map_size = settings.map_size;
+        data.darkness = settings.darkness;
+        data.softness = settings.softness;
+        data.light_near = light_frustum.near_distance();
+        data.light_far = light_frustum.far_distance();
+        return true;
+    }
+
+    void append_settings_effects(std::vector<graphics::DrawCommand> &commands, const Camera &camera,
+                                 unsigned width, unsigned height, const RenderSettings &settings) {
+        if (width == 0 || height == 0 || commands.empty())
+            return;
+        if (settings.shadow.enabled) {
+            SettingsShadowFrame data;
+            if (compute_settings_shadow_frame(camera, settings.shadow, data)) {
+                const mat4 clip_to_shadow = data.shadow_matrix * inverse(camera.model_view_projection_matrix());
+                for (auto &command : commands) {
+                    if (command.overlay || !command.geometry ||
+                        command.geometry->topology() != graphics::Topology::triangles)
+                        continue;
+                    command.shadow_caster = true;
+                    command.shadow_matrix = clip_to_shadow;
+                    command.shadow_map_size = data.shadow_map_size;
+                }
+                if (!data.background_corners.empty()) {
+                    std::vector<graphics::Vertex> vertices(4);
+                    for (unsigned i = 0; i < 4; ++i)
+                        vertices[i].position = data.background_corners[i];
+                    graphics::DrawCommand background;
+                    background.geometry = std::make_shared<graphics::Geometry>(
+                            std::move(vertices), std::vector<uint32_t>{0, 1, 2, 0, 2, 3});
+                    background.color = data.background_color;
+                    background.object_id = UINT32_MAX;
+                    background.model_view_projection = camera.model_view_projection_matrix();
+                    background.shadow_background = true;
+                    background.shadow_matrix = clip_to_shadow;
+                    background.shadow_map_size = data.shadow_map_size;
+                    commands.push_back(std::move(background));
+                }
+                commands.insert(commands.begin(),
+                                graphics::shape::draw_shadow(width, height, clip_to_shadow, data.darkness,
+                                                             data.softness, data.light_near, data.light_far,
+                                                             data.shadow_map_size));
+            }
+        }
+        if (settings.ambient_occlusion.enabled) {
+            const auto &ao = settings.ambient_occlusion;
+            const float radius = std::max(camera.scene_radius() * ao.radius_ratio, 1e-4f);
+            commands.insert(commands.begin(), graphics::shape::draw_ambient_occlusion(
+                    width, height, radius, ao.bias, ao.intensity, camera.projection_matrix()));
+        }
+        if (settings.eye_dome_lighting) {
+            float z_near, z_far;
+            if (camera.type() == Camera::PERSPECTIVE) {
+                z_near = camera.z_near();
+                z_far = camera.z_far();
+            } else {
+                const float radius = camera.scene_radius();
+                z_near = 2.0f * radius;
+                z_far = 10.0f * radius;
+            }
+            commands.insert(commands.begin(), graphics::shape::draw_eye_dome_lighting(
+                    width, height, z_near, z_far, 2.0f * camera.scene_radius()));
+        }
+    }
+
+    std::vector<graphics::DrawCommand> clipping_guide_commands(const Camera &camera, unsigned width,
+                                                               unsigned height) {
+        const ClippingPlane &plane = *ClippingPlane::instance();
+        if (!plane.is_enabled() || !plane.is_visible() || width == 0 || height == 0 || !plane.manipulator())
+            return {};
+        const float radius = plane.scene_radius();
+        const std::vector<vec3> corners{vec3(-radius, -radius, 0), vec3(radius, -radius, 0),
+                                        vec3(radius, radius, 0), vec3(-radius, radius, 0)};
+        std::vector<graphics::Vertex> vertices;
+        for (unsigned i : {0u, 1u, 2u, 0u, 2u, 3u}) {
+            graphics::Vertex vertex;
+            vertex.position = corners[i];
+            vertices.push_back(vertex);
+        }
+        const mat4 mvp = camera.model_view_projection_matrix() * plane.manipulator()->frame()->matrix();
+        graphics::DrawCommand fill;
+        fill.geometry = std::make_shared<graphics::Geometry>(std::move(vertices));
+        fill.model_view_projection = mvp;
+        fill.color = plane.color();
+        fill.object_id = UINT32_MAX;
+        fill.overlay = fill.overlay_depth_test = true;
+
+        const std::vector<vec3> edges{corners[0], corners[1], corners[1], corners[2],
+                                      corners[2], corners[3], corners[3], corners[0]};
+        auto wire = graphics::shape::draw_lines_3d(edges, std::vector<vec3>(8, vec3(1)), mvp,
+                                                   width, height);
+        wire.color = plane.color();
+        wire.object_id = UINT32_MAX;
+        return {fill, wire};
+    }
+
+    graphics::TransparencyMethod transparency_method_from_index(int method) {
+        switch (method) {
+            case 0: return graphics::TransparencyMethod::average;
+            case 1: return graphics::TransparencyMethod::peeling;
+            default: return graphics::TransparencyMethod::linked_lists;
+        }
+    }
+
+} // namespace
+
+
 PaintCanvas::PaintCanvas(MainWindow* window)
         : QOpenGLWidget(window)
         , window_(window)
@@ -102,7 +286,6 @@ PaintCanvas::PaintCanvas(MainWindow* window)
         , pressed_key_(-1)
         , show_manip_sphere_(false)
         , drawable_axes_(nullptr)
-        , drawable_manip_sphere_(nullptr)
         , model_picker_(nullptr)
         , allow_select_model_(false)
         , surface_mesh_picker_(nullptr)
@@ -113,7 +296,6 @@ PaintCanvas::PaintCanvas(MainWindow* window)
         , picked_vertex_index_(-1)
         , show_coordinates_under_mouse_(false)
         , model_idx_(-1)
-        , ao_(nullptr)
 {
     // like Qt::StrongFocus plus the widget accepts focus by using the mouse wheel.
     setFocusPolicy(Qt::StrongFocus);
@@ -128,9 +310,7 @@ PaintCanvas::PaintCanvas(MainWindow* window)
     easy3d::connect(&camera_->frame_modified, this, static_cast<void (PaintCanvas::*)(void)>(&PaintCanvas::update));
 
     walk_through_ = new WalkThrough(camera_);
-    transparency_ = setting::effect_transparency_enabled ? (new DualDepthPeeling(camera_)) : nullptr;
-    shadow_ = setting::effect_shadow_enabled ? (new SoftShadow(camera_)) : nullptr;
-    edl_ = setting::effect_edl_enabled ? (new EyeDomeLighting(camera_)) : nullptr;
+    applyEffectParameters();
  }
 
 
@@ -148,22 +328,15 @@ PaintCanvas::~PaintCanvas() {
 void PaintCanvas::cleanup() {
     device_.reset();
     drawable_renderer_.reset();
+    presenter_.release();
     models_.clear();
 
     delete camera_;
     delete walkThrough();
     drawable_axes_.reset();
-    drawable_manip_sphere_.reset();
-    delete ao_;
-    delete shadow_;
-    delete transparency_;
-    delete edl_;
     delete model_picker_;
     delete surface_mesh_picker_;
     delete point_cloud_picker_;
-
-    ShaderManager::terminate();
-    TextureManager::terminate();
 }
 
 
@@ -175,26 +348,11 @@ void PaintCanvas::initializeGL() {
     QOpenGLWidget::initializeGL();
     initializeOpenGLFunctions();
 
-    OpenglUtil::init();
-#ifndef NDEBUG
-    opengl::setup_gl_debug_callback();
-#endif
-
     if (!hasOpenGLFeature(QOpenGLFunctions::Multisample))
         throw std::runtime_error("Multisample not supported on this machine!!! Mapple may not run properly");
     if (!hasOpenGLFeature(QOpenGLFunctions::Framebuffers))
         throw std::runtime_error(
                 "Framebuffer Object is not supported on this machine!!! Mapple may not run properly");
-
-    //// back face culling?
-    //glEnable(GL_CULL_FACE);
-    //glCullFace(GL_BACK); // culls only the back faces
-
-    glEnable(GL_DEPTH_TEST);
-    glDepthFunc(GL_LESS);
-
-    glClearDepth(1.0f);
-    glClearColor(background_color_[0], background_color_[1], background_color_[2], background_color_[3]);
 
     int major_requested = QSurfaceFormat::defaultFormat().majorVersion();
     int minor_requested = QSurfaceFormat::defaultFormat().minorVersion();
@@ -253,12 +411,10 @@ void PaintCanvas::resizeGL(int w, int h) {
 
 void PaintCanvas::setBackgroundColor(const vec4 &c) {
     background_color_ = c;
-    if (shadow_)
-        shadow_->set_virtual_background_color(c);
-
-    makeCurrent();
-    glClearColor(background_color_[0], background_color_[1], background_color_[2], background_color_[3]);
-    doneCurrent();
+    // The portable frame renderer clears with background_color_; the shadow pass reads
+    // the same color from RenderSettings instead of owning a native effect object.
+    applyEffectParameters();
+    update();
 }
 
 
@@ -840,8 +996,9 @@ void PaintCanvas::keyPressEvent(QKeyEvent *e) {
 			currentModel()->property_stats(output);
 		}
     } else if (e->key() == Qt::Key_R && e->modifiers() == Qt::NoModifier) {
-        // Reload the shader(s) - useful for writing/debugging shader code.
-        ShaderManager::reload();
+        // The unified renderer owns backend pipelines and reloads them itself. Keep the
+        // historical shortcut as a documented no-op so existing user workflows still run.
+        LOG_N_TIMES(1, INFO) << "'R' shader reload is managed by the render backend";
     }
     else
         pressed_key_ = e->key();
@@ -1040,124 +1197,65 @@ void PaintCanvas::adjustSceneRadius() {
 
 
 vec3 PaintCanvas::pointUnderPixel(const QPoint &p, bool &found) {
-    // Liangliang: Qt6's QOpenGLWidget implementation is a black box. Using glReadPixels to read the depth buffer
-    //      outside the paintGL() function has some undefined behaviors, even I made sure the context is made
-    //      current and the defaultFramebufferObject() is bound. Below is what I observed: 
-    //        - it works well on macOS and Ubuntu, but not on Windows; it works on all three platforms if Qt5 is used;
-    //        - on Windows, it works if the glReadPixels is called within the paintGL() function;
-    //        - on Windows, when the function is called outside paintGL(), if saving the obtained depth buffer to an
-    //          image, only some edge(s) of the image show correct depth information, and the majority part of the
-    //          depth image shows black and very sparse white pixels.
-    //      I guess the reason might be:
-    //        - Depth buffer clearing: on some platforms (e.g., Windows), the depth buffer may be cleared or invalidated
-    //          when Qt performs post rendering operations (e.g., compositing).
-    //        - Driver specific implementation: Windows drivers may optimize FBO usage differently, especially if
-    //          rendering results are only needed for display. This could affect the depth buffer availability outside
-    //          paintGL().
-    //      These platform-specific behaviors are hard to resolve without fully understanding the source code of the
-    //      QOpenGLWidget class. It is bad the Qt keeps such implementation private, and it may change over the time.
-    //
-    //      Solution: render into a dedicated framebuffer with color and depth attachments, then read its depth values.
-    //      Color is required because the portable device presents both attachments. This avoids relying on the
-    //      QOpenGLWidget's internal framebuffer.
+    found = false;
+    if (!device_ || !drawable_renderer_ || width() <= 0 || height() <= 0)
+        return {};
 
     makeCurrent();
-
-    int viewport[4];
+    GLint viewport[4] = {0, 0, 0, 0};
     glGetIntegerv(GL_VIEWPORT, viewport);
-    const int w = viewport[2];
-    const int h = viewport[3];
-
-    // Color is required because the portable device presents both color and depth.
-    QOpenGLFramebufferObjectFormat format;
-    format.setAttachment(QOpenGLFramebufferObject::CombinedDepthStencil);
-    format.setSamples(0); // No multisampling
-    QOpenGLFramebufferObject fbo(w, h, format);
-
-    // Bind the framebuffer
-    fbo.bind();
-    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-        std::cerr << "Framebuffer is not complete!" << std::endl;
-        return vec3(0, 0, 0);
+    const unsigned w = static_cast<unsigned>(std::max(0, viewport[2]));
+    const unsigned h = static_cast<unsigned>(std::max(0, viewport[3]));
+    if (w == 0 || h == 0) {
+        doneCurrent();
+        return {};
     }
 
-    // Configure OpenGL state for rendering
-    GLboolean last_enable_depth_test = glIsEnabled(GL_DEPTH_TEST);
-    if (!last_enable_depth_test)
-        glEnable(GL_DEPTH_TEST);
-    glClear(GL_DEPTH_BUFFER_BIT);
+    const float pixel_scale = camera_->screen_width() > 0
+            ? float(w) / float(camera_->screen_width()) : 1.0f;
+    std::vector<graphics::DrawCommand> commands;
+    try {
+        // Scene effects and screen text are irrelevant to depth/ID picking. The device
+        // excludes overlays from sample_pixel(), so no Qt FBO or glReadPixels is needed.
+        buildCommands(*camera_, commands, w, h, pixel_scale, false);
+    } catch (const std::exception &error) {
+        LOG_N_TIMES(1, WARNING) << "pick command preparation failed: " << error.what();
+        doneCurrent();
+        return {};
+    }
 
-    // Render the scene
-    draw();
-
-    // Read the depth buffer
-    // Qt (same as GLFW) uses upper corner for its origin while GL uses the lower corner.
-    int glx = p.x();
-    int gly = height() - 1 - p.y();
-    // when dealing with OpenGL, all positions are relative to the viewer port. So we have to handle highdpi displays.
-    glx = static_cast<int>(static_cast<float>(glx) * dpiScaling());
-    gly = static_cast<int>(static_cast<float>(gly) * dpiScaling());
-    float depth = std::numeric_limits<float>::max();
-    glReadPixels(glx, gly, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, &depth);
-
-    // Unbind the framebuffer
-    fbo.release();
-
-    // Restore previous depth test states
-    if (!last_enable_depth_test)
-        glDisable(GL_DEPTH_TEST);
-
+    const auto x = static_cast<unsigned>(std::clamp(int(float(p.x()) * pixel_scale), 0, int(w) - 1));
+    const auto y = static_cast<unsigned>(std::clamp(int(float(p.y()) * pixel_scale), 0, int(h) - 1));
+    const auto sample = device_->sample_pixel(w, h, commands, x, y);
     doneCurrent();
 
-    found = depth < 1.0f;
-    if (found) {
-        // The input to unprojected_coordinates_of() is defined in the screen coordinate system
-        return camera_->unprojected_coordinates_of(vec3(static_cast<float>(p.x()), static_cast<float>(p.y()), depth));
-    }
-
+    found = sample.id.object != UINT32_MAX && sample.depth < 1.0f;
+    if (found)
+        return camera_->unprojected_coordinates_of(vec3(float(p.x()), float(p.y()), sample.depth));
     return {};
 }
 
 
 void PaintCanvas::paintGL() {
-    easy3d_debug_log_gl_error
-
-#if 1
-    // QOpenGLWidget renders everything into an FBO. Internally it changes
-    // QSurfaceFormat to always have samples = 0 and the OpenGL context is
-    // not a multisample context. So we have to query the render-buffer
-    // to know if it is using multisampling. At initializeGL() we were not
-    // able to query the actual samples because the internal FBO has not
-    // been created yet, so we do it here.
     static bool queried = false;
     if (!queried) {
-        glGetIntegerv(GL_SAMPLES, &samples_); easy3d_debug_log_gl_error
-
-        // warn the user if the expected request was not satisfied
-        int samples = QSurfaceFormat::defaultFormat().samples();
-        int max_num = 0;
-        glGetIntegerv(GL_MAX_SAMPLES, &max_num);
-        if (samples > 0 && samples_ != samples) {
+        glGetIntegerv(GL_SAMPLES, &samples_);
+        const int requested = QSurfaceFormat::defaultFormat().samples();
+        int maximum = 0;
+        glGetIntegerv(GL_MAX_SAMPLES, &maximum);
+        if (requested > 0 && samples_ != requested) {
             if (samples_ == 0)
-                LOG(WARNING) << "MSAA is not available (" << samples << " samples requested)";
+                LOG(WARNING) << "MSAA is not available (" << requested << " samples requested)";
             else
-                LOG(WARNING) << "MSAA is available with " << samples_ << " samples (" << samples
-                             << " requested but max support is " << max_num << ")";
+                LOG(WARNING) << "MSAA is available with " << samples_ << " samples (" << requested
+                             << " requested but max support is " << maximum << ")";
         } else
-            VLOG(1) << "Samples received: " << samples_ << " (" << samples << " requested, max support is "
-                       << max_num << ")";
-
+            VLOG(1) << "Samples received: " << samples_ << " (" << requested << " requested, max support is "
+                    << maximum << ")";
         queried = true;
     }
-#endif
-
-    preDraw();
 
     draw();
-
-    // Add visual hints: axis, camera, grid...
-    postDraw();
-
     Q_EMIT drawFinished();
 }
 
@@ -1172,11 +1270,11 @@ void PaintCanvas::createCornerAxes() {
     shape::create_cylinder(0.03, 10, vec3(0, 0, 0), vec3(0, base, 0), vec3(0, 1, 0), points, normals, colors);
     shape::create_cylinder(0.03, 10, vec3(0, 0, 0), vec3(0, 0, base), vec3(0, 0, 1), points, normals, colors);
     shape::create_cone(0.06, 20, vec3(base, 0, 0), vec3(base + head, 0, 0), vec3(1, 0, 0), points, normals,
-                         colors);
+                       colors);
     shape::create_cone(0.06, 20, vec3(0, base, 0), vec3(0, base + head, 0), vec3(0, 1, 0), points, normals,
-                         colors);
+                       colors);
     shape::create_cone(0.06, 20, vec3(0, 0, base), vec3(0, 0, base + head), vec3(0, 0, 1), points, normals,
-                         colors);
+                       colors);
     shape::create_sphere(vec3(0, 0, 0), 0.06, 20, 20, vec3(0, 1, 1), points, normals, colors);
     drawable_axes_ = std::make_shared<TrianglesDrawable>("corner_axes");
     drawable_axes_->update_vertex_buffer(points);
@@ -1186,9 +1284,10 @@ void PaintCanvas::createCornerAxes() {
 }
 
 
-void PaintCanvas::appendCornerAxes(std::vector<graphics::DrawCommand> &commands, std::uint32_t id) {
+void PaintCanvas::appendCornerAxes(std::vector<graphics::DrawCommand> &commands, std::uint32_t id,
+                                   unsigned width, unsigned height, float pixel_scale) {
     createCornerAxes();
-    if (!drawable_axes_->is_visible())
+    if (!drawable_axes_->is_visible() || width == 0 || height == 0)
         return;
 
     auto command = drawable_renderer_->command(drawable_axes_, id, *camera_, {});
@@ -1200,7 +1299,8 @@ void PaintCanvas::appendCornerAxes(std::vector<graphics::DrawCommand> &commands,
     command.normal_matrix = mat3(view);
     command.model = view;
     command.eye = vec3(0);
-    command.light = vec3(setting::light_position);
+    command.light = normalize(transform::normal_matrix(inverse(camera_->model_view_matrix())) *
+                              vec3(setting::light_position));
     command.lighting = true;
     command.lighting_two_sides = false;
     command.ambient = setting::material_ambient;
@@ -1210,812 +1310,337 @@ void PaintCanvas::appendCornerAxes(std::vector<graphics::DrawCommand> &commands,
     command.overlay = true;
     command.overlay_independent_depth = true;
     command.set_depth_range(vec2(0.0f, 0.01f));
-    const int size = static_cast<int>(100 * dpiScaling());
-    command.viewport = ivec4(0, static_cast<int>(height() * dpiScaling()) - size, size, size);
+    const int size = std::max(1, std::min({int(100.0f * pixel_scale), int(width), int(height)}));
+    command.viewport = ivec4(0, int(height) - size, size, size);
     commands.push_back(std::move(command));
 }
 
 
-void PaintCanvas::drawCornerAxes() {
-    ShaderProgram *program = ShaderManager::get_program("surface/surface");
-    if (!program) {
-        std::vector<ShaderProgram::Attribute> attributes;
-        attributes.emplace_back(ShaderProgram::Attribute(ShaderProgram::POSITION, "vtx_position"));
-        attributes.emplace_back(ShaderProgram::Attribute(ShaderProgram::TEXCOORD, "vtx_texcoord"));
-        attributes.emplace_back(ShaderProgram::Attribute(ShaderProgram::COLOR, "vtx_color"));
-        attributes.emplace_back(ShaderProgram::Attribute(ShaderProgram::NORMAL, "vtx_normal"));
-        program = ShaderManager::create_program_from_files("surface/surface", attributes);
-    }
-    if (!program)
-        return;
-
-    createCornerAxes();
-    if (!drawable_axes_->is_visible())
-        return;
-
-    // The viewport is changed to fit the lower left corner.
-    int viewport[4];
-    glGetIntegerv(GL_VIEWPORT, viewport);
-
-    static const int corner_frame_size = static_cast<int>(100 * dpiScaling());
-    glViewport(0, 0, corner_frame_size, corner_frame_size);
-
-    // To make the axis appear over other objects: reserve a tiny bit of the
-    // front depth range. NOTE: do remember to restore it later.
-    glDepthRange(0.0f, 0.01f);
-
-    const mat4 &proj = transform::ortho(-1, 1, -1, 1, -1, 1);
-    const mat4 &view = camera_->orientation().inverse().matrix();
-    const mat4 &MVP = proj * view;
-
-    // camera position is defined in world coordinate system.
-    const vec3 &wCamPos = camera_->position();
-    // it can also be computed as follows:
-    //const vec3& wCamPos = invMV * vec4(0, 0, 0, 1);
-    const mat4 &MV = camera_->model_view_matrix();
-    const vec4 &wLightPos = inverse(MV) * setting::light_position;
-
-    program->bind();
-    program->set_uniform("aoTexture", 0);
-    program->set_uniform("MVP_MANIP", MVP)   // MANIP is identity for the corner axes
-            ->set_uniform("MANIP", mat4::identity())
-            ->set_uniform("NORMAL", mat3::identity())   // needs be padded when using uniform blocks
-            ->set_uniform("lighting", true)
-            ->set_uniform("two_sides_lighting", false)
-            ->set_uniform("smooth_shading", true)
-            ->set_uniform("wLightPos", wLightPos)
-            ->set_uniform("wCamPos", wCamPos)
-            ->set_uniform("aoEnabled", false)
-            ->set_uniform("per_vertex_color", true)
-            ->set_uniform("distinct_back_color", false)
-            ->set_block_uniform("Material", "ambient", setting::material_ambient)
-            ->set_block_uniform("Material", "specular", setting::material_specular)
-            ->set_block_uniform("Material", "shininess", &setting::material_shininess)
-            ->set_uniform("clippingPlaneEnabled", false)
-            ->set_uniform("selected", false)
-            ->set_uniform("highlight_color", setting::highlight_color)
-            ->set_uniform("use_texture", false);  easy3d_debug_log_gl_error
-
-    drawable_axes_->gl_draw(); easy3d_debug_log_gl_error
-    program->release_texture();
-    program->release();
-
-    // restore the viewport
-    glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
-    glDepthRange(0.0f, 1.0f);
-}
-
-
-void PaintCanvas::drawPickedFaceAndItsVerticesIDs() {
-    auto mesh = dynamic_cast<SurfaceMesh*>(currentModel());
+void PaintCanvas::appendPickedFaceAndItsVerticesIDs(std::vector<graphics::DrawCommand> &commands,
+                                                    unsigned width, unsigned height, float pixel_scale) {
+    auto mesh = dynamic_cast<SurfaceMesh *>(currentModel());
     if (!mesh || picked_face_index_ < 0 || picked_face_index_ >= static_cast<int>(mesh->n_faces()))
         return;
 
-    static const int font_size = 15;
-    static const int font_id = 1;
-    mat4 manip = mesh->manipulator()->matrix();
+    const float font_size = 15.0f * pixel_scale;
+    const mat4 manip = mesh->manipulator()->matrix();
 
-    // draw labels for the vertices of the picked face
     vec3 face_center(0, 0, 0);
     int valence = 0;
-    for (auto v : mesh->vertices(SurfaceMesh::Face(picked_face_index_)))
-    {
-        const auto& p = mesh->position(v);
+    for (auto v : mesh->vertices(SurfaceMesh::Face(picked_face_index_))) {
+        const auto &p = mesh->position(v);
         face_center += p;
-        const vec3 proj = camera()->projected_coordinates_of(manip * p);
-        texter_->draw("v" + std::to_string(v.idx()),
-                      static_cast<int>(proj.x) * dpiScaling(),
-                      static_cast<int>(proj.y) * dpiScaling(),
-                      font_size * dpiScaling(), font_id, vec3(0, 0, 1)
-        );
+        const vec3 proj = camera_->projected_coordinates_of(manip * p);
+        texter_->append("v" + std::to_string(v.idx()), proj.x * pixel_scale, proj.y * pixel_scale,
+                        font_size, 1, vec3(0, 0, 1), width, height, commands);
         ++valence;
     }
+    if (valence == 0)
+        return;
 
-    // draw label for the picked face
-    const vec3 proj = camera()->projected_coordinates_of(manip * (face_center / valence));
-    texter_->draw("f" + std::to_string(picked_face_index_),
-                  static_cast<int>(proj.x) * dpiScaling(),
-                  static_cast<int>(proj.y) * dpiScaling(),
-                  font_size * dpiScaling(), font_id, vec3(0, 1, 0)
-    );
-    easy3d_debug_log_gl_error
+    const vec3 proj = camera_->projected_coordinates_of(manip * (face_center / float(valence)));
+    texter_->append("f" + std::to_string(picked_face_index_), proj.x * pixel_scale, proj.y * pixel_scale,
+                    font_size, 1, vec3(0, 1, 0), width, height, commands);
 }
 
 
-void PaintCanvas::drawPickedVertexID() {
-    auto cloud = dynamic_cast<PointCloud*>(currentModel());
+void PaintCanvas::appendPickedVertexID(std::vector<graphics::DrawCommand> &commands,
+                                       unsigned width, unsigned height, float pixel_scale) {
+    auto cloud = dynamic_cast<PointCloud *>(currentModel());
     if (!cloud || picked_vertex_index_ < 0 || picked_vertex_index_ >= static_cast<int>(cloud->n_vertices()))
         return;
 
-    static const int font_size = 15;
-    static const int font_id = 1;
-
-    mat4 manip = cloud->manipulator()->matrix();
-
-    // draw the ID of the picked vertex
-    auto vertex = PointCloud::Vertex(picked_vertex_index_);
-    vec3 pos = cloud->position(vertex);
-    pos = camera()->projected_coordinates_of(manip * pos);
-    texter_->draw("v" + std::to_string(picked_vertex_index_),
-                  static_cast<int>(pos.x) * dpiScaling(),
-                  static_cast<int>(pos.y) * dpiScaling(),
-                  font_size * dpiScaling(), font_id, vec3(0, 0, 1)
-    );
-    easy3d_debug_log_gl_error
+    const mat4 manip = cloud->manipulator()->matrix();
+    const vec3 pos = camera_->projected_coordinates_of(manip * cloud->position(PointCloud::Vertex(picked_vertex_index_)));
+    texter_->append("v" + std::to_string(picked_vertex_index_), pos.x * pixel_scale, pos.y * pixel_scale,
+                    15.0f * pixel_scale, 1, vec3(0, 0, 1), width, height, commands);
 }
 
 
-void PaintCanvas::preDraw() {
-    // The Qt6 documentation says (https://doc.qt.io/qt-6/qopenglwidget.html#paintGL):
-    //      Default implementation performs a glClear(). Subclasses are not expected to invoke
-    //      the base class implementation and should perform clearing on their own.
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+void PaintCanvas::appendSettingsEffects(std::vector<graphics::DrawCommand> &commands, const Camera &camera,
+                                        unsigned width, unsigned height) const {
+    try {
+        validate_render_settings(render_settings_);
+    } catch (const std::exception &error) {
+        LOG_N_TIMES(1, WARNING) << "invalid render settings: " << error.what();
+        return;
+    }
+    ::append_settings_effects(commands, camera, width, height, render_settings_);
 }
 
 
-void PaintCanvas::postDraw() {
-    easy3d_debug_log_gl_error
+void PaintCanvas::appendClippingGuide(std::vector<graphics::DrawCommand> &commands, const Camera &camera,
+                                      unsigned width, unsigned height) const {
+    const auto guide = ::clipping_guide_commands(camera, width, height);
+    commands.insert(commands.end(), guide.begin(), guide.end());
+}
 
-    // draw the Easy3D logo and frame rate
-    if (show_easy3d_logo_ && texter_ && texter_->num_fonts() >=2) {
-        const float font_size = 15.0f;
-        const float offset = 20.0f * dpiScaling();
-        texter_->draw("Easy3D", offset, offset, font_size * dpiScaling(), 0);
+
+void PaintCanvas::appendHudCommands(std::vector<graphics::DrawCommand> &commands, const Camera &,
+                                    unsigned width, unsigned height, float pixel_scale) {
+    if (show_easy3d_logo_ && texter_ && texter_->num_fonts() >= 2) {
+        texter_->append("Easy3D", 20.0f * pixel_scale, 20.0f * pixel_scale, 15.0f * pixel_scale, 0,
+                        vec3(0, 0, 0), width, height, commands);
     }
 
     if (show_frame_rate_) {
-        // FPS computation
-        static unsigned int fps_count = 0;
+        static unsigned count = 0;
         static double fps = 0.0;
-        static const unsigned int max_count = 40;
         static QString fps_string("fps: ??");
-        if (++fps_count == max_count) {
-            fps = 1000.0 * max_count / static_cast<double>(timer_.restart());
+        const unsigned maximum = 40;
+        if (++count == maximum) {
+            fps = 1000.0 * maximum / static_cast<double>(timer_.restart());
             fps_string = tr("fps: %1").arg(fps, 0, 'f', ((fps < 10.0) ? 1 : 0));
-            fps_count = 0;
+            count = 0;
         }
-
-        // draw frame rate text using Easy3D's TextLayoutEngine
-        if (texter_ && texter_->num_fonts() >=2)
-            texter_->draw(fps_string.toStdString(), 20.0f * dpiScaling(), 50.0f * dpiScaling(), 16 * dpiScaling(), 1);
+        if (texter_ && texter_->num_fonts() >= 2) {
+            texter_->append(fps_string.toStdString(), 20.0f * pixel_scale, 50.0f * pixel_scale,
+                            16.0f * pixel_scale, 1, vec3(0, 0, 0), width, height, commands);
+        }
     }
 
     if (show_primitive_id_under_mouse_) {
-        drawPickedFaceAndItsVerticesIDs();
-        drawPickedVertexID();
+        appendPickedFaceAndItsVerticesIDs(commands, width, height, pixel_scale);
+        appendPickedVertexID(commands, width, height, pixel_scale);
     }
 
-    { // the drawing within this block requires GL_BLEND enabled, so we have to back up and restore the blend state.
-        GLboolean last_enable_blend = glIsEnabled(GL_BLEND);
-        GLenum last_blend_src; glGetIntegerv(GL_BLEND_SRC, (GLint*)&last_blend_src);
-        GLenum last_blend_dst; glGetIntegerv(GL_BLEND_DST, (GLint*)&last_blend_dst);
-
-        // ------------------ draw elements from the tool --------------------------
-        tool_manager()->draw_hint();    easy3d_debug_log_gl_error
-
-        if (last_enable_blend) glEnable(GL_BLEND); else glDisable(GL_BLEND);
-        glBlendFunc(last_blend_src, last_blend_dst);
-    }
-
+    tool_manager()->append_hint(commands, width, height, pixel_scale);
 }
 
 
-void PaintCanvas::enableAo(bool b) {
-    if (b) {
-        if (!ao_)
-            ao_ = new AmbientOcclusion(camera_);
+graphics::TransparencyMethod PaintCanvas::effectiveTransparencyMethod() const {
+    if (!render_settings_.transparency.enabled)
+        return graphics::TransparencyMethod::sorted;
+    const auto method = render_settings_.transparency.method;
+    if (!device_)
+        return method;
+    const auto &supported = device_->capabilities().transparency_methods;
+    if (std::find(supported.begin(), supported.end(), method) == supported.end()) {
+        LOG_N_TIMES(1, WARNING) << "the selected transparency method is unavailable; using sorted compositing";
+        return graphics::TransparencyMethod::sorted;
     }
-    else {
-        delete ao_;
-        ao_ = nullptr;
-    }
-
-    for (const auto m : models_) {
-        for (auto d : m->renderer()->lines_drawables()) {
-            d->enable_ao(b);
-        }
-        for (auto d : m->renderer()->points_drawables()) {
-            d->enable_ao(b);
-        }
-        for (auto d : m->renderer()->triangles_drawables()) {
-            d->enable_ao(b);
-        }
-    }
+    return method;
 }
 
 
-void PaintCanvas::enableShadow(bool b) {
-    if (b) {
-        if (!shadow_)
-            shadow_ = new SoftShadow(camera_);
-
-        if (transparency()) {
-            delete transparency_;
-            transparency_ = nullptr;
-        }
-    }
-    else {
-        delete shadow_;
-        shadow_ = nullptr;
-    }
+graphics::RenderOptions PaintCanvas::renderOptions(const vec4 &background, unsigned samples,
+                                                    graphics::FrameReadback readback) const {
+    graphics::RenderOptions options;
+    options.background = background;
+    options.samples = samples;
+    options.readback = readback;
+    options.transparency = effectiveTransparencyMethod();
+    options.peel_layers = render_settings_.transparency.enabled ? render_settings_.transparency.layers : 4u;
+    return options;
 }
 
 
-void PaintCanvas::enableTransparency(bool b) {
-    if (b) {
-        if (!transparency_)
-            transparency_ = new DualDepthPeeling(camera_);
-
-        if (shadow()) {
-            delete shadow_;
-            shadow_ = nullptr;
-        }
-    }
-    else {
-        delete transparency_;
-        transparency_ = nullptr;
-    }
-}
-
-
-void PaintCanvas::enableEyeDomeLighting(bool b) {
-    if (b) {
-        if (!edl_)
-            edl_ = new EyeDomeLighting(camera_);
-    }
-    else {
-        delete edl_;
-        edl_ = nullptr;
-    }
-}
-
-
-void PaintCanvas::invertSelection() {
+graphics::FrameImage PaintCanvas::renderFrame(const Camera &camera, unsigned width, unsigned height,
+                                             const vec4 &background, unsigned samples, bool include_hud) {
+    if (!device_ || width == 0 || height == 0)
+        return {};
     makeCurrent();
-    if (auto *mesh = dynamic_cast<SurfaceMesh*>(currentModel())) {
-        auto select = mesh->get_face_property<bool>("f:select");
-        if (!select)
-            select = mesh->add_face_property<bool>("f:select", false);
-        for (auto f : mesh->faces())
-            select[f] = !select[f];
-        auto d = mesh->renderer()->get_triangles_drawable("faces");
-        d->set_highlight_property(State::FACE, "f:select");
-        buffer::update_highlight_mask(mesh, d);
-    } else if (auto *cloud = dynamic_cast<PointCloud*>(currentModel())) {
-        auto select = cloud->get_vertex_property<bool>("v:select");
-        if (!select)
-            select = cloud->add_vertex_property<bool>("v:select", false);
-        for (auto v : cloud->vertices())
-            select[v] = !select[v];
-        auto d = cloud->renderer()->get_points_drawable("vertices");
-        d->set_highlight_property(State::VERTEX, "v:select");
-        buffer::update_highlight_mask(cloud, d);
-    }
-    doneCurrent();
-
-    window_->updateUi();
-    update();
+    std::vector<graphics::DrawCommand> commands;
+    const float pixel_scale = camera.screen_width() > 0
+            ? float(width) / float(camera.screen_width()) : 1.0f;
+    if (!buildCommands(camera, commands, width, height, pixel_scale, include_hud))
+        return {};
+    return device_->render(width, height, commands, renderOptions(background, samples, graphics::FrameReadback::color));
 }
 
 
-void PaintCanvas::deleteSelectedPrimitives() {
-    if (dynamic_cast<SurfaceMesh*>(currentModel())) {
-        auto mesh = dynamic_cast<SurfaceMesh*>(currentModel());
-        auto select_faces = mesh->face_property<bool>("f:select");
-        std::size_t count(0);
-        for(auto f : mesh->faces()) {
-            if (select_faces[f]) {
-                mesh->delete_face(f);
-                ++count;
-            }
-        }
-        mesh->collect_garbage();
-        mesh->manipulator()->reset();
-        mesh->renderer()->update();
-        LOG(INFO) << count << " faces deleted";
-    } else if (dynamic_cast<PointCloud*>(currentModel())) {
-        auto cloud = dynamic_cast<PointCloud*>(currentModel());
-        auto select_vertices = cloud->vertex_property<bool>("v:select");
-        std::size_t count(0);
-        for(auto v : cloud->vertices()) {
-            if (select_vertices[v]) {
-                cloud->delete_vertex(v);
-                ++count;
-            }
-        }
-        cloud->collect_garbage();
-        cloud->manipulator()->reset();
-        cloud->renderer()->update();
-        LOG(INFO) << count << " points deleted";
-    }
-    window_->updateUi();
-    update();
+void PaintCanvas::presentPortable(const graphics::FrameImage &frame) {
+    presenter_.present(this, frame);
 }
 
 
-void PaintCanvas::setPerspective(bool b) {
-    if (b)
-        camera_->set_type(Camera::PERSPECTIVE);
-    else
-        camera_->set_type(Camera::ORTHOGRAPHIC);
-    update();
-}
+bool PaintCanvas::buildCommands(const Camera &camera, std::vector<graphics::DrawCommand> &commands,
+                                unsigned width, unsigned height, float pixel_scale, bool include_hud) {
+    commands.clear();
+    if (!drawable_renderer_ || width == 0 || height == 0)
+        return false;
 
+    try {
+        const auto planes = graphics::effective_clipping_planes(render_settings_.clipping_planes,
+                                                                 *ClippingPlane::instance());
+        for (const auto &model : models_) {
+            const auto *renderer = model->renderer();
+            if (!renderer->is_visible())
+                continue;
 
-void PaintCanvas::copyCamera() {
-    const vec3 pos = camera()->position();
-    const quat q = camera()->orientation();
-    const QString cam_str = QString("%1 %2 %3 %4 %5 %6 %7")
-            .arg(pos[0])
-            .arg(pos[1])
-            .arg(pos[2])
-            .arg(q[0])
-            .arg(q[1])
-            .arg(q[2])
-            .arg(q[3]);
-    qApp->clipboard()->setText(cam_str);
-}
+            bool has_visible_lines = false;
+            for (const auto &d : renderer->lines_drawables())
+                if (d->is_visible())
+                    has_visible_lines = true;
 
+            const auto append = [&](const std::shared_ptr<Drawable> &drawable, bool depth_bias) {
+                if (!drawable->is_visible())
+                    return;
+                const Drawable &value = *drawable;
+                const bool supported = typeid(value) == typeid(TrianglesDrawable) ||
+                                       typeid(value) == typeid(LinesDrawable) ||
+                                       typeid(value) == typeid(PointsDrawable);
+                if (!supported)
+                    throw std::logic_error("custom drawable requires native rendering");
 
-void PaintCanvas::pasteCamera() {
-    if (walkThrough()->interpolator()->is_interpolation_started() || walkThrough()->status() != WalkThrough::STOPPED )
-        return;
-
-    // get the camera parameters from clipboard string
-    const QString str = qApp->clipboard()->text();
-#if (QT_VERSION >= QT_VERSION_CHECK(5, 14, 0))
-    const QStringList list = str.split(" ", Qt::SkipEmptyParts);
-#else
-    const QStringList list = str.split(" ", QString::SkipEmptyParts);
-#endif
-    if (list.size() != 7) {
-        LOG(WARNING) << "camera not available in clipboard";
-        return;
-    }
-
-    vec3 pos;
-    for (int i = 0; i < 3; ++i) {
-        bool ok;
-        pos[i] = list[i].toFloat(&ok);
-        if (!ok) {
-            LOG(WARNING) << "camera not available in clipboard";
-            return;
-        }
-    }
-
-    quat orient;
-    for (int i = 0; i < 4; ++i) {
-        bool ok;
-        orient[i] = static_cast<float>(list[i + 3].toDouble(&ok));
-        if (!ok) {
-            LOG(WARNING) << "camera not available in clipboard";
-            return;
-        }
-    }
-
-    //////////////////////////////////////////////////////////////////////////
-    // change view directly
-    // 	camera()->set_position(pos);
-    // 	camera()->set_orientation(orient);
-    // I prefer to make animation
-    Frame new_frame;
-    new_frame.set_position(pos);
-    new_frame.set_orientation(orient);
-    const float duration = 0.5f;
-    camera()->interpolate_to(&new_frame, duration);
-
-    update();
-}
-
-
-void PaintCanvas::saveState(std::ostream& output) const {
-    if (output.fail())
-        return;
-
-    // first line is just a comment
-    output << "<Mapple Viewer State> - Saved on " << string::current_time() << std::endl << std::endl;
-
-    //-----------------------------------------------------
-
-    // write foreground and background colors
-    output << "<color>" << std::endl;
-    output << "\t backGroundColor: " << backGroundColor() << std::endl;
-    output << "</color>" << std::endl << std::endl;
-
-    //-----------------------------------------------------
-
-    output << "<windowState>" << std::endl;
-    output << "\t state: " << window()->windowState() << std::endl;
-    if (window()->windowState() == Qt::WindowNoState) {
-        output << "\t size: " << window()->width() << " " << window()->height() << std::endl;
-        output << "\t position: " << window()->pos().x() << " " << window()->pos().y() << std::endl;
-    }
-    output << "</windowState>" << std::endl << std::endl;
-
-    //-----------------------------------------------------
-
-    output << "<camera>" << std::endl;
-
-    switch (camera()->type()) {
-        case Camera::PERSPECTIVE:	output << "\t type: " << "PERSPECTIVE" << std::endl;	break;
-        case Camera::ORTHOGRAPHIC:	output << "\t type: " << "ORTHOGRAPHIC" << std::endl;	break;
-    }
-    output << "\t zClippingCoefficient: " << camera()->z_clipping_coefficient() << std::endl;
-    output << "\t zNearCoefficient: " << camera()->z_near_coefficient() << std::endl;
-    output << "\t sceneRadius: " << camera()->scene_radius() << std::endl;
-    output << "\t fieldOfView: " << camera()->field_of_view() << std::endl;
-    output << "\t sceneCenter: " << camera()->scene_center() << std::endl;
-
-    // ManipulatedCameraFrame
-    output << "\t position: " << camera()->frame()->position() << std::endl;
-    output << "\t orientation: " << camera()->frame()->orientation() << std::endl;
-    output << "\t wheelSens: " << camera()->frame()->wheel_sensitivity() << std::endl;
-    output << "\t rotSens: " << camera()->frame()->rotation_sensitivity() << std::endl;
-    output << "\t zoomSens: " << camera()->frame()->zoom_sensitivity() << std::endl;
-    output << "\t transSens: " << camera()->frame()->translation_sensitivity() << std::endl;
-    output << "\t zooms_on_pivot_point: " << camera()->frame()->zooms_on_pivot_point() << std::endl;
-    output << "\t pivot_point: " << camera()->frame()->pivot_point() << std::endl;
-
-    output << "</camera>" << std::endl << std::endl;
-
-    //-----------------------------------------------------
-
-    output << "</Mapple Viewer State>";
-}
-
-
-void PaintCanvas::restoreState(std::istream& input) {
-    if (input.fail())
-        return;
-
-    // temporarily don't allow updating rendering when the camera parameters are changing.
-    easy3d::disconnect_all(&camera_->frame_modified);
-
-    std::string dummy;
-    io::LineInputStream in(input);
-    while (!input.eof()) {
-        in.get_line();
-        if (in.current_line()[0] != '<') {
-            std::string keyword;
-            in >> keyword;
-            if (!in.fail()) {
-                if (keyword.find("backGroundColor") != std::string::npos ||
-                    keyword.find("background") != std::string::npos) {
-                    vec3 bc;
-                    in >> bc;
-                    if (bc.x > 1.0f || bc.y > 1.0f || bc.z > 1.0f)
-                        bc /= 255.0f;
-                    setBackgroundColor(vec4(bc, 1.0f));
-                } else if (keyword.find("state") != std::string::npos) {
-                    int state = 0; // this is Qt::WindowNoState
-                    in >> state;
-                    window()->setWindowState(Qt::WindowState(state));
-                    if (Qt::WindowState(state) == Qt::WindowNoState) {
-                        int w, h, x, y;
-                        in.get_line();
-                        in >> dummy >> w >> h;
-                        window()->resize(w, h);
-                        in.get_line();
-                        in >> dummy >> x >> y;
-                        window()->move(QPoint(x, y));
-                        camera()->set_screen_width_and_height(this->width(), this->height());
+                auto command = drawable_renderer_->command(drawable, uint32_t(commands.size()), camera, planes,
+                                                          renderer->is_selected());
+                command.point_size *= pixel_scale;
+                command.line_width *= pixel_scale;
+                command.depth_bias = depth_bias;
+                if (drawable->type() == Drawable::DT_TRIANGLES) {
+                    command.set_depth_range(vec2(0.001f, 1.0f));
+                    if (render_settings_.transparency.enabled) {
+                        if (const auto *triangles = dynamic_cast<const TrianglesDrawable *>(drawable.get())) {
+                            command.transparent = true;
+                            command.color.w = triangles->opacity();
+                        }
                     }
-                } else if (keyword.find("type") != std::string::npos) {
-                    std::string t;
-                    in >> t;
-                    if (t == "PERSPECTIVE")
-                        camera()->set_type(Camera::PERSPECTIVE);
-                    else if (t == "ORTHOGRAPHIC")
-                        camera()->set_type(Camera::ORTHOGRAPHIC);
-                } else if (keyword.find("zClippingCoefficient") != std::string::npos) {
-                    float v(0);
-                    in >> v;
-                    camera()->set_z_clipping_coefficient(v);
-                } else if (keyword.find("zNearCoefficient") != std::string::npos) {
-                    float v(0);
-                    in >> v;
-                    camera()->set_z_near_coefficient(v);
-                } else if (keyword.find("sceneRadius") != std::string::npos) {
-                    float v(0);
-                    in >> v;
-                    camera()->set_scene_radius(v);
-                } else if (keyword.find("fieldOfView") != std::string::npos) {
-                    float v(0);
-                    in >> v;
-                    camera()->set_field_of_view(v);
-                } else if (keyword.find("sceneCenter") != std::string::npos) {
-                    vec3 p;
-                    in >> p;
-                    camera()->set_scene_center(p);
-                } else if (keyword.find("position") != std::string::npos) {
-                    vec3 p;
-                    in >> p;
-                    camera()->set_position(p);
-                } else if (keyword.find("orientation") != std::string::npos) {
-                    quat q;
-                    in >> q;
-                    camera()->set_orientation(q);
-                } else if (keyword.find("wheelSens") != std::string::npos) {
-                    float v(0);
-                    in >> v;
-                    camera()->frame()->set_wheel_sensitivity(v);
-                } else if (keyword.find("rotSens") != std::string::npos) {
-                    float v(0);
-                    in >> v;
-                    camera()->frame()->set_rotation_sensitivity(v);
-                } else if (keyword.find("zoomSens") != std::string::npos) {
-                    float v(0);
-                    in >> v;
-                    camera()->frame()->set_zoom_sensitivity(v);
-                } else if (keyword.find("transSens") != std::string::npos) {
-                    float v(0);
-                    in >> v;
-                    camera()->frame()->set_translation_sensitivity(v);
-                } else if (keyword.find("zooms_on_pivot_point") != std::string::npos) {
-                    bool v(false);
-                    in >> v;
-                    camera()->frame()->set_zooms_on_pivot_point(v);
-                } else if (keyword.find("pivot_point") != std::string::npos) {
-                    vec3 p;
-                    in >> p;
-                    camera()->set_pivot_point(p);
-                } else {
-                    dummy = keyword.substr(0, keyword.find(':'));
-                    LOG(WARNING) << "view property '" << dummy
-                                 << "' is ignored (not recognized by this version of Mapple)";
                 }
+                commands.push_back(std::move(command));
+            };
+
+            for (const auto &d : renderer->triangles_drawables())
+                append(d, has_visible_lines);
+            for (const auto &d : renderer->lines_drawables())
+                append(d, false);
+            for (const auto &d : renderer->points_drawables())
+                append(d, false);
+        }
+
+        if (walk_through_ && !walk_through_->interpolator()->is_interpolation_started())
+            walk_through_->draw(*drawable_renderer_, commands, uint32_t(commands.size()), pixel_scale);
+
+        appendCornerAxes(commands, UINT32_MAX, width, height, pixel_scale);
+        appendClippingGuide(commands, camera, width, height);
+
+        if (pressed_button_ == Qt::LeftButton && modifiers_ == Qt::ControlModifier) {
+            const Rect rect(float(std::min(mouse_pressed_pos_.x(), mouse_current_pos_.x())) * pixel_scale,
+                            float(std::max(mouse_pressed_pos_.x(), mouse_current_pos_.x())) * pixel_scale,
+                            float(std::min(mouse_pressed_pos_.y(), mouse_current_pos_.y())) * pixel_scale,
+                            float(std::max(mouse_pressed_pos_.y(), mouse_current_pos_.y())) * pixel_scale);
+            if (rect.width() > 0 || rect.height() > 0) {
+                commands.push_back(graphics::shape::draw_quad_wire(rect, vec4(0, 0, 1, 1), width, height));
+                commands.push_back(graphics::shape::draw_quad_filled(rect, vec4(0, 0, 1, 0.2f), width, height));
             }
         }
+
+        Model *model = currentModel();
+        if (model && model->renderer()->is_visible() && model->renderer()->is_selected())
+            commands.push_back(model->manipulator()->draw_frame(&camera, int(width), int(height)));
+        else if (show_manip_sphere_) {
+            const float radius = 150.0f * pixel_scale;
+            const mat4 manip = mat4::translation(camera.pivot_point()) *
+                               mat4::scale(radius * camera.world_pixel_ratio(camera.pivot_point()));
+            commands.push_back(graphics::shape::draw_sphere_big_circles(camera.model_view_projection_matrix(),
+                                                                       manip, width, height));
+        }
+
+        if (include_hud)
+            appendHudCommands(commands, camera, width, height, pixel_scale);
+        appendSettingsEffects(commands, camera, width, height);
+        return true;
+    } catch (const std::exception &error) {
+        LOG_N_TIMES(1, WARNING) << "portable command preparation failed: " << error.what();
+        commands.clear();
+        return false;
     }
-
-    // now camera parameters are all up-to-date, enable updating the rendering
-    easy3d::connect(&camera_->frame_modified, this, static_cast<void (PaintCanvas::*)(void)>(&PaintCanvas::update));
-
-    update();
-}
-
-
-void PaintCanvas::showPrimitiveIDUnderMouse(bool b) {
-    show_primitive_id_under_mouse_ = b;
-
-    picked_face_index_ = -1;
-
-    auto mesh = dynamic_cast<SurfaceMesh *>(currentModel());
-    if (mesh) {
-        auto drawable = mesh->renderer()->get_triangles_drawable("faces");
-        buffer::update_highlight_mask(drawable, -1, -1);
-    }
-
-    auto cloud = dynamic_cast<PointCloud *>(currentModel());
-    if (cloud) {
-        auto drawable = cloud->renderer()->get_points_drawable("vertices");
-        buffer::update_highlight_mask(drawable, -1, -1);
-    }
-
-    update();
-}
-
-
-void PaintCanvas::showPrimitivePropertyUnderMouse(bool b) {
-    show_primitive_property_under_mouse_ = b;
-    if (show_primitive_property_under_mouse_ && show_coordinates_under_mouse_)
-        show_coordinates_under_mouse_ = false;
-
-    picked_face_index_ = -1;
-
-    auto mesh = dynamic_cast<SurfaceMesh *>(currentModel());
-    if (mesh) {
-        auto drawable = mesh->renderer()->get_triangles_drawable("faces");
-        buffer::update_highlight_mask(drawable, -1, -1);
-    }
-
-    auto cloud = dynamic_cast<PointCloud *>(currentModel());
-    if (cloud) {
-        auto drawable = cloud->renderer()->get_points_drawable("vertices");
-        buffer::update_highlight_mask(drawable, -1, -1);
-    }
-
-    update();
-}
-
-
-void PaintCanvas::showCoordinatesUnderMouse(bool b) {
-    show_coordinates_under_mouse_ = b;
-    if (show_primitive_property_under_mouse_ && show_coordinates_under_mouse_)
-        show_primitive_property_under_mouse_ = false;
-
-    QString coords("");
-    if (show_coordinates_under_mouse_)
-        coords = "XYZ = [-, -, -]";
-    window_->statusBar()->showMessage(coords, 0);
 }
 
 
 void PaintCanvas::draw() {
-    std::vector<TrianglesDrawable *> surfaces;
-    for (auto m : models_) {
-        if (!m->renderer()->is_visible())
-            continue;
-        for (auto d : m->renderer()->triangles_drawables())
-            surfaces.push_back(d.get());
-    }
-
-    if (!models_.empty() && shadow()) {
-        shadow()->draw(surfaces); easy3d_debug_log_gl_error
-        drawNativeOverlays();
-        return;
-    }
-    if (!models_.empty() && transparency()) {
-        transparency()->draw(surfaces); easy3d_debug_log_gl_error
-        drawNativeOverlays();
-        return;
-    }
-    if (!models_.empty() && ao()) {
-        const auto ao_texture = ao()->generate(models());
-        for (const auto m : models_) {
-            if (!m->renderer()->is_visible())
-                continue;
-            for (auto d : m->renderer()->lines_drawables())
-                d->set_ao_texture(ao_texture);
-            for (auto d : m->renderer()->points_drawables())
-                d->set_ao_texture(ao_texture);
-            for (auto d : m->renderer()->triangles_drawables())
-                d->set_ao_texture(ao_texture);
-        }
-    }
-
-    if (drawPortable())
+    if (!device_ || !drawable_renderer_)
         return;
 
-    if (edl())
-        edl()->begin();
-    drawNative();
-    if (edl())
-        edl()->end();
-    drawNativeOverlays();
-}
-
-
-bool PaintCanvas::drawPortable() {
-    if (!device_ || !drawable_renderer_ || edl() || ClippingPlane::instance()->is_enabled() ||
-        ClippingPlane::instance()->is_visible())
-        return false;
-
-    GLint viewport[4];
+    GLint viewport[4] = {0, 0, 0, 0};
     glGetIntegerv(GL_VIEWPORT, viewport);
-    const float pixel_scale = camera_->screen_width() > 0
-            ? float(viewport[2]) / float(camera_->screen_width()) : 1.0f;
-    std::vector<graphics::DrawCommand> commands;
+    if (viewport[2] <= 0 || viewport[3] <= 0)
+        return;
+
     try {
-        for (const auto &m : models_) {
-            const auto *renderer = m->renderer();
-            if (!renderer->is_visible())
-                continue;
-            const auto append = [&](const std::shared_ptr<Drawable> &drawable) {
-                if (!drawable->is_visible())
-                    return;
-                if (typeid(*drawable) != typeid(TrianglesDrawable) &&
-                    typeid(*drawable) != typeid(LinesDrawable) &&
-                    typeid(*drawable) != typeid(PointsDrawable))
-                    throw std::logic_error("custom drawable requires native rendering");
-                if (drawable->is_ao_enabled() && drawable->has_ao_texture())
-                    throw std::logic_error("AO requires native rendering");
-                auto command = drawable_renderer_->command(drawable, uint32_t(commands.size()), *camera_, {},
-                                                            renderer->is_selected());
-                command.point_size *= pixel_scale;
-                command.line_width *= pixel_scale;
-                if (drawable->type() == Drawable::DT_TRIANGLES)
-                    command.set_depth_range(vec2(0.001f, 1.0f));
-                commands.push_back(std::move(command));
-            };
-            for (const auto &d : renderer->triangles_drawables())
-                append(d);
-            for (const auto &d : renderer->lines_drawables())
-                append(d);
-            for (const auto &d : renderer->points_drawables())
-                append(d);
-        }
-        if (walk_through_ && !walk_through_->interpolator()->is_interpolation_started())
-            walk_through_->draw(*drawable_renderer_, commands, uint32_t(commands.size()), pixel_scale);
-        appendCornerAxes(commands, UINT32_MAX);
-        if (pressed_button_ == Qt::LeftButton && modifiers_ == Qt::ControlModifier) {
-            const float scale = dpiScaling();
-            const Rect rect(mouse_pressed_pos_.x() * scale, mouse_current_pos_.x() * scale,
-                            mouse_pressed_pos_.y() * scale, mouse_current_pos_.y() * scale);
-            if (rect.width() > 0 || rect.height() > 0) {
-                commands.push_back(graphics::shape::draw_quad_wire(rect, vec4(0, 0, 1, 1),
-                                                                   viewport[2], viewport[3]));
-                commands.push_back(graphics::shape::draw_quad_filled(rect, vec4(0, 0, 1, .2f),
-                                                                     viewport[2], viewport[3]));
-            }
-        }
-        Model *model = currentModel();
-        if (model && model->renderer()->is_visible() && model->renderer()->is_selected())
-            commands.push_back(model->manipulator()->draw_frame(camera_, viewport[2], viewport[3]));
-        else if (show_manip_sphere_) {
-            const int radius = 150;
-            const float ratio = camera_->world_pixel_ratio(camera_->pivot_point());
-            const mat4 manip = mat4::translation(camera_->pivot_point()) * mat4::scale(radius * ratio);
-            commands.push_back(graphics::shape::draw_sphere_big_circles(camera_->model_view_projection_matrix(),
-                                                                        manip, viewport[2], viewport[3]));
-        }
-        return device_->present(uint32_t(viewport[2]), uint32_t(viewport[3]), commands, background_color_,
-                                uint32_t(samples_ > 1 ? samples_ : 1));
+        const auto frame = renderFrame(*camera_, static_cast<unsigned>(viewport[2]),
+                                       static_cast<unsigned>(viewport[3]), background_color_,
+                                       static_cast<unsigned>(samples_ > 1 ? samples_ : 1), true);
+        if (frame.width == 0 || frame.height == 0)
+            return;
+        presentPortable(frame);
+        drawable_renderer_->prune();
     } catch (const std::exception &error) {
-        LOG_N_TIMES(1, WARNING) << "native drawable fallback: " << error.what();
-        return false;
+        LOG_N_TIMES(1, ERROR) << "portable frame submission failed: " << error.what();
     }
 }
 
 
-void PaintCanvas::drawNative() {
-    for (const auto m : models_) {
-        if (!m->renderer()->is_visible())
-            continue;
-
-        glDepthRange(0.001f, 1.0f);
-        for (auto d : m->renderer()->triangles_drawables()) {
-            if (d->is_visible())
-                d->draw(camera());
-            easy3d_debug_log_gl_error
-        }
-
-        glDepthRange(0.0f, 1.0f);
-        glDepthFunc(GL_LEQUAL);
-        for (auto d : m->renderer()->lines_drawables()) {
-            if (d->is_visible())
-                d->draw(camera());
-            easy3d_debug_log_gl_error
-        }
-        glDepthFunc(GL_LESS);
-
-        for (auto d : m->renderer()->points_drawables()) {
-            if (d->is_visible())
-                d->draw(camera());
-            easy3d_debug_log_gl_error
-        }
+void PaintCanvas::setRenderSettings(const RenderSettings &settings) {
+    try {
+        validate_render_settings(settings);
+    } catch (const std::exception &error) {
+        LOG_N_TIMES(1, ERROR) << "invalid render settings: " << error.what();
+        return;
     }
-
-    ClippingPlane::instance()->draw(camera()); easy3d_debug_log_gl_error
+    render_settings_ = settings;
+    update();
 }
 
 
-void PaintCanvas::drawNativeOverlays() {
-    if (walk_through_ && !walk_through_->interpolator()->is_interpolation_started())
-        walk_through_->draw_native();
-    drawInteractionGuidesNative();
-    drawCornerAxes(); easy3d_debug_log_gl_error
+void PaintCanvas::applyEffectParameters() {
+    // Effects are mutually exclusive in Mapple. Resolve persisted flags with the same
+    // priority used by the non-Qt viewer: AO, EDL, shadow, then transparency.
+    if (setting::effect_ao_enabled) {
+        setting::effect_edl_enabled = false;
+        setting::effect_shadow_enabled = false;
+        setting::effect_transparency_enabled = false;
+    } else if (setting::effect_edl_enabled) {
+        setting::effect_shadow_enabled = false;
+        setting::effect_transparency_enabled = false;
+    } else if (setting::effect_shadow_enabled) {
+        setting::effect_transparency_enabled = false;
+    }
+
+    RenderSettings settings = render_settings_;
+    settings.shadow.enabled = setting::effect_shadow_enabled;
+    settings.shadow.light_distance = std::max(1.1f, setting::effect_shadow_light_distance);
+    settings.shadow.softness = std::clamp(setting::effect_shadow_softness, 0.0f, 1.0f);
+    settings.shadow.darkness = std::clamp(setting::effect_shadow_darkness, 0.0f, 1.0f);
+    settings.shadow.virtual_background = true;
+    settings.shadow.virtual_background_color = background_color_;
+
+    settings.ambient_occlusion.enabled = setting::effect_ao_enabled;
+    settings.ambient_occlusion.radius_ratio = std::max(0.001f, setting::effect_ao_radius_ratio);
+    settings.ambient_occlusion.intensity = std::clamp(setting::effect_ao_intensity, 0.0f, 1.0f);
+    settings.ambient_occlusion.bias = std::max(0.0f, setting::effect_ao_bias);
+    settings.eye_dome_lighting = setting::effect_edl_enabled;
+
+    settings.transparency.enabled = setting::effect_transparency_enabled;
+    settings.transparency.method = transparency_method_from_index(setting::effect_transparency_method);
+    const int layers = setting::effect_transparency_method == 2
+                       ? setting::effect_transparency_fragments
+                       : setting::effect_transparency_peels;
+    settings.transparency.layers = static_cast<unsigned>(std::max(1, layers));
+
+    setRenderSettings(settings);
 }
 
 
-void PaintCanvas::drawInteractionGuidesNative() {
-    if (pressed_button_ == Qt::LeftButton && modifiers_ == Qt::ControlModifier) {
-        const Rect rect(static_cast<float>(mouse_pressed_pos_.x()), static_cast<float>(mouse_current_pos_.x()),
-                        static_cast<float>(mouse_pressed_pos_.y()), static_cast<float>(mouse_current_pos_.y()));
-        if (rect.width() > 0 || rect.height() > 0) {
-            shape::draw_quad_wire(rect, vec4(0, 0, 1, 1), width(), height(), -1.0f);
-            const GLboolean blend = glIsEnabled(GL_BLEND);
-            GLint source = GL_ONE, destination = GL_ZERO;
-            glGetIntegerv(GL_BLEND_SRC, &source);
-            glGetIntegerv(GL_BLEND_DST, &destination);
-            glEnable(GL_BLEND);
-            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-            shape::draw_quad_filled(rect, vec4(0, 0, 1, .2f), width(), height(), -.9f);
-            glBlendFunc(GLenum(source), GLenum(destination));
-            if (!blend)
-                glDisable(GL_BLEND);
-        }
-    }
+void PaintCanvas::enableAo(bool b) {
+    setting::effect_ao_enabled = b;
+    applyEffectParameters();
+}
 
-    Model *model = currentModel();
-    if (model && model->renderer()->is_visible() && model->renderer()->is_selected())
-        model->manipulator()->draw_frame(camera_);
-    else if (show_manip_sphere_) {
-        if (!drawable_manip_sphere_)
-            drawable_manip_sphere_ = std::make_shared<LinesDrawable>();
-        const int radius = 150;
-        const float ratio = camera_->world_pixel_ratio(camera_->pivot_point());
-        const mat4 manip = mat4::translation(camera_->pivot_point()) * mat4::scale(radius * ratio);
-        shape::draw_sphere_big_circles(drawable_manip_sphere_.get(), camera_->model_view_projection_matrix(), manip);
-    }
+
+void PaintCanvas::enableShadow(bool b) {
+    setting::effect_shadow_enabled = b;
+    applyEffectParameters();
+}
+
+
+void PaintCanvas::enableTransparency(bool b) {
+    setting::effect_transparency_enabled = b;
+    applyEffectParameters();
+}
+
+
+void PaintCanvas::enableEyeDomeLighting(bool b) {
+    setting::effect_edl_enabled = b;
+    applyEffectParameters();
 }

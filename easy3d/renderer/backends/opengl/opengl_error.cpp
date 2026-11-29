@@ -24,8 +24,8 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  \endcond */
 
-#include <easy3d/renderer/opengl_error.h>
-#include <easy3d/renderer/opengl.h>
+#include <easy3d/renderer/backends/opengl/opengl_error.h>
+#include <easy3d/renderer/backends/opengl/opengl.h>
 #include <easy3d/util/file_system.h>
 #include <easy3d/util/logging.h>
 

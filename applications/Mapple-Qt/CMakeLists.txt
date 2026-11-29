@@ -19,6 +19,7 @@ find_package(Easy3D COMPONENTS viewer REQUIRED)
 set(${PROJECT_NAME}_HEADERS
         main_window.h
         paint_canvas.h
+        portable_present.h
         text_overlay.h
         walk_through.h
 
@@ -61,6 +62,7 @@ set(${PROJECT_NAME}_SOURCES
         main.cpp
         main_window.cpp
         paint_canvas.cpp
+        portable_present.cpp
         text_overlay.cpp
         paint_canvas_snapshot.cpp
         walk_through.cpp

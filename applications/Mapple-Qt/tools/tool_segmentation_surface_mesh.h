@@ -80,7 +80,7 @@ namespace easy3d {
             void press(ToolButton button, int x, int y) override {}
             void prepare_hint(ToolButton button, int x, int y) override ;
             void clear_hint() override ;
-            void draw_hint() const override {}
+            void append_hint(std::vector<graphics::DrawCommand> &, unsigned, unsigned, float) const override {}
 
             std::string instruction() const override {
                 return "Left: merge patches; Right: split patch";

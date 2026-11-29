@@ -33,13 +33,12 @@
 
 #include <easy3d/core/model.h>
 #include <easy3d/renderer/renderer.h>
-#include <easy3d/renderer/soft_shadow.h>
-#include <easy3d/renderer/ambient_occlusion.h>
 #include <easy3d/renderer/clipping_plane.h>
 #include <easy3d/renderer/camera.h>
 #include <easy3d/renderer/manipulator.h>
 #include <easy3d/renderer/manipulated_frame.h>
 #include <easy3d/util/setting.h>
+#include <easy3d/util/logging.h>
 
 #include "main_window.h"
 #include "paint_canvas.h"
@@ -224,29 +223,20 @@ void WidgetGlobalSetting::setEnableAO(bool b) {
 
 
 void WidgetGlobalSetting::setAORadiusRatio(int v) {
-    if (viewer_->ao()) {
-        setting::effect_ao_radius_ratio = v / 1000.0f;
-        viewer_->ao()->set_radius_ratio(setting::effect_ao_radius_ratio);
-        viewer_->update();
-    }
+    setting::effect_ao_radius_ratio = v / 1000.0f;
+    viewer_->applyEffectParameters();
 }
 
 
 void WidgetGlobalSetting::setAOIntensity(int v) {
-    if (viewer_->ao()) {
-        setting::effect_ao_intensity = v / 1000.0f;
-        viewer_->ao()->set_intensity(setting::effect_ao_intensity);
-        viewer_->update();
-    }
+    setting::effect_ao_intensity = v / 1000.0f;
+    viewer_->applyEffectParameters();
 }
 
 
 void WidgetGlobalSetting::setAOBias(int v) {
-    if (viewer_->ao()) {
-        setting::effect_ao_bias = v / 1000.0f;
-        viewer_->ao()->set_bias(setting::effect_ao_bias);
-        viewer_->update();
-    }
+    setting::effect_ao_bias = v / 1000.0f;
+    viewer_->applyEffectParameters();
 }
 
 
@@ -301,32 +291,28 @@ void WidgetGlobalSetting::setShadow(bool b) {
 
 
 void WidgetGlobalSetting::setLightDistance(int d) {
-    viewer_->shadow()->set_light_distance(d);
-    viewer_->update();
+    setting::effect_shadow_light_distance = static_cast<float>(d);
+    viewer_->applyEffectParameters();
 }
 
 
 void WidgetGlobalSetting::setShadowSmoothPattern(int v) {
-    auto shadow = dynamic_cast<SoftShadow*>(viewer_->shadow());
-    if (shadow) {
-        shadow->set_sample_pattern(SoftShadow::SamplePattern(v));
-        viewer_->update();
-    }
+    // The portable shadow pass uses a fixed PCF kernel shared by both backends. Persist
+    // the UI choice, but let the render backend select the actual pattern.
+    setting::effect_shadow_pattern = v;
+    LOG_N_TIMES(1, INFO) << "shadow sample pattern " << v << " is selected by the render backend";
 }
 
 
 void WidgetGlobalSetting::setShadowSoftness(int v) {
-    auto shadow = dynamic_cast<SoftShadow*>(viewer_->shadow());
-    if (shadow) {
-        shadow->set_softness(static_cast<float>(v) / 100.0f);
-        viewer_->update();
-    }
+    setting::effect_shadow_softness = static_cast<float>(v) / 100.0f;
+    viewer_->applyEffectParameters();
 }
 
 
 void WidgetGlobalSetting::setShadowDarkness(int v) {
-    viewer_->shadow()->set_darkness(static_cast<float>(v) / 100.0f);
-    viewer_->update();
+    setting::effect_shadow_darkness = static_cast<float>(v) / 100.0f;
+    viewer_->applyEffectParameters();
 }
 
 

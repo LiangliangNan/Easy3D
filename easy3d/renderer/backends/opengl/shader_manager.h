@@ -30,7 +30,7 @@
 #include <string>
 #include <unordered_map>
 
-#include <easy3d/renderer/shader_program.h>
+#include <easy3d/renderer/backends/opengl/shader_program.h>
 
 
 namespace easy3d {
@@ -39,7 +39,7 @@ namespace easy3d {
 
 	/**
 	 * \brief Management of shader programs.
-	 * \class ShaderManager easy3d/renderer/shader_manager.h
+	 * \class ShaderManager easy3d/renderer/backends/opengl/shader_manager.h
 	 * \note Make sure to call terminate() to destroy existing programs before the OpenGL context is deleted.
 	 */
     class ShaderManager

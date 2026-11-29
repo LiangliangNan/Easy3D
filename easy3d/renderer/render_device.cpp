@@ -50,17 +50,6 @@ namespace easy3d {
             return vec2(decode(depth_range_min), decode(depth_range_max));
         }
 
-        FrameImage RenderDevice::render_positional(std::uint32_t width,
-                                                   std::uint32_t height,
-                                                   const std::vector<DrawCommand> &commands,
-                                                   const vec4 &background,
-                                                   unsigned samples,
-                                                   TransparencyMethod transparency,
-                                                   unsigned peel_layers,
-                                                   FrameReadback readback) {
-            return render(width, height, commands, background, samples, transparency, peel_layers, readback);
-        }
-
         PointData::PointData(std::vector<vec3> positions, std::vector<uint32_t> ids, uint32_t count)
             : positions_(std::move(positions)), source_ids_(std::move(ids)), source_count_(count) {
             if (positions_.size() > UINT32_MAX)

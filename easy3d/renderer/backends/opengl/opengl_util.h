@@ -36,7 +36,7 @@ namespace easy3d {
 
     /**
      * \brief Utilities for OpenGL initialization and states query.
-     * \class OpenglUtil easy3d/renderer/opengl_util.h
+     * \class OpenglUtil easy3d/renderer/backends/opengl/opengl_util.h
      */
     class OpenglUtil {
     public:

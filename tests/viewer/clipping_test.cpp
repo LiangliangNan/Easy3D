@@ -15,11 +15,20 @@
 #include <easy3d/util/initializer.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
 using namespace easy3d;
 using namespace easy3d::graphics;
+
+// RenderOptions is an aggregate with default member initializers, so a single
+// brace-initialized background is not a valid C++11 initializer.
+RenderOptions zero_background() {
+    RenderOptions options;
+    options.background = vec4(0);
+    return options;
+}
 
 // Exposes the protected query hooks so the test can compare a picker's shared
 // command against a direct device sample of that exact command.
@@ -29,16 +38,13 @@ struct SharedQueryProbe : public Picker {
     using Picker::render_device;
 };
 
-// OffScreen hides Viewer's protected query hooks; this fixture only exposes them.
+// OffScreen hides Viewer's protected command assembly; expose it so the test can
+// render the exact clipped scene through the shared device.
 struct ClippingHost : public OffScreen {
     ClippingHost(int width, int height, const easy3d::DeviceOptions &options)
         : OffScreen(width, height, options) {}
     using Viewer::draw_commands;
     using Viewer::read_scene_depth;
-#ifndef EASY3D_HAS_VULKAN
-    using Viewer::device_query_commands;
-    using Viewer::supports_device_query;
-#endif
 };
 
 void require(bool value,const char* message) { if (!value) throw std::runtime_error(message); }
@@ -67,11 +73,11 @@ DrawCommand quad() {
     return d;
 }
 void polygon_clipping(RenderDevice& device) {
-    auto d=quad(); const auto baseline=device.render(65,65,{d},vec4(0));
+    auto d=quad(); const auto baseline=device.render(65,65,{d},zero_background());
     for (const auto& planes: {std::vector<vec4>{vec4(1,.3f,0,-.037f)},
                              std::vector<vec4>{vec4(1,0,0,-.037f),vec4(-1,0,0,.3f)}}) {
         d.clipping_planes=planes;
-        const auto cut=device.render(65,65,{d},vec4(0));
+        const auto cut=device.render(65,65,{d},zero_background());
         unsigned expected=0;
         int max_color_diff=0;
         for (unsigned y=0;y<65;++y) for (unsigned x=0;x<65;++x) {
@@ -96,7 +102,7 @@ void polygon_clipping(RenderDevice& device) {
         require(max_color_diff<=5,"clipped UV/color/vertex-light interpolation changed surviving colors");
         require(expected>50 && expected<hits(baseline),"clipping oracle did not exercise partial geometry");
         if (device.supported_sample_counts()&4) {
-            const auto aa=device.render(65,65,{d},vec4(0),4);
+            const auto aa=[&]{ graphics::RenderOptions o; o.background=vec4(0); o.samples=4; return device.render(65,65,{d},o); }();
             same_picking(cut,aa);
             unsigned new_edges=0;
             for (size_t i=0;i<aa.ids.size();++i)
@@ -107,31 +113,31 @@ void polygon_clipping(RenderDevice& device) {
     // Multiple commands can share geometry but need independent clipped versions.
     auto a=d,b=d; a.object_id=7; b.object_id=9;
     a.clipping_planes={vec4(-1,0,0,-.15f)}; b.clipping_planes={vec4(1,0,0,-.15f)};
-    const auto separate=device.render(65,65,{a,b},vec4(0));
+    const auto separate=device.render(65,65,{a,b},zero_background());
     require(separate.ids[32*65+20].object==7 && separate.ids[32*65+44].object==9 &&
             separate.ids[32*65+32].object==UINT32_MAX,"shared geometry reused the wrong per-draw clip planes");
-    require(device.render(65,65,{a,b},vec4(0)).rgba==separate.rgba,"cached clipping changed repeated draws");
+    require(device.render(65,65,{a,b},zero_background()).rgba==separate.rgba,"cached clipping changed repeated draws");
     d.clipping_planes={vec4(1,0,0,0)}; d.discard_clipped_primitives=true;
-    require(hits(device.render(65,65,{d}))==0,"whole-triangle clipping did not reject outside controls");
+    require(hits(device.render(65,65,{d},RenderOptions{}))==0,"whole-triangle clipping did not reject outside controls");
     d.clipping_planes={vec4(1,0,0,1)};
-    const auto kept=device.render(65,65,{d},vec4(0));
+    const auto kept=device.render(65,65,{d},zero_background());
     same_picking(baseline,kept);
     auto overlay=d; overlay.overlay=true; overlay.clipping_planes={vec4(1,0,0,-100)};
     overlay.lighting=false; overlay.color=vec4(1,0,0,.5f);
-    require(device.render(65,65,{overlay},vec4(0)).rgba[32*65*4+32*4+3]>0,"overlay was clipped by scene planes");
-    rejects([&]{ auto invalid=d; invalid.clipping_planes={vec4(0)}; device.render(65,65,{invalid}); });
-    rejects([&]{ auto invalid=d; invalid.clipping_planes={vec4(std::numeric_limits<float>::quiet_NaN())}; device.render(65,65,{invalid}); });
-    rejects([&]{ auto invalid=d; invalid.clipping_planes={vec4(std::numeric_limits<float>::infinity(),0,0,0)}; device.render(65,65,{invalid}); });
-    rejects([&]{ auto invalid=d; invalid.clipping_planes=std::vector<vec4>(3,vec4(1,0,0,0)); device.render(65,65,{invalid}); });
-    rejects([&]{ auto invalid=d; invalid.model_view(3,0)=1; device.render(65,65,{invalid}); });
+    require(device.render(65,65,{overlay},zero_background()).rgba[32*65*4+32*4+3]>0,"overlay was clipped by scene planes");
+    rejects([&]{ auto invalid=d; invalid.clipping_planes={vec4(0)}; device.render(65,65,{invalid},RenderOptions{}); });
+    rejects([&]{ auto invalid=d; invalid.clipping_planes={vec4(std::numeric_limits<float>::quiet_NaN())}; device.render(65,65,{invalid},RenderOptions{}); });
+    rejects([&]{ auto invalid=d; invalid.clipping_planes={vec4(std::numeric_limits<float>::infinity(),0,0,0)}; device.render(65,65,{invalid},RenderOptions{}); });
+    rejects([&]{ auto invalid=d; invalid.clipping_planes=std::vector<vec4>(3,vec4(1,0,0,0)); device.render(65,65,{invalid},RenderOptions{}); });
+    rejects([&]{ auto invalid=d; invalid.model_view(3,0)=1; device.render(65,65,{invalid},RenderOptions{}); });
     require(normalize_clipping_planes({vec4(1e-20f,0,0,0)})[0].x==1,"small finite plane normal was rejected");
     // The adapter, not just the helper, must normalize tiny finite normals before
     // uploading them to the impostor/geometry shaders.
     d.discard_clipped_primitives=false;
     d.clipping_planes={vec4(1e-20f,0,0,-0.037f*1e-20f)};
-    const auto scaled=device.render(65,65,{d},vec4(0));
+    const auto scaled=device.render(65,65,{d},zero_background());
     d.clipping_planes={vec4(1,0,0,-0.037f)};
-    const auto normalized=device.render(65,65,{d},vec4(0));
+    const auto normalized=device.render(65,65,{d},zero_background());
     same_picking(scaled,normalized);
     require(scaled.rgba==normalized.rgba,"tiny finite plane was not normalized by the adapter");
 }
@@ -142,10 +148,10 @@ void point_line_clipping(RenderDevice& device) {
         v[0].color=vec4(1,0,0,1); v[1].color=vec4(0,0,1,1);
         d.geometry=std::make_shared<Geometry>(v,std::vector<uint32_t>{},Topology::lines,std::vector<uint32_t>{88});
         d.clipping_planes={vec4(1,0,0,0)};
-        const auto clipped=device.render(65,65,{d},vec4(0));
+        const auto clipped=device.render(65,65,{d},zero_background());
         v[0].position=vec3(0); v[0].color=vec4(.5f,0,.5f,1);
         d.geometry=std::make_shared<Geometry>(v,std::vector<uint32_t>{},Topology::lines,std::vector<uint32_t>{88}); d.clipping_planes={};
-        const auto reference=device.render(65,65,{d},vec4(0));
+        const auto reference=device.render(65,65,{d},zero_background());
         same_picking(clipped,reference);
         for (size_t i=0;i<reference.rgba.size();++i)
             require(std::abs(int(reference.rgba[i])-int(clipped.rgba[i]))<=2,"clipped line endpoint color/coverage mismatch");
@@ -153,7 +159,7 @@ void point_line_clipping(RenderDevice& device) {
     DrawCommand p; std::vector<Vertex> v(2); v[0].position=vec3(-.4f,0,0); v[1].position=vec3(.02f,0,0);
     p.geometry=std::make_shared<Geometry>(v,std::vector<uint32_t>{},Topology::points,std::vector<uint32_t>{103,107});
     p.point_size=12; p.clipping_planes={vec4(1,0,0,0)};
-    const auto points=device.render(65,65,{p},vec4(0));
+    const auto points=device.render(65,65,{p},zero_background());
     unsigned count=0;
     for (auto id:points.ids) if (id.object!=UINT32_MAX) { ++count; require(id.primitive==107,"plain point clipping did not test center/preserve ID"); }
     require(count>100 && points.ids[32*65+30].primitive==107,"large point was clipped as a surface instead of by its center");
@@ -168,9 +174,9 @@ void analytic_clipping(RenderDevice& device) {
         d.object_id=31; d.sphere_radius=.5f; d.line_radius=.25f; d.color=vec4(1,0,0,1);
         if (style<2) d.point_style=style==0 ? PointStyle::sphere : PointStyle::surfel;
         else d.line_style=style==2 ? LineStyle::cylinder : LineStyle::cone;
-        const auto baseline=device.render(65,65,{d},vec4(0));
+        const auto baseline=device.render(65,65,{d},zero_background());
         d.clipping_planes={vec4(1,.3f,.4f,.05f),vec4(-1,0,0,.3f)};
-        const auto cut=device.render(65,65,{d},vec4(0)); unsigned expected=0;
+        const auto cut=device.render(65,65,{d},zero_background()); unsigned expected=0;
         for (unsigned y=0;y<65;++y) for (unsigned x=0;x<65;++x) {
             const auto i=y*65+x;
             if (baseline.ids[i].object==UINT32_MAX) { require(cut.ids[i].object==UINT32_MAX,"analytic proxy leaked during clipping"); continue; }
@@ -185,19 +191,19 @@ void analytic_clipping(RenderDevice& device) {
         }
         require(expected>10 && expected<hits(baseline),"analytic clipping did not retain a partial surface");
         const auto mask=style<2 ? device.supported_sample_counts(d.point_style) : device.supported_sample_counts(d.line_style);
-        if (mask&4) same_picking(cut,device.render(65,65,{d},vec4(0),4));
+        if (mask&4) same_picking(cut,[&]{ graphics::RenderOptions o; o.background=vec4(0); o.samples=4; return device.render(65,65,{d},o); }());
         if (style==0) {
             v[0].position=vec3(-.2f,0,0);
             d.geometry=std::make_shared<Geometry>(v,std::vector<uint32_t>{},Topology::points);
             d.clipping_planes={vec4(1,0,0,0)};
-            require(hits(device.render(65,65,{d},vec4(0)))>0,"outside sphere center incorrectly culled a surviving surface");
+            require(hits(device.render(65,65,{d},zero_background()))>0,"outside sphere center incorrectly culled a surviving surface");
             d.discard_clipped_primitives=true;
-            require(hits(device.render(65,65,{d},vec4(0)))==0,"whole-impostor clipping did not reject outside control");
+            require(hits(device.render(65,65,{d},zero_background()))==0,"whole-impostor clipping did not reject outside control");
             d.discard_clipped_primitives=false; v[0].position=vec3(0);
             d.geometry=std::make_shared<Geometry>(v,std::vector<uint32_t>{},Topology::points);
             d.clipping_planes={vec4(1,0,0,-.037f)};
             if (mask&4) {
-                const auto edge=device.render(65,65,{d},vec4(0),4); unsigned partial=0;
+                const auto edge=[&]{ graphics::RenderOptions o; o.background=vec4(0); o.samples=4; return device.render(65,65,{d},o); }(); unsigned partial=0;
                 for (unsigned y=20;y<45;++y) for (unsigned x=32;x<36;++x) {
                     const auto alpha=edge.rgba[(y*65+x)*4+3]; partial+=alpha>0 && alpha<255;
                 }
@@ -264,21 +270,17 @@ void process_wide_clipping(ClippingHost& viewer, RenderDevice& device) {
     const vec3 front_center(0,0,.25f);
     auto xy = projected(front_center);
 
-    // With only a supported drawable in the scene, clipping must not push the
-    // OpenGL viewer onto its exact native query/capture path. Vulkan has no such
-    // fallback and always queries through the shared device.
-#ifndef EASY3D_HAS_VULKAN
-    require(viewer.supports_device_query(*camera, viewer.framebuffer_width(), viewer.framebuffer_height(), false),
-            "clipped supported scene was rejected by the shared viewer query");
-    std::vector<DrawCommand> probe_commands;
-    require(viewer.device_query_commands(*camera, viewer.framebuffer_width(), viewer.framebuffer_height(),
-                                         false, probe_commands),
-            "clipped supported scene did not produce shared query commands");
-    bool command_is_clipped=false;
-    for (const auto& command : probe_commands)
-        command_is_clipped = command_is_clipped || !command.clipping_planes.empty();
-    require(command_is_clipped,"shared query commands omitted the process-wide clipping plane");
-#endif
+    // The shared command stream must carry the process-wide plane and give the
+    // same clipped depth as the viewer's own query. This replaces the old backend
+    // fallback-selection hook with an observable command/render contract.
+    const auto probe_commands = viewer.draw_commands(
+            *camera, viewer.framebuffer_width(), viewer.framebuffer_height());
+    const bool command_is_clipped = std::any_of(probe_commands.begin(), probe_commands.end(),
+            [](const DrawCommand& command) { return !command.clipping_planes.empty(); });
+    require(command_is_clipped,"shared scene commands omitted the process-wide clipping plane");
+    const auto probe_pixel = device.sample_pixel(
+            viewer.framebuffer_width(), viewer.framebuffer_height(), probe_commands, xy.first, xy.second);
+    require(probe_pixel.depth==1,"shared clipped command stream still covered the removed surface");
 
     require(!viewer.pick(xy.first,xy.second),"Viewer::pick ignored a process-wide clipping plane");
     require(depth_at(front_center)==1,"read_scene_depth ignored a process-wide clipping plane");
@@ -309,9 +311,8 @@ void process_wide_clipping(ClippingHost& viewer, RenderDevice& device) {
     require(std::abs(depth_at(front_center)-shared_depth_at(front_center))<1e-6f,
             "read_scene_depth disagreed with the shared clipped command after the cut");
 
-    // A non-opaque drawable is outside the OpenGL shared-query contract and must
-    // keep the Viewer exact pass while the process-wide plane is active. Vulkan
-    // has no exact fallback, so it must still resolve the nearest surface.
+    // A translucent drawable must still be observable in the shared command stream
+    // and resolve the nearest surface while the process-wide plane is active.
     auto unsupported = std::make_shared<SurfaceMesh>();
     auto ua = unsupported->add_vertex(vec3(.4f,.4f,-.15f));
     auto ub = unsupported->add_vertex(vec3(1, .4f,-.15f));
@@ -322,10 +323,24 @@ void process_wide_clipping(ClippingHost& viewer, RenderDevice& device) {
     auto* unsupported_faces = unsupported->renderer()->get_triangles_drawable("faces");
     unsupported_faces->set_uniform_coloring(vec4(0,1,0,.5f));
     xy = projected(vec3(.7f,.7f,-.15f));
-#ifndef EASY3D_HAS_VULKAN
-    require(!viewer.supports_device_query(*camera, viewer.framebuffer_width(), viewer.framebuffer_height(), false),
-            "unsupported translucent drawable incorrectly entered the shared viewer query");
-#endif
+    const auto translucent_commands = viewer.draw_commands(
+            *camera, viewer.framebuffer_width(), viewer.framebuffer_height());
+    std::size_t unsupported_index = 0;
+    for (const auto& model : viewer.models()) {
+        if (model.get()==unsupported.get())
+            break;
+        ++unsupported_index;
+    }
+    require(unsupported_index<viewer.models().size(),
+            "translucent fixture was not added to the viewer");
+    const auto expected_id = static_cast<std::uint32_t>(unsupported_index);
+    const bool streamed = std::any_of(translucent_commands.begin(), translucent_commands.end(),
+            [&](const DrawCommand& command) { return command.object_id==expected_id; });
+    require(streamed,"translucent drawable was omitted from the shared command stream");
+    const auto translucent_pixel = device.sample_pixel(
+            viewer.framebuffer_width(), viewer.framebuffer_height(), translucent_commands, xy.first, xy.second);
+    require(translucent_pixel.id.object==expected_id,
+            "shared command stream lost the nearest translucent surface");
     const auto fallback_hit = viewer.pick(xy.first,xy.second);
     require(fallback_hit.drawable.get()==unsupported_faces,
             "unsupported translucent drawable lost its nearest-surface query");

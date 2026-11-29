@@ -27,7 +27,7 @@
 #include "viewer.h"
 #include <easy3d/core/point_cloud.h>
 #include <easy3d/renderer/camera.h>
-#include <easy3d/renderer/eye_dome_lighting.h>
+#include <easy3d/renderer/render_settings.h>
 
 using namespace easy3d;
 
@@ -41,53 +41,34 @@ TutorialEyeDomeLighting::TutorialEyeDomeLighting(const std::string &title) : Vie
     camera()->set_view_direction(vec3(0, 0, -1));
     camera_->show_entire_scene();
 
-    // Create the EDL effect bound to this viewer's camera: the neighbor-depth comparisons
-    // are done in screen space, using the near/far range of this camera's projection.
-    edl_ = new EyeDomeLighting(camera());
-    // Start with the effect visible so the depth cues are obvious on launch.
-    edl_enabled_ = true;
-
     // hint_ is shown in the viewer HUD; it tells the user which key controls the effect.
     hint_ = "Press 'space' to toggle Eye Dome Lighting";
 }
 
-TutorialEyeDomeLighting::~TutorialEyeDomeLighting() {
-    // We created edl_ with new, so we must delete it here.
-    delete edl_;
+void TutorialEyeDomeLighting::init() {
+    Viewer::init();
 
-    // Not needed: it will be called in the destructor of the base class
-    //Viewer::cleanup();
+    // Effects are declarative: the viewer applies these settings to every frame,
+    // including file snapshots. Start with EDL visible so the depth cues are obvious.
+    RenderSettings settings;
+    settings.eye_dome_lighting = true;
+    set_render_settings(settings);
 }
 
 // Interactive control of the effect. Returning true marks the key as handled; any key we do
 // not recognize is forwarded to the base Viewer so navigation and other shortcuts still work.
 bool TutorialEyeDomeLighting::key_press_event(int key, int modifiers) {
     if (key == KEY_SPACE) {
-        // Toggle the effect on/off, report the new state, and request a redraw.
-        edl_enabled_ = !edl_enabled_;
-        std::cout << "Eye Dome Lighting " << (edl_enabled_ ? "enabled" : "disabled") << std::endl;
+        // Replace the settings to toggle EDL, report the new state, and request a redraw.
+        RenderSettings settings = render_settings();
+        settings.eye_dome_lighting = !settings.eye_dome_lighting;
+        set_render_settings(settings);
+        std::cout << "Eye Dome Lighting "
+                  << (settings.eye_dome_lighting ? "enabled" : "disabled") << std::endl;
         update();
         return true;
     } else
         return Viewer::key_press_event(key, modifiers);
-}
-
-// The heart of the effect: a depth-based shading pass wrapped around the normal scene render.
-void TutorialEyeDomeLighting::draw() const {
-    // Nothing to shade until a model has been loaded.
-    if (!current_model()) {
-        return;
-    }
-
-    if (edl_enabled_) {
-        // Both backends render the scene inside begin()/end(): OpenGL into the
-        // effect's offscreen target, Vulkan into the viewer frame that the effect
-        // shades before presentation.
-        edl_->begin();  // prepare the effect's render target for this frame
-        Viewer::draw(); // render the point cloud normally (fills color and depth)
-        edl_->end();    // darken pixels on the far side of depth discontinuities
-    } else
-        Viewer::draw(); // effect disabled: flat-colored cloud, for comparison
 }
 
 // \endcond

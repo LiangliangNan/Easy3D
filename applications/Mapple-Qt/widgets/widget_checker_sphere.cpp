@@ -34,7 +34,6 @@
 #include <easy3d/renderer/drawable_triangles.h>
 #include <easy3d/renderer/drawable_renderer.h>
 #include <easy3d/renderer/render_device.h>
-#include <easy3d/renderer/opengl_util.h>
 #include <easy3d/renderer/shape.h>
 #include <easy3d/util/setting.h>
 
@@ -64,6 +63,7 @@ WidgetCheckerSphere::~WidgetCheckerSphere()
     makeCurrent();
     device_.reset();
     drawable_renderer_.reset();
+    presenter_.release();
     checkerSphere_.reset();
     lightSphere_.reset();
     delete camera_;
@@ -76,21 +76,10 @@ void WidgetCheckerSphere::initializeGL()
     QOpenGLWidget::initializeGL();
     QOpenGLFunctions* func = context()->functions();
     func->initializeOpenGLFunctions();
-    OpenglUtil::init();
     drawable_renderer_.reset(new graphics::DrawableRenderer);
     device_ = graphics::create_device();
 
     createSpheres();
-
-    glEnable(GL_DEPTH_TEST);
-    glDepthFunc(GL_LESS);
-    glClearDepth(1.0f);
-	glClearColor(
-		backgroundColor_.redF(),
-		backgroundColor_.greenF(),
-		backgroundColor_.blueF(),
-		1.0f
-	);
 
     camera_ = new Camera;
     camera_->set_type(Camera::ORTHOGRAPHIC);
@@ -230,5 +219,12 @@ void WidgetCheckerSphere::paintGL() {
     GLint samples = 1;
     glGetIntegerv(GL_SAMPLES, &samples);
     const vec4 background(backgroundColor_.redF(), backgroundColor_.greenF(), backgroundColor_.blueF(), 1.0f);
-    device_->present(uint32_t(viewport[2]), uint32_t(viewport[3]), commands, background, uint32_t(samples));
+
+    graphics::RenderOptions options;
+    options.background = background;
+    options.samples = static_cast<unsigned>(samples > 1 ? samples : 1);
+    options.readback = graphics::FrameReadback::color;
+    const auto frame = device_->render(static_cast<uint32_t>(viewport[2]),
+                                       static_cast<uint32_t>(viewport[3]), commands, options);
+    presenter_.present(this, frame);
 }

@@ -32,34 +32,22 @@
 /**
  * \brief A Viewer that renders the scene with hard shadows (shadow mapping).
  *
- * This class illustrates the standard way to add a rendering effect to Easy3D: derive from
- * Viewer, own an effect object, and override draw() so the base-class scene render is
- * sandwiched between the effect's begin() and end() calls. key_press_event() is overridden
- * to let the user toggle the shadow on and off interactively.
+ * This class illustrates the portable way to enable a rendering effect in Easy3D: derive from
+ * Viewer, install a RenderSettings in init(), and let the viewer apply it to every frame.
+ * key_press_event() is overridden to let the user toggle the shadow interactively by replacing
+ * the settings.
  */
-
-// Forward declaration only: the header does not need the full Shadow definition (a pointer
-// member is enough), so we avoid pulling its header into every includer.
-namespace easy3d {
-    class Shadow;
-}
 
 class TutorialHardShadow : public easy3d::Viewer {
 public:
-    // Builds the viewer and creates the shadow effect bound to its camera.
+    // Builds the viewer; the shadow settings are installed in init().
     explicit TutorialHardShadow(const std::string &title = "");
-    // Releases the owned effect. The base-class destructor handles the rest of the cleanup.
-    ~TutorialHardShadow() override;
 
 protected:
+    // Installs the initial RenderSettings after the viewer's device is ready.
+    void init() override;
     // Handles 'space' (toggle); forwards other keys to Viewer.
     bool key_press_event(int key, int modifiers) override;
-    // Renders the scene, applying the shadow map when enabled (see viewer.cpp).
-    void draw() const override;
-
-private:
-    easy3d::Shadow *shadow_; //!< The owned shadow effect (created with new, deleted in the destructor).
-    bool shadow_enabled_;    //!< Whether shadowing is currently applied; toggled with the space key.
 };
 
 #endif // EASY3D_TUTORIAL_HARD_SHADOW_H

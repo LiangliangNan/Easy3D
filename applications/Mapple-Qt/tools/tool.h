@@ -30,8 +30,10 @@
 
 #include <map>
 #include <string>
+#include <vector>
 
 #include <easy3d/core/types.h>
+#include <easy3d/renderer/render_device.h>
 
 
 namespace easy3d {
@@ -92,15 +94,18 @@ namespace easy3d {
             // for visual hint during user interaction
             virtual void prepare_hint(ToolButton button, int x, int y) = 0;
             virtual void clear_hint() = 0;
-            virtual void draw_hint() const = 0;
+            virtual void append_hint(std::vector<graphics::DrawCommand> &commands,
+                                     unsigned width, unsigned height, float pixel_scale) const = 0;
 
         protected:
 
             void set_tool(ToolButton button, Tool *tool);
             Tool *get_tool(ToolButton button);
 
-            void draw_rect(const Rect& rect) const;
-            void draw_lasso(const Polygon2& lasso) const;
+            void append_rect(std::vector<graphics::DrawCommand> &commands, const Rect& rect,
+                             unsigned width, unsigned height, float pixel_scale) const;
+            void append_lasso(std::vector<graphics::DrawCommand> &commands, const Polygon2& lasso,
+                              unsigned width, unsigned height, float pixel_scale) const;
 
         protected:
             ToolManager *tool_manager_;

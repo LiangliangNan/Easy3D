@@ -38,8 +38,8 @@ int main(int argc,char**) {
         const auto baseline=viewer.capture();
         const auto camera_matrix=viewer.camera()->model_view_projection_matrix();
         // Drive the saved callback directly; unrelated desktop keys must not close or resize the fixture.
-        auto key=glfwSetKeyCallback(viewer.window(),nullptr);
-        auto press=[&](int code) { key(viewer.window(),code,0,GLFW_PRESS,0); frame(viewer); };
+        auto key=glfwSetKeyCallback(easy3d::test_window(viewer),nullptr);
+        auto press=[&](int code) { key(easy3d::test_window(viewer),code,0,GLFW_PRESS,0); frame(viewer); };
         for (const auto pair: {std::pair<int,int>{TutorialTextRendering::KEY_EQUAL,TutorialTextRendering::KEY_MINUS},
                               {TutorialTextRendering::KEY_PERIOD,TutorialTextRendering::KEY_COMMA},{TutorialTextRendering::KEY_UP,TutorialTextRendering::KEY_DOWN},
                               {TutorialTextRendering::KEY_L,TutorialTextRendering::KEY_C},{TutorialTextRendering::KEY_R,TutorialTextRendering::KEY_C},

@@ -73,7 +73,8 @@ namespace easy3d {
             // witch between tool function and scene manipulation
             void switch_mode();
 
-            void draw_hint() const;
+            void append_hint(std::vector<graphics::DrawCommand> &commands, unsigned width, unsigned height,
+                             float pixel_scale) const;
             void clear_hint();
 
             Canvas* viewer() const { return viewer_; }

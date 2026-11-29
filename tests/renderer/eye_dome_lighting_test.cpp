@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <easy3d/renderer/render_device.h>
+#include "test_options.h"
 #include <easy3d/renderer/shape.h>
 #include <cmath>
 #include <iostream>
@@ -31,7 +32,7 @@ std::vector<DrawCommand> lit(std::vector<DrawCommand> scene,unsigned width,unsig
 int main(int argc,char**) {
     try {
         const bool validation = argc > 1;
-        auto device=create_vulkan_device(validation, validation);
+        auto device=test_device(validation);
 
         const auto helper=easy3d::graphics::shape::draw_eye_dome_lighting(40,30,0.1f,1.0f,2.0f);
         require(helper.overlay && helper.eye_dome_lighting && !helper.scene_depth_texture &&
@@ -59,8 +60,8 @@ int main(int argc,char**) {
                 auto near_surface=quad(-1,-1,0,1,-.8f,vec4(.8f,.8f,.8f,1));near_surface.object_id=3;
                 auto far_surface=quad(0,-1,1,1,.6f,vec4(.8f,.8f,.8f,1));far_surface.object_id=4;
                 const std::vector<DrawCommand> scene{near_surface,far_surface};
-                const auto base=device->render(width,height,scene,vec4(0),samples);
-                const auto shaded=device->render(width,height,lit(scene,width,height),vec4(0),samples);
+                const auto base=device->render(width, height, scene, frame_options(vec4(0), samples));
+                const auto shaded=device->render(width, height, lit(scene,width,height), frame_options(vec4(0), samples));
                 same_picking(base,shaded);
                 require(shaded.rgba!=base.rgba,"eye-dome lighting was not rendered");
 
@@ -93,8 +94,8 @@ int main(int argc,char**) {
                 // A flat surface keeps its color away from its own background edge.
                 auto flat=quad(-.6f,-.6f,.6f,.6f,-.2f,vec4(.8f,.8f,.8f,1));flat.object_id=5;
                 const std::vector<DrawCommand> flat_scene{flat};
-                const auto flat_base=device->render(width,height,flat_scene,vec4(0),samples);
-                const auto flat_shaded=device->render(width,height,lit(flat_scene,width,height),vec4(0),samples);
+                const auto flat_base=device->render(width, height, flat_scene, frame_options(vec4(0), samples));
+                const auto flat_shaded=device->render(width, height, lit(flat_scene,width,height), frame_options(vec4(0), samples));
                 same_picking(flat_base,flat_shaded);
                 const auto center=pixel(flat_shaded,width/2,height/2),center_base=pixel(flat_base,width/2,height/2);
                 for (unsigned c=0;c<4;++c)
@@ -109,8 +110,8 @@ int main(int argc,char**) {
                 preview.overlay=preview.scene_depth_texture=true;
                 preview.model_view_projection=screen_space_projection(width,height);
                 auto combined=scene;combined.push_back(preview);
-                const auto preview_only=device->render(width,height,combined,vec4(0),samples);
-                const auto preview_lit=device->render(width,height,lit(combined,width,height),vec4(0),samples);
+                const auto preview_only=device->render(width, height, combined, frame_options(vec4(0), samples));
+                const auto preview_lit=device->render(width, height, lit(combined,width,height), frame_options(vec4(0), samples));
                 same_picking(preview_only,preview_lit);
                 require(preview_lit.rgba!=preview_only.rgba,"EDL was dropped when a depth preview was present");
             }
@@ -123,7 +124,7 @@ int main(int argc,char**) {
             invalid.overlay_independent_depth=mode==2;
             invalid.texture=mode==3 ? std::make_shared<Image>(1,1,std::vector<unsigned char>(4,255)) : nullptr;
             bool rejected=false;
-            try {device->render(33,33,{invalid});} catch (const std::invalid_argument&) {rejected=true;}
+            try {device->render(33, 33, {invalid}, frame_options());} catch (const std::invalid_argument&) {rejected=true;}
             require(rejected,"invalid eye-dome-lighting flags were accepted");
         }
         require(device->validation_errors()==0,"eye-dome-lighting validation errors");

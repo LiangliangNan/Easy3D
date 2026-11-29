@@ -33,8 +33,8 @@ namespace easy3d {
     class Camera;
     class ClippingPlane;
     namespace vulkan {
-        // Counterpart of ClippingPlane's OpenGL draw/setup methods. Shared CPU state
-        // remains in ClippingPlane; the host submits these read-only scene annotations.
+        // Builds read-only draw commands from ClippingPlane's shared CPU state;
+        // hosts submit the guide as an ordinary scene annotation.
         class ClippingPlaneRenderer {
         public:
             static std::vector<vec4> planes(const ClippingPlane &plane);

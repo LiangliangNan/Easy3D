@@ -644,7 +644,7 @@ void MappleViewer::poll_process_job() {
 
     process_job_->thread.join();
     Model *target = process_job_->target;
-    Model *result = process_job_->result;
+    std::shared_ptr<Model> result = process_job_->result;
     const auto start = process_job_->start;
     const bool failed = process_job_->failed;
     process_job_.reset();
@@ -804,7 +804,7 @@ void MappleViewer::run_process_algorithm(Model *model) {
                 PoissonReconstruction recon;
                 recon.set_depth(std::min(15, std::max(1, p.poisson_depth)));
                 recon.set_samples_per_node(clamp(p.poisson_samples, 1.0f, 20.0f));
-                SurfaceMesh *result = recon.apply(cloud);
+                std::shared_ptr<SurfaceMesh> result(recon.apply(cloud));
                 if (!result) {
                     LOG(WARNING) << "poisson reconstruction failed";
                     break;
@@ -827,11 +827,9 @@ void MappleViewer::run_process_algorithm(Model *model) {
                                      << "]; trim skipped";
                     else {
                         SurfaceMesh *trimmed = PoissonReconstruction::trim(
-                                result, p.poisson_trim_value, p.poisson_island_ratio, false);
-                        if (trimmed) {
-                            delete result;
-                            result = trimmed;
-                        }
+                                result.get(), p.poisson_trim_value, p.poisson_island_ratio, false);
+                        if (trimmed)
+                            result.reset(trimmed);
                     }
                 }
                 result->set_name(file_system::name_less_extension(cloud->name()) + "_poisson.ply");
@@ -916,7 +914,7 @@ void MappleViewer::run_process_algorithm(Model *model) {
                     break;
                 }
 
-                auto *result = new SurfaceMesh;
+                auto result = std::make_shared<SurfaceMesh>();
                 result->set_name(file_system::name_less_extension(cloud->name()) + "_delaunay_XY.ply");
                 for (const auto &p : pts)
                     result->add_vertex(p);
@@ -957,7 +955,7 @@ void MappleViewer::run_process_algorithm(Model *model) {
                     break;
                 }
 
-                auto *result = new PolyMesh;
+                auto result = std::make_shared<PolyMesh>();
                 result->set_name(file_system::name_less_extension(cloud->name()) + "_delaunay.ply");
                 for (const auto &p : pts)
                     result->add_vertex(p);
@@ -1127,7 +1125,7 @@ void MappleViewer::run_process_algorithm(Model *model) {
         case ProcessOp::MESH_SAMPLE:
             if (mesh) {
                 const int target = std::max(static_cast<int>(mesh->n_vertices()) + 1, p.sample_points);
-                PointCloud *cloud = SurfaceMeshSampler::apply(mesh, target);
+                std::shared_ptr<PointCloud> cloud(SurfaceMeshSampler::apply(mesh, target));
                 if (!cloud) {
                     LOG(WARNING) << "surface sampling failed";
                     break;
@@ -1410,7 +1408,7 @@ void MappleViewer::run_process_algorithm(Model *model) {
                         LOG(WARNING) << "nothing to slice: the plane does not cut the mesh";
                         break;
                     }
-                    auto *graph = new Graph;
+                    auto graph = std::make_shared<Graph>();
                     graph->set_name(file_system::name_less_extension(mesh->name()) + "_slice");
                     std::size_t num_edges = 0;
                     for (const auto &polyline : polylines) {
@@ -1518,10 +1516,9 @@ void MappleViewer::run_process_algorithm(Model *model) {
         case ProcessOp::MESH_TETRAHEDRALIZE:
             if (mesh) {
                 SurfaceMeshTetrehedralization tetra;
-                PolyMesh *result = tetra.apply(mesh);
+                std::shared_ptr<PolyMesh> result(tetra.apply(mesh));
                 if (!result || result->empty()) {
                     LOG(WARNING) << "tetrahedralization failed (it needs a closed triangle mesh)";
-                    delete result;
                     break;
                 }
                 result->set_name(file_system::name_less_extension(mesh->name()) +
@@ -1564,8 +1561,8 @@ void MappleViewer::run_process_algorithm(Model *model) {
                 if (target->manipulator())
                     target->manipulator()->reset();                LOG(INFO) << "text mesh rebuilt: '" << text << "' (" << target->n_faces() << " faces)";
             } else {
-                SurfaceMesh *created =
-                        mesher.generate(text, 0, 0, font_size, extrusion, p.text_collision_free);
+                std::shared_ptr<SurfaceMesh> created(
+                        mesher.generate(text, 0, 0, font_size, extrusion, p.text_collision_free));
                 if (!created) {
                     LOG(WARNING) << "failed to generate a mesh from the text";
                     break;
@@ -1584,10 +1581,10 @@ void MappleViewer::run_process_algorithm(Model *model) {
                 std::vector<std::vector<PolyMesh::Vertex>> faces;
                 poly->extract_boundary(faces);
 
-                auto *boundary = new SurfaceMesh;
+                auto boundary = std::make_shared<SurfaceMesh>();
                 boundary->set_name(file_system::name_less_extension(poly->name()) + "_boundary.ply");
                 std::unordered_map<PolyMesh::Vertex, SurfaceMesh::Vertex, PolyMesh::Vertex::Hash> unique;
-                SurfaceMeshBuilder builder(boundary);
+                SurfaceMeshBuilder builder(boundary.get());
                 builder.begin_surface();
                 for (const auto &face : faces) {
                     std::vector<SurfaceMesh::Vertex> vertices;

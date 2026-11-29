@@ -34,6 +34,8 @@
 #include <easy3d/core/types.h>
 #include <memory>
 
+#include "portable_present.h"
+
 
 namespace easy3d {
     class Camera;
@@ -81,6 +83,7 @@ private:
     std::shared_ptr<easy3d::TrianglesDrawable> lightSphere_;
     std::unique_ptr<easy3d::graphics::DrawableRenderer> drawable_renderer_;
     std::unique_ptr<easy3d::graphics::RenderDevice> device_;
+    mapple_qt::PortablePresenter presenter_;
 
     bool	 mouseDown_;
     float    scene_radius_;

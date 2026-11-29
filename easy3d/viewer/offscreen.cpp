@@ -34,6 +34,7 @@ namespace easy3d {
         snapshot_hud_ = false;
     }
     OffScreen::~OffScreen() = default;
+    void OffScreen::activate() const {} // Vulkan has no thread-current context to activate.
     void OffScreen::resize(int w, int h) {
         resize_render_target(w, h);
     }
@@ -52,7 +53,7 @@ namespace easy3d {
 } // namespace easy3d
 #else
 
-#include <easy3d/renderer/opengl.h>
+#include <easy3d/renderer/backends/opengl/opengl.h>
 #define GLFW_INCLUDE_NONE
 #include <3rd_party/glfw/include/GLFW/glfw3.h>
 #include <cmath>
@@ -102,8 +103,8 @@ namespace easy3d {
             (samples & (samples - 1)) || bg < 0 || bg > 2) // (samples & (samples - 1)) is a bitwise trick to check whether samples is a power of two
             return false;
         activate();
-        // samples == 1 requests no multisampling; FramebufferObject allocates plain
-        // single-sample storage for it, as every other OpenGL layer does.
+        // samples == 1 requests no multisampling; the device renders a plain
+        // single-sample target for it, as every other layer does.
         return snapshot(file, scale, samples, bg, expand);
     }
     Model *OffScreen::add_model(const std::string &file, bool create, bool fit_scene) {
