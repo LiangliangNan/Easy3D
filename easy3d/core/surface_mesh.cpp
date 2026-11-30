@@ -358,49 +358,41 @@ namespace easy3d {
         props = model_properties();
         if (!props.empty())
         {
-            output << "model properties:\n";
+            output << "\tmodel properties:\n";
             for (const auto& p : props)
-                output << "\t" << p << std::endl;
+                output << "\t\t" << p << std::endl;
+        }
+
+        props = face_properties();
+        if (!props.empty())
+        {
+            output << "\tface properties:\n";
+            for (const auto& p : props)
+                output << "\t\t" << p << std::endl;
         }
 
 		props = vertex_properties();
 		if (!props.empty())
 		{
-            output << "vertex properties:\n";
+            output << "\tvertex properties:\n";
 			for (const auto& p : props)
-                output << "\t" << p << std::endl;
+                output << "\t\t" << p << std::endl;
 		}
+
+        props = edge_properties();
+        if (!props.empty())
+        {
+            output<< "\tedge properties:\n";
+            for (const auto& p : props)
+                output << "\t\t" << p << std::endl;
+        }
 
 		props = halfedge_properties();
 		if (!props.empty())
 		{
-            output << "halfedge properties:\n";
+            output << "\thalfedge properties:\n";
             for (const auto& p : props)
-                output << "\t" << p << std::endl;
-		}
-
-		props = edge_properties();
-		if (!props.empty())
-		{
-            output<< "edge properties:\n";
-            for (const auto& p : props)
-                output << "\t" << p << std::endl;
-		}
-
-		props = face_properties();
-		if (!props.empty())
-		{
-            output << "face properties:\n";
-            for (const auto& p : props)
-                output << "\t" << p << std::endl;
-		}
-
-		props = model_properties();
-		if (!props.empty())
-		{
-            output << "model properties:\n";
-            for (const auto& p : props)
-                output << "\t" << p << std::endl;
+                output << "\t\t" << p << std::endl;
 		}
     }
 

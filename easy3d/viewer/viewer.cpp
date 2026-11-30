@@ -1803,22 +1803,36 @@ namespace easy3d {
             if (model) {
                 std::ostream& output = std::cout;
                 output << "----------- " << file_system::simple_name(model->name()) << " -----------\n";
-                if (dynamic_cast<SurfaceMesh*>(model)) {
-                    auto m = dynamic_cast<SurfaceMesh*>(model);
-                    output << "model is a surface mesh. #face: " << std::to_string(m->n_faces())
-                              << ", #vertex: " + std::to_string(m->n_vertices())
-                              << ", #edge: " + std::to_string(m->n_edges()) << std::endl;
+                if (dynamic_cast<SurfaceMesh *>(model)) {
+                    const auto m = dynamic_cast<SurfaceMesh *>(model);
+                    output << "model is a surface mesh. #face: " << m->n_faces() << ", #vertex: " << m->n_vertices()
+                        << ", #edge: " << m->n_edges() << std::endl;
+                } else if (dynamic_cast<PointCloud *>(model)) {
+                    const auto m = dynamic_cast<PointCloud *>(model);
+                    output << "model is a point cloud. #vertex: " << m->n_vertices() << std::endl;
+                } else if (dynamic_cast<Graph *>(model)) {
+                    const auto m = dynamic_cast<Graph *>(model);
+                    output << "model is a graph. #vertex: " << m->n_vertices() << ", #edge: " << m->n_edges() << std::endl;
+                } else if (dynamic_cast<PolyMesh *>(model)) {
+                    const auto m = dynamic_cast<PolyMesh *>(model);
+                    output << "model is a polyhedral mesh. #cell: " << m->n_cells() << ", #face: " << m->n_faces()
+                        << ", #vertex: " << m->n_vertices() << ", #edge: " << m->n_edges() << std::endl;
                 }
-                else if (dynamic_cast<PointCloud*>(model)) {
-                    auto m = dynamic_cast<PointCloud*>(model);
-                    output << "model is a point cloud. #vertex: " + std::to_string(m->n_vertices()) << std::endl;
+                if (!model->renderer()->triangles_drawables().empty()) {
+                    output << "\ttriangles drawables:\n";
+                    for (const auto d : model->renderer()->triangles_drawables())
+                        output << "\t\t" << d->name() << "\n";
                 }
-                else if (dynamic_cast<Graph*>(model)) {
-                    auto m = dynamic_cast<Graph*>(model);
-                    output << "model is a graph. #vertex: " + std::to_string(m->n_vertices())
-                              << ", #edge: " + std::to_string(m->n_edges()) << std::endl;
+                if (!model->renderer()->lines_drawables().empty()) {
+                    output << "\tlines drawables:\n";
+                    for (const auto d : model->renderer()->lines_drawables())
+                        output << "\t\t" << d->name() << "\n";
                 }
-
+                if (!model->renderer()->points_drawables().empty()) {
+                    output << "\tpoints drawables:\n";
+                    for (const auto d : model->renderer()->points_drawables())
+                        output << "\t\t" << d->name() << "\n";
+                }
                 model->property_stats(output);
             }
         } else if (modifiers == MODIF_ALT && key == KEY_C) {

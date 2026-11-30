@@ -148,25 +148,17 @@ namespace easy3d {
         props = model_properties();
         if (!props.empty())
         {
-            output << "model properties:\n";
+            output << "\tmodel properties:\n";
             for (const auto& p : props)
-                output << "\t" << p << std::endl;
+                output << "\t\t" << p << std::endl;
         }
 
         props = vertex_properties();
 		if (!props.empty())
 		{
-            output << "vertex properties:\n";
+            output << "\tvertex properties:\n";
             for (const auto& p : props)
-                output << "\t" << p << std::endl;
-		}
-
-		props = model_properties();
-		if (!props.empty())
-		{
-            output << "model properties:\n";
-            for (const auto& p : props)
-                output << "\t" << p << std::endl;
+                output << "\t\t" << p << std::endl;
 		}
     }
 
