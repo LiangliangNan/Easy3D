@@ -181,9 +181,16 @@ namespace easy3d {
                 }
                 tessellator.end_contour();
                 tessellator.end_polygon();
-                part.source_faces.insert(part.source_faces.end(), tessellator.elements().size() - before, face.idx());
-                if (tessellator.elements().size() == before)
-                    throw std::runtime_error("OBJ face produced no triangles: " + file);
+                if (tessellator.elements().size() > before) // new triangles available
+                    part.source_faces.insert(part.source_faces.end(), tessellator.elements().size() - before, face.idx());
+                else {
+                    // Instead of crashing the program, log a warning.
+                    // throw std::runtime_error("OBJ face produced no triangles: " + file);
+                    LOG(WARNING) <<"OBJ face (" << face.idx() << ") produced no triangles: " + file;
+                    LOG(WARNING) <<"face vertices: ";
+                    for (auto v : mesh.vertices(face))
+                        LOG(WARNING) << "\t" << mesh.position(v);
+                }
             }
             for (const auto *v : tessellator.vertices()) {
                 part.positions.emplace_back(v->data());
