@@ -1,0 +1,100 @@
+#ifndef CLOUDEXPERT_CLOUD_DOCUMENT_H
+#define CLOUDEXPERT_CLOUD_DOCUMENT_H
+
+#include <cstdint>
+#include <list>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+#include "point_store.h"
+
+namespace cloudexpert {
+
+struct EditValue {
+    EditValue(float number = 0, std::uint8_t classification = 0)
+        : number(number), classification(classification) {}
+    float number = 0;
+    std::uint8_t classification = 0;
+};
+
+class CloudDocument {
+public:
+    explicit CloudDocument(std::shared_ptr<PointStore> store, std::string name = "",
+                           std::size_t page_budget = 4 * 1024 * 1024);
+
+    PointStore& store() { return *store_; }
+    const PointStore& store() const { return *store_; }
+    const std::string& name() const { return name_; }
+    std::uint64_t size() const { return store_->point_count(); }
+    bool empty() const { return size() == 0; }
+    const easy3d::Box3& bounds() const { return bounds_; }
+    const easy3d::dvec3& origin() const { return store_->origin(); }
+    std::uint64_t cached_points() const { return cached_points_; }
+    std::uint64_t revision() const { return revision_; }
+
+    PointPage page(std::uint32_t node);
+    PointPage resolved_page(std::uint32_t node) const;
+    Point point(std::uint64_t id) const;
+    bool selected(std::uint64_t id) const;
+    std::uint64_t selected_count() const;
+    std::uint64_t first_selected() const;
+    void set_selection(const std::unordered_set<std::uint64_t>& ids);
+    void set_selected(std::uint64_t id, bool selected);
+    void select_all();
+    void clear_selection();
+
+    void set_classification(const std::unordered_set<std::uint64_t>& ids, std::uint8_t value);
+    void set_intensity(const std::unordered_set<std::uint64_t>& ids, float value);
+    void increment_classification(unsigned amount = 1);
+    void increment_intensity(float amount);
+    void set_selected_classification(std::uint8_t value);
+    void set_selected_intensity(float value);
+    bool can_undo() const { return !undo_.empty(); }
+    bool can_redo() const { return !redo_.empty(); }
+    bool undo();
+    bool redo();
+
+    bool save(const std::string& path) const;
+    static std::shared_ptr<CloudDocument> load(const std::string& path);
+
+private:
+    struct CacheEntry {
+        std::uint32_t node;
+        PointPage page;
+    };
+    struct Change {
+        std::uint64_t id;
+        EditValue before;
+        EditValue after;
+    };
+
+    std::uint32_t node_for_point(std::uint64_t id) const;
+    void touch(const std::list<CacheEntry>::iterator& entry) const;
+    void apply(const Change& change, bool forward);
+    void edit_points(const std::vector<std::uint64_t>* ids, std::uint8_t classification, float intensity,
+                     bool change_classification, bool change_intensity, bool relative);
+    void edit_selection(std::uint8_t classification, float intensity, bool change_classification, bool change_intensity, bool relative);
+
+    std::shared_ptr<PointStore> store_;
+    std::string name_;
+    std::size_t page_budget_;
+    mutable std::list<CacheEntry> cache_;
+    mutable std::unordered_map<std::uint32_t, std::list<CacheEntry>::iterator> cache_index_;
+    mutable std::uint64_t cached_points_ = 0;
+    easy3d::Box3 bounds_;
+    std::uint64_t revision_ = 0;
+    bool select_everything_ = false;
+    std::unordered_set<std::uint64_t> selection_;
+    std::unordered_map<std::uint64_t, EditValue> edits_;
+    std::vector<std::vector<Change>> undo_;
+    std::vector<std::vector<Change>> redo_;
+};
+
+std::shared_ptr<CloudDocument> load_document(const std::string& path);
+
+} // namespace cloudexpert
+
+#endif
