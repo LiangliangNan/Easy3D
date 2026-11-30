@@ -62,11 +62,12 @@ editable and persist in `.cex`.
 - `CloudDocument` owns an LRU resolved-page cache, stable dataset IDs, selection,
   edit overlays, and command history.
 - `select_lod()` first culls against the view frustum, then chooses one global
-  projected-spacing threshold for the entire visible scene. A binary search finds
-  the finest threshold that fits the strict point budget, preventing a dense
-  region from consuming the budget at the expense of sparse regions. If the
-  initial coarse representatives already exceed the budget, deterministic
-  spacing priority selects their prefixes within the strict budget.
+  projected-spacing threshold for the entire visible scene. A binary search over
+  the actual visible node errors finds the finest threshold that fits the strict
+  point budget, preventing a dense region from consuming the budget at the
+  expense of sparse regions. If every refinement fits, it is selected;
+  otherwise the same deterministic spacing priority keeps prefixes of the
+  initial globally distributed representatives within the strict budget.
 - The previous threshold is reused while it remains within a factor of two of
   the new optimum and fits the budget. This temporal hysteresis suppresses
   repeated branch switching during small pan and orbit movements.
@@ -74,7 +75,9 @@ editable and persist in `.cex`.
   nearest point of each node's bounding sphere. Nodes intersecting the eye or
   near plane therefore refine instead of selecting coarse samples behind them.
 - `CloudViewer` maintains one Easy3D point drawable for the selected working
-  set. Draw-order indices are mapped back to stable dataset IDs for selection.
+  set. Plain point impostors keep a logical-pixel size independent of view
+  depth and avoid perspective sphere clipping at the near plane. Draw-order
+  indices are mapped back to stable dataset IDs for selection.
 - Source color and intensity presence is preserved. Colors are displayed when
   present; otherwise intensities are normalized over the source range and shown
   in grayscale. Clouds without either property use neutral gray.

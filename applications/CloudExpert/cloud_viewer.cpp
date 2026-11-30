@@ -46,7 +46,7 @@ CloudViewer::CloudViewer(std::shared_ptr<CloudDocument> document, std::string sa
     set_usage("default", "Ctrl+O: open | Shift + drag: lasso | A: all | N: none | C: class | I: intensity | Ctrl+Z/Y: undo/redo | Ctrl+S: save");
     drawable_ = std::make_shared<easy3d::PointsDrawable>("CloudExpert working set");
     drawable_->set_point_size(2.0f);
-    drawable_->set_impostor_type(easy3d::PointsDrawable::SPHERE);
+    drawable_->set_impostor_type(easy3d::PointsDrawable::PLAIN);
     drawable_->set_lighting(false);
     drawable_->set_property_coloring(easy3d::State::VERTEX);
     add_drawable(drawable_);
@@ -68,7 +68,8 @@ void CloudViewer::fit_document() {
 void CloudViewer::refresh_working_set() {
     const auto projection = camera()->projection_matrix();
     const auto focal = .5f * framebuffer_height() * projection[5];
-    const auto selection = select_lod(*document_, camera()->model_view_projection_matrix(), focal,
+    const auto selection = select_lod(*document_, camera()->model_view_matrix(),
+                                      camera()->model_view_projection_matrix(), focal,
                                       point_budget_, screen_error_);
     bool unchanged = selection.nodes.size() == visible_nodes_.size();
     for (std::size_t i = 0; unchanged && i < selection.nodes.size(); ++i)

@@ -22,9 +22,9 @@ struct LodSelection {
     float screen_error = 0;
 };
 
-LodSelection select_lod(const CloudDocument& document, const easy3d::mat4& view_projection,
-                        float focal_pixels, std::uint32_t point_budget,
-                        float previous_screen_error = 0);
+LodSelection select_lod(const CloudDocument& document, const easy3d::mat4& model_view,
+                        const easy3d::mat4& view_projection, float focal_pixels,
+                        std::uint32_t point_budget, float previous_screen_error = 0);
 
 } // namespace cloudexpert
 

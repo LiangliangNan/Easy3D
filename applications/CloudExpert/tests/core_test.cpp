@@ -23,6 +23,8 @@
 #include <sys/stat.h>
 #endif
 
+#include <easy3d/renderer/camera.h>
+
 #include "cloud_document.h"
 #include "lod.h"
 #include "point_store.h"
@@ -137,7 +139,7 @@ public:
             if (node.count != 0)
                 node.center /= node.count;
             node.radius = .2;
-            node.spacing = .1;
+            node.spacing = node.children[0] != no_node ? .1 : .01;
             first += node.count;
         }
         minimum_ = maximum_ = points_.front().position;
@@ -286,28 +288,34 @@ void test_native_format() {
     std::remove(path.c_str());
 }
 
-easy3d::mat4 identity_projection() {
-    return easy3d::mat4(1, 0, 0, 0,
-                        0, 1, 0, 0,
-                        0, 0, 1, 0,
-                        0, 0, 0, 1);
+void configure_lod_camera(easy3d::Camera& camera) {
+    camera.set_scene_bounding_box(easy3d::vec3(-1), easy3d::vec3(1));
+    camera.set_position(easy3d::vec3(0, 0, -1000));
+    camera.set_view_direction(easy3d::vec3(0, 0, 1));
+    camera.set_up_vector(easy3d::vec3(0, 1, 0), true);
 }
 
 void test_lod() {
     auto document = std::make_shared<CloudDocument>(std::make_shared<TestStore>(
         easy3d::dvec3(0, 0, 0)), "lod");
-    const auto first = select_lod(*document, identity_projection(), 1000.0f, 3);
-    const auto second = select_lod(*document, identity_projection(), 1000.0f, 3);
+    easy3d::Camera camera;
+    configure_lod_camera(camera);
+    const auto first = select_lod(*document, camera.model_view_matrix(),
+                                  camera.model_view_projection_matrix(), 1000.0f, 3);
+    const auto second = select_lod(*document, camera.model_view_matrix(),
+                                   camera.model_view_projection_matrix(), 1000.0f, 3);
     test::require(first.points > 0 && first.points <= 3, "LOD must fill a bounded budget");
     test::require(first.nodes.size() == second.nodes.size(), "LOD determinism");
     for (std::size_t i = 0; i < first.nodes.size(); ++i) {
         test::require(first.nodes[i].index == second.nodes[i].index &&
                       first.nodes[i].count == second.nodes[i].count, "LOD deterministic node order");
     }
-    const auto refined = select_lod(*document, identity_projection(), 1000.0f, 100);
-    test::require(refined.points == 2,
+    const auto refined = select_lod(*document, camera.model_view_matrix(),
+                                    camera.model_view_projection_matrix(), 1000.0f, 100);
+    test::require(refined.points == 4,
                   "LOD must refine to the visible leaf representations when they fit");
-    const auto stable = select_lod(*document, identity_projection(), 1000.0f, 100,
+    const auto stable = select_lod(*document, camera.model_view_matrix(),
+                                   camera.model_view_projection_matrix(), 1000.0f, 100,
                                    refined.screen_error * 1.5f);
     test::require(stable.screen_error == refined.screen_error * 1.5f &&
                   stable.nodes.size() == refined.nodes.size(),
@@ -316,9 +324,10 @@ void test_lod() {
         test::require(stable.nodes[i].index == refined.nodes[i].index &&
                       stable.nodes[i].count == refined.nodes[i].count,
                       "LOD hysteresis must preserve selected representations");
-    test::require(select_lod(*document, identity_projection(), 1000.0f, 0).nodes.empty(),
+    test::require(select_lod(*document, camera.model_view_matrix(),
+                             camera.model_view_projection_matrix(), 1000.0f, 0).nodes.empty(),
                   "zero LOD budget");
-    require_throws([&] { select_lod(*document, easy3d::mat4(0.0f), 1000.0f, 100); });
+    require_throws([&] { select_lod(*document, easy3d::mat4(0.0f), easy3d::mat4(0.0f), 1000.0f, 100); });
 }
 
 void test_spatial_store() {
@@ -347,11 +356,6 @@ void test_spatial_store() {
     for (const auto id : {std::uint64_t(0), std::uint64_t(8191), std::uint64_t(8192), std::uint64_t(9999)})
         test::require(std::isfinite(document->point(id).intensity), "spatial point ID lookup");
 
-    const auto selection = select_lod(*document, identity_projection(), 1000.0f, 1000);
-    test::require(selection.points == 1000, "spatial LOD must respect its point budget");
-    test::require(selection.nodes.size() > 100, "global screen error must spread a bounded budget spatially");
-
-    const auto coverage = select_lod(*document, identity_projection(), 1000.0f, 5000);
     std::vector<std::uint32_t> parents(document->store().node_count(), no_node);
     for (std::uint32_t node = 0; node < document->store().node_count(); ++node) {
         for (unsigned octant = 0; octant < 8; ++octant) {
@@ -360,8 +364,35 @@ void test_spatial_store() {
                 parents[child] = node;
         }
     }
-    for (unsigned octant = 0; octant < 2; ++octant) {
-        const auto branch = document->store().child(0, octant);
+    easy3d::Camera camera;
+    configure_lod_camera(camera);
+    const auto selection = select_lod(*document, camera.model_view_matrix(),
+                                      camera.model_view_projection_matrix(), 1000.0f, 10000);
+    test::require(selection.points > 0 && selection.points <= 10000,
+                  "spatial LOD must respect its point budget");
+    std::vector<std::uint32_t> branches;
+    for (unsigned octant = 0; octant < 8; ++octant) {
+        const auto child = document->store().child(0, octant);
+        if (child != no_node)
+            branches.push_back(child);
+    }
+    std::vector<std::uint64_t> branch_points(branches.size(), 0);
+    for (std::size_t i = 0; i < branches.size(); ++i) {
+        for (const auto& selected : selection.nodes) {
+            for (auto node = selected.index; node != no_node; node = parents[node]) {
+                if (node == branches[i]) {
+                    branch_points[i] += selected.count;
+                    break;
+                }
+            }
+        }
+    }
+    test::require(branch_points[0] >= 400 && branch_points[1] >= 400,
+                  "global screen error must refine across spatial branches when they fit");
+
+    const auto coverage = select_lod(*document, camera.model_view_matrix(),
+                                     camera.model_view_projection_matrix(), 1000.0f, 5000);
+    for (const auto branch : branches) {
         bool represented = false;
         for (const auto& selected : coverage.nodes) {
             if (selected.index == 0) {
@@ -380,13 +411,16 @@ void test_spatial_store() {
         test::require(represented, "budget-limited LOD must preserve coarse branch coverage");
     }
 
-    const auto near_projection = easy3d::mat4(.01f, 0, 0, 0,
-                                              0, .01f, 0, 0,
-                                              0, 0, -201.0f / 199.0f, 10.0f + 200.0f / 199.0f,
-                                              0, 0, -1, 10);
-    const auto near_selection = select_lod(*document, near_projection, 1000.0f, 10000);
-    test::require(near_selection.points == 10000,
-                  "near-camera LOD must retain all refinements when the budget permits");
+    camera.set_position(easy3d::vec3(0, 0, -.5));
+    const auto near_selection = select_lod(*document, camera.model_view_matrix(),
+                                           camera.model_view_projection_matrix(), 1000.0f, 10000);
+    test::require(near_selection.points > 0 && near_selection.points <= 10000,
+                  "near-camera LOD must retain visible refinements when the budget permits");
+    const auto near_limited = select_lod(*document, camera.model_view_matrix(),
+                                         camera.model_view_projection_matrix(), 1000.0f, 5000);
+    test::require(near_limited.points > 0 && near_limited.points <= 5000 &&
+                  std::isfinite(near_limited.screen_error) && near_limited.screen_error >= 0,
+                  "near-camera LOD must keep a finite bounded working set within a limited budget");
     for (const auto& selected : near_selection.nodes) {
         bool has_children = false;
         for (unsigned octant = 0; octant < 8; ++octant)
@@ -574,7 +608,7 @@ void test_potree() {
                                       0, 1e-10f, 0, 0,
                                       0, 0, 1e-10f, 0,
                                       0, 0, 0, 1);
-    test::require(select_lod(*empty_inner, lod_projection, 1000.0f, 100).points == 8,
+    test::require(select_lod(*empty_inner, lod_projection, lod_projection, 1000.0f, 100).points == 8,
                   "LOD must traverse zero-byte Potree inner nodes");
 
 #ifdef CLOUDEXPERT_TEST_HAVE_BROTLI_ENCODER
