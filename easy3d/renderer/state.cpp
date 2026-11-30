@@ -116,7 +116,7 @@ namespace easy3d {
         }
         else { // create a default color texture
             texture_ = create_color_texture();
-            texture_repeat_ = 5.0f;
+            texture_repeat_ = 1.0f;
             texture_fractional_repeat_ = 0.0f;
         }
     }

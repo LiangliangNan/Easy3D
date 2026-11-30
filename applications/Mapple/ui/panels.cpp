@@ -1107,7 +1107,7 @@ void MappleViewer::draw_texture_controls(Model *model, Drawable *drawable) {
         changed = true;
 
     int repeat = static_cast<int>(std::lround(drawable->texture_repeat()));
-    if (ImGui::DragInt("Repeat", &repeat, 0.05f, 0, 100)) {
+    if (ImGui::DragInt("Repeat", &repeat, 0.05f, 1, 100)) {
         drawable->set_texture_repeat(static_cast<float>(std::max(0, repeat)));
         drawable->update();
         update();
