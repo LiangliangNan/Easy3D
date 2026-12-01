@@ -129,6 +129,80 @@ namespace easy3d {
                             const graphics::RenderOptions &options) = 0;
     };
 
+    namespace {
+        const char *const default_manual =
+            "--------------------------------------------------------------\n"
+            " Easy3D Viewer Usage (Shortcuts might be overridden):         \n"
+            "--------------------------------------------------------------\n"
+            "  F1:                      Show help                                          \n"
+            "  F2:                      Toggle animation (if available)                    \n"
+            "  Ctrl + 'o':              Open file                                          \n"
+            "  Ctrl + 's':              Save file                                          \n"
+            "  Fn + Delete:             Delete current model                               \n"
+            "  '<' or '>':              Switch between models                              \n"
+            "  's':                     Take a snapshot                                    \n"
+            "  'p':                     Switch between perspective and orthographic projections\n"
+            "  Ctrl + 'f':              Toggle frame rate display                          \n"
+            "  'a':                     Toggle axes visibility                             \n"
+            "  Alt + 'c':               Toggle clipping plane                              \n"
+            "  Alt + 'v':               Toggle clipping plane visibility                   \n"
+            "  Alt + 'x':               Toggle cross-section                               \n"
+            "  Alt + Left drag:         Rotate the clipping plane                          \n"
+            "  Alt + Right drag:        Move the clipping plane along its normal           \n"
+            "  Left drag:               Rotate the camera                                  \n"
+            "  Right drag:              Move the camera                                    \n"
+            "  'x' + Left drag:         Rotate the camera around the horizontal axis       \n"
+            "  'x' + Right drag:        Move the camera along the horizontal axis          \n"
+            "  'y' + Left drag:         Rotate the camera around the vertical axis         \n"
+            "  'y' + Right drag:        Move the camera along the vertical axis            \n"
+            "  'o' + Left drag:         Rotate the camera around the ortho-screen axis     \n"
+            "  Middle button or Wheel:  Zoom in/out                                        \n"
+            "  Ctrl + '+'/'-':          Zoom in/out                                        \n"
+            "  Left/Right Arrow:        Turn camera left/right                             \n"
+            "  Ctrl + Left/Right Arrow: Move camera left/right                             \n"
+            "  Up/Down Arrow:           Move camera forward/backward                       \n"
+            "  Ctrl + Up/Down Arrow:    Move camera up/down                                \n"
+            "  Ctrl + 'c':              Copy current view status to clipboard              \n"
+            "  Ctrl + 'v':              Restore view status from clipboard                 \n"
+            "  'f':                     Fit screen (all models)                            \n"
+            "  'c':                     Fit screen (current model only)                    \n"
+            "  'z' + Left click:        Zoom to target point on model                      \n"
+            "  'z' + Right click:       Zoom to fit screen                                 \n"
+            "  Shift + Left click:      Define a target point on model                     \n"
+            "  Shift + Right click:     Undefine the target point (if any) on model        \n"
+            "  Ctrl + Left drag:        Zoom to fit region                                 \n"
+            "  '-'/'=':                 Decrease/Increase point size                       \n"
+            "  '['/']':                 Decrease/Increase line width                       \n"
+            "  'b':                     Toggle borders visibility                          \n"
+            "  'e':                     Toggle edges visibility                            \n"
+            "  'v':                     Toggle vertices visibility                         \n"
+            "  'l':                     Toggle locked vertices visibility                  \n"
+            "  'm':                     Toggle smooth shading (for SurfaceMesh)            \n"
+            "  'd':                     Print model information                            \n"
+            "  Space:                   Align camera with world axes                       \n"
+            "  Escape / Alt + F4:       Close viewer                                       \n"
+            "-------------------------------------------------------------------";
+
+        // Shared by both backends so they cannot drift apart.
+        bool is_valid_sample_count(unsigned samples) { // powers of two up to 64
+            return samples && samples <= 64 && !(samples & (samples - 1));
+        }
+
+        std::string window_title(const std::string &title) {
+#ifndef NDEBUG
+            return title + " - Debug Version";
+#else
+            return title;
+#endif
+        }
+
+        // Z up, looking along -X: the default orientation of every viewer camera.
+        void set_default_camera_orientation(Camera &camera) {
+            camera.set_up_vector(vec3(0, 0, 1));
+            camera.set_view_direction(vec3(-1, 0, 0));
+        }
+    }
+
 #ifndef EASY3D_HAS_VULKAN
     struct Viewer::Impl : Viewer::ImplBase {
         Viewer &owner;
@@ -640,61 +714,6 @@ namespace easy3d {
         }
     };
 
-    namespace {
-        const char *const default_manual =
-            "--------------------------------------------------------------\n"
-            " Easy3D Viewer Usage (Shortcuts might be overridden):         \n"
-            "--------------------------------------------------------------\n"
-            "  F1:                      Show help                                          \n"
-            "  F2:                      Toggle animation (if available)                    \n"
-            "  Ctrl + 'o':              Open file                                          \n"
-            "  Ctrl + 's':              Save file                                          \n"
-            "  Fn + Delete:             Delete current model                               \n"
-            "  '<' or '>':              Switch between models                              \n"
-            "  's':                     Take a snapshot                                    \n"
-            "  'p':                     Switch between perspective and orthographic projections\n"
-            "  Ctrl + 'f':              Toggle frame rate display                          \n"
-            "  'a':                     Toggle axes visibility                             \n"
-            "  Alt + 'c':               Toggle clipping plane                              \n"
-            "  Alt + 'v':               Toggle clipping plane visibility                   \n"
-            "  Alt + 'x':               Toggle cross-section                               \n"
-            "  Alt + Left drag:         Rotate the clipping plane                          \n"
-            "  Alt + Right drag:        Move the clipping plane along its normal           \n"
-            "  Left drag:               Rotate the camera                                  \n"
-            "  Right drag:              Move the camera                                    \n"
-            "  'x' + Left drag:         Rotate the camera around the horizontal axis       \n"
-            "  'x' + Right drag:        Move the camera along the horizontal axis          \n"
-            "  'y' + Left drag:         Rotate the camera around the vertical axis         \n"
-            "  'y' + Right drag:        Move the camera along the vertical axis            \n"
-            "  'o' + Left drag:         Rotate the camera around the ortho-screen axis     \n"
-            "  Middle button or Wheel:  Zoom in/out                                        \n"
-            "  Ctrl + '+'/'-':          Zoom in/out                                        \n"
-            "  Left/Right Arrow:        Turn camera left/right                             \n"
-            "  Ctrl + Left/Right Arrow: Move camera left/right                             \n"
-            "  Up/Down Arrow:           Move camera forward/backward                       \n"
-            "  Ctrl + Up/Down Arrow:    Move camera up/down                                \n"
-            "  Ctrl + 'c':              Copy current view status to clipboard              \n"
-            "  Ctrl + 'v':              Restore view status from clipboard                 \n"
-            "  'f':                     Fit screen (all models)                            \n"
-            "  'c':                     Fit screen (current model only)                    \n"
-            "  'z' + Left click:        Zoom to target point on model                      \n"
-            "  'z' + Right click:       Zoom to fit screen                                 \n"
-            "  Shift + Left click:      Define a target point on model                     \n"
-            "  Shift + Right click:     Undefine the target point (if any) on model        \n"
-            "  Ctrl + Left drag:        Zoom to fit region                                 \n"
-            "  '-'/'=':                 Decrease/Increase point size                       \n"
-            "  '['/']':                 Decrease/Increase line width                       \n"
-            "  'b':                     Toggle borders visibility                          \n"
-            "  'e':                     Toggle edges visibility                            \n"
-            "  'v':                     Toggle vertices visibility                         \n"
-            "  'l':                     Toggle locked vertices visibility                  \n"
-            "  'm':                     Toggle smooth shading (for SurfaceMesh)            \n"
-            "  'd':                     Print model information                            \n"
-            "  Space:                   Align camera with world axes                       \n"
-            "  Escape / Alt + F4:       Close viewer                                       \n"
-            "-------------------------------------------------------------------";
-
-    }
     struct Viewer::Window {
         std::shared_ptr<detail::GlfwRuntime> runtime;
         GLFWwindow *handle = nullptr;
@@ -709,7 +728,7 @@ namespace easy3d {
             : title(text), width(w), height(h), samples(sample_count > 1 ? unsigned(sample_count) : 1u) {
             if (w <= 0 || h <= 0)
                 throw std::invalid_argument("window dimensions must be positive");
-            if (sample_count < 0 || sample_count > 64 || (sample_count && (sample_count & (sample_count - 1))))
+            if (sample_count < 0 || (sample_count && !is_valid_sample_count(unsigned(sample_count))))
                 throw std::invalid_argument("invalid viewer sample count");
             runtime = detail::GlfwRuntime::acquire(true);
             if (!glfwVulkanSupported())
@@ -727,11 +746,7 @@ namespace easy3d {
                 width = mode->width;
                 height = mode->height;
             }
-#ifndef NDEBUG
-            const std::string title_str = title + " - Debug Version";
-#else
-            const std::string title_str = title;
-#endif
+            const std::string title_str = window_title(title);
             handle = glfwCreateWindow(width, height, title_str.c_str(), monitor, nullptr);
             if (!handle)
                 throw std::runtime_error("could not create a GLFW Vulkan window");
@@ -2144,8 +2159,7 @@ namespace easy3d {
         device_options.device_name = options.device_name;
         impl_->device = graphics::create_device(device_options);
         camera()->set_type(Camera::PERSPECTIVE);
-        camera()->set_up_vector(vec3(0, 0, 1));
-        camera()->set_view_direction(vec3(-1, 0, 0));
+        set_default_camera_orientation(*camera());
         camera()->show_entire_scene();
     }
     void Viewer::release_device() {
@@ -2255,8 +2269,7 @@ namespace easy3d {
             framebuffer_size(w, h);
             if (w > 0 && h > 0)
                 resize_render_target(w, h);
-            camera()->set_up_vector(vec3(0, 0, 1));
-            camera()->set_view_direction(vec3(-1, 0, 0));
+            set_default_camera_orientation(*camera());
             camera()->show_entire_scene();
             VLOG(1) << "Vulkan device: " << impl_->device->name() << ", driver: "
                     << impl_->device->driver_version() << ", Samples: " << impl_->window_host->samples;
@@ -2294,7 +2307,7 @@ namespace easy3d {
         // that is not a power of two or above 64. A well-formed count the device cannot
         // do steps down to the largest it can, like the constructor does, and samples()
         // then reports the count actually in use.
-        if (!samples || samples > 64 || (samples & (samples - 1))) // (samples & (samples - 1)) is a bitwise trick to check whether samples is a power of two
+        if (!is_valid_sample_count(samples))
             throw std::invalid_argument("Vulkan viewer sample count must be a power of two from 1 to 64");
         const unsigned count = unsigned(supported_sample_count(int(samples)));
         impl_->window_host->samples = count;
@@ -2318,7 +2331,7 @@ namespace easy3d {
         // A count that is not a power of two from 1 to 64 is the caller's mistake and
         // throws, as on OpenGL; a well-formed count the device cannot do steps down to
         // the largest it can, because the capture itself is not a quality debate.
-        if (!sample_count || sample_count > 64 || (sample_count & (sample_count - 1)))
+        if (!is_valid_sample_count(sample_count))
             throw std::invalid_argument("invalid capture sample count");
         return impl_->capture(*camera(), background_color(), unsigned(supported_sample_count(int(sample_count))),
                               framebuffer_width(), framebuffer_height(),
@@ -2335,7 +2348,7 @@ namespace easy3d {
         return impl_->dpi_scaling;
     }
     void Viewer::set_samples(unsigned samples) {
-        if (!samples || samples > 64 || (samples & (samples - 1))) // (samples & (samples - 1)) is a bitwise trick to check whether samples is a power of two
+        if (!is_valid_sample_count(samples))
             throw std::invalid_argument("viewer sample count must be a power of two from 1 to 64");
         // The GLFW window's sample count is fixed at creation; this updates the
         // count used by subsequent offscreen captures and file snapshots.
@@ -2351,7 +2364,7 @@ namespace easy3d {
         if (window.width <= 0 || window.height <= 0)
             throw std::invalid_argument("window dimensions must be positive");
         const int samples = window.samples;
-        if (samples < 0 || samples > 64 || (samples && (samples & (samples - 1)))) // (samples & (samples - 1)) is a bitwise trick to check whether samples is a power of two
+        if (samples < 0 || (samples && !is_valid_sample_count(unsigned(samples))))
             throw std::invalid_argument("invalid viewer sample count");
         // Avoid locale-related number parsing issues.
         setlocale(LC_NUMERIC, "C");
@@ -2371,8 +2384,7 @@ namespace easy3d {
             camera_ = std::unique_ptr<Camera>(new Camera);
             camera_->set_screen_width_and_height(width_, height_);
             camera_->set_type(Camera::PERSPECTIVE);
-            camera_->set_up_vector(vec3(0, 0, 1));       // Z pointing up
-            camera_->set_view_direction(vec3(-1, 0, 0)); // X pointing out
+            set_default_camera_orientation(*camera_);
             camera_->show_entire_scene();
 
             easy3d::connect(&camera_->frame_modified, this, &Viewer::update);
@@ -2380,52 +2392,7 @@ namespace easy3d {
             /* Poll for events once before starting a potentially lengthy loading process.*/
             glfwPollEvents();
 
-            manual_ = "--------------------------------------------------------------\n"
-                      " Easy3D Viewer Usage (Shortcuts might be overridden):         \n"
-                      "--------------------------------------------------------------\n"
-                      "  F1:                      Show help                          \n"
-                      "  F2:                      Toggle animation (if available)    \n"
-                      "  Ctrl + 'o':              Open file                          \n"
-                      "  Ctrl + 's':              Save file                          \n"
-                      "  Fn + Delete:             Delete current model               \n"
-                      "  '<' or '>':              Switch between models              \n"
-                      "  's':                     Take a snapshot                    \n"
-                      "  'p':                     Switch between perspective and orthographic projections \n"
-                      "  'a':                     Toggle axes visibility                           \n"
-                      "  Ctrl + 'f':              Toggle frame rate display                        \n"
-                      "  Left drag:               Rotate the camera                                \n"
-                      "  Right drag:              Move the camera                                  \n"
-                      "  'x' + Left drag:         Rotate the camera around the horizontal axis     \n"
-                      "  'x' + Right drag:        Move the camera along the horizontal axis        \n"
-                      "  'y' + Left drag:         Rotate the camera around the vertical axis       \n"
-                      "  'y' + Right drag:        Move the camera along the vertical axis          \n"
-                      "  'o' + Left drag:         Rotate the camera around the ortho-screen axis   \n"
-                      "  Middle button or Wheel:  Zoom in/out                                      \n"
-                      "  Ctrl + '+'/'-':          Zoom in/out                                      \n"
-                      "  Left/Right Arrow:        Turn camera left/right                  \n"
-                      "  Ctrl + Left/Right Arrow: Move camera left/right                  \n"
-                      "  Up/Down Arrow:           Move camera forward/backward            \n"
-                      "  Ctrl + Up/Down Arrow:    Move camera up/down                     \n"
-                      "  Ctrl + 'c':              Copy current view status to clipboard   \n"
-                      "  Ctrl + 'v':              Restore view status from clipboard      \n"
-                      "  Alt + 'c':               Toggle clipping plane                   \n"
-                      "  Alt + 'v':               Toggle clipping plane visibility        \n"
-                      "  Alt + 'x':               Toggle cross-section                    \n"
-                      "  'f':                     Fit screen (all models)                 \n"
-                      "  'c':                     Fit screen (current model only)         \n"
-                      "  'z' + Left click:        Zoom to target point on model           \n"
-                      "  'z' + Right click:       Zoom to fit screen                      \n"
-                      "  Shift + Left click:      Define a target point on model          \n"
-                      "  Shift + Right click:     Undefine the target point (if any) on model\n"
-                      "  Ctrl + Left drag:        Zoom to fit region                         \n"
-                      "  '-'/'=':                 Decrease/Increase point size               \n"
-                      "  '['/']':                 Decrease/Increase line width               \n"
-                      "  'b':                     Toggle borders visibility                  \n"
-                      "  'e':                     Toggle edges visibility                    \n"
-                      "  'v':                     Toggle vertices visibility                 \n"
-                      "  'm':                     Toggle smooth shading (for SurfaceMesh)    \n"
-                      "  'd':                     Print model info (drawables, properties)   \n"
-                      "-------------------------------------------------------------------";
+            manual_ = default_manual;
         } catch (...) {
             cleanup();
             throw;
@@ -2498,11 +2465,7 @@ namespace easy3d {
         glfwWindowHint(GLFW_VISIBLE, window.visible ? GLFW_TRUE : GLFW_FALSE);
         glfwWindowHint(GLFW_RESIZABLE, window.resizable ? GL_TRUE : GL_FALSE);
 
-#ifndef NDEBUG
-        const std::string title_str = title + " - Debug Version";
-#else
-        const std::string title_str = title;
-#endif
+        const std::string title_str = window_title(title);
 
         GLFWwindow *glfw_window = nullptr;
         if (window.full_screen) {

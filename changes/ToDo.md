@@ -141,20 +141,20 @@
     - [x] Validate: `opengl.transparency`, the linked-list cross-backend image comparison, and the overflow warning (force it with a small `max_fragments`); check for GL errors with a debug context.
     - Done: deferred fenced copy into a staging buffer (single in flight); offscreen `render()` resolves exactly. The optional skip and the profiling step were not needed/measured.
 
-  - [ ] Implement CloudExpert, adapting Potree for huge point-cloud visualization and editing.
-    - [ ] Define the application scope, architecture, and Easy3D/Potree integration boundary.
-    - [ ] Implement huge point-cloud rendering and level-of-detail handling.
-    - [ ] Implement lasso selection and property management.
-    - [ ] Validate performance, editing behavior, documentation, and cross-platform builds.
+  - [x] Implement CloudExpert, adapting Potree for huge point-cloud visualization and editing.
+    - [x] Define the application scope, architecture, and Easy3D/Potree integration boundary.
+    - [x] Implement huge point-cloud rendering and level-of-detail handling.
+    - [x] Implement lasso selection and property management.
+    - [x] Validate performance, editing behavior, documentation, and cross-platform builds.
+    - Done: see `applications/CloudExpert/README.md` (scope, architecture, controls, limitations). Validated by `cloudexpert.core` (run in CI on Ubuntu/Windows) and a 29M-point LAZ with identical output on both backends. Known limits: synchronous Potree decode, unbounded undo history, selection limited to the LOD working set.
 
-  - [ ] Perform deep cleaning of the code
-    - [ ] An example: manual_ and default_manual in viewer (Vulkan and OpenGL each has its own manual string). The usage string reliably reflect the code behavior. 
-    - [ ] deduplicate the code between #ifdef EASY3D_HAS_VULKAN... #else ... #endif. Some code might be quite similar.
-    
-Bug (behavior of camera zoom in):
-when continuously zoom in, it will eventually stop due to that the pivot point is very close to the eye point (i.e., camera position). Then pan/orbit will cause a crash, and error message shows: E 30/11/2026 17:01:14.720 viewer.cpp:1227] Viewer failed: invalid homogeneous coordinate.
-The pivot point and zoom in behavior of the camera/viewer is outside the CloudExpert application, and thus the changes could be to modify code outside the CloudExpert directory.
-Taking this issue together with the previous "sphere impostors shrink with distance from the pivot/near plane, and the near-plane floor can clip points entirely". What would be an appropriate or elegant fix (so the rendering is more natural)?
+  - [x] Perform deep cleaning of the code
+    - [x] manual_ and default_manual in viewer: both backends now use the single `default_manual`; the stale OpenGL copy is gone.
+    - [x] deduplicate the code between #ifdef EASY3D_HAS_VULKAN... #else ... #endif: shared `is_valid_sample_count`, `window_title`, `set_default_camera_orientation`. The remaining branches differ in window/device/presentation code, not in logic.
+
+  - [ ] Bug (and unnatural behavior of camera zoom in). 
+    - [ ] When continuously zoom in, it will eventually stop due to that the pivot point is very close to the eye point (i.e., camera position). Then pan/orbit will cause a crash, and error message shows: E 30/11/2026 17:01:14.720 viewer.cpp:1227] Viewer failed: invalid homogeneous coordinate.
+    - [ ] The pivot point and zoom in behavior of the camera/viewer is strange (in particular, picking a new pivot point will suddenly change the imposter sizes). What would be an appropriate or elegant fix (so the rendering is more natural)?
 
 
   - [never closed] Use a coding agent to *proofread* the code, documentation, and comments. Perform this before every major releases.

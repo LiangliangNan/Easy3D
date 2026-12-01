@@ -12400,3 +12400,9 @@ capturing each face of `bug.obj` before and after on Vulkan, and after on OpenGL
 - **Change** (`backends/opengl/render_device.cpp`): the counter is now copied with `glCopyBufferSubData` into a staging buffer guarded by a `glFenceSync` (`EffectResources::queue_counter_copy` / `resolve_counter`, at most one copy in flight). Each `render()` polls the fence without waiting and stores the result once signaled. A frame that does not use linked lists discards the pending copy and clears the count.
 - **Semantics:** for presenting frames `oit_dropped_fragments()` reports the latest frame whose GPU work has completed, so it can lag by a frame. Offscreen `RenderDevice::render()` drains the pending copy before and after rendering, so its count stays exact (readback already syncs). Vulkan is unchanged (exact, read after the submission fence). Documented in `render_device.h` and `backend-parity.md`.
 - **Validation:** OpenGL CTest 128/128 on macOS. macOS only offers OpenGL 4.1, so the linked-list path itself (GL 4.3) was compiled but not executed here; the exact-count overflow test (768) remains Vulkan-only. Not done: profiling the stall beforehand, and the optional "skip readback unless the warning is wanted" step.
+
+### 2026-12-01 Viewer cleanup and CloudExpert sign-off
+
+- `viewer.cpp`: removed the stale OpenGL manual string (both backends use `default_manual`); factored the duplicated sample-count validation, debug window title and default camera orientation into shared helpers.
+- `changes/ToDo.md`: CloudExpert and deep-cleaning items marked done.
+- Validation: Vulkan CTest 155/156 under `-j4` (`vulkan.imgui` timed out under load, passes alone), OpenGL 128/128.
