@@ -61,7 +61,7 @@ namespace easy3d {
 
 	/*! Copy constructor. Performs a deep copy of all members using operator=(). */
 	ManipulatedCameraFrame::ManipulatedCameraFrame(const ManipulatedCameraFrame &mcf)
-		: ManipulatedFrame(mcf)
+		: ManipulatedFrame(mcf), zooms_on_pivot_point_(true)
 	{
 		(*this) = (mcf);
 	}
@@ -176,75 +176,77 @@ namespace easy3d {
 
 	void ManipulatedCameraFrame::action_zoom(int wheel_dy, Camera *const camera)
 	{
-		const float delta = wheel_delta(wheel_dy);
-		if (zooms_on_pivot_point_) {
-			const vec3& direction = camera->pivot_point() - position();	
+	    const float delta = wheel_delta(wheel_dy);
+	    if (!std::isfinite(delta))
+	        return;
 
-            // Liangliang:
-            //  - We don't want to move the camera too close to (when zoom in) or
-            //    too far away from (when zoom out) the pivot point. So the camera
-            //    position is maintained to be always within an acceptable range.
-            //  - To avoid deadlock, no action is taken if the camera will go
-            //    beyond the range.
-
-            // the new camera position
-            const vec3& new_pos = position() + delta * direction;
-            const vec3& offset = camera->pivot_point() - new_pos;
-
-            // the camera should not go behind the pivot point
-            // Keep the pivot a safe distance in front of the eye plane: at (or behind) the near
-            // plane it degenerates the projection (w == 0) and breaks pan/orbit. Zooming out is
-            // always allowed so the user can never get stuck.
-            const float depth = dot(offset, camera->view_direction());
-            const float min_depth = std::max(camera->z_near(), 1e-3f * camera->scene_radius());
-            if (depth <= 0 || (delta > 0 && depth < min_depth))
-                return;
-
-#if 0 //  we allow to zoom out (to avoid lock)
-            const float sceneRadius = camera->scene_radius();
-            // don't get too close to and don't get too far away from the pivot point.
-            if ( (offset.norm() <= 0.01f * sceneRadius) || (offset.norm() >= 100.0f * sceneRadius))
-                return;
-#endif
+	    if (zooms_on_pivot_point_) {
+	        // The zoom operation is constrained by maintaining a valid camera-to-pivot distance. Instead of simply
+	        // rejecting zoom operations when the camera reaches a limit, we compute the proposed new distance and
+	        // clamp it to a valid range defined by a minimum and maximum distance relative to the scene radius.
+	        // The minimum distance prevents the camera from getting too close to the pivot, which could cause
+	        // numerical instability and invalid homogeneous coordinates during projection. The maximum distance
+	        // prevents the camera from moving excessively far away, which could lead to floating-point overflow
+	        // or non-finite rendering states. By clamping the distance rather than rejecting the operation, zooming
+	        // remains responsive at both limits, and the user can always zoom back in after reaching the maximum
+	        // zoom-out distance.
+	        const vec3 direction = camera->pivot_point() - position();
+	        const float distance_squared = dot(direction, direction);
+	        if (!std::isfinite(distance_squared) || distance_squared <= 0.0f)
+	            return;
+	        const float distance = std::sqrt(distance_squared);
+	        const float radius = camera->scene_radius();
+	        const float safe_radius = std::isfinite(radius) && radius > 0.0f ? radius : 1.0f;
+	        // Minimum and maximum camera-to-pivot distances.
+	        const float min_distance = std::max(camera->z_near(), 1e-3f * safe_radius);
+	        // avoid the camera-to-pivot vector to become numerically extreme.
+	        const float max_distance = 100.0f * safe_radius;
+	        // Compute the new distance.
+	        const float new_distance = distance * (1.0f - delta);
+	        if (!std::isfinite(new_distance))
+	            return;
+	        // Clamp the new distance.
+	        const float clamped_distance = clamp(new_distance, min_distance, max_distance);
+	        // Convert the clamped distance back to a translation factor.
+	        const float actual_delta = 1.0f - clamped_distance / distance;
             // now it is safe
-            translate(delta * direction);
-        } else {
-            // Liangliang:
-            //  - We don't want to move the camera too close to (when zoom in) or
-            //    too far away from (when zoom out) the scene center. So the camera
-            //    position is maintained to be always within an acceptable range.
-            //  - To avoid deadlock, no action is taken if the camera will go
-            //    beyond the range.
-
-            // in the camera space
-            const vec3& target = camera->frame()->coordinates_of(camera->scene_center());
-            const float coef = target.z;//std::max<float>(fabs(target.z), 0.2f * sceneRadius);
-            const vec3 trans_eye(0.0f, 0.0f, coef * delta);
-
-            // translation in the world space
-            const vec3 offset = inverse_transform_of(trans_eye);
-
-            // compute the target point if we do move the camera
-            ManipulatedCameraFrame frame = *camera->frame();
-            frame.translate(offset);
-
-#if 0 //  we allow to zoom out (to avoid lock)
-            const float sceneRadius = camera->scene_radius();
-            const vec3& new_target = frame.coordinates_of(camera->scene_center());
-            // don't get too close to and don't get too far away from the pivot point.
-            if ( new_target.z >= -0.01f * sceneRadius || new_target.z <= -100.0f * sceneRadius)
-                return;
-#endif
-
-            // now it is safe
-            translate(offset);
-		}
+	        translate(actual_delta * direction);
+	    }
+	    else {
+	        // The zoom operation is performed along the camera's local Z-axis, using the scene center as the
+	        // reference point. To prevent numerical instability, we calculate the proposed new depth of the scene
+	        // center and clamp it to a valid range determined by the scene radius. The minimum depth prevents the
+	        // camera from approaching or crossing the scene center, which could result in invalid projection
+	        // coordinates. The maximum depth prevents excessive zooming out, which could lead to floating-point
+	        // overflow or non-finite rendering states. By clamping the depth rather than rejecting the zoom operation,
+	        // the camera remains responsive at both limits, allowing the user to zoom back in after reaching the
+	        // maximum zoom-out distance.
+	        const vec3& target = camera->frame()->coordinates_of(camera->scene_center());
+	        const float depth = -target.z;
+	        if (!std::isfinite(depth) || depth <= 0.0f)
+	            return;
+	        const float radius = camera->scene_radius();
+	        const float safe_radius = std::isfinite(radius) && radius > 0.0f ? radius : 1.0f;
+	        // Minimum and maximum camera-space depth.
+	        const float min_depth = std::max(camera->z_near(), 1e-3f * safe_radius);
+	        const float max_depth = 100.0f * safe_radius;
+	        // Compute and clamp the new depth.
+	        const float new_depth = depth * (1.0f - delta);
+	        if (!std::isfinite(new_depth))
+	            return;
+	        const float clamped_depth = clamp(new_depth, min_depth, max_depth);
+	        // Convert the clamped depth back to a translation factor.
+	        const float actual_delta = 1.0f - clamped_depth / depth;
+	        // Translation in camera space.
+	        const vec3 trans_eye(0.0f, 0.0f, target.z * actual_delta);
+	        // Translation in world space.
+	        translate(inverse_transform_of(trans_eye));
+	    }
 
         modified.send();
 
-		// #CONNECTION# startAction should always be called before
-		if (previousConstraint_)
-			set_constraint(previousConstraint_);
+		if (previous_constraint_)
+			set_constraint(previous_constraint_);
 	}
 
 

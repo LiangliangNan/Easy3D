@@ -59,7 +59,7 @@ namespace easy3d {
 		set_wheel_sensitivity(1.0);
 		set_zoom_sensitivity(1.0);
 
-        previousConstraint_ = nullptr;
+        previous_constraint_ = nullptr;
 	}
 
 	/** Equal operator. Calls Frame::operator=() and then copy attributes. */
@@ -96,8 +96,8 @@ namespace easy3d {
 
 
 	void ManipulatedFrame::action_end() {
-		if (previousConstraint_)
-			set_constraint(previousConstraint_);
+		if (previous_constraint_)
+			set_constraint(previous_constraint_);
 	}
 
 
@@ -237,9 +237,8 @@ namespace easy3d {
 		translate(trans);
         modified.send();
 
-		// #CONNECTION# startAction should always be called before
-		if (previousConstraint_)
-			set_constraint(previousConstraint_);
+		if (previous_constraint_)
+			set_constraint(previous_constraint_);
 	}
 
 	////////////////////////////////////////////////////////////////////////////////
@@ -248,7 +247,7 @@ namespace easy3d {
 	 * \arg for a point inside the ball, it is proportional to the Euclidean distance
 	 * to the ball \arg for a point outside the ball, it is proportional to the inverse
 	 * of this distance (tends to zero) on the ball, the function is continuous. */
-	static float projectOnBall(float x, float y) {
+	static float project_on_ball(float x, float y) {
 		// If you change the size value, change angle computation in
 		// deformed_ball_quaternion().
 		constexpr float size = 1.0f;
@@ -269,10 +268,10 @@ namespace easy3d {
 		const float dx = rotation_sensitivity() * (static_cast<float>(x) - cx) / static_cast<float>(w);
 		const float dy = rotation_sensitivity() * (cy - static_cast<float>(y)) / static_cast<float>(h);
 
-		const vec3 p1(px, py, projectOnBall(px, py));
-		const vec3 p2(dx, dy, projectOnBall(dx, dy));
+		const vec3 p1(px, py, project_on_ball(px, py));
+		const vec3 p2(dx, dy, project_on_ball(dx, dy));
 		// Approximation of rotation angle
-		// Should be divided by the projectOnBall size, but it is 1.0
+		// Should be divided by the project_on_ball size, but it is 1.0
 		const vec3 axis = cross(p2, p1);
 		const float angle = 5.0f * std::asin(std::sqrt(axis.length2() / p1.length2() / p2.length2()));
 		return {axis, angle};

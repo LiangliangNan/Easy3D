@@ -201,17 +201,17 @@ namespace easy3d {
         are projected on a deformed ball, centered on (\p cx,\p cy), viewer size (\p w, \p h).*/
 		quat deformed_ball_quaternion(int x, int y, int pre_x, int pre_y, float cx, float cy, int w, int h) const;
 
-		Constraint *previousConstraint_; // When manipulation is without constraint.
+		Constraint *previous_constraint_{}; // When manipulation is without constraint.
 
 		/* Returns a normalized wheel delta, proportional to wheel_sensitivity(). */
 		float wheel_delta(int wheel_dy) const;
 
 	private:
 		// Sensitivity
-		float rotation_sensitivity_;
-		float translation_sensitivity_;
-		float wheel_sensitivity_;
-		float zoom_sensitivity_;
+		float rotation_sensitivity_{};
+		float translation_sensitivity_{};
+		float wheel_sensitivity_{};
+		float zoom_sensitivity_{};
 	};
 
 }

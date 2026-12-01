@@ -221,25 +221,25 @@ namespace easy3d {
 	 positioned at a negative z value in the Camera coordinate system. This follows
 	 the \c gluPerspective standard. */
 	float Camera::z_near() const {
-#if 0 // standard camera
-        return 0.001f;
-#else
-		const float z_near_scene = z_clipping_coefficient() * scene_radius();
-		float z = distance_to_scene_center() - z_near_scene;
-
-		// Prevents negative or null z_near values.
-		const float z_min = z_near_coefficient() * z_near_scene;
-		if (z < z_min)
-			switch (type()) {
-			case PERSPECTIVE:
-				z = z_min;
-				break;
-			case ORTHOGRAPHIC:
-				z = 0.0;
-				break;
-			}
-		return z;
-#endif
+        static constexpr bool standard_camera = false;
+	    if (standard_camera)
+            return 0.001f;
+	    else {
+	        const float z_near_scene = z_clipping_coefficient() * scene_radius();
+	        float z = distance_to_scene_center() - z_near_scene;
+	        // Prevents negative or null z_near values.
+	        const float z_min = z_near_coefficient() * z_near_scene;
+	        if (z < z_min)
+	            switch (type()) {
+	        case PERSPECTIVE:
+	            z = z_min;
+	                break;
+	        case ORTHOGRAPHIC:
+	            z = 0.0;
+	                break;
+	            }
+	        return z;
+	    }
 	}
 
 	/*! Returns the far clipping plane distance used by the Camera projection
