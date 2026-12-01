@@ -79,9 +79,10 @@ namespace easy3d {
 		/**
 		 * \brief Sets the line width in logical pixels (DPI-independent).
 		 * \param width The new line width in logical pixels.
+		 * \throws std::invalid_argument if the width is not positive and finite.
 		 * \note On a 2× DPI display, a 1-pixel line width is 2 physical framebuffer pixels wide.
 		 */
-        void set_line_width(float width) { line_width_ = width; }
+        void set_line_width(float width);
 
     private:
         float           line_width_;

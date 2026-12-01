@@ -12372,3 +12372,16 @@ edges on, the scene faces were already pushed back by the coplanar gap, hiding i
 The overlay now submits world-space positions with the camera's MVP (so the GPU
 computes the same depth as the scene) plus a 0.3% relative depth gap. Verified by
 capturing each face of `bug.obj` before and after on Vulkan, and after on OpenGL.
+
+## 2026-12-01 Proofreading follow-ups
+
+- Vulkan: devices with `maxPushConstantsSize` below the 136 bytes the pipeline
+  pushes are skipped; the swapchain is rebuilt only on `VK_ERROR_OUT_OF_DATE_KHR`
+  (not every `VK_SUBOPTIMAL_KHR`); `render()` rejects unknown readback modes like OpenGL.
+- Point surfels without normals fall back to sphere impostors instead of throwing
+  (this had broken picking on such clouds). `Drawable::has_cpu_buffers()` was removed
+  (always true). `LinesDrawable::set_line_width` now validates eagerly.
+- `TextureManager` caches load failures under the texture name; Python
+  `DrawCommand.viewport` is a 4-tuple; degenerate OBJ faces log a rate-limited warning.
+- Not changed (performance, higher risk): OpenGL sorted transparency builds one
+  geometry per triangle; OpenGL `OverlayRenderer::set()` rebuilds when batch size changes.

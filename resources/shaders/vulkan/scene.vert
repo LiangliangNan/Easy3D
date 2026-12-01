@@ -13,7 +13,7 @@ layout(push_constant) uniform Draw {
     vec4 tint;
     uint object_id;
     uint lighting;
-    float normal_matrix[9]; // std430 scalar-array stride 4; total push data = 124 bytes
+    float normal_matrix[9]; // std430 scalar-array stride 4; the full block (with image_uv_flip and depth_range in later stages) is 136 bytes
 } draw;
 layout(location = 0) out vec4 vertex_color;
 layout(location = 1) out vec2 uv;

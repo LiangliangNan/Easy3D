@@ -89,15 +89,17 @@ namespace easy3d {
             std::vector<unsigned char> data;
             // flip the image vertically, so the first pixel in the output array is the bottom left
             bool success = ImageIO::load(file_name, data, width, height, comp, 0, true);
-            if (!success || data.empty())
+            if (!success || data.empty()) {
+                attempt_load_texture_[texture_name] = false;
                 return nullptr;
+            }
 
             discretize_image(data, width, height, comp, num_stripes);
 
             auto texture = Texture::create(data, width, height, comp, wrap, filter);
             if (!texture) {
                 LOG_N_TIMES(3, ERROR) << "failed to create texture from " << file_name << ". " << COUNTER;
-                attempt_load_texture_[file_name] = false;
+                attempt_load_texture_[texture_name] = false;
                 return nullptr;
             }
 

@@ -52,8 +52,8 @@ namespace easy3d {
      *      clipped-away faces are excluded and faces crossing the region boundary are
      *      included. The pick_faces_CPU() overloads offer the geometric alternative:
      *      all original face vertices must be inside the region, camera frustum and
-     *      clipping planes. Vulkan face picking also requires CPU-side drawable buffers
-     *      so the rasterized triangle can be mapped back to a source face.
+     *      clipping planes. The rasterized triangle is mapped back to its source
+     *      face through the drawable's CPU-side face provenance.
      *      Like all pickers, it acts on the supplied model and never traverses a
      *      Viewer's scene; use Viewer::pick() to identify the hit drawable first
      *      (see Picker for the division of work).

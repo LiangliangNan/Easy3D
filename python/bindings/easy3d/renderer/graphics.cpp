@@ -4,6 +4,7 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
+#include <array>
 #include <cstring>
 
 namespace py = pybind11;
@@ -100,7 +101,13 @@ void bind_easy3d_renderer_graphics(py::module_& m) {
             .def_readwrite("normal_matrix", &DrawCommand::normal_matrix)
             .def_readwrite("color", &DrawCommand::color)
             .def_readwrite("object_id", &DrawCommand::object_id)
-            .def_readwrite("viewport", &DrawCommand::viewport)
+            .def_property("viewport",
+                          [](const DrawCommand &c) {
+                              return py::make_tuple(c.viewport[0], c.viewport[1], c.viewport[2], c.viewport[3]);
+                          },
+                          [](DrawCommand &c, const std::array<int, 4> &v) {
+                              c.viewport = ivec4(v[0], v[1], v[2], v[3]);
+                          })
             .def_readwrite("lighting", &DrawCommand::lighting)
             .def_readwrite("material_lighting", &DrawCommand::material_lighting)
             .def_readwrite("lighting_two_sides", &DrawCommand::lighting_two_sides)

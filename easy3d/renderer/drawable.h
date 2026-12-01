@@ -158,12 +158,6 @@ namespace easy3d {
         /// @{
 
         /**
-         * \brief Query whether CPU-side buffer data is available.
-         * \return True when this drawable has CPU buffers.
-         */
-        bool has_cpu_buffers() const { return bool(cpu_buffers_); }
-
-        /**
          * \brief Access the authoritative CPU-side buffer snapshot.
          * \return Current buffer data, refreshing it first when an update is pending.
          */
@@ -172,7 +166,9 @@ namespace easy3d {
         /**
          * \brief Access a backend-neutral snapshot of the drawable buffers.
          * \return Current geometry, indices, provenance, and revision.
-         * \details Pending model or callback updates are realized before returning.
+         * \details Pending model or callback updates are realized before returning. The lazy
+         *      realization is logically const: it only refreshes derived caches. Drawables are always
+         *      created as non-const objects, so this is safe, but it is not thread-safe.
          */
         const BufferData& buffer_data() const;
 
@@ -180,8 +176,7 @@ namespace easy3d {
          * \brief Associate rendered triangles with source SurfaceMesh faces.
          * \param faces One source face index per rendered triangle, or an empty
          *        vector to clear the mapping. Use -1 for unknown provenance.
-         * \throws std::logic_error unless CPU buffers are available and this is
-         *        a triangle drawable.
+         * \throws std::logic_error unless this is a triangle drawable.
          * \throws std::invalid_argument if the count or an index is invalid.
          * \details Set this after uploading triangle geometry; geometry uploads
          *      invalidate the mapping.

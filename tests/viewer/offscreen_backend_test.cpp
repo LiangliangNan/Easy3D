@@ -31,7 +31,6 @@ void exercise(OffScreen& renderer,const std::string& prefix) {
     require(renderer.background_color()==setting::background_color,"shared background default missing");
     auto mesh=triangle();require(renderer.add_model(mesh)==mesh.get(),"common model attachment failed");
     auto faces=mesh->renderer()->get_triangles_drawable("faces");faces->set_lighting(false);faces->set_uniform_coloring(vec4(.8f,.2f,.1f,1));
-    require(faces->has_cpu_buffers(),"common drawable did not select portable CPU geometry");
     require(!static_cast<const Drawable &>(*faces).buffer_data().vertices.empty(),"common drawable CPU geometry was not realized");
     renderer.camera()->set_view_direction(vec3(0,0,-1));renderer.camera()->set_up_vector(vec3(0,1,0));renderer.fit_screen();
     renderer.set_background_color(vec4(.12f,.23f,.34f,1));
@@ -52,14 +51,12 @@ void exercise(OffScreen& renderer,const std::string& prefix) {
                 "file snapshot color differs from the common capture");
     for(unsigned i=0;i<16;++i) require(std::abs(renderer.camera()->model_view_projection_matrix()[i]-matrix[i])<1e-6f,"file rendering changed live camera matrices");
     require(!renderer.render(prefix+"-invalid.png",-1),"invalid render request accepted");
-#ifdef EASY3D_HAS_VULKAN
     {
         auto invalid=std::make_shared<PointsDrawable>("surfel without normals");renderer.add_drawable(invalid);
         invalid->update_vertex_buffer({vec3(0)});invalid->set_impostor_type(PointsDrawable::SURFEL);
-        require(!renderer.render(prefix+"-unsupported.png",1,1),"invalid drawable rendering was accepted");
+        require(renderer.render(prefix+"-unsupported.png",1,1),"surfels without normals must fall back to sphere impostors");
         renderer.delete_drawable(invalid.get());
     }
-#endif
     bool rejected=false;try{renderer.resize(0,127);}catch(const std::invalid_argument&){rejected=true;}
     require(rejected && renderer.width()==161,"invalid resize changed the scene");
     renderer.resize(212,144);require(renderer.width()==212 && renderer.height()==144,"resize was not synchronous");

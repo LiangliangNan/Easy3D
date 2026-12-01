@@ -27,6 +27,9 @@
 #include <easy3d/renderer/drawable_lines.h>
 #include <easy3d/util/setting.h>
 
+#include <cmath>
+#include <stdexcept>
+
 namespace easy3d {
     LinesDrawable::LinesDrawable(const std::string &name, Model *model)
             : Drawable(name, model), line_width_(1.0f), impostor_type_(PLAIN) {
@@ -34,5 +37,11 @@ namespace easy3d {
         distinct_back_color_ = setting::lines_drawable_distinct_backside_color;
         back_color_ = setting::lines_drawable_backside_color;
         set_uniform_coloring(vec4(0.0f, 0.0f, 0.0f, 1.0f));
+    }
+
+    void LinesDrawable::set_line_width(float width) {
+        if (!std::isfinite(width) || width <= 0)
+            throw std::invalid_argument("line width must be positive and finite");
+        line_width_ = width;
     }
 }

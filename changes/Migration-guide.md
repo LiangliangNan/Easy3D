@@ -225,6 +225,11 @@ frame = device.render(512, 512, [command], options)
   UVs are top-left. Plain point/line sizes are logical drawable dimensions;
   hosts convert to framebuffer pixels. Impostor radii are world/view-space
   quantities, not pixel sizes.
+- **Eager validation:** `PointsDrawable::set_point_size`, `LinesDrawable::set_line_width`,
+  `LinesDrawable2D::set_line_width` and `TrianglesDrawable::set_opacity` throw
+  `std::invalid_argument` for invalid values instead of failing at draw time.
+- **Removed picker hooks:** `Picker::screen_to_opengl()` and the framebuffer hooks
+  (`setup_framebuffer`, `fbo_`) are gone; pickers render through the `RenderDevice`.
 - **Custom rendering:** unsupported custom draw commands are not silently
   redrawn with deleted native APIs. Express supported state through `Drawable`
   and `DrawCommand`; a custom host override must submit portable commands.

@@ -56,7 +56,6 @@ int main(int argc,char**) {
         rejects([&]{ asset.create_drawables(); });
         require(asset.mesh->renderer()->triangles_drawables().size()==count,"duplicate part check mutated scene");
         for (const auto& part:asset.mesh->renderer()->triangles_drawables()) {
-            require(part->has_cpu_buffers(),"OBJ material created GL buffers without a context");
             part->set_lighting(false);
             if (part->texture()) require(part->texture()->pixels() != nullptr,"OBJ material created a GL texture without CPU pixels");
         }

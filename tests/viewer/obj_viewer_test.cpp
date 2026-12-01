@@ -52,7 +52,7 @@ int main(int argc,char**) {
         for (const auto& d:model->renderer()->triangles_drawables()) {
             d->set_lighting(false);
             if (!d->texture()) continue;
-            require(d->has_cpu_buffers() && !static_cast<const Drawable &>(*d).buffer_data().vertices.empty(),
+            require(!static_cast<const Drawable &>(*d).buffer_data().vertices.empty(),
                     "material drawable did not expose portable CPU geometry");
             require(d->texture()->pixels() != nullptr,"material texture missing CPU pixels");
         }

@@ -51,6 +51,9 @@
 namespace easy3d {
     namespace graphics {
         namespace {
+            // Push-constant block shared by all graphics pipelines; the Vulkan guaranteed minimum is 128.
+            constexpr uint32_t required_push_constant_bytes = 136;
+
 #include "scene_vert.inc"
 #include "scene_frag.inc"
 #include "points_vert.inc"
@@ -364,6 +367,7 @@ namespace easy3d {
                         VkPhysicalDeviceProperties props;
                         vkGetPhysicalDeviceProperties(candidate, &props);
                         if (props.apiVersion < VK_API_VERSION_1_2 ||
+                            props.limits.maxPushConstantsSize < required_push_constant_bytes ||
                             std::string(props.deviceName).find(device_name) == std::string::npos)
                             continue;
                         const std::pair<VkFormat, VkFormatFeatureFlags> formats[] = {
@@ -2525,7 +2529,7 @@ namespace easy3d {
                 uint32_t image_uv_flip;
                 float depth_range[2];
             };
-            static_assert(sizeof(Push) == 136, "shader push-constant layout changed");
+            static_assert(sizeof(Push) == required_push_constant_bytes, "shader push-constant layout changed");
 
             // Order-independent transparency targets. Both effects are single sampled and
             // ignore opaque depth, matching the legacy OpenGL transparency classes.
@@ -3531,8 +3535,9 @@ namespace easy3d {
                     info.pSwapchains = &swapchain_->handle;
                     info.pImageIndices = &image;
                     const auto presented = c_.vkQueuePresentKHR(c_.queue, &info);
-                    if (presented == VK_ERROR_OUT_OF_DATE_KHR || presented == VK_SUBOPTIMAL_KHR ||
-                        acquired == VK_SUBOPTIMAL_KHR)
+                    // VK_SUBOPTIMAL_KHR is not treated as dirty: some platforms keep reporting it after
+                    // a rebuild, and size changes are already detected in prepare().
+                    if (presented == VK_ERROR_OUT_OF_DATE_KHR)
                         swapchain_->dirty = true;
                     if (presented != VK_ERROR_OUT_OF_DATE_KHR && presented != VK_SUBOPTIMAL_KHR)
                         check(presented, "present frame");
@@ -5432,6 +5437,8 @@ namespace easy3d {
                                   uint32_t height,
                                   const std::vector<DrawCommand> &commands,
                                   const RenderOptions &options) override {
+                    if (options.readback != FrameReadback::color && options.readback != FrameReadback::color_depth_ids)
+                        throw std::invalid_argument("unknown frame readback mode");
                     oit_method_ = options.transparency;
                     oit_layers_ = options.peel_layers ? options.peel_layers : 16u;
                     const auto draws = prepare(width, height, commands, options.background, options.samples);

@@ -281,13 +281,16 @@ namespace easy3d {
 
         /**
          * \brief Returns the texture.
-         * \details Memory management of textures is the user's responsibility.
-         * \return The texture.
+         * \details The returned pointer is a non-owning observer. State never owns textures: the
+         *      owner (typically TextureManager, or the caller's own std::shared_ptr<Texture>) must keep
+         *      the texture alive for as long as it is assigned, e.g., releasing it or terminating the
+         *      TextureManager invalidates the pointer.
+         * \return The texture (non-owning).
          */
         const Texture *texture() const { return texture_; }
         /**
          * \brief Sets the texture.
-         * \param tex The texture.
+         * \param tex The texture (non-owning; it must outlive its use by this state).
          */
         void set_texture(const Texture *tex) { texture_ = tex; }
 

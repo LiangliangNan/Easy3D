@@ -134,7 +134,6 @@ SurfaceMesh::Face SurfaceMeshPicker::pick_face(SurfaceMesh* model,int x,int y) {
     if(!model || x<0 || y<0 || x>=camera()->screen_width() || y>=camera()->screen_height()) return picked_face_;
     const auto drawable=face_drawable(model);
     if(!drawable || !drawable->is_visible()) return picked_face_;
-    if(!drawable->has_cpu_buffers()) return picked_face_;
     picked_face_=pick_face_impl(model,drawable,x,y);
     if(picked_face_.is_valid()) {
         picked_model_=model;
@@ -269,7 +268,7 @@ std::vector<SurfaceMesh::Face> SurfaceMeshPicker::pick_visible_faces(SurfaceMesh
 
     SurfaceMesh::Face SurfaceMeshPicker::pick_face_impl(SurfaceMesh* model,
             const std::shared_ptr<TrianglesDrawable>& drawable,int x,int y) {
-        if(!drawable || !drawable->has_cpu_buffers()) return SurfaceMesh::Face();
+        if(!drawable) return SurfaceMesh::Face();
         const int width=camera()->screen_width(),height=camera()->screen_height();
         if(width<=0 || height<=0) return SurfaceMesh::Face();
         // The backend RenderDevice repeats the same rasterized ID/depth pass and

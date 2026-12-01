@@ -32,7 +32,7 @@ int main(int argc,char**) {
         GeometryViewer v("Native geometry tutorials", options.window(), options.device);v.hide_axes();v.set_background_color(vec4(1));
         if (v.device().supported_sample_counts()&4) v.set_samples(4);
         create_curves_drawables(v);require(v.drawables().size()==6,"curves tutorial lost a curve family");frame(v);
-        for (const auto& d:v.drawables()) require(dynamic_cast<LinesDrawable2D*>(d.get()) && d->has_cpu_buffers(),"curve drawable did not select native CPU mode");
+        for (const auto& d:v.drawables()) require(dynamic_cast<LinesDrawable2D*>(d.get()),"curve drawable did not select native CPU mode");
         require(v.hint().find("line width")!=std::string::npos,"curves hint missing");
         auto width=[&](float expected) {
             for(const auto& d:v.drawables()) require(static_cast<LinesDrawable2D*>(d.get())->line_width()==expected,"curve width shortcut failed");

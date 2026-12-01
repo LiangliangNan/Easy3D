@@ -170,10 +170,6 @@ namespace easy3d {
                 // Opacity belongs to the host's separate transparency pass; the
                 // ordinary opaque pass preserves the legacy surface behavior.
                 const auto &buffers = d.buffer_data();
-                if (auto *p = dynamic_cast<const PointsDrawable *>(&d))
-                    if (p->impostor_type() == PointsDrawable::SURFEL && !buffers.vertices.empty() &&
-                        buffers.normals.empty())
-                        throw std::logic_error("surfel rendering requires point normals");
                 auto &entry = cache[&d];
                 const bool use_colors = d.coloring_method() == State::COLOR_PROPERTY;
                 const bool textured =
@@ -328,8 +324,11 @@ namespace easy3d {
                 result.texture = entry.texture_image;
                 if (auto *p = dynamic_cast<const PointsDrawable *>(&d)) {
                     result.point_size = p->point_size();
+                    // Surfels need normals for their orientation; without them (e.g., a cloud that has
+                    // not been given normals) fall back to a sphere impostor instead of failing.
+                    const bool surfel_ok = !buffers.normals.empty();
                     result.point_style = p->impostor_type() == PointsDrawable::SPHERE   ? graphics::PointStyle::sphere
-                                         : p->impostor_type() == PointsDrawable::SURFEL ? graphics::PointStyle::surfel
+                                         : p->impostor_type() == PointsDrawable::SURFEL ? (surfel_ok ? graphics::PointStyle::surfel : graphics::PointStyle::sphere)
                                                                                         : graphics::PointStyle::plain;
                     // Only the sphere/surfel pipelines read the world-space radius (a plain point
                     // is sized in framebuffer pixels), and the conversion is degenerate when the

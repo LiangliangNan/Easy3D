@@ -91,6 +91,7 @@ namespace easy3d {
     }
 
     const Drawable::BufferData& Drawable::buffer_data() const {
+        // Lazy realization of derived caches; see the note in the header.
         return const_cast<Drawable *>(this)->cpu_buffers();
     }
 

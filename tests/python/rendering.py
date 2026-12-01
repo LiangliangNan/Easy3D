@@ -702,6 +702,9 @@ def check_graphics_device():
     command.geometry = geometry
     command.color = easy3d.vec4(1, 0, 0, 1)
     command.object_id = 23
+    assert tuple(command.viewport) == (0, 0, 0, 0)
+    command.viewport = (0, 0, 80, 80)
+    assert tuple(command.viewport) == (0, 0, 80, 80)
     command.model_view_projection = easy3d.screen_space_projection(80, 80)
     assert command.depth_range().x == 0 and command.depth_range().y == 1
     command.set_depth_range(easy3d.vec2(0.1, 0.9))

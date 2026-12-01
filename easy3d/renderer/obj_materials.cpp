@@ -184,12 +184,8 @@ namespace easy3d {
                 if (tessellator.elements().size() > before) // new triangles available
                     part.source_faces.insert(part.source_faces.end(), tessellator.elements().size() - before, face.idx());
                 else {
-                    // Instead of crashing the program, log a warning.
-                    // throw std::runtime_error("OBJ face produced no triangles: " + file);
-                    LOG(WARNING) <<"OBJ face (" << face.idx() << ") produced no triangles: " + file;
-                    LOG(WARNING) <<"face vertices: ";
-                    for (auto v : mesh.vertices(face))
-                        LOG(WARNING) << "\t" << mesh.position(v);
+                    // A degenerate face must not abort loading; skip it with one warning.
+                    LOG_N_TIMES(10, WARNING) << "OBJ face (" << face.idx() << ") produced no triangles: " << file << ". " << COUNTER;
                 }
             }
             for (const auto *v : tessellator.vertices()) {
