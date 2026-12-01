@@ -1662,7 +1662,9 @@ void main() {
             ResourceCache resources;
             FrameTarget target;
             EffectResources effects;
-            opengl::OverlayRenderer overlays;
+            // One renderer per overlay batch slot (depth-tested, independent, then each flat run),
+            // so a stable frame reuses its GL objects instead of rebuilding when batch sizes differ.
+            std::vector<std::unique_ptr<opengl::OverlayRenderer>> overlay_slots;
             TransparencyMethod transparency = TransparencyMethod::sorted;
             unsigned peel_layers = 4;
             std::uint32_t dropped_fragments = 0;
@@ -1889,26 +1891,55 @@ void main() {
                 return sample_mask;
             }
 
-            DrawCommand expand_triangle(const DrawCommand &d, size_t triangle) {
-                const auto &source = d.geometry->vertices();
+            // Depth of a triangle's centroid in window space; behind-the-eye triangles sort last.
+            static float triangle_depth(const DrawCommand &d, size_t triangle) {
+                const auto &vertices = d.geometry->vertices();
                 const auto &indices = d.geometry->indices();
-                std::vector<Vertex> vertices;
+                vec3 center(0);
                 for (size_t i = 0; i < 3; ++i) {
                     const size_t element = triangle * 3 + i;
-                    vertices.push_back(source[indices.empty() ? element : indices[element]]);
+                    center += vertices[indices.empty() ? element : indices[element]].position;
                 }
-                std::vector<uint32_t> ids{uint32_t(triangle)};
-                if (!d.geometry->primitive_ids().empty())
-                    ids[0] = d.geometry->primitive_ids()[triangle];
+                const vec4 clip = d.model_view_projection * vec4(center / 3.0f, 1);
+                if (clip.w <= 0)
+                    return std::numeric_limits<float>::infinity();
+                const float window_depth = 0.5f * (clip.z / clip.w + 1.0f);
+                return d.depth_range().x + (d.depth_range().y - d.depth_range().x) * window_depth;
+            }
+
+            // Builds one command for a run of triangles of the same source command, so a mesh
+            // costs one geometry per run rather than one per triangle.
+            static DrawCommand expand_triangles(const DrawCommand &d, const std::vector<size_t> &triangles) {
+                const auto &source = d.geometry->vertices();
+                const auto &indices = d.geometry->indices();
+                const auto &source_ids = d.geometry->primitive_ids();
+                std::vector<Vertex> vertices;
+                std::vector<uint32_t> new_indices, ids;
+                vertices.reserve(triangles.size() * 3);
+                new_indices.reserve(triangles.size() * 3);
+                ids.reserve(triangles.size());
+                for (size_t triangle : triangles) {
+                    for (size_t i = 0; i < 3; ++i) {
+                        const size_t element = triangle * 3 + i;
+                        new_indices.push_back(uint32_t(vertices.size()));
+                        vertices.push_back(source[indices.empty() ? element : indices[element]]);
+                    }
+                    ids.push_back(source_ids.empty() ? uint32_t(triangle) : source_ids[triangle]);
+                }
                 DrawCommand expanded = d;
-                expanded.geometry = std::make_shared<Geometry>(std::move(vertices), std::vector<uint32_t>{0, 1, 2},
+                expanded.geometry = std::make_shared<Geometry>(std::move(vertices), std::move(new_indices),
                                                               Topology::triangles, std::move(ids));
                 return expanded;
             }
 
             std::vector<DrawCommand> prepare(const std::vector<DrawCommand> &commands, uint32_t width, uint32_t height,
                                              bool sort_transparent) {
-                std::vector<DrawCommand> opaque, transparent;
+                std::vector<DrawCommand> opaque, sources;
+                struct Item {
+                    float depth;
+                    size_t source, triangle;
+                };
+                std::vector<Item> items;
                 for (auto d : commands) {
                     if (!d.clipping_planes.empty() || !d.object_clipping_planes.empty())
                         d.clipping_planes = graphics::normalize_clipping_planes(d.clipping_planes);
@@ -1920,27 +1951,26 @@ void main() {
                         const size_t count = d.geometry->indices().empty() ? d.geometry->vertices().size()
                                                                             : d.geometry->indices().size();
                         for (size_t i = 0; i < count / 3; ++i)
-                            transparent.push_back(expand_triangle(d, i));
+                            items.push_back({triangle_depth(d, i), sources.size(), i});
+                        sources.push_back(std::move(d));
                     } else {
-                        opaque.push_back(d);
+                        opaque.push_back(std::move(d));
                     }
                 }
                 if (!sort_transparent)
                     return opaque;
-                auto depth = [](const DrawCommand &d) {
-                    const auto &v = d.geometry->vertices();
-                    const vec3 center = (v[0].position + v[1].position + v[2].position) / 3.0f;
-                    const vec4 clip = d.model_view_projection * vec4(center, 1);
-                    if (clip.w <= 0)
-                        return std::numeric_limits<float>::infinity();
-                    const float window_depth = 0.5f * (clip.z / clip.w + 1.0f);
-                    return d.depth_range().x + (d.depth_range().y - d.depth_range().x) * window_depth;
-                };
-                std::stable_sort(transparent.begin(), transparent.end(), [&](const DrawCommand &a, const DrawCommand &b) {
-                    return depth(a) > depth(b);
-                });
-                opaque.insert(opaque.end(), std::make_move_iterator(transparent.begin()),
-                              std::make_move_iterator(transparent.end()));
+                // Back-to-front across all transparent commands, then merge consecutive
+                // triangles of one command into a single draw (identical output order).
+                std::stable_sort(items.begin(), items.end(),
+                                 [](const Item &a, const Item &b) { return a.depth > b.depth; });
+                for (size_t begin = 0; begin < items.size();) {
+                    size_t end = begin;
+                    std::vector<size_t> triangles;
+                    while (end < items.size() && items[end].source == items[begin].source)
+                        triangles.push_back(items[end++].triangle);
+                    opaque.push_back(expand_triangles(sources[items[begin].source], triangles));
+                    begin = end;
+                }
                 return opaque;
             }
 
@@ -2118,9 +2148,13 @@ void main() {
                 glDisable(GL_SCISSOR_TEST);
             }
 
-            void draw_overlay_batch(const std::vector<DrawCommand> &commands, uint32_t width, uint32_t height) {
+            void draw_overlay_batch(const std::vector<DrawCommand> &commands, size_t slot, uint32_t width,
+                                    uint32_t height) {
                 if (commands.empty())
                     return;
+                while (overlay_slots.size() <= slot)
+                    overlay_slots.emplace_back(new opengl::OverlayRenderer);
+                auto &overlays = *overlay_slots[slot];
                 auto &output = target.color();
                 output.bind();
                 output.activate_draw_buffer(0);
@@ -2152,11 +2186,14 @@ void main() {
                 }
                 // Vulkan renders scene-depth annotations, then independent-depth HUD,
                 // then flat overlays and full-screen effects in submitted order.
-                draw_overlay_batch(depth_tested, width, height);
-                draw_overlay_batch(independent, width, height);
+                draw_overlay_batch(depth_tested, 0, width, height);
+                draw_overlay_batch(independent, 1, width, height);
                 std::vector<DrawCommand> flat;
+                size_t slot = 2;
                 const auto flush = [&]() {
-                    draw_overlay_batch(flat, width, height);
+                    if (flat.empty())
+                        return;
+                    draw_overlay_batch(flat, slot++, width, height);
                     flat.clear();
                 };
                 for (const auto &d : commands) {
@@ -2171,6 +2208,8 @@ void main() {
                     }
                 }
                 flush();
+                if (overlay_slots.size() > slot) // free batches no longer in use
+                    overlay_slots.resize(slot);
             }
 
             DrawCommand fullscreen_quad(uint32_t width, uint32_t height) {

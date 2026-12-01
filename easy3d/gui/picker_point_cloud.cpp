@@ -54,20 +54,6 @@ namespace {
         return {};
     }
 
-    // World-space clipping halfspaces matching ClippingPlane::set_program(): keep
-    // the negative-normal side, optionally capped into a cross-section slab.
-    std::vector<vec4> world_clipping_planes() {
-        std::vector<vec4> result;
-        const auto* plane = ClippingPlane::instance();
-        if (!plane->is_enabled())
-            return result;
-        const vec3 n = plane->normal(), c = plane->center();
-        result.push_back(vec4(-n, dot(n, c)));
-        if (plane->cross_section())
-            result.push_back(vec4(n, -dot(n, c) + plane->cross_section_width() * plane->scene_radius()));
-        return graphics::normalize_clipping_planes(result);
-    }
-
     // Snapshot used when the cloud has no compatible rendering resource. Positions
     // and identity IDs cover every source slot; deleted slots stay NaN so projection
     // and clip tests reject them.

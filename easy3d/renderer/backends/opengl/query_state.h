@@ -214,6 +214,7 @@ namespace easy3d {
                     glDisable(GL_CLIP_DISTANCE0 + i);
                 glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
                 glFrontFace(GL_CCW);
+                glLineWidth(1);
                 glEnable(GL_MULTISAMPLE);
                 glEnable(GL_DEPTH_TEST);
                 glDepthFunc(GL_LESS);

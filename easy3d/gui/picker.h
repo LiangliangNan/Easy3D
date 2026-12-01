@@ -152,6 +152,12 @@ namespace easy3d {
          * \brief Build a backend-neutral pick command for a drawable.
          */
         graphics::DrawCommand draw_command(const std::shared_ptr<Drawable>& drawable, unsigned id);
+        /**
+         * \brief World-space halfspaces of the active clipping plane (empty when disabled).
+         * \details Matches ClippingPlane::set_program(): the negative-normal side is kept,
+         *      optionally capped into a cross-section slab.
+         */
+        static std::vector<vec4> world_clipping_planes();
 
         // Borrowed camera; must outlive the picker (see constructor).
         const Camera *camera_;

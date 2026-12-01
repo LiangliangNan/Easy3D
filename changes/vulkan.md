@@ -12383,5 +12383,11 @@ capturing each face of `bug.obj` before and after on Vulkan, and after on OpenGL
   (always true). `LinesDrawable::set_line_width` now validates eagerly.
 - `TextureManager` caches load failures under the texture name; Python
   `DrawCommand.viewport` is a 4-tuple; degenerate OBJ faces log a rate-limited warning.
-- Not changed (performance, higher risk): OpenGL sorted transparency builds one
-  geometry per triangle; OpenGL `OverlayRenderer::set()` rebuilds when batch size changes.
+- OpenGL sorted transparency still sorts triangles globally back-to-front but now
+  emits one geometry per run of same-command triangles (one per mesh in the common
+  case) instead of one per triangle. `OverlayRenderer` instances are kept per batch
+  slot (scene-depth, independent-depth, each flat run), so GL objects are reused
+  every frame instead of rebuilt whenever batch sizes differ.
+- Pickers share `Picker::world_clipping_planes()`; OpenGL `QueryState::prepare`
+  resets `glLineWidth(1)`. The checkerboard default repeat of 1.0 is documented in
+  the Migration guide.

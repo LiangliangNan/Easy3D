@@ -230,6 +230,8 @@ frame = device.render(512, 512, [command], options)
   `std::invalid_argument` for invalid values instead of failing at draw time.
 - **Removed picker hooks:** `Picker::screen_to_opengl()` and the framebuffer hooks
   (`setup_framebuffer`, `fbo_`) are gone; pickers render through the `RenderDevice`.
+- **Checkerboard textures:** the default checkerboard texture repeat is 1.0 (was 5.0)
+  so textured models show the image once; call `set_texture_repeat()` for the old tiling.
 - **Custom rendering:** unsupported custom draw commands are not silently
   redrawn with deleted native APIs. Express supported state through `Drawable`
   and `DrawCommand`; a custom host override must submit portable commands.

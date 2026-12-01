@@ -56,16 +56,18 @@ namespace easy3d {
     graphics::DrawCommand Picker::draw_command(const std::shared_ptr<Drawable>& drawable, unsigned id) {
         if (!drawable_renderer_)
             drawable_renderer_.reset(new graphics::DrawableRenderer);
+        return drawable_renderer_->command(drawable, id, *camera(), world_clipping_planes());
+    }
+
+    std::vector<vec4> Picker::world_clipping_planes() {
         std::vector<vec4> planes;
         const auto *clipping = ClippingPlane::instance();
-        if (clipping->is_enabled()) {
-            const auto n = clipping->normal(), c = clipping->center();
-            planes.push_back(vec4(-n, dot(n, c)));
-            if (clipping->cross_section())
-                planes.push_back(vec4(n, -dot(n, c) +
-                                         clipping->cross_section_width() * clipping->scene_radius()));
-            planes = graphics::normalize_clipping_planes(planes);
-        }
-        return drawable_renderer_->command(drawable, id, *camera(), planes);
+        if (!clipping->is_enabled())
+            return planes;
+        const vec3 n = clipping->normal(), c = clipping->center();
+        planes.push_back(vec4(-n, dot(n, c)));
+        if (clipping->cross_section())
+            planes.push_back(vec4(n, -dot(n, c) + clipping->cross_section_width() * clipping->scene_radius()));
+        return graphics::normalize_clipping_planes(planes);
     }
 }
