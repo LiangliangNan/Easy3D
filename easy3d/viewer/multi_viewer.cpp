@@ -266,7 +266,7 @@ vec3 MultiViewer::point_under_pixel(int x, int y, bool &found) const {
 
 std::vector<graphics::DrawCommand> MultiViewer::draw_commands(const Camera &cam, int width, int height,
                                                               std::vector<DrawSource> *sources,
-                                                              bool include_hidden_models) const {
+                                                              bool /*include_hidden_models*/) const {
     std::vector<graphics::DrawCommand> result;
     std::vector<DrawSource> ignored;
     auto &mapped = sources ? *sources : ignored;

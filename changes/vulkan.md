@@ -12406,3 +12406,10 @@ capturing each face of `bug.obj` before and after on Vulkan, and after on OpenGL
 - `viewer.cpp`: removed the stale OpenGL manual string (both backends use `default_manual`); factored the duplicated sample-count validation, debug window title and default camera orientation into shared helpers.
 - `changes/ToDo.md`: CloudExpert and deep-cleaning items marked done.
 - Validation: Vulkan CTest 155/156 under `-j4` (`vulkan.imgui` timed out under load, passes alone), OpenGL 128/128.
+
+### 2026-12-01 Renderer/viewer deep cleaning
+
+- A strict-warning build (`-Wall -Wextra -Wunused*`) of `easy3d/renderer` and `easy3d/viewer` drove the cleanup: removed the unused `ease_smoothstep` and `dwell1`, the unused `samples`/`limits` in the Vulkan `DrawCommandValidator::validate`, and fixed three by-value `shared_ptr` loop copies in `Viewer::print_info`-style listings.
+- Deleted commented-out dead code (`shape.h` `create_image_plane`, GLEW blit check, stale asserts/printf, old GL version probe, superseded impostor/projection lines).
+- Left as is: `backends/opengl/obsolete/` (maintainer-parked, unbuilt) and the third-party-derived `transform_decompose.cpp` notes.
+- Validation: Vulkan CTest 156/156, OpenGL 128/128.

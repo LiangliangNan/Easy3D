@@ -854,8 +854,6 @@ namespace easy3d {
 
 
     void FramebufferObject::activate_draw_buffer(unsigned int index) const {
-        //activate_draw_buffers(1, &index);
-
         GLuint currentFbo = 0;
         glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, (GLint*)&currentFbo);	easy3d_debug_log_gl_error
         if (currentFbo != fbo_id_)
@@ -1729,11 +1727,6 @@ namespace easy3d {
             LOG(ERROR) << "target framebuffer not valid";
             return;
         }
-
-//        if (!GLEW_EXT_framebuffer_blit) {
-//            LOG(ERROR) << "FramebufferBlit not supported";
-//            return;
-//        }
 
         bool blit_color = false;
 

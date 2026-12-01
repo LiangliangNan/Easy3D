@@ -4002,10 +4002,8 @@ namespace easy3d {
 
                 void validate(uint32_t width,
                               uint32_t height,
-                              unsigned samples,
                               bool pixel_query,
                               const std::vector<DrawCommand> &commands) const {
-                    const auto &limits = c_.properties.limits;
                     for (const auto &command : commands) {
                         if (pixel_query && command.overlay)
                             continue;
@@ -4814,7 +4812,7 @@ namespace easy3d {
                     for (unsigned i = 0; i < 4; ++i)
                         if (!std::isfinite(background[i]))
                             throw std::invalid_argument("non-finite background color");
-                    DrawCommandValidator(c_).validate(width, height, samples, pixel_query, commands);
+                    DrawCommandValidator(c_).validate(width, height, pixel_query, commands);
                     // The preceding call's fence has completed. Retire expired resources now.
                     clipped_.prune();
                     resources_->prune();

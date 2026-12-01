@@ -195,13 +195,6 @@ namespace easy3d {
         }
         else
             return 0.0f;
-
-        //GLint major, minor;
-        //glGetIntegerv(GL_MAJOR_VERSION, &major);
-        //glGetIntegerv(GL_MINOR_VERSION, &minor);
-        //const std::string str = std::to_string(major) + "." + std::to_string(minor);
-        //float version = std::stof(str);
-        //return version;
     }
 
 

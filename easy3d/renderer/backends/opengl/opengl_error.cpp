@@ -170,9 +170,6 @@ namespace easy3d {
 
             if (!filter || severitycmp <= filter)
             {
-                //static std::map<GLuint, bool> ignoreMap;
-                //if(ignoreMap[id] == true)
-                //    return;
                 std::string strSource = "0";
                 std::string strType = strSource;
                 switch (source)

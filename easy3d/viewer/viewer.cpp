@@ -1835,17 +1835,17 @@ namespace easy3d {
                 }
                 if (!model->renderer()->triangles_drawables().empty()) {
                     output << "\ttriangles drawables:\n";
-                    for (const auto d : model->renderer()->triangles_drawables())
+                    for (const auto &d : model->renderer()->triangles_drawables())
                         output << "\t\t" << d->name() << "\n";
                 }
                 if (!model->renderer()->lines_drawables().empty()) {
                     output << "\tlines drawables:\n";
-                    for (const auto d : model->renderer()->lines_drawables())
+                    for (const auto &d : model->renderer()->lines_drawables())
                         output << "\t\t" << d->name() << "\n";
                 }
                 if (!model->renderer()->points_drawables().empty()) {
                     output << "\tpoints drawables:\n";
-                    for (const auto d : model->renderer()->points_drawables())
+                    for (const auto &d : model->renderer()->points_drawables())
                         output << "\t\t" << d->name() << "\n";
                 }
                 model->property_stats(output);

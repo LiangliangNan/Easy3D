@@ -353,7 +353,6 @@ namespace easy3d {
 
 
 	ShaderProgram* ShaderProgram::set_block_uniform(const std::string& blockName, const std::string& uniformName, const void *value) {
-		//assert(spBlocks.count(blockName) && spBlocks[blockName].uniformOffsets.count(uniformName));
 		if (spBlocks.count(blockName) == 0) {
 			LOG_IF_FIRST_N(3, verbose_, WARNING) << "block " << blockName << " does not exist or is not active. " << COUNTER  << (name_.empty() ? "" : " - \'" +  name_ + "\'");
 			return this;
@@ -374,7 +373,6 @@ namespace easy3d {
 
 
 	ShaderProgram* ShaderProgram::set_block_uniform_array_element(const std::string& blockName, const std::string& uniformName, int arrayIndex, const void * value) {
-		//assert(spBlocks.count(blockName) && spBlocks[blockName].uniformOffsets.count(uniformName));
 		if (spBlocks.count(blockName) == 0) {
 			LOG_IF_FIRST_N(3, verbose_, WARNING) << "block " << blockName << " does not exist or is not active. " << COUNTER  << (name_.empty() ? "" : " - \'" +  name_ + "\'");
 			return this;
@@ -395,7 +393,6 @@ namespace easy3d {
 
 
 	ShaderProgram* ShaderProgram::set_uniform(const std::string& name, int value) {
-		//	assert(pUniforms.count(name) != 0);
 		if (pUniforms.count(name) == 0) {
 			LOG_IF_FIRST_N(3, verbose_, WARNING) << "uniform \'" << name << "\' does not exist or is not active. " << COUNTER  << (name_.empty() ? "" : " - \'" +  name_ + "\'");
 			return this;
@@ -408,7 +405,6 @@ namespace easy3d {
 
 
 	ShaderProgram* ShaderProgram::set_uniform(const std::string& name, unsigned int value) {
-		//	assert(pUniforms.count(name) != 0);
 		if (pUniforms.count(name) == 0) {
             LOG_IF_FIRST_N(3, verbose_, WARNING) << "uniform \'" << name << "\' does not exist or is not active. " << COUNTER  << (name_.empty() ? "" : " - \'" +  name_ + "\'");
 			return this;
@@ -421,7 +417,6 @@ namespace easy3d {
 
 
 	ShaderProgram* ShaderProgram::set_uniform(const std::string& name, float value) {
-		//	assert(pUniforms.count(name) != 0);
 		if (pUniforms.count(name) == 0) {
             LOG_IF_FIRST_N(3, verbose_, WARNING) << "uniform \'" << name << "\' does not exist or is not active. " << COUNTER  << (name_.empty() ? "" : " - \'" +  name_ + "\'");
 			return this;
@@ -434,7 +429,6 @@ namespace easy3d {
 
 
 	ShaderProgram* ShaderProgram::set_uniform(const std::string& name, const void *value) {
-		//	assert(pUniforms.count(name) != 0);
 		if (pUniforms.count(name) == 0) {
 			LOG_IF_FIRST_N(3, verbose_, WARNING) << "uniform \'" << name << "\' does not exist or is not active. " << COUNTER  << (name_.empty() ? "" : " - \'" +  name_ + "\'");
 			return this;
@@ -866,7 +860,6 @@ namespace easy3d {
 				// Get buffers size
 				block = spBlocks[name];
 				glGetActiveUniformBlockiv(program_, i, GL_UNIFORM_BLOCK_DATA_SIZE, &dataSize);	
-				//printf("DataSize:%d\n", dataSize);
 				glGenBuffers(1, &block.buffer);	
 				glBindBuffer(GL_UNIFORM_BUFFER, block.buffer);	
                 glBufferData(GL_UNIFORM_BUFFER, dataSize, nullptr, GL_DYNAMIC_DRAW);

@@ -503,11 +503,6 @@ namespace easy3d {
             }
             return points;
         }
-
-        // Smoothstep ease-in/out: 3w^2 - 2w^3. Flat derivative at both ends.
-        inline float ease_smoothstep(float w) {
-            return 3.0f * w * w - 2.0f * w * w * w;
-        }
     } // namespace
 
 
@@ -711,7 +706,6 @@ float KeyframeInterpolator::segment_fraction(float w, bool stop_start, bool stop
             LOG(INFO) << "only two keyframes: linear interpolation";
             const float dwell0 = keyframes_[0].dwell_time();
             const float travel = keyframes_[1].time() - keyframes_[0].time();
-            const float dwell1 = keyframes_[1].dwell_time();
             const float seg0_end = dwell0;
             const float seg1_end = seg0_end + travel;
             for (int i = 0; i < num_frames; ++i) {
