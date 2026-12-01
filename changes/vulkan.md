@@ -12422,3 +12422,8 @@ capturing each face of `bug.obj` before and after on Vulkan, and after on OpenGL
 - The renderer module has no source-level `EASY3D_HAS_VULKAN` branches (only the CMake definition), so nothing to merge there.
 - Behavior note: OpenGL `delete_model`/`delete_drawable` now also drop the drawable cache, as Vulkan already did.
 - Validation: Vulkan CTest 156/156, OpenGL 128/128.
+
+## 2026-12-02 CloudExpert CI fix and camera zoom clamp
+
+- `potree.cpp`: `nodes_[index].children[octant] = read(...)` relied on operand evaluation order (unspecified before C++17; `read()` grows `nodes_`), which broke child linkage on GCC/MSVC but not libc++. The child index is now computed first.
+- `ManipulatedCameraFrame::action_zoom`: zooming in stops when the pivot is within max(z_near, 1e-3*scene_radius) of the eye plane, preventing the `invalid homogeneous coordinate` failure on pan/orbit; zoom-out is never blocked.

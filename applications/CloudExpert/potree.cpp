@@ -186,7 +186,9 @@ public:
                 child_min[axis] = upper ? center[axis] : minimum[axis];
                 child_max[axis] = upper ? maximum[axis] : center[axis];
             }
-            nodes_[index].children[octant] = read(child_source, child_min, child_max, depth + 1);
+            // read() grows nodes_; take the index before indexing it (assignment operand order is unspecified before C++17).
+            const auto child_index = read(child_source, child_min, child_max, depth + 1);
+            nodes_[index].children[octant] = child_index;
         }
         return index;
     }

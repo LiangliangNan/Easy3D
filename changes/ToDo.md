@@ -152,9 +152,9 @@
     - [x] manual_ and default_manual in viewer: both backends now use the single `default_manual`; the stale OpenGL copy is gone.
     - [x] deduplicate the code between #ifdef EASY3D_HAS_VULKAN... #else ... #endif: shared `is_valid_sample_count`, `window_title`, `set_default_camera_orientation`. The remaining branches differ in window/device/presentation code, not in logic. Second pass: `pick`, `read_scene_depth`, `select_points`, `device()` and `query_presentation_device()` are now single shared implementations (via `query_device()` and `detail::QueryContext`); `OffScreen`, `snapshot` and `MultiViewer` lost their per-call ifdefs; drawable-cache and context-current handling moved behind `Impl::drawables()`/`clear_drawables()` and `make_current()`.
 
-  - [ ] Bug (and unnatural behavior of camera zoom in). 
-    - [ ] When continuously zoom in, it will eventually stop due to that the pivot point is very close to the eye point (i.e., camera position). Then pan/orbit will cause a crash, and error message shows: E 30/11/2026 17:01:14.720 viewer.cpp:1227] Viewer failed: invalid homogeneous coordinate.
-    - [ ] The pivot point and zoom in behavior of the camera/viewer is strange (in particular, picking a new pivot point will suddenly change the imposter sizes). What would be an appropriate or elegant fix (so the rendering is more natural)?
+  - [x] Bug (and unnatural behavior of camera zoom in). 
+    - [x] When continuously zoom in, it will eventually stop due to that the pivot point is very close to the eye point (i.e., camera position). Then pan/orbit will cause a crash, and error message shows: E 30/11/2026 17:01:14.720 viewer.cpp:1227] Viewer failed: invalid homogeneous coordinate.
+    - [x] The pivot point and zoom in behavior of the camera/viewer is strange (in particular, picking a new pivot point will suddenly change the imposter sizes). What would be an appropriate or elegant fix (so the rendering is more natural)? Done: `action_zoom` stops zooming in once the pivot is closer than max(z_near, 1e-3*scene_radius) in front of the eye (zoom-out always works), so w never reaches 0 and pan/orbit cannot crash; `impostor_radius` already floors its depth at the near plane, so sizes stay finite. Impostor sizes still depend on the pivot depth by design.
 
 
   - [never closed] Use a coding agent to *proofread* the code, documentation, and comments. Perform this before every major releases.

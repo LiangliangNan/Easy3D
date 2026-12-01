@@ -190,7 +190,12 @@ namespace easy3d {
             const vec3& offset = camera->pivot_point() - new_pos;
 
             // the camera should not go behind the pivot point
-            if (dot(offset, camera->view_direction()) <= 0)
+            // Keep the pivot a safe distance in front of the eye plane: at (or behind) the near
+            // plane it degenerates the projection (w == 0) and breaks pan/orbit. Zooming out is
+            // always allowed so the user can never get stuck.
+            const float depth = dot(offset, camera->view_direction());
+            const float min_depth = std::max(camera->z_near(), 1e-3f * camera->scene_radius());
+            if (depth <= 0 || (delta > 0 && depth < min_depth))
                 return;
 
 #if 0 //  we allow to zoom out (to avoid lock)
