@@ -3619,8 +3619,19 @@ namespace easy3d {
                         const int32_t x = r.x, y = r.y;
                         const uint32_t w = r.z ? uint32_t(r.z) : width;
                         const uint32_t h = r.w ? uint32_t(r.w) : height;
+                        // Filled triangles sharing a plane with line drawables are
+                        // mapped just inside the viewport depth range. The small
+                        // near-end gap keeps coplanar edges in front without a
+                        // slope-dependent depth bias. ID and depth-only passes keep
+                        // the full range, so picking is unchanged.
+                        constexpr float coplanar_line_depth_min = 0.003f;
+                        const bool coplanar_lines = pass.kind != PassKind::ids && d.depth_bias &&
+                                                    !d.transparent && d.geometry &&
+                                                    d.geometry->topology() == Topology::triangles;
+                        const vec2 depth_range = coplanar_lines ? vec2(coplanar_line_depth_min, 1.0f)
+                                                                : d.depth_range();
                         VkViewport v{float(x), float(y), float(w), float(h),
-                                     d.depth_range().x, d.depth_range().y};
+                                     depth_range.x, depth_range.y};
                         if (pixel) {
                             if (int64_t(pixel->x) < x || int64_t(pixel->y) < y ||
                                 int64_t(pixel->x) >= int64_t(x) + w ||
@@ -3647,13 +3658,10 @@ namespace easy3d {
                         if (!set_view(d))
                             return false;
                         c_.vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-                        // Vulkan depth bias mirrors glPolygonOffset(0.5, -0.0001): the slope
-                        // factor matches and the constant factor takes the OpenGL unit value.
-                        // Picking keeps the unbiased surfaces, as the OpenGL picker does.
-                        if (d.depth_bias && !d.transparent && pass.kind != PassKind::ids)
-                            c_.vkCmdSetDepthBias(cmd, -0.0001f, 0.0f, 0.5f);
-                        else
-                            c_.vkCmdSetDepthBias(cmd, 0.0f, 0.0f, 0.0f);
+                        // Coplanar edge separation is realized by the viewport depth
+                        // range above, which is uniform across backends and free of
+                        // slope-dependent artifacts.
+                        c_.vkCmdSetDepthBias(cmd, 0.0f, 0.0f, 0.0f);
                         c_.vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 1, 1, &impostor_set_,
                                                    1, &draw.uniform_offset);
                         VkDeviceSize offset = 0;

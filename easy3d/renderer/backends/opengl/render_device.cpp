@@ -2032,8 +2032,17 @@ void main() {
                                              : lines && (d.line_style != LineStyle::plain ||
                                                          d.line_width != 1 || !d.line_screen_space_width);
                 glViewport(x, y, viewport.z, viewport.w);
+                // Filled triangles sharing a plane with line drawables are mapped just
+                // inside the viewport depth range. The small near-end gap is enough to
+                // keep coplanar edges in front without a slope-dependent polygon offset.
+                // ID and depth-only passes keep the full range, so picking is unchanged.
+                constexpr float coplanar_line_depth_min = 0.003f;
+                const vec2 depth_range = (color_pass && d.depth_bias && !d.transparent &&
+                                          d.geometry->topology() == Topology::triangles)
+                                             ? vec2(coplanar_line_depth_min, 1.0f)
+                                             : d.depth_range();
                 // Analytic shaders write final window depth; viewport mapping applies to proxy vertices.
-                glDepthRange(analytic ? 0 : d.depth_range().x, analytic ? 0 : d.depth_range().y);
+                glDepthRange(analytic ? 0 : depth_range.x, analytic ? 0 : depth_range.y);
                 glEnable(GL_SCISSOR_TEST);
                 glScissor(x, y, viewport.z, viewport.w);
                 glDepthMask(GL_TRUE);
@@ -2051,12 +2060,7 @@ void main() {
                 } else {
                     glDisable(GL_BLEND);
                 }
-                if (d.depth_bias && d.geometry->topology() == Topology::triangles) {
-                    glEnable(GL_POLYGON_OFFSET_FILL);
-                    glPolygonOffset(0.5f, -0.0001f);
-                } else {
-                    glDisable(GL_POLYGON_OFFSET_FILL);
-                }
+                glDisable(GL_POLYGON_OFFSET_FILL);
                 glActiveTexture(GL_TEXTURE0);
                 glBindTexture(GL_TEXTURE_2D, resources.texture(d.texture));
                 if (points)

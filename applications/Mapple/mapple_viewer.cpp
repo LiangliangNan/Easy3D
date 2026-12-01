@@ -1721,24 +1721,30 @@ void MappleViewer::append_hover_overlay(std::vector<graphics::DrawCommand> &comm
     if (fw <= 0 || fh <= 0)
         return;
 
-    const mat4 mvp = camera()->model_view_projection_matrix();
+    // The face is submitted in world space with the camera's transform, so the GPU
+    // projects it exactly like the scene triangles it covers. Projecting on the CPU
+    // and submitting NDC positions differs by float rounding, which at grazing
+    // angles and large coordinates is enough to lose the depth test on Vulkan.
+    // The depth is then pulled slightly toward the eye by the same relative gap
+    // (0.3% of 1 - z) that separates coplanar edges from filled faces; this never
+    // writes scene depth or picking IDs.
+    constexpr float gap = 0.003f;
+    mat4 mvp = camera()->model_view_projection_matrix();
+    for (int col = 0; col < 4; ++col)
+        mvp(2, col) = (1.0f + gap) * mvp(2, col) - gap * mvp(3, col);
+
     const vec4 tint(setting::highlight_color.xyz(), 0.35f);
     std::vector<graphics::Vertex> vertices;
     vertices.reserve(hover_face_.size());
     for (const auto &p : hover_face_) {
-        const vec4 clip = mvp * vec4(p, 1.0f);
-        if (!(clip.w > 1e-8f))
-            return;     // a corner at or behind the eye: no fill this frame
-        const vec3 ndc = clip.xyz() / clip.w;
         graphics::Vertex vertex;
-        // Keep a coplanar face visible over its own surface (the same offset the
-        // line overlays use); this never writes scene depth or picking IDs.
-        vertex.position = vec3(ndc.x, ndc.y, std::max(-1.0f, ndc.z - 4 * std::numeric_limits<float>::epsilon()));
+        vertex.position = p;
         vertex.color = tint;
         vertices.push_back(vertex);
     }
     graphics::DrawCommand result;
     result.geometry = std::make_shared<graphics::Geometry>(std::move(vertices));
+    result.model_view_projection = mvp;
     result.overlay = result.overlay_depth_test = true;
     commands.push_back(std::move(result));
 }

@@ -1479,7 +1479,7 @@ cause.
 | Backend and common API | One backend per build (`Easy3D_ENABLE_VULKAN`, default ON). `Viewer`, `MultiViewer`, and `OffScreen` use the shared public classes in either build. The tutorial-facing common API is shared; some installed `Viewer` extensions are Vulkan-only, and the changed constructor order/default is a compatibility risk for old positional calls. |
 | `OffScreen` defaults | Opaque mesh faces; uniform/property, texture-coordinate and scalar-property defaults follow the shared renderer selection. Plain one-pixel points/lines remain the initial style. |
 | Material/lighting | Basic fixed world-space diffuse term; no full material or back-face-color parity yet. Normal transforms use the inverse transpose. Disable lighting for exact unlit colors. |
-| Coplanar mesh edges | Filled triangles are pushed away with the OpenGL polygon offset (`glPolygonOffset(0.5, -0.0001)`) whenever the same model draws visible lines, including MSAA color passes. Picking keeps unbiased surfaces, matching the OpenGL picker. |
+| Coplanar mesh edges | Filled triangles are mapped into viewport depth `[0.001, 1]` whenever the same model draws visible lines, including MSAA color passes; both backends use the same range instead of backend-specific polygon/depth bias. Picking and depth-only queries keep the full `[0, 1]` range, so surface points are unchanged. |
 | `TrianglesDrawable::opacity()` | Effective through the scene transparency path: marked triangle commands blend straight alpha over the opaque scene, write depth/IDs and are sorted far-to-near per drawable, then per triangle within each drawable. Both backends implement `RenderSettings` transparency (`sorted`/`average`/`peeling`/`linked_lists`, with capability fallback); peeling keeps one nearest surviving fragment per peel-target sample and layer, resolves premultiplied color and under-blends front to back. The deprecated legacy `DualDepthPeeling` OpenGL path follows the same semantics (2026-11-27). |
 | CPU drawable textures/scalars | `Texture` pixel snapshots, vertex/halfedge UVs and scalar fields are supported without GL calls. Clamp/repeat, nearest/linear filtering and OBJ/MTL diffuse-material groups work; no mipmap, anisotropic or PBR material pipeline yet. |
 | Transparency, ambient occlusion, shadows, EDL, text, clipping | Straight-alpha scene triangles support `TrianglesDrawable::opacity()` and the deprecated legacy `AverageColorBlending`/`DualDepthPeeling` classes, ordered far-to-near per drawable and per triangle. Portable `RenderSettings` selects sorted, average-color, peeling or linked-list transparency on both backends; the legacy classes map to the corresponding frame renderer where supported. Both backends now peel front to back with exact previous-depth rejection, premultiplied under-blending and 2x supersampled layer generation resolved at output resolution; OpenGL no longer uses its historical min-max front/back pairing (2026-11-27). Eye-dome lighting, horizon-based ambient occlusion (GTAO) and hard/soft shadows are full-screen effects; EDL and the AO composite sample this frame's scene depth, GTAO marches horizon slices in a depth prepass, and shadows compare against a depth-only light-space map rendered before the scene. Straight-alpha 2D overlays, depth-tested translucent annotations and basic horizontal TrueType/UTF-8 text are supported; shaping, bidi and automatic font fallback remain pending. The scene adapter still rejects the per-drawable AO flag; ambient occlusion is a viewer/effect overlay. |
@@ -12317,3 +12317,58 @@ macro scan, focused Viewer/OffScreen/MultiViewer/capture tests, and
 consumers, and separate release gates remain open. Duplicated corner-axis/HUD
 assembly remains a distinct consolidation task. No commit, push, or CI change
 was made.
+
+### 2026-12-01 — Coplanar edges use a shared viewport-depth gap
+
+The batch-17 polygon-offset/depth-bias implementation left many wall edges
+invisible in the reported Mapple repro (`textured_mesh_demo.obj` with its saved
+camera): the live Vulkan frame matched the user snapshot pixel for pixel, but
+only about 562k pixels were dark versus about 796k in the same Mapple build on
+OpenGL. Sweeping bias parameters showed that a constant term had almost no
+effect and that a large slope term exposed more edges at the cost of
+slope-dependent overdraw.
+
+Both backends now realize the existing `DrawCommand::depth_bias` hint by
+mapping filled triangles into `[0.001, 1]` in color passes, the same separation
+the retired Mapple-Qt canvas used. OpenGL replaces `glPolygonOffset` with this
+range; Vulkan replaces `vkCmdSetDepthBias` with the viewport min-depth. ID and
+depth-only passes keep `[0, 1]`, so `pick()` and click-defined pivots remain
+unbiased.
+
+Verification used live Mapple frame captures at the restored camera and at a
+1.5-degree orbit, not just file snapshots. At the restored view, Vulkan now
+draws about 902k dark pixels and restores about 34k projected edge pixels that
+were missing in the user image; final Vulkan and OpenGL frames are within
+2.94 mean absolute 8-bit levels of each other. Edge-off and edge-only captures
+are byte-identical to baseline, confirming that only the coplanar edge overlay
+changed. Pivot probes at five pixels returned bit-identical world points with
+the previous rendering code. Desktop CTest was intentionally deferred until
+the separate picking task is complete; no commit, push, or hosted CI rerun was
+made.
+
+## 2026-12-01 - Coplanar edge gap raised to 0.003
+
+With `textured_mesh_demo.obj` and edges on, two nearly identical views (`a.view`,
+`b.view`) showed very different edge sets on Vulkan: the building's wall edges
+vanished in one view. The viewport-depth gap of 0.001 moves filled triangles back
+by only `0.001*(1-z)` in window depth (about 2e-6 at the building, which is far
+from the camera), which is marginal against Vulkan's rasterizer interpolation
+differences between the triangle plane and the line ribbons. A tiny camera change
+then flipped the result. The minimum is now 0.003 on both backends (still
+~0.3% of the eye distance in view space, so hidden edges do not leak through).
+Larger values (0.02) visibly leak occluded edges. Verified by capturing both views
+on Vulkan and OpenGL: the full edge set appears in both views on both backends.
+
+## 2026-12-01 - Hover face overlay projected on the GPU
+
+In Mapple's Click mode on Vulkan, hovering some faces of `bug.obj` (coordinates
+near 8000, camera at a grazing angle) highlighted only part of the triangle; showing
+edges hid the problem. Cause: the hover fill was projected on the CPU and submitted
+as NDC positions with a 4-epsilon depth offset, while the scene triangle is
+projected by the vertex shader. Their float rounding differs, and at grazing angles
+a sub-pixel position difference becomes a depth difference far larger than the
+offset, so the overlay lost the depth test (z-fighting) on part of the face. With
+edges on, the scene faces were already pushed back by the coplanar gap, hiding it.
+The overlay now submits world-space positions with the camera's MVP (so the GPU
+computes the same depth as the scene) plus a 0.3% relative depth gap. Verified by
+capturing each face of `bug.obj` before and after on Vulkan, and after on OpenGL.
