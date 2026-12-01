@@ -44,11 +44,9 @@
 #include <cmath>
 #include <limits>
 #include <stdexcept>
-#ifndef EASY3D_HAS_VULKAN
 #include <easy3d/viewer/backends/glfw_runtime.h>
 #define GLFW_INCLUDE_NONE
 #include <3rd_party/glfw/include/GLFW/glfw3.h>
-#endif
 
 namespace easy3d {
 namespace {
@@ -233,9 +231,7 @@ bool MultiViewer::read_scene_depth(int x, int y, const Camera &snapshot, float &
     const int width = framebuffer_width(), height = framebuffer_height();
     if (x < 0 || y < 0 || x >= width || y >= height)
         return false;
-#ifndef EASY3D_HAS_VULKAN
-    detail::OpenGLContextScope context_guard(window_);
-#endif
+    detail::QueryContext context_guard(window_);
     auto commands = draw_commands(snapshot, width, height, nullptr);
     commands.erase(std::remove_if(commands.begin(), commands.end(), [](const graphics::DrawCommand &command) {
         return command.overlay;
@@ -365,9 +361,7 @@ bool MultiViewer::snapshot() const {
 }
 
 bool MultiViewer::snapshot(const std::string &file, float scale, int count, int bg, bool expand) const {
-#ifndef EASY3D_HAS_VULKAN
-    detail::OpenGLContextScope context_guard(window_);
-#endif
+    detail::QueryContext context_guard(window_);
     // Cell partitioning multiplies a target dimension by a row/column index, so the
     // target must stay inside int with the layout factor included.
     const int max_target_width = std::numeric_limits<int>::max() / num_cols_;

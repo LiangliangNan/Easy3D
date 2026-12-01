@@ -150,7 +150,7 @@
 
   - [x] Perform deep cleaning of the code
     - [x] manual_ and default_manual in viewer: both backends now use the single `default_manual`; the stale OpenGL copy is gone.
-    - [x] deduplicate the code between #ifdef EASY3D_HAS_VULKAN... #else ... #endif: shared `is_valid_sample_count`, `window_title`, `set_default_camera_orientation`. The remaining branches differ in window/device/presentation code, not in logic.
+    - [x] deduplicate the code between #ifdef EASY3D_HAS_VULKAN... #else ... #endif: shared `is_valid_sample_count`, `window_title`, `set_default_camera_orientation`. The remaining branches differ in window/device/presentation code, not in logic. Second pass: `pick`, `read_scene_depth`, `select_points`, `device()` and `query_presentation_device()` are now single shared implementations (via `query_device()` and `detail::QueryContext`); `OffScreen`, `snapshot` and `MultiViewer` lost their per-call ifdefs; drawable-cache and context-current handling moved behind `Impl::drawables()`/`clear_drawables()` and `make_current()`.
 
   - [ ] Bug (and unnatural behavior of camera zoom in). 
     - [ ] When continuously zoom in, it will eventually stop due to that the pivot point is very close to the eye point (i.e., camera position). Then pan/orbit will cause a crash, and error message shows: E 30/11/2026 17:01:14.720 viewer.cpp:1227] Viewer failed: invalid homogeneous coordinate.

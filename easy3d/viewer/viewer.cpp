@@ -184,6 +184,16 @@ namespace easy3d {
             "-------------------------------------------------------------------";
 
         // Shared by both backends so they cannot drift apart.
+        using detail::QueryContext;
+        // OpenGL calls need the window's context current; Vulkan has no such notion.
+        void make_current(GLFWwindow *window) {
+#ifndef EASY3D_HAS_VULKAN
+            glfwMakeContextCurrent(window);
+#else
+            (void)window;
+#endif
+        }
+
         bool is_valid_sample_count(unsigned samples) { // powers of two up to 64
             return samples && samples <= 64 && !(samples & (samples - 1));
         }
@@ -209,6 +219,14 @@ namespace easy3d {
         explicit Impl(Viewer &viewer) : owner(viewer) {}
         std::shared_ptr<detail::GlfwRuntime> runtime;
         std::unique_ptr<graphics::DrawableRenderer> drawable_renderer;
+
+        // Created on first use: it owns GL resources, so it needs a current context.
+        graphics::DrawableRenderer &drawables() {
+            if (!drawable_renderer)
+                drawable_renderer.reset(new graphics::DrawableRenderer);
+            return *drawable_renderer;
+        }
+        void clear_drawables() { drawable_renderer.reset(); }
         std::unique_ptr<graphics::RenderDevice> query_device;
         float dpi_scaling = 1.0f;
 
@@ -660,6 +678,9 @@ namespace easy3d {
         explicit Impl(Viewer &viewer) : owner(viewer) {}
         std::shared_ptr<Window> window_host;
         graphics::DrawableRenderer drawable_renderer;
+
+        graphics::DrawableRenderer &drawables() { return drawable_renderer; }
+        void clear_drawables() { drawable_renderer.clear(); }
 
         bool submit(const std::vector<graphics::DrawCommand> &commands,
                     const graphics::RenderOptions &options) override {
@@ -1160,10 +1181,8 @@ namespace easy3d {
     }
 
     bool Viewer::draw_frame() {
-#ifdef EASY3D_HAS_VULKAN
         if (!window_)
             return false;
-#endif
         if (callback_error_)
             std::rethrow_exception(callback_error_);
         if (should_close() || glfwGetWindowAttrib(window_, GLFW_ICONIFIED))
@@ -1172,9 +1191,7 @@ namespace easy3d {
         framebuffer_size(w, h);
         if (w <= 0 || h <= 0)
             return false;
-#ifndef EASY3D_HAS_VULKAN
-        glfwMakeContextCurrent(window_);
-#endif
+        make_current(window_);
         // Hidden windows may not receive size callbacks (e.g., X11 never reports
         // ConfigureNotify for unmapped windows), so poll both the logical and the
         // framebuffer size. The logical size can also lag the framebuffer by one
@@ -1263,9 +1280,7 @@ namespace easy3d {
     }
 
     Model *Viewer::add_model(std::shared_ptr<Model> model, bool create, bool fit_scene) {
-#ifndef EASY3D_HAS_VULKAN
-        glfwMakeContextCurrent(window_);
-#endif
+        make_current(window_);
         if (!model || model->empty())
             return nullptr;
         for (const auto &current : models_)
@@ -1282,9 +1297,7 @@ namespace easy3d {
     }
 
     Model *Viewer::add_model(const std::string &file_path, bool create_drawables, bool fit_scene) {
-#ifndef EASY3D_HAS_VULKAN
-        glfwMakeContextCurrent(window_);
-#endif
+        make_current(window_);
         const std::string file_name = file_system::convert_to_native_style(file_path);
         for (const auto &m : models_) {
             if (m->name() == file_name) {
@@ -1322,9 +1335,7 @@ namespace easy3d {
     }
 
     bool Viewer::delete_model(Model *model) {
-#ifndef EASY3D_HAS_VULKAN
-        glfwMakeContextCurrent(window_);
-#endif
+        make_current(window_);
         auto &values = models_;
         auto found = std::find_if(values.begin(), values.end(),
                                   [model](const std::shared_ptr<Model> &p) { return p.get() == model; });
@@ -1334,9 +1345,7 @@ namespace easy3d {
         unbind_shortcut(model);
         values.erase(found);
         model_idx_ = int(models_.size()) - 1;
-#ifdef EASY3D_HAS_VULKAN
-        impl_->drawable_renderer.clear();
-#endif
+        impl_->clear_drawables();
         return true;
     }
 
@@ -1351,36 +1360,26 @@ namespace easy3d {
     }
 
     bool Viewer::delete_drawable(Drawable *drawable) {
-#ifndef EASY3D_HAS_VULKAN
-        glfwMakeContextCurrent(window_);
-#endif
+        make_current(window_);
         auto &values = drawables_;
         auto found = std::find_if(values.begin(), values.end(),
                                   [drawable](const std::shared_ptr<Drawable> &p) { return p.get() == drawable; });
         if (found == values.end())
             return false;
         values.erase(found);
-#ifdef EASY3D_HAS_VULKAN
-        impl_->drawable_renderer.clear();
-#endif
+        impl_->clear_drawables();
         return true;
     }
 
     void Viewer::clear_scene() {
-#ifndef EASY3D_HAS_VULKAN
-        glfwMakeContextCurrent(window_);
-#endif
+        make_current(window_);
         // Model-bound shortcuts would dangle once the models are gone; model-free actions survive.
         for (const auto& model : models_)
             unbind_shortcut(model.get());
         models_.clear();
         model_idx_ = -1;
         drawables_.clear();
-#ifdef EASY3D_HAS_VULKAN
-        impl_->drawable_renderer.clear();
-#else
-        impl_->drawable_renderer.reset();
-#endif
+        impl_->clear_drawables();
         impl_->overlays.clear();
         impl_->overlays_foreground = false;
         impl_->viewer_overlays.clear();
@@ -1878,14 +1877,8 @@ namespace easy3d {
 namespace easy3d {
     std::vector<graphics::DrawCommand> Viewer::draw_commands(
         const Camera &cam, int width, int height, std::vector<DrawSource> *sources, bool include_hidden_models) const {
-#ifdef EASY3D_HAS_VULKAN
-        impl_->drawable_renderer.prune();
-#else
-        auto &renderer = impl_->drawable_renderer;
-        if (!renderer)
-            renderer.reset(new graphics::DrawableRenderer);
-        renderer->prune();
-#endif
+        auto &drawable_renderer = impl_->drawables();
+        drawable_renderer.prune();
         std::vector<graphics::DrawCommand> commands;
         const auto &planes = clipping_planes();
         // Drawable point/line sizes are logical pixels; the device rasterizes plain
@@ -1902,11 +1895,7 @@ namespace easy3d {
                           bool selected, bool depth_bias = false) {
             if (!d->is_visible())
                 return;
-#ifdef EASY3D_HAS_VULKAN
-            auto command = impl_->drawable_renderer.command(d, id, cam, planes, selected);
-#else
-            auto command = impl_->drawable_renderer->command(d, id, cam, planes, selected);
-#endif
+            auto command = drawable_renderer.command(d, id, cam, planes, selected);
             command.point_size *= pixel_scale;
             command.line_width *= pixel_scale;
 #ifndef EASY3D_HAS_VULKAN
@@ -1943,20 +1932,24 @@ namespace easy3d {
             for (const auto &d : renderer->lines_drawables())
                 if (d->is_visible())
                     has_visible_lines = true;
-            #ifdef EASY3D_HAS_VULKAN
-            for (const auto &d : renderer->triangles_drawables())
-                append(d, uint32_t(i), models_[i], renderer->is_selected(), has_visible_lines);
-            for (const auto &d : renderer->lines_drawables())
-                append(d, uint32_t(i), models_[i], renderer->is_selected());
-            for (const auto &d : renderer->points_drawables())
-                append(d, uint32_t(i), models_[i], renderer->is_selected());
+            const auto append_surfaces = [&] {
+                for (const auto &d : renderer->triangles_drawables())
+                    append(d, uint32_t(i), models_[i], renderer->is_selected(), has_visible_lines);
+            };
+            const auto append_lines_and_points = [&] {
+                for (const auto &d : renderer->lines_drawables())
+                    append(d, uint32_t(i), models_[i], renderer->is_selected());
+                for (const auto &d : renderer->points_drawables())
+                    append(d, uint32_t(i), models_[i], renderer->is_selected());
+            };
+            // Submission order is part of each backend's output: the Vulkan device orders
+            // by pipeline state, while the OpenGL path draws surfaces last.
+#ifdef EASY3D_HAS_VULKAN
+            append_surfaces();
+            append_lines_and_points();
 #else
-            for (const auto &d : renderer->lines_drawables())
-                append(d, uint32_t(i), models_[i], renderer->is_selected());
-            for (const auto &d : renderer->points_drawables())
-                append(d, uint32_t(i), models_[i], renderer->is_selected());
-            for (const auto &d : renderer->triangles_drawables())
-                append(d, uint32_t(i), models_[i], renderer->is_selected(), has_visible_lines);
+            append_lines_and_points();
+            append_surfaces();
 #endif
         }
         for (size_t i = 0; i < drawables_.size(); ++i)
@@ -2165,55 +2158,10 @@ namespace easy3d {
     void Viewer::release_device() {
         impl_->device.reset();
     }
-    Viewer::PickResult Viewer::pick(int x, int y) const {
-        PickResult result;
-        int px, py;
-        if (!window_pixel(x, y, px, py))
-            return result;
-        int fw, fh;
-        framebuffer_size(fw, fh);
-        // One backend draw re-renders the visible scene with object/primitive IDs and
-        // depth. Sampling the cursor pixel therefore names the nearest drawable (and
-        // its triangle for meshes) without any CPU ray casting.
-        // Keep commands and source mapping together for this exact synchronous draw.
-        // This whole-scene query is intentionally not delegated to the Picker classes:
-        // they operate on one caller-supplied model with a borrowed camera and own
-        // their offscreen resources, while the viewer already owns every model,
-        // drawable and the device, so it can answer in a single submission.
-        std::vector<DrawSource> sources;
-        const auto commands = draw_commands(*camera(), fw, fh, &sources);
-        const auto sample = impl_->device->sample_pixel(fw, fh, commands, px, py);
-        const auto id = sample.id;
-        if (id.object >= sources.size() || sample.depth >= 1)
-            return result;
-        result.model = sources[id.object].model;
-        result.drawable = sources[id.object].drawable;
-        result.primitive = id.primitive;
-        result.depth = sample.depth;
-        result.position = pixel_to_world(px, py, result.depth);
-        result.face_index = picked_face_index(dynamic_cast<SurfaceMesh *>(result.model.get()),
-                                              result.drawable.get(), id.primitive);
-        return result;
-    }
-    bool Viewer::read_scene_depth(int x, int y, const Camera &snapshot, float &depth) const {
-        const int width = framebuffer_width(), height = framebuffer_height();
-        const auto commands = draw_commands(snapshot, width, height);
-        const auto sample = impl_->device->sample_pixel(width, height, commands, x, y);
-        depth = sample.depth;
-        return sample.id.object != UINT32_MAX;
-    }
-    const graphics::RenderDevice &Viewer::device() const {
+    graphics::RenderDevice &Viewer::query_device() const {
         return *impl_->device;
     }
-    graphics::detail::PresentationDevice &Viewer::query_presentation_device() const {
-        auto *device = dynamic_cast<graphics::detail::PresentationDevice *>(impl_->device.get());
-        if (!device)
-            throw std::logic_error("Vulkan viewer device does not support window presentation");
-        return *device;
-    }
-    std::vector<std::uint32_t> Viewer::select_points(const graphics::PointSelectionRequest &request) const {
-        return impl_->device->select_points(request);
-    }
+    void Viewer::prune_drawable_cache() const {}
     std::shared_ptr<const graphics::PointData> Viewer::point_resource(Drawable *drawable) const {
         if (!drawable || drawable->type() != Drawable::DT_POINTS)
             throw std::invalid_argument("selection requires a point drawable");
@@ -2340,9 +2288,6 @@ namespace easy3d {
 } // namespace easy3d
 #else // OpenGL
 namespace easy3d {
-    namespace {
-        using QueryContext = detail::OpenGLContextScope;
-    }
 
     float Viewer::dpi_scaling() const {
         return impl_->dpi_scaling;
@@ -2700,17 +2645,6 @@ namespace easy3d {
         return *device;
     }
 
-    graphics::detail::PresentationDevice &Viewer::query_presentation_device() const {
-        auto *device = dynamic_cast<graphics::detail::PresentationDevice *>(&query_device());
-        if (!device)
-            throw std::logic_error("OpenGL viewer device does not support window presentation");
-        return *device;
-    }
-
-    const graphics::RenderDevice &Viewer::device() const {
-        return query_device();
-    }
-
     std::shared_ptr<const graphics::PointData> Viewer::point_resource(Drawable *drawable) const {
         if (!drawable || drawable->type() != Drawable::DT_POINTS)
             throw std::invalid_argument("selection requires a point drawable");
@@ -2731,10 +2665,6 @@ namespace easy3d {
             renderer.reset(new graphics::DrawableRenderer);
         return renderer->command(owner, 0, *camera(), clipping_planes()).geometry->point_data();
     }
-    std::vector<std::uint32_t> Viewer::select_points(const graphics::PointSelectionRequest &request) const {
-        QueryContext context(window_);
-        return query_device().select_points(request);
-    }
     unsigned Viewer::supported_sample_mask() const {
         // Offscreen multisample storage is capped by GL_MAX_SAMPLES, and reading it
         // needs a current context. Without a window only single-sample is promised.
@@ -2752,7 +2682,7 @@ namespace easy3d {
     graphics::FrameImage Viewer::capture(unsigned count, graphics::FrameReadback readback) const {
         if (!count || count > 64 || (count & (count - 1)))
             throw std::invalid_argument("invalid capture sample count");
-        detail::OpenGLContextScope context(window_);
+        QueryContext context(window_);
         auto *self = const_cast<Viewer *>(this);
         if (!initialized_) {
             self->init();
@@ -2798,6 +2728,26 @@ namespace easy3d {
         options.readback = readback;
         return query_device().render(uint32_t(w), uint32_t(h), commands, options);
     }
+} // namespace easy3d
+#endif // !EASY3D_HAS_VULKAN
+
+namespace easy3d {
+    graphics::detail::PresentationDevice &Viewer::query_presentation_device() const {
+        auto *device = dynamic_cast<graphics::detail::PresentationDevice *>(&query_device());
+        if (!device)
+            throw std::logic_error("viewer device does not support window presentation");
+        return *device;
+    }
+
+    const graphics::RenderDevice &Viewer::device() const {
+        return query_device();
+    }
+
+    std::vector<std::uint32_t> Viewer::select_points(const graphics::PointSelectionRequest &request) const {
+        QueryContext context(window_);
+        return query_device().select_points(request);
+    }
+
     Viewer::PickResult Viewer::pick(int x, int y) const {
         PickResult result;
         int px, py;
@@ -2805,13 +2755,20 @@ namespace easy3d {
             return result;
         int fw, fh;
         framebuffer_size(fw, fh);
-        detail::OpenGLContextScope context(window_);
-
+        QueryContext context(window_);
+        // One backend draw re-renders the visible scene with object/primitive IDs and
+        // depth. Sampling the cursor pixel therefore names the nearest drawable (and
+        // its triangle for meshes) without any CPU ray casting.
+        // Keep commands and source mapping together for this exact synchronous draw.
+        // This whole-scene query is intentionally not delegated to the Picker classes:
+        // they operate on one caller-supplied model with a borrowed camera and own
+        // their offscreen resources, while the viewer already owns every model,
+        // drawable and the device, so it can answer in a single submission.
         std::vector<DrawSource> sources;
         const auto commands = draw_commands(*camera(), fw, fh, &sources);
-        const auto sample = query_device().sample_pixel(
-            uint32_t(fw), uint32_t(fh), commands, uint32_t(px), uint32_t(py));
-        if (sample.id.object == UINT32_MAX || sample.id.object >= sources.size() || sample.depth >= 1.0f)
+        const auto sample = query_device().sample_pixel(uint32_t(fw), uint32_t(fh), commands,
+                                                        uint32_t(px), uint32_t(py));
+        if (sample.id.object >= sources.size() || sample.depth >= 1.0f)
             return result;
         result.model = sources[sample.id.object].model;
         result.drawable = sources[sample.id.object].drawable;
@@ -2822,15 +2779,15 @@ namespace easy3d {
                                               result.drawable.get(), result.primitive);
         return result;
     }
+
     bool Viewer::read_scene_depth(int x, int y, const Camera &snapshot, float &depth) const {
         // x/y are framebuffer pixels; the camera carries logical screen dimensions.
         const int fw = framebuffer_width(), fh = framebuffer_height();
-        detail::OpenGLContextScope context(window_);
+        QueryContext context(window_);
         const auto commands = draw_commands(snapshot, fw, fh);
-        const auto pixel = query_device().sample_pixel(
-            uint32_t(fw), uint32_t(fh), commands, uint32_t(x), uint32_t(y));
+        const auto pixel = query_device().sample_pixel(uint32_t(fw), uint32_t(fh), commands,
+                                                       uint32_t(x), uint32_t(y));
         depth = pixel.depth;
         return pixel.id.object != UINT32_MAX;
     }
 } // namespace easy3d
-#endif // !EASY3D_HAS_VULKAN

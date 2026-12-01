@@ -45,9 +45,7 @@ namespace easy3d {
         // headless device is expected to allocate. Ordinary snapshots use one frame,
         // so screen-space effects stay continuous across the whole image.
         constexpr int max_tile_size = 8192;
-#ifndef EASY3D_HAS_VULKAN
-        detail::OpenGLContextScope context_guard(window_);
-#endif
+        detail::QueryContext context_guard(window_);
         auto *host = const_cast<Viewer *>(this);
         if (!initialized_) {
             host->init();

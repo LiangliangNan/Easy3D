@@ -12413,3 +12413,12 @@ capturing each face of `bug.obj` before and after on Vulkan, and after on OpenGL
 - Deleted commented-out dead code (`shape.h` `create_image_plane`, GLEW blit check, stale asserts/printf, old GL version probe, superseded impostor/projection lines).
 - Left as is: `backends/opengl/obsolete/` (maintainer-parked, unbuilt) and the third-party-derived `transform_decompose.cpp` notes.
 - Validation: Vulkan CTest 156/156, OpenGL 128/128.
+
+### 2026-12-01 Viewer backend-ifdef deduplication
+
+- `viewer.cpp`: `pick`, `read_scene_depth`, `select_points`, `device()` and `query_presentation_device()` exist once. Each backend supplies only `query_device()` and `detail::QueryContext` (a no-op under Vulkan, `OpenGLContextScope` under OpenGL; declared in `backends/glfw_runtime.h`).
+- `Impl::drawables()`/`clear_drawables()` hide the Vulkan value vs OpenGL lazily created `DrawableRenderer`; `make_current()` replaces five scattered `glfwMakeContextCurrent` ifdefs; `draw_frame()` null-window guard is unconditional; per-model drawable submission is expressed once with the backend order kept explicit.
+- `offscreen.cpp`, `snapshot.cpp`, `multi_viewer.cpp`: shared bodies, ifdefs only for `activate`/destructor/`resize`.
+- The renderer module has no source-level `EASY3D_HAS_VULKAN` branches (only the CMake definition), so nothing to merge there.
+- Behavior note: OpenGL `delete_model`/`delete_drawable` now also drop the drawable cache, as Vulkan already did.
+- Validation: Vulkan CTest 156/156, OpenGL 128/128.

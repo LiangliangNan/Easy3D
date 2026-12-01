@@ -27,35 +27,11 @@
 #include <easy3d/viewer/offscreen.h>
 #include <easy3d/renderer/camera.h>
 
-#ifdef EASY3D_HAS_VULKAN
-namespace easy3d {
-    OffScreen::OffScreen(int w, int h, const DeviceOptions &options)
-        : Viewer(w, h, options) {
-        snapshot_hud_ = false;
-    }
-    OffScreen::~OffScreen() = default;
-    void OffScreen::activate() const {} // Vulkan has no thread-current context to activate.
-    void OffScreen::resize(int w, int h) {
-        resize_render_target(w, h);
-    }
-    bool OffScreen::render(const std::string &file, float scale, int samples, int bg, bool expand) const {
-        return Viewer::snapshot(file, scale, samples, bg, expand);
-    }
-    Model *OffScreen::add_model(const std::string &file, bool create, bool fit_scene) {
-        return Viewer::add_model(file, create, fit_scene);
-    }
-    Model *OffScreen::add_model(std::shared_ptr<Model> model, bool create, bool fit_scene) {
-        return Viewer::add_model(std::move(model), create, fit_scene);
-    }
-    Drawable *OffScreen::add_drawable(std::shared_ptr<Drawable> drawable) {
-        return Viewer::add_drawable(std::move(drawable));
-    }
-} // namespace easy3d
-#else
-
+#ifndef EASY3D_HAS_VULKAN
 #include <easy3d/renderer/backends/opengl/opengl.h>
 #define GLFW_INCLUDE_NONE
 #include <3rd_party/glfw/include/GLFW/glfw3.h>
+#endif
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -64,6 +40,13 @@ namespace easy3d {
         : Viewer(w, h, options) {
         snapshot_hud_ = false;
     }
+#ifdef EASY3D_HAS_VULKAN
+    OffScreen::~OffScreen() = default;
+    void OffScreen::activate() const {} // Vulkan has no thread-current context to activate.
+    void OffScreen::resize(int w, int h) {
+        resize_render_target(w, h);
+    }
+#else
     OffScreen::~OffScreen() {
         activate();
     }
@@ -80,6 +63,7 @@ namespace easy3d {
         height_ = h;
         camera()->set_screen_width_and_height(w, h);
     }
+#endif
     bool OffScreen::render(const std::string &file, float scale, int samples, int bg, bool expand) const {
         if (!std::isfinite(scale) || scale <= 0 || double(width()) * scale > std::numeric_limits<int>::max() ||
             double(height()) * scale > std::numeric_limits<int>::max() || samples <= 0 || samples > 64 ||
@@ -101,8 +85,6 @@ namespace easy3d {
         return Viewer::add_drawable(std::move(drawable));
     }
 } // namespace easy3d
-
-#endif // !EASY3D_HAS_VULKAN
 
 namespace easy3d {
     void OffScreen::framebuffer_size(int &w, int &h) const {

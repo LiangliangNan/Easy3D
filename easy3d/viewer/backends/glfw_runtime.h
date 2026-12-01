@@ -64,6 +64,17 @@ namespace easy3d {
             State *state_;
         };
 
+        // The scope every backend-neutral query (pick, depth read, capture) runs in: OpenGL
+        // needs the window's context current, Vulkan needs nothing.
+#ifdef EASY3D_HAS_VULKAN
+        class QueryContext {
+        public:
+            explicit QueryContext(GLFWwindow *) {}
+        };
+#else
+        using QueryContext = OpenGLContextScope;
+#endif
+
         // UI-thread ownership shared by all Easy3D GLFW hosts, across both backends.
         // Hosts destroy their GPU resources and windows before releasing this lease.
         class GlfwRuntime {
