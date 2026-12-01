@@ -39,6 +39,8 @@
 #include <easy3d/renderer/manipulated_camera_frame.h>
 #include <easy3d/renderer/camera.h>
 
+#include <algorithm>
+
 
 namespace easy3d {
 
