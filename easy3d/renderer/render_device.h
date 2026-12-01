@@ -634,6 +634,9 @@ namespace easy3d {
             /// the most recent frame. Zero unless that frame used
             /// TransparencyMethod::linked_lists and exhausted its node pool; raise the
             /// per-pixel fragment capacity (peel_layers) to reduce dropping.
+            /// Vulkan and offscreen render() calls report the frame just rendered. A
+            /// presenting OpenGL frame reads the counter asynchronously (no CPU stall), so
+            /// it may report the latest frame whose GPU work has completed.
             /// \return Number of fragments dropped by linked-list OIT overflow last frame.
             virtual std::uint32_t oit_dropped_fragments() const = 0;
         };

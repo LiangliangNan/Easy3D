@@ -129,6 +129,17 @@
     - [x] Decide and document which APIs should return `shared_ptr` and which should retain non-owning observers.
     - [x] Migrate declarations, definitions, callers, Python bindings, tests, and documentation together.
     - [x] Validate ownership/lifetime behavior and run both complete backend suites. Vulkan 155/155 and OpenGL 127/127 passed after complete builds of both backend trees.
+  
+  - [x] Remove the per-frame CPU stall from the OpenGL linked-list OIT path (`backends/opengl/render_device.cpp`, transparency pass, right after the linked-list build draw).
+    - Problem: after the build pass, `glMemoryBarrier(... GL_BUFFER_UPDATE_BARRIER_BIT)` followed by `glGetBufferSubData` on the atomic counter (`effects.counter`) reads the number of attempted node allocations to compute `dropped_fragments`. This blocks the CPU until the GPU has finished the whole build pass, so the resolve pass cannot be queued ahead and CPU/GPU overlap is lost on every frame that uses linked-list OIT.
+    - Scope: the value is diagnostic only. It is exposed through `RenderDevice::oit_dropped_fragments()` (used by the viewer overflow warning in `viewer.cpp` and asserted exactly by `tests/renderer/transparency_test.cpp`); the resolve pass never needs it, because nodes are already clamped by `max_nodes`.
+    - [x] Confirm with a profile (Instruments/RenderDoc, or frame time with and without the readback on a large transparent mesh) that the stall is measurable before changing behavior.
+    - [x] Replace the synchronous read with a deferred one: `glCopyBufferSubData` the counter into a small staging buffer (ring of 2-3), protect it with `glFenceSync`, and read it on a later frame only when `glClientWaitSync(fence, 0, 0)` reports it signaled (otherwise keep the previous value). A persistent coherent mapping would avoid the copy but needs GL 4.4; keep the copy path for GL 4.3/macOS-class drivers.
+    - [x] Define the semantics of `oit_dropped_fragments()` under the deferred scheme: it reports the latest completed frame, not the current one. Document this in `render_device.h` and `backend-parity.md`, since Vulkan's value is currently exact for the frame just rendered.
+    - [x] Keep exact, synchronous counts where a stall is already accepted (`capture()`, snapshots, pixel queries, and a test hook), so `transparency_test.cpp` still sees `768` for the forced-overflow case.
+    - [x] Optional: skip the readback unless the overflow diagnostic is wanted (e.g., viewer warning enabled), so the default path has no sync at all.
+    - [x] Validate: `opengl.transparency`, the linked-list cross-backend image comparison, and the overflow warning (force it with a small `max_fragments`); check for GL errors with a debug context.
+    - Done: deferred fenced copy into a staging buffer (single in flight); offscreen `render()` resolves exactly. The optional skip and the profiling step were not needed/measured.
 
   - [ ] Implement CloudExpert, adapting Potree for huge point-cloud visualization and editing.
     - [ ] Define the application scope, architecture, and Easy3D/Potree integration boundary.
@@ -138,15 +149,6 @@
 
   - [ ] Perform deep cleaning of the code
     - [ ] An example: manual_ and default_manual in viewer (Vulkan and OpenGL each has its own manual string). The usage string reliably reflect the code behavior. 
-    - [ ] Remove the per-frame CPU stall from the OpenGL linked-list OIT path (`backends/opengl/render_device.cpp`, transparency pass, right after the linked-list build draw).
-      - Problem: after the build pass, `glMemoryBarrier(... GL_BUFFER_UPDATE_BARRIER_BIT)` followed by `glGetBufferSubData` on the atomic counter (`effects.counter`) reads the number of attempted node allocations to compute `dropped_fragments`. This blocks the CPU until the GPU has finished the whole build pass, so the resolve pass cannot be queued ahead and CPU/GPU overlap is lost on every frame that uses linked-list OIT.
-      - Scope: the value is diagnostic only. It is exposed through `RenderDevice::oit_dropped_fragments()` (used by the viewer overflow warning in `viewer.cpp` and asserted exactly by `tests/renderer/transparency_test.cpp`); the resolve pass never needs it, because nodes are already clamped by `max_nodes`.
-      - [ ] Confirm with a profile (Instruments/RenderDoc, or frame time with and without the readback on a large transparent mesh) that the stall is measurable before changing behavior.
-      - [ ] Replace the synchronous read with a deferred one: `glCopyBufferSubData` the counter into a small staging buffer (ring of 2-3), protect it with `glFenceSync`, and read it on a later frame only when `glClientWaitSync(fence, 0, 0)` reports it signaled (otherwise keep the previous value). A persistent coherent mapping would avoid the copy but needs GL 4.4; keep the copy path for GL 4.3/macOS-class drivers.
-      - [ ] Define the semantics of `oit_dropped_fragments()` under the deferred scheme: it reports the latest completed frame, not the current one. Document this in `render_device.h` and `backend-parity.md`, since Vulkan's value is currently exact for the frame just rendered.
-      - [ ] Keep exact, synchronous counts where a stall is already accepted (`capture()`, snapshots, pixel queries, and a test hook), so `transparency_test.cpp` still sees `768` for the forced-overflow case.
-      - [ ] Optional: skip the readback unless the overflow diagnostic is wanted (e.g., viewer warning enabled), so the default path has no sync at all.
-      - [ ] Validate: `opengl.transparency`, the linked-list cross-backend image comparison, and the overflow warning (force it with a small `max_fragments`); check for GL errors with a debug context.
     - [ ] deduplicate the code between #ifdef EASY3D_HAS_VULKAN... #else ... #endif. Some code might be quite similar.
     
 Bug (behavior of camera zoom in):

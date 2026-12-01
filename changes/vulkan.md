@@ -12393,3 +12393,10 @@ capturing each face of `bug.obj` before and after on Vulkan, and after on OpenGL
   the Migration guide.
 
 - CloudExpert `cloudexpert.core` CI failure (libstdc++/MSVC `length_error`): the Potree fixture writer built a vector from `metadata.str().begin()`/`.end()` of two different temporaries (undefined behavior, silently benign on libc++). Fixed in the test; `read_range` now also validates the range against the real file size before allocating. Found with an ASan/UBSan build.
+
+### 2026-12-01 OpenGL linked-list OIT counter readback
+
+- **Issue:** after the linked-list build pass the OpenGL device read the atomic node counter with `glMemoryBarrier` + `glGetBufferSubData` to compute `dropped_fragments`. That blocked the CPU until the whole build pass finished on every linked-list frame, so the resolve pass could not be queued ahead and CPU/GPU overlap was lost. The value is diagnostic only (viewer overflow warning).
+- **Change** (`backends/opengl/render_device.cpp`): the counter is now copied with `glCopyBufferSubData` into a staging buffer guarded by a `glFenceSync` (`EffectResources::queue_counter_copy` / `resolve_counter`, at most one copy in flight). Each `render()` polls the fence without waiting and stores the result once signaled. A frame that does not use linked lists discards the pending copy and clears the count.
+- **Semantics:** for presenting frames `oit_dropped_fragments()` reports the latest frame whose GPU work has completed, so it can lag by a frame. Offscreen `RenderDevice::render()` drains the pending copy before and after rendering, so its count stays exact (readback already syncs). Vulkan is unchanged (exact, read after the submission fence). Documented in `render_device.h` and `backend-parity.md`.
+- **Validation:** OpenGL CTest 128/128 on macOS. macOS only offers OpenGL 4.1, so the linked-list path itself (GL 4.3) was compiled but not executed here; the exact-count overflow test (768) remains Vulkan-only. Not done: profiling the stall beforehand, and the optional "skip readback unless the warning is wanted" step.

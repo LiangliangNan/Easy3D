@@ -96,8 +96,10 @@ was produced for this documentation update.
 - **Linked-list transparency:** OpenGL requires OpenGL 4.3; older contexts warn
   once and fall back to depth peeling. Vulkan implements linked lists and counts
   dropped fragments when its node pool overflows. `peel_layers` is the
-  layer/fragment-capacity hint; OpenGL does not expose a native linked-list
-  fragment counter. The shared effect test requests all four methods; actual
+  layer/fragment-capacity hint. OpenGL 4.3 also reports dropped fragments, but
+  reads its counter asynchronously (fenced staging copy) so presenting frames
+  never stall; `oit_dropped_fragments()` there is the latest completed frame,
+  and offscreen `render()` is exact. The shared effect test requests all four methods; actual
   support/fallback is device-dependent.
 - **Point lasso performance:** OpenGL evaluates selection on the CPU; Vulkan uses
   a compute shader. Source-slot results agree, but throughput and upload

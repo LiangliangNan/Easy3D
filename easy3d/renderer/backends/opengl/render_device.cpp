@@ -1482,6 +1482,11 @@ void main() {
                 std::unique_ptr<FramebufferObject> shadow, ao_raw, ao_blur, average, accumulate;
                 std::unique_ptr<FramebufferObject> peel[2], linked_build;
                 GLuint head = 0, nodes = 0, counter = 0;
+                // Deferred linked-list overflow readback: a copy of the node counter plus
+                // the fence that signals when the copy is complete (at most one in flight).
+                GLuint counter_staging = 0;
+                GLsync counter_fence = nullptr;
+                uint32_t counter_capacity = 0;
                 uint32_t width = 0, height = 0, layers = 0;
                 uint32_t shadow_width = 0, shadow_height = 0;
                 unsigned shadow_size = 0, shadow_samples = 0;
@@ -1491,6 +1496,48 @@ void main() {
                     if (head) glDeleteBuffers(1, &head);
                     if (nodes) glDeleteBuffers(1, &nodes);
                     if (counter) glDeleteBuffers(1, &counter);
+                    if (counter_fence) glDeleteSync(counter_fence);
+                    if (counter_staging) glDeleteBuffers(1, &counter_staging);
+                }
+
+                void discard_counter_copy() {
+                    if (counter_fence) glDeleteSync(counter_fence);
+                    counter_fence = nullptr;
+                }
+
+                // Queue an asynchronous copy of the node counter unless one is still in flight.
+                void queue_counter_copy(uint32_t capacity) {
+                    if (counter_fence)
+                        return;
+                    if (!counter_staging) {
+                        glGenBuffers(1, &counter_staging);
+                        glBindBuffer(GL_COPY_WRITE_BUFFER, counter_staging);
+                        glBufferData(GL_COPY_WRITE_BUFFER, sizeof(uint32_t), nullptr, GL_STREAM_READ);
+                    }
+                    glBindBuffer(GL_COPY_READ_BUFFER, counter);
+                    glBindBuffer(GL_COPY_WRITE_BUFFER, counter_staging);
+                    glCopyBufferSubData(GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, 0, 0, sizeof(uint32_t));
+                    glBindBuffer(GL_COPY_READ_BUFFER, 0);
+                    glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
+                    counter_fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+                    counter_capacity = capacity;
+                }
+
+                // Returns true and stores the dropped count when the pending copy is complete.
+                bool resolve_counter(bool wait, uint32_t &dropped) {
+                    if (!counter_fence)
+                        return false;
+                    const GLenum status = glClientWaitSync(counter_fence, wait ? GL_SYNC_FLUSH_COMMANDS_BIT : 0,
+                                                           wait ? GLuint64(1000000000) : 0);
+                    if (status != GL_ALREADY_SIGNALED && status != GL_CONDITION_SATISFIED)
+                        return false;
+                    uint32_t attempts = 0;
+                    glBindBuffer(GL_COPY_WRITE_BUFFER, counter_staging);
+                    glGetBufferSubData(GL_COPY_WRITE_BUFFER, 0, sizeof(attempts), &attempts);
+                    glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
+                    discard_counter_copy();
+                    dropped = attempts > counter_capacity ? attempts - counter_capacity : 0;
+                    return true;
                 }
 
                 void reset_shadow(uint32_t frame_width, uint32_t frame_height, unsigned size,
@@ -1668,6 +1715,7 @@ void main() {
             TransparencyMethod transparency = TransparencyMethod::sorted;
             unsigned peel_layers = 4;
             std::uint32_t dropped_fragments = 0;
+            bool counter_queued_this_frame = false;
             int gl_major = 0, gl_minor = 0;
 
             ~Impl() {
@@ -2549,11 +2597,8 @@ void main() {
                         draw_geometry(*d, linked_program, width, height);
                     glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | GL_ATOMIC_COUNTER_BARRIER_BIT |
                                     GL_BUFFER_UPDATE_BARRIER_BIT);
-                    uint32_t attempts = 0;
-                    glBindBuffer(GL_ATOMIC_COUNTER_BUFFER, effects.counter);
-                    glGetBufferSubData(GL_ATOMIC_COUNTER_BUFFER, 0, sizeof(attempts), &attempts);
-                    const uint32_t capacity = effects.node_count();
-                    dropped_fragments = attempts > capacity ? attempts - capacity : 0;
+                    effects.queue_counter_copy(effects.node_count());
+                    counter_queued_this_frame = true;
                     effects.reset_accumulate(width, height);
                     effects.accumulate->bind();
                     effects.accumulate->activate_draw_buffer(0);
@@ -2647,7 +2692,9 @@ void main() {
                 require_context();
                 drain_errors();
                 resources.prune();
-                dropped_fragments = 0;
+                // Collect the previous linked-list diagnostic if its copy has completed.
+                effects.resolve_counter(false, dropped_fragments);
+                counter_queued_this_frame = false;
                 // The viewer validates settings values; this device is the authority on
                 // backend support. Capability checks precede every native/fallback
                 // choice so unsupported methods degrade with an explicit one-time
@@ -2733,6 +2780,10 @@ void main() {
                     glBlitFramebuffer(0, 0, int(width), int(height), 0, 0, int(width), int(height),
                                       GL_COLOR_BUFFER_BIT, GL_NEAREST);
                     check_error();
+                }
+                if (!counter_queued_this_frame) {
+                    effects.discard_counter_copy();
+                    dropped_fragments = 0;
                 }
             }
 
@@ -2837,9 +2888,13 @@ void main() {
                 impl_->reject("unknown frame readback mode");
             opengl::QueryState state;
             state.prepare(int(width), int(height));
+            // Offscreen frames report exact counts; drain any stale in-flight copy first.
+            impl_->effects.resolve_counter(true, impl_->dropped_fragments);
             impl_->render(width, height, commands, options.background, options.samples, options.readback,
                           true, true, false, options.transparency, options.peel_layers);
             FrameImage result = impl_->capture(width, height, options.readback);
+            // The readback already waited for the GPU, so the diagnostic is exact and free here.
+            impl_->effects.resolve_counter(true, impl_->dropped_fragments);
             impl_->check_error();
             return result;
         }
