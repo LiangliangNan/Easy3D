@@ -57,7 +57,12 @@ std::vector<unsigned char> read_range(const std::string& path, std::uint64_t off
     if (offset > std::numeric_limits<std::uint64_t>::max() - size ||
         size > std::numeric_limits<std::streamsize>::max() || offset > std::numeric_limits<std::streamoff>::max())
         throw std::runtime_error("Potree byte range is out of range");
-    std::ifstream in(path, std::ios::binary);
+    std::ifstream in(path, std::ios::binary | std::ios::ate);
+    if (!in)
+        throw std::runtime_error("cannot open Potree file: " + path);
+    const auto file_size = static_cast<std::uint64_t>(in.tellg());
+    if (offset > file_size || size > file_size - offset)
+        throw std::runtime_error("truncated Potree file: " + path);
     in.seekg(static_cast<std::streamoff>(offset));
     std::vector<unsigned char> bytes(static_cast<std::size_t>(size));
     if (size > 0)
@@ -318,6 +323,8 @@ public:
         if (compressed_) {
 #ifdef CLOUDEXPERT_HAVE_BROTLI
             const auto expected = std::uint64_t(count) * encoded_stride_;
+            if (expected > (std::uint64_t(1) << 32))
+                throw std::runtime_error("invalid Potree node point count");
             decoded.resize(static_cast<std::size_t>(expected));
             std::size_t output_size = decoded.size();
             if (BrotliDecoderDecompress(bytes.size(), bytes.data(), &output_size, decoded.data()) != BROTLI_DECODER_RESULT_SUCCESS ||

@@ -573,7 +573,8 @@ PotreeFixture write_potree_fixture(const std::string& directory, bool compressed
              << ",{\"name\":\"rgb\",\"type\":\"uint8\",\"numElements\":3,\"size\":3}"
              << ",{\"name\":\"intensity\",\"type\":\"float\",\"numElements\":1,\"size\":4}"
              << ",{\"name\":\"classification\",\"type\":\"uint8\",\"numElements\":1,\"size\":1}]}";
-    write_file(fixture.metadata, std::vector<unsigned char>(metadata.str().begin(), metadata.str().end()));
+    const auto text = metadata.str();
+    write_file(fixture.metadata, std::vector<unsigned char>(text.begin(), text.end()));
     return fixture;
 }
 

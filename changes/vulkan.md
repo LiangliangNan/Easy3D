@@ -12391,3 +12391,5 @@ capturing each face of `bug.obj` before and after on Vulkan, and after on OpenGL
 - Pickers share `Picker::world_clipping_planes()`; OpenGL `QueryState::prepare`
   resets `glLineWidth(1)`. The checkerboard default repeat of 1.0 is documented in
   the Migration guide.
+
+- CloudExpert `cloudexpert.core` CI failure (libstdc++/MSVC `length_error`): the Potree fixture writer built a vector from `metadata.str().begin()`/`.end()` of two different temporaries (undefined behavior, silently benign on libc++). Fixed in the test; `read_range` now also validates the range against the real file size before allocating. Found with an ASan/UBSan build.
