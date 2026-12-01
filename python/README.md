@@ -44,7 +44,7 @@ viewer.run()
 
 ### Tutorials
 
-The [tutorials](tutorials) use the portable 3.0-preview API. In particular:
+The [tutorials](https://github.com/LiangliangNan/Easy3D/tree/main/python/tutorials) use the portable 3.0-preview API. In particular:
 
 - [201](tutorials/tutorial_201_viewer.py): windowed `Viewer` and model loading.
 - [202](tutorials/tutorial_202_multiviewer.py): multi-view model assignment.
@@ -59,8 +59,8 @@ Adjust the build path in the tutorial or install the wheel first. Low-level Open
 device creation requires a current context, so construct an `OffScreen` host
 before calling `easy3d.create_graphics_device()`.
 
-See the [3.0 preview notes](../changes/20261129_release_3.0.0.md) and
-[migration guide](../changes/Migration-guide.md) before migrating 2.x code.
+See the [3.0 preview notes](https://github.com/LiangliangNan/Easy3D/blob/main/changes/20261129_release_3.0.0.md) and
+[migration guide](https://github.com/LiangliangNan/Easy3D/blob/main/changes/Migration-guide.md) before migrating 2.x code.
 
 ### (Optional) Create distributable installer for Easy3D Python bindings
 
