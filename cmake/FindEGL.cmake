@@ -1,0 +1,10 @@
+# Minimal EGL finder (CMake ships none). Defines EGL_FOUND, EGL_INCLUDE_DIRS, EGL_LIBRARIES.
+find_path(EGL_INCLUDE_DIR EGL/egl.h)
+find_library(EGL_LIBRARY NAMES EGL)
+include(FindPackageHandleStandardArgs)
+find_package_handle_standard_args(EGL REQUIRED_VARS EGL_LIBRARY EGL_INCLUDE_DIR)
+if(EGL_FOUND)
+    set(EGL_INCLUDE_DIRS "${EGL_INCLUDE_DIR}")
+    set(EGL_LIBRARIES "${EGL_LIBRARY}")
+endif()
+mark_as_advanced(EGL_INCLUDE_DIR EGL_LIBRARY)

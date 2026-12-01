@@ -51,7 +51,6 @@ add_subdirectory(Tutorial_309_TextRendering)
 add_subdirectory(Tutorial_310_TextMesher)
 add_subdirectory(Tutorial_311_Animation)
 add_subdirectory(Tutorial_312_MultiThread)
-add_subdirectory(Tutorial_313_RenderDevice)
 
 # user interaction
 add_subdirectory(Tutorial_401_ModelPicker)

@@ -26,7 +26,7 @@ CMake sources: 9 renderer + 29 viewer tests for OpenGL, and 17 renderer + 49
 viewer tests for Vulkan. The final local serial runs on 2026-11-29 passed the full
 inventories: OpenGL **126/126 in 119.35 seconds** and Vulkan **155/155 in 224.86
 seconds**. Fresh isolated 3.0.0 packages and their installed consumers passed on
-both backends, as did `Tutorial_313_RenderDevice`. These are local macOS/arm64
+both backends, as did the RenderDevice section of `Tutorial_204_Offscreen`. These are local macOS/arm64
 results, not a hosted Linux/Windows CI result. Hosted
 [run #118](https://github.com/LiangliangNan/Easy3D/actions/runs/46296004138)
 on `9b6b145` subsequently passed all six Linux/Windows/macOS backend jobs,

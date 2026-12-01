@@ -24,12 +24,19 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  \endcond */
 
-#include <easy3d/viewer/viewer.h>
+#include <easy3d/viewer/offscreen.h>
 #include <easy3d/core/model.h>
+#include <easy3d/fileio/image_io.h>
 #include <easy3d/renderer/renderer.h>
 #include <easy3d/renderer/drawable_triangles.h>
+#include <easy3d/renderer/render_device.h>
 #include <easy3d/util/initializer.h>
 #include <easy3d/util/resource.h>
+
+#include <cstdlib>
+#include <iostream>
+#include <memory>
+#include <vector>
 
 /**
  * \example Tutorial_204_Offscreen
@@ -61,14 +68,25 @@
  * - Renderer / TrianglesDrawable: get_triangles_drawable("faces") fetches the surface drawable;
  *   set_uniform_coloring() assigns a constant material color.
  *
+ * <b>Low-level rendering with RenderDevice</b>
+ *
+ * Applications that need explicit control over geometry, transforms, viewports, or readback can
+ * skip the scene graph and submit backend-independent draw commands directly: build a
+ * graphics::Geometry and graphics::DrawCommand and pass them to graphics::RenderDevice::render(),
+ * which returns a FrameImage. No backend-selection macro or native graphics handle appears in
+ * client code. The second half of this tutorial draws a triangle in framebuffer pixel
+ * coordinates this way. The OffScreen object keeps the configured backend (and, on OpenGL, a
+ * current context) alive while the device is used.
+ *
  * <b>Running it</b>
  *
  * This example is non-interactive: it prints "surface rendering saved to 'offscreen.png'" and
- * exits, leaving offscreen.png in the working directory. No window appears.
+ * "triangle rendered with ..." and exits, leaving offscreen.png and render_device.png in the
+ * working directory. No window appears.
  *
  * \include{lineno} Tutorial_204_Offscreen/main.cpp
  *
- * \see OffScreen, Viewer, TrianglesDrawable, Tutorial_201_Viewer_default
+ * \see OffScreen, RenderDevice, Geometry, DrawCommand, FrameImage, Viewer, TrianglesDrawable, Tutorial_201_Viewer_default
  */
 
 int main(int argc, char **argv) {
@@ -92,11 +110,40 @@ int main(int argc, char **argv) {
         faces->set_uniform_coloring(easy3d::vec4(0.7f, 0.85f, 1, 1));
 
     // Render one frame offscreen and write it to disk; render() returns true on success.
-    if (renderer.render("offscreen.png")) {
-        std::cout << "surface rendering saved to 'offscreen.png'" << std::endl;
-        return EXIT_SUCCESS;
+    if (!renderer.render("offscreen.png")) {
+        std::cerr << "offscreen rendering failed" << std::endl;
+        return EXIT_FAILURE;
     }
+    std::cout << "surface rendering saved to 'offscreen.png'" << std::endl;
 
-    std::cerr << "offscreen rendering failed" << std::endl;
-    return EXIT_FAILURE;
+    // ----------------------------------------------------------------------------------------------------------------
+
+    // Low-level path: submit a draw command straight to a RenderDevice. The OffScreen object above
+    // already provides the backend (and context); the device renders a 128 x 128 triangle given in
+    // framebuffer pixel coordinates and returns the pixels as a FrameImage (top row first).
+    auto device = easy3d::graphics::create_device();
+
+    std::vector<easy3d::graphics::Vertex> vertices(3);
+    vertices[0].position = easy3d::vec3(24, 104, 0);
+    vertices[1].position = easy3d::vec3(104, 104, 0);
+    vertices[2].position = easy3d::vec3(64, 24, 0);
+    auto geometry = std::make_shared<const easy3d::graphics::Geometry>(
+        vertices, std::vector<std::uint32_t>{0, 1, 2}, easy3d::graphics::Topology::triangles);
+
+    easy3d::graphics::DrawCommand command;
+    command.geometry = geometry;
+    command.model_view_projection = easy3d::graphics::screen_space_projection(128, 128);
+    command.color = easy3d::vec4(0.2f, 0.7f, 1.0f, 1.0f);
+    command.object_id = 7;
+
+    easy3d::graphics::RenderOptions options;
+    options.background = easy3d::vec4(0, 0, 0, 1);
+    options.samples = 1;
+    const auto frame = device->render(128, 128, {command}, options);
+    if (!easy3d::ImageIO::save("offscreen-render_device.png", frame.rgba, frame.width, frame.height, 4, false)) {
+        std::cerr << "failed to save render_device.png" << std::endl;
+        return EXIT_FAILURE;
+    }
+    std::cout << "triangle rendered with " << device->name() << "; rendering saved to 'offscreen-render_device.png'" << std::endl;
+    return EXIT_SUCCESS;
 }

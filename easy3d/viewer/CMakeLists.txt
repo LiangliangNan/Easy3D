@@ -15,7 +15,7 @@ if(Easy3D_ENABLE_VULKAN)
     target_compile_definitions(easy3d_viewer PUBLIC EASY3D_HAS_VULKAN)
 endif()
 
-if(NOT EASY3D_ENABLE_VULKAN AND UNIX AND NOT APPLE)
+if(NOT Easy3D_ENABLE_VULKAN AND UNIX AND NOT APPLE)
     if(GLFW_BUILD_X11)
         find_package(X11 REQUIRED)
         target_include_directories(easy3d_viewer PRIVATE "${X11_X11_INCLUDE_PATH}")
