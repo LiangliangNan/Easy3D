@@ -142,7 +142,7 @@ and persist in `.cex`; the current selection is intentionally not persisted.
 ## Build
 
 CloudExpert can be built in the Easy3D tree or standalone against an installed
-Easy3D 3.0 package. It requires the nlohmann JSON headers and the Brotli decoder.
+Easy3D 3.0 package. It requires the nlohmann JSON headers; the Brotli decoder is optional (without it, Brotli-compressed Potree nodes are unsupported).
 The in-tree build uses the bundled JSON headers.
 
 ```sh
