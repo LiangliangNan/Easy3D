@@ -2386,7 +2386,7 @@ namespace easy3d {
         glfwWindowHint(GLFW_DEPTH_BITS, options.depth_bits);
 
         /* Request a forward compatible OpenGL glMajor.glMinor core profile context.
-           Default value is an OpenGL 3.2 core profile context. */
+           Default value is an OpenGL 3.3 core profile context. */
         glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, gl_major);
         glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, gl_minor);
 
@@ -2397,8 +2397,8 @@ namespace easy3d {
         glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
 #else
         if (gl_major >= 3) {
-            if (gl_minor >= 2)
-                glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE); // 3.2+ only
+            if (gl_minor >= 3)
+                glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE); // 3.3+ only
             if (gl_minor >= 0)
                 glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE); // 3.0+ only
         }

@@ -249,7 +249,7 @@ current context. Create an `OffScreen` host first, or manage the context through
 an explicit native integration. Requested
 validation, synchronization validation, device-name selection, or failure to
 create a usable context/device is an error, not a fallback. OpenGL hosts request
-at least OpenGL 3.2.
+at least OpenGL 3.3.
 
 | Request | Behavior |
 |---|---|

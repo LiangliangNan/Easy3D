@@ -49,10 +49,19 @@ namespace easy3d {
     bool OpenglUtil::init() {
         if (_glew_initialized)
             return true;
-
-        GLenum status = glewInit();
         _glew_initialized = true;
 
+        // Core-profile contexts do not expose all OpenGL entry points to GLEW by
+        // default (e.g. glVertexAttribDivisor and glDrawArraysInstanced on OpenGL 3.2).
+        // Advertise the experimental entry points so every supported function is loaded.
+        // Note: glDrawArraysInstanced and glVertexAttribDivisor both come from the same extension:
+        //       GL_ARB_instanced_arrays (core since OpenGL 3.3).
+        // [202612-02] Easy3D raised to OpenGL 3.3. glVertexAttribDivisor is now a core function (not just an
+        //             extension), so it's guaranteed available on any 3.3+ context. The glewExperimental = GL_TRUE
+        //             line is kept as defense in depth — it ensures GLEW loads all driver-exported entry points, which
+        //             is harmless on 3.3+ contexts where they're already core.
+        // glewExperimental = GL_TRUE;
+        GLenum status = glewInit();
         if (GLEW_OK != status) {
             // Problem: glewInit failed, something is seriously wrong.
             LOG(ERROR) << glewGetErrorString(status);

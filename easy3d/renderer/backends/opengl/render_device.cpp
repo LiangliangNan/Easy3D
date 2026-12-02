@@ -2841,8 +2841,8 @@ void main() {
             GLint major = 0, minor = 0;
             glGetIntegerv(GL_MAJOR_VERSION, &major);
             glGetIntegerv(GL_MINOR_VERSION, &minor);
-            if (major < 3 || (major == 3 && minor < 2))
-                throw std::runtime_error("OpenGL RenderDevice requires OpenGL 3.2 or later");
+            if (major < 3 || (major == 3 && minor < 3))
+                throw std::runtime_error("OpenGL RenderDevice requires OpenGL 3.3 or later");
             impl_->gl_major = major;
             impl_->gl_minor = minor;
         }

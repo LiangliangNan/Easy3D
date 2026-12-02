@@ -4891,7 +4891,7 @@ runs used desktop access and ran sequentially. Source scans found no remaining
 ### 2026-11-04 — Plain OpenGL options and ImGui constructor alignment
 
 `OpenGLOptions` now uses default member initializers, like `VulkanOptions`, with no
-custom constructor. Defaults remain OpenGL 3.2, 24 depth bits and 8 stencil bits.
+custom constructor. Defaults remain OpenGL 3.3, 24 depth bits and 8 stencil bits.
 Viewer, MultiViewer and OffScreen default their options arguments to `{}`, which is
 valid default construction in C++11. Callers configuring individual settings assign
 fields rather than using positional construction.

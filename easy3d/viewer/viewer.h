@@ -110,11 +110,11 @@ namespace easy3d {
         /// Optional substring used to select a matching physical-device name.
         std::string device_name = {};
 
-        // OpenGL fields. The requested context must support at least OpenGL 3.2.
+        // OpenGL fields. The requested context must support at least OpenGL 3.3.
         /// Requested OpenGL context major version (at least 3).
         int major = 3;
-        /// Requested OpenGL context minor version (at least 2).
-        int minor = 2;
+        /// Requested OpenGL context minor version (at least 3).
+        int minor = 3;
         /// Requested depth-buffer precision in bits.
         int depth_bits = 24;
         /// Requested stencil-buffer precision in bits.
