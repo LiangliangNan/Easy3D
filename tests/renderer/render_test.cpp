@@ -77,14 +77,15 @@ void point_styles(RenderDevice& device) {
             require(std::abs(aa.depth[i]-single.depth[i])<1e-5f, "point/sphere MSAA changed picking depth");
             edges += aa.rgba[4*i] > 0 && aa.rgba[4*i] < 255;
         }
-        // A plain point square is ordinary rasterized geometry, so MSAA gives its edge
-        // partial coverage. An analytic silhouette shades once per pixel and derives
-        // the same coverage from its edge field, but its interior must stay identical
-        // to the single-sample render.
-        if (analytic) {
+        // An analytic silhouette shades once per pixel and derives its coverage from its
+        // own edge field, so MSAA must give it partially covered edge pixels. A plain
+        // point is a native point square instead: GL rounds its size to whole pixels and
+        // some drivers (e.g. NVIDIA) cover a pixel as a unit even when multisampling, so
+        // partial edge coverage is not part of its contract. What both styles owe is an
+        // interior identical to the single-sample render.
+        if (analytic)
             require(edges > 0, "analytic silhouette has no MSAA coverage");
-            analytic_msaa_interior(w, h, single, aa);
-        } else require(edges > 0, "plain point has no MSAA coverage");
+        analytic_msaa_interior(w, h, single, aa);
     };
     d.point_size = 12.5f;
     check_msaa(64,48,device.render(64, 48, {d}, frame_options(vec4(0))),false);

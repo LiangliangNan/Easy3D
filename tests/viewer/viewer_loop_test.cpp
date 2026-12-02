@@ -179,23 +179,10 @@ void exercise(bool validation) {
     require(viewer.run(true) == 0 && viewer.after == viewer.close_at && viewer.camera()->position() != displaced,
             "run(true) did not fit the scene and run until close");
     glfwSetWindowShouldClose(easy3d::test_window(viewer), GLFW_FALSE); viewer.close_at = 0;
-    viewer.hide(); viewer.resize(163, 123); viewer.set_position(30, 40);
-    require(viewer.run_frames(1) == 0, "bounded run failed after resize/hide");
-    int w = 0, h = 0, logical_w = 0, logical_h = 0;
-    viewer.framebuffer_size(w, h); viewer.viewer_size(logical_w, logical_h);
-    int actual_w = 0, actual_h = 0; glfwGetWindowSize(easy3d::test_window(viewer), &actual_w, &actual_h);
-    require(w == viewer.framebuffer_width() && h == viewer.framebuffer_height() && w > 0 && h > 0 &&
-            logical_w == actual_w && logical_h == actual_h, "window/framebuffer getters disagree");
-    const auto window = easy3d::test_window(viewer); const auto presented = viewer.after;
-    viewer.throw_frame = true;
-    bool failed = false;
-    try { viewer.draw_frame(); } catch (const std::runtime_error&) { failed = true; }
-    require(failed && viewer.after == presented, "direct rendering failure was swallowed or posted a frame");
-    require(viewer.run_frames(1) != 0 && easy3d::test_window(viewer) == window, "loop failure destroyed/replaced its window");
-    viewer.throw_frame = false;
-    require(viewer.run_frames(1) == 0 && viewer.after == presented + 1, "rendering failure left the host unusable");
-    require(viewer.initializations == 1, "bounded/repeated runs reinitialized the host");
 #ifdef EASY3D_TEST_OPENGL_VIEWER
+    // The live-frame overlay check below reads the window's back buffer, which is only
+    // defined while the window is on screen: a hidden drawable's back buffer is
+    // undefined (NVIDIA/X11 returns zeroes for it), so this check runs before hide().
     const int fw = viewer.framebuffer_width(), fh = viewer.framebuffer_height();
     std::vector<graphics::Vertex> vertices(4);
     const vec3 positions[] = {vec3(0, 0, 0), vec3(float(fw), 0, 0),
@@ -224,7 +211,24 @@ void exercise(bool validation) {
     require(!foreground_visible, "cleared foreground overlay remained on the live frame");
     viewer.inspect_presented = {};
     require(glGetError() == GL_NO_ERROR, "OpenGL frame execution error");
-#else
+#endif
+    viewer.hide(); viewer.resize(163, 123); viewer.set_position(30, 40);
+    require(viewer.run_frames(1) == 0, "bounded run failed after resize/hide");
+    int w = 0, h = 0, logical_w = 0, logical_h = 0;
+    viewer.framebuffer_size(w, h); viewer.viewer_size(logical_w, logical_h);
+    int actual_w = 0, actual_h = 0; glfwGetWindowSize(easy3d::test_window(viewer), &actual_w, &actual_h);
+    require(w == viewer.framebuffer_width() && h == viewer.framebuffer_height() && w > 0 && h > 0 &&
+            logical_w == actual_w && logical_h == actual_h, "window/framebuffer getters disagree");
+    const auto window = easy3d::test_window(viewer); const auto presented = viewer.after;
+    viewer.throw_frame = true;
+    bool failed = false;
+    try { viewer.draw_frame(); } catch (const std::runtime_error&) { failed = true; }
+    require(failed && viewer.after == presented, "direct rendering failure was swallowed or posted a frame");
+    require(viewer.run_frames(1) != 0 && easy3d::test_window(viewer) == window, "loop failure destroyed/replaced its window");
+    viewer.throw_frame = false;
+    require(viewer.run_frames(1) == 0 && viewer.after == presented + 1, "rendering failure left the host unusable");
+    require(viewer.initializations == 1, "bounded/repeated runs reinitialized the host");
+#ifndef EASY3D_TEST_OPENGL_VIEWER
     require(viewer.device().validation_errors() == 0, "Vulkan frame execution validation error");
 #endif
     viewer.exit(); require(viewer.should_close() && !viewer.draw_frame(), "exit did not close the host");
