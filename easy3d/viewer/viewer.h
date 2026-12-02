@@ -302,7 +302,7 @@ namespace easy3d {
          *   or 1 exactly when multisampling is off. The render device applies the same
          *   rule, treating a request of 1 as single-sample storage.
          */
-        int samples() const {
+        int samples() const override {
             return samples_ > 1 ? samples_ : 1;
         }
 
@@ -1039,12 +1039,6 @@ namespace easy3d {
         // whether a scene primitive was hit; callers additionally reject the far-plane
         // depth of background pixels.
         bool read_scene_depth(int x, int y, const Camera &snapshot, float &depth) const override;
-
-        // Sample count the backend window actually uses, for the base class's
-        // capture/quality decisions; equals the clamped samples() value.
-        unsigned window_samples() const override {
-            return unsigned(samples());
-        }
 
     protected:
         GLFWwindow *window_; // the GLFW window: created by this Viewer, or adopted from a host window

@@ -232,9 +232,7 @@ namespace easy3d {
 
         /// Returns the effective window multisample count; 1 means multisampling is disabled.
         /// \return Effective sample count.
-        unsigned samples() const {
-            return window_samples();
-        }
+        virtual int samples() const = 0;
 
         /// Request a repaint; this does not guarantee that a frame is drawn immediately.
         virtual void update() const = 0;
@@ -605,7 +603,6 @@ namespace easy3d {
         virtual void cancel_interaction() {}
         //@}
 
-        virtual unsigned window_samples() const = 0;
         virtual bool read_scene_depth(int x, int y, const Camera &snapshot, float &depth) const = 0;
         bool window_pixel(int x, int y, int &px, int &py) const;
     };
