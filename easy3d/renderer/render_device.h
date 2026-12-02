@@ -354,16 +354,19 @@ namespace easy3d {
             // Ignored for other topologies and overlays.
             bool depth_bias = false; ///< Offset filled triangles to expose coplanar lines.
             /// Set the window-space depth interval mapped to [0, 1].
+            /// \param range (near, far) window-space depth endpoints, normally in [0, 1].
             /// Invalid values are retained for backend validation at render time.
             /// \details Endpoints use 15-bit normalized precision to preserve the 2.8 layout.
             void set_depth_range(const vec2 &range);
             /// Return the window-space depth interval mapped to [0, 1].
+            /// \return (near, far) window-space depth endpoints; a component is NaN when its
+            ///         stored endpoint is invalid.
             vec2 depth_range() const;
 
             // Packed into the 2.8 tail padding; 0x8000 marks an invalid endpoint.
             // Public storage preserves aggregate initialization and standard-layout compatibility.
-            std::uint16_t depth_range_min = 0;
-            std::uint16_t depth_range_max = 0x7fff;
+            std::uint16_t depth_range_min = 0; ///< Encoded near endpoint; 0x8000 marks an invalid value.
+            std::uint16_t depth_range_max = 0x7fff; ///< Encoded far endpoint; 0x8000 marks an invalid value.
         };
 
         // Validates and normalizes finite plane equations with nonzero normals.

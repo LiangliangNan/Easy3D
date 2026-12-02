@@ -58,12 +58,12 @@
 
 namespace easy3d {
 
-    // \cond
-
     namespace file_system {
 
-        const char UNIX_PATH_SEPARATOR = '/';
-        const char WINDOWS_PATH_SEPARATOR = '\\';
+        // Platform separators are implementation details of this file; callers use
+        // native_path_separator().
+        static const char UNIX_PATH_SEPARATOR = '/';
+        static const char WINDOWS_PATH_SEPARATOR = '\\';
 
         static const char* const PATH_SEPARATORS = "/\\";
         static const unsigned int PATH_SEPARATORS_LEN = 2;
@@ -272,7 +272,8 @@ namespace easy3d {
         }
 
 
-        void get_directory_entries(const std::string& dir, std::vector<std::string>& contents) {
+        // Internal helper: lists the immediate entries of a directory without recursion.
+        static void get_directory_entries(const std::string& dir, std::vector<std::string>& contents) {
             if (!is_directory(dir)) {
                 LOG(WARNING) << "directory does not exist: " << dir;
                 return;
@@ -691,8 +692,6 @@ namespace easy3d {
         }
 
     }
-
-    // \endcond
 
 } // namespace easy3
 

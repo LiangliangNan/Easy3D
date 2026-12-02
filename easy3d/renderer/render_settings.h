@@ -91,10 +91,13 @@ namespace easy3d {
     };
 
     /// Validate all settings, including values belonging to disabled effects.
+    /// \param settings Settings to validate; values of disabled effects are checked as well.
     /// \throw std::invalid_argument if a value violates its documented range or representation.
     void validate_render_settings(const RenderSettings &settings);
 
     /// Validate settings and reject explicitly enabled effects or methods unsupported by a device.
+    /// \param settings Settings to validate.
+    /// \param capabilities Effects and transparency methods the target device supports.
     /// \throw std::invalid_argument if the settings are invalid or unsupported.
     void validate_render_settings(const RenderSettings &settings,
                                   const graphics::DeviceCapabilities &capabilities);

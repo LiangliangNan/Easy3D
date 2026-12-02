@@ -172,6 +172,12 @@ namespace easy3d {
 
         /**
          * \brief Query the visible scene point beneath a logical grid pixel.
+         * \param x Integer logical x coordinate from the left edge of the grid.
+         * \param y Integer logical y coordinate from the top edge of the grid.
+         * \param found Set to true when a visible scene surface was hit.
+         * \return The world-space point at the center of the mapped framebuffer
+         *         pixel, or vec3(0) if no scene surface was found or the position
+         *         lies outside the grid.
          * \details Depth is queried from the whole grid, then unprojected through
          *          the camera of the cell containing the requested position.
          */

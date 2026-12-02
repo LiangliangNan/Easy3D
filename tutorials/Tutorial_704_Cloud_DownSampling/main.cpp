@@ -61,8 +61,9 @@
  * <b>Easy3D API</b>
  *
  * - PointCloudSimplification::uniform_simplification(cloud, num): returns vertices to delete to
- *   reach the target count num. ::grid_simplification(cloud, cell_size): one survivor per grid cell.
- *   ::average_space(cloud): estimates the mean point spacing used to size the grid.
+ *   reach the target count num. `PointCloudSimplification::grid_simplification(cloud, cell_size)`:
+ *   one survivor per grid cell. `PointCloudSimplification::average_space(cloud)`: estimates the
+ *   mean point spacing used to size the grid.
  * - PointCloud::delete_vertex(v) / collect_garbage(): remove points and compact the data structure.
  * - Renderer::update(): refresh portable geometry snapshots after the cloud changes.
  * - Viewer::bind_shortcut(...): registers the two callbacks on Ctrl+U and Ctrl+G.

@@ -464,5 +464,3 @@ namespace easy3d {
 
 } // namespace easy3d
 
-// \endcond
-

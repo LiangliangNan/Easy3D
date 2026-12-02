@@ -147,8 +147,8 @@ namespace easy3d {
         Quat(const Vec3& from, const Vec3& to);
 
         /**
-         * \brief Constructor from the four values of a Quaternion. First three values are axis*std::sin(angle/2) and
-         * the last one is std::cos(angle/2).
+         * \brief Constructor from the four values of a Quaternion. First three values are
+         * `axis*sin(angle/2)` and the last one is `cos(angle/2)`.
          * \attention The identity Quaternion is Quat(0,0,0,1) and not Quat(0,0,0,0) (which is not unitary). The
          * default Quat() creates such identity Quaternion.
          * \param q0 First vector component.

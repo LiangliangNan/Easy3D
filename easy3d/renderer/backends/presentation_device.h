@@ -17,6 +17,13 @@ namespace easy3d {
             class PresentationDevice : public RenderDevice {
             public:
                 /// Queue a frame on the configured surface without CPU readback.
+                /// \param width Framebuffer width in pixels; zero fails.
+                /// \param height Framebuffer height in pixels; zero fails.
+                /// \param commands Draw commands for this frame, in submission order.
+                /// \param options Frame options; defaults render an opaque background.
+                /// \return True when the frame was submitted and presented, false when the
+                ///         surface is temporarily unavailable (for example out of date or
+                ///         zero-sized) and the frame should be retried.
                 virtual bool present(std::uint32_t width,
                                      std::uint32_t height,
                                      const std::vector<DrawCommand> &commands,
