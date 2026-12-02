@@ -27,9 +27,8 @@
 #include <easy3d/util/setting.h>
 
 
+// \cond
 namespace easy3d {
-
-    // \cond
 
     // the default parameters used for initialization of both ui and rendering
     namespace setting {
@@ -145,7 +144,6 @@ namespace easy3d {
 
 
 namespace easy3d {
-    //\cond
 
     namespace {
         // json prints a float through its exact double value, e.g. 0.8f becomes
@@ -464,7 +462,7 @@ namespace easy3d {
 
     } // namespace setting
 
-    // \endcond
-
 } // namespace easy3d
+
+// \endcond
 

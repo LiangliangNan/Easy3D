@@ -12427,3 +12427,53 @@ capturing each face of `bug.obj` before and after on Vulkan, and after on OpenGL
 
 - `potree.cpp`: `nodes_[index].children[octant] = read(...)` relied on operand evaluation order (unspecified before C++17; `read()` grows `nodes_`), which broke child linkage on GCC/MSVC but not libc++. The child index is now computed first.
 - `ManipulatedCameraFrame::action_zoom`: zooming in stops when the pivot is within max(z_near, 1e-3*scene_radius) of the eye plane, preventing the `invalid homogeneous coordinate` failure on pan/orbit; zoom-out is never blocked.
+
+## 2026-12-02 Tutorial 309 text glitch: one shared Vulkan staging buffer
+
+**Symptom.** `Tutorial_309_TextRendering` on Vulkan intermittently drew its text
+wrongly: glyph triangles smeared diagonally from the top-left corner and the
+spacing between characters and rows appeared to change. The tutorial rebuilds its
+text on every `>`/`<` (character spacing) and up/down (line spacing) key, and only
+some rebuilds were affected, so it looked like a layout or kerning bug.
+
+**Reproduction.** Standalone probes built against the Release Vulkan tree rebuilt
+the text many times per run: 2–6 of 12 rebuilds were corrupted, in both a text-only
+scene and the full tutorial scene, at 1, 2 and 4 samples, so MSAA was not involved.
+
+**Not the CPU layout.** A layout-only probe produced identical output on every
+iteration (15 overlay commands, 2128 vertices, identical hashes for both spacing
+settings). The corruption is in the uploaded vertex data, not in
+`text_layout.cpp`/`TextLayoutEngine`.
+
+**Root cause.** Every upload created its own host-visible staging buffer, wrote the
+data, copied it and destroyed the buffer. Instrumented readback of the staging
+buffer on the device side showed the source already contained zeros for stretches
+of 5–22 consecutive vertices, always starting at the same offsets (such as 60, 61,
+74, 120): the `vkCmdCopyBuffer` copied zeros it read from the source. Positions
+sometimes survived while `texcoord` and `color` were zeroed, which is exactly what
+produced the smeared triangles; the intro line's upload never failed. The memory
+was coherent (memory type 3, `flags = 0x6`, `coherent = 1`) and every submission is
+fence-waited, so this was not a lifetime, fence or flush-ordering bug — a fresh
+staging allocation per upload was the trigger. A shared staging buffer gave 0/20,
+writing vertex data straight into a host-visible vertex buffer gave 0/10, padding
+each per-upload staging buffer to 64 KB still glitched (4/12), and forcing
+`vkFlushMappedMemoryRanges` on coherent memory did not help (4/20).
+
+**Fix** (`renderer/backends/vulkan/render_device.cpp`). `GpuResources` now owns one
+persistent staging buffer (`staging_`, grown on demand by
+`staging_buffer(bytes)` to at least 64 KiB) that the point, geometry and texture
+upload paths reuse; it is released in `GpuResources::clear()`. Uploads remain
+synchronous and fence-waited, so the buffer is never rewritten while a copy is in
+flight. The per-upload `Buffer` construction and destruction is gone, and the
+`profile_staging_*` counters now report only the real (rare) allocations. No public
+API changed.
+
+**Validation.** After the fix the probes reported 0/20 (text only) and 0/10 (full
+scene) glitched rebuilds, against 2–6/12 before. `vulkan.text`, `vulkan.texture`,
+`vulkan.tutorial309`, `vulkan.render`, `vulkan.meshpicker`,
+`vulkan.pointfallback` and `vulkan.rendersettingseffects` pass (7/7), and
+`Tutorial_309_TextRendering` itself runs cleanly. Measured on an NVIDIA RTX 3090
+with driver 595.99.02; the behavior is driver-specific, so other drivers may not
+show the original corruption. `vulkan.textviewer` ("text controls changed depth")
+and `vulkan.imageviewer` ("resize did not recenter") fail identically at the same
+commit without this change and are unrelated.

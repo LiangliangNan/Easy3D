@@ -2232,6 +2232,7 @@ namespace easy3d {
                 std::map<const PointData *, std::unique_ptr<GpuPoints>> points_;
                 std::map<const Geometry *, std::unique_ptr<GpuGeometry>> geometry_;
                 std::map<const Image *, std::unique_ptr<GpuTexture>> textures_;
+                std::unique_ptr<Buffer> staging_;
                 uint64_t point_uploads_ = 0;
 
             public:
@@ -2249,6 +2250,27 @@ namespace easy3d {
                     geometry_.clear();
                     textures_.clear();
                     points_.clear();
+                    staging_.reset();
+                }
+                // Uploads are staged through one host-visible buffer that is grown on demand instead
+                // of a buffer created and destroyed for every single upload. A fresh staging buffer
+                // per upload intermittently reached the device without part of the host writes (text
+                // glyph vertices came out zeroed, smearing triangles across the viewport), while a
+                // reused buffer did not. Every submission is fence-waited, so uploads never overlap.
+                Buffer &staging_buffer(VkDeviceSize bytes) {
+                    if (!staging_ || staging_->size < bytes) {
+                        const VkDeviceSize size = std::max<VkDeviceSize>(bytes, VkDeviceSize(64) << 10);
+                        const auto start = c_.profile_enabled ? std::chrono::steady_clock::now()
+                                                             : std::chrono::steady_clock::time_point{};
+                        staging_.reset(new Buffer(c_));
+                        staging_->init(size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true);
+                        if (c_.profile_enabled) {
+                            ++c_.profile_staging_allocations;
+                            c_.profile_staging_bytes += size;
+                            c_.profile_staging_create_time += std::chrono::steady_clock::now() - start;
+                        }
+                    }
+                    return *staging_;
                 }
                 void prune() {
                     for (auto it = geometry_.begin(); it != geometry_.end();) {
@@ -2296,15 +2318,7 @@ namespace easy3d {
                             packed[i].source = data->source_ids()[i];
                         }
                         const VkDeviceSize bytes = packed.size() * sizeof(GpuPoint);
-                        Buffer staging(c_);
-                        const auto staging_create_start = c_.profile_enabled ? std::chrono::steady_clock::now()
-                                                                             : std::chrono::steady_clock::time_point{};
-                        staging.init(bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true);
-                        if (c_.profile_enabled) {
-                            ++c_.profile_staging_allocations;
-                            c_.profile_staging_bytes += bytes;
-                            c_.profile_staging_create_time += std::chrono::steady_clock::now() - staging_create_start;
-                        }
+                        Buffer &staging = staging_buffer(bytes);
                         const auto staging_write_start = c_.profile_enabled ? std::chrono::steady_clock::now()
                                                                             : std::chrono::steady_clock::time_point{};
                         staging.transfer(packed.data(), size_t(bytes), true);
@@ -2392,15 +2406,7 @@ namespace easy3d {
                             input = attributes.data();
                             bytes = attributes.size() * sizeof(GpuPointAttributes);
                         }
-                        Buffer staging(c_);
-                        const auto staging_create_start = c_.profile_enabled ? std::chrono::steady_clock::now()
-                                                                             : std::chrono::steady_clock::time_point{};
-                        staging.init(bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true);
-                        if (c_.profile_enabled) {
-                            ++c_.profile_staging_allocations;
-                            c_.profile_staging_bytes += bytes;
-                            c_.profile_staging_create_time += std::chrono::steady_clock::now() - staging_create_start;
-                        }
+                        Buffer &staging = staging_buffer(bytes);
                         const auto staging_write_start = c_.profile_enabled ? std::chrono::steady_clock::now()
                                                                             : std::chrono::steady_clock::time_point{};
                         staging.transfer(const_cast<void *>(input), bytes, true);
@@ -2448,15 +2454,7 @@ namespace easy3d {
                     gpu->image.init(data->width(), data->height(), VK_FORMAT_R8G8B8A8_UNORM,
                                     VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
                                     VK_IMAGE_ASPECT_COLOR_BIT);
-                    Buffer staging(c_);
-                    const auto staging_create_start = c_.profile_enabled ? std::chrono::steady_clock::now()
-                                                                         : std::chrono::steady_clock::time_point{};
-                    staging.init(data->rgba().size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true);
-                    if (c_.profile_enabled) {
-                        ++c_.profile_staging_allocations;
-                        c_.profile_staging_bytes += data->rgba().size();
-                        c_.profile_staging_create_time += std::chrono::steady_clock::now() - staging_create_start;
-                    }
+                    Buffer &staging = staging_buffer(data->rgba().size());
                     const auto staging_write_start = c_.profile_enabled ? std::chrono::steady_clock::now()
                                                                         : std::chrono::steady_clock::time_point{};
                     const auto &rgba = data->rgba();
