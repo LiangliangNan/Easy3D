@@ -1070,7 +1070,7 @@ namespace easy3d {
 
         /**-------------------------------------------------------------------
          * It took me quite a while to figure out this.
-         * The OpengGL projection and modelview matrices can be computed as follows.
+         * The OpenGL projection and modelview matrices can be computed as follows.
          * Particle Filtering with Rendered Models: A Two Pass Approach to Multi-object 3D Tracking with the GPU)
          *      http://cvrr.ucsd.edu/publications/2008/MurphyChutorian_Trivedi_CVGPU08.pdf
          * More detailed explanation can be found here:

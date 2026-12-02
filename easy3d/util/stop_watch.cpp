@@ -33,7 +33,7 @@
 #include <easy3d/core/types.h>
 
 // The windows.h has to come after <easy3d/core/types.h>. Otherwise the compiler
-// will be confused by the min/max micros and the std::min, std::max.
+// will be confused by the min/max macros and the std::min, std::max.
 #ifdef _WIN32
 #include <Windows.h>	
 #endif // _WIN32

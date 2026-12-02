@@ -128,7 +128,7 @@ namespace easy3d {
 
         // Since A and B are non-degenerate the intersection must be a polygon
         // (triangle). Either
-        //   - the vertex of A (B) opposite the shared edge of lies on B (A), or
+        //   - the vertex of A (B) opposite the shared edge lies on B (A), or
         //   - an edge of A intersects and edge of B without sharing a vertex
         //
         // Determine if the vertex opposite edge (a0,a1) in triangle A lies in
@@ -626,7 +626,7 @@ namespace easy3d {
                         (v0[1] + v1[1] + v2[1]) / 3.0,
                         (v0[2] + v1[2] + v2[2]) / 3.0);
                 if (involved_faces.size() == 1) {
-                    // If only there is only one involved face, all sub-triangles must
+                    // If there is only one involved face, all sub-triangles must
                     // belong to it and have the correct orientation.
                     const auto &ori_f = involved_faces[0];
                     std::vector<int> corners(3);

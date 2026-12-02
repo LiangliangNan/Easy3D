@@ -130,9 +130,9 @@ namespace easy3d {
     private:
         static std::mutex mutex_;
         // maps of std::string can be super slow when calling find with a string literal or const char*
-        // as find forces construction/copy/destruction of a std::sting copy of the const char*.
+        // as find forces construction/copy/destruction of a std::string copy of the const char*.
         static std::unordered_map<std::string, std::shared_ptr<Texture>> textures_;
-        static std::unordered_map<std::string, bool> attempt_load_texture_; // avoid multiple attempt
+        static std::unordered_map<std::string, bool> attempt_load_texture_; // avoid multiple attempts
     };
 
 

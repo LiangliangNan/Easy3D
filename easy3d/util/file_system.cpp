@@ -286,7 +286,7 @@ namespace easy3d {
             intptr_t handle = _findfirst(path.c_str(), &data);
             if (handle != -1) {
                 do {
-                    // "." and ".." seems always there on Windows
+                    // "." and ".." always seem to be there on Windows
                     if (std::strcmp(data.name, ".") != 0 && std::strcmp(data.name, "..") != 0)
                         contents.push_back(data.name);
                 } while (_findnext(handle, &data) != -1);
@@ -602,7 +602,7 @@ namespace easy3d {
                     if (is_directory(path)) {
                         std::vector<std::string> entries;
                         // no need recursion because 'result' is continuously growing and
-                        // the new entries are continuously be checked.
+                        // the new entries are continuously checked.
                         get_directory_entries(path, entries);
                         for (const auto& e : entries)
                             result.push_back(result[i] + "/" + e);

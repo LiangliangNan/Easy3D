@@ -37,7 +37,6 @@ namespace easy3d {
      * \brief The drawable for rendering a set of triangles, e.g., the surface of a triangular mesh.
      * \class TrianglesDrawable easy3d/renderer/drawable_triangles.h
      * \sa Drawable, LinesDrawable, PointsDrawable
-     * \sa LinesDrawable, PointsDrawable
      *
      * \note TrianglesDrawable supports triangles only. Visualizing general polygons typically requires tessellating
      *		the faces into a set of triangles (using Tessellator or any other methods). Vertex coordinates and
@@ -60,8 +59,8 @@ namespace easy3d {
 		Type type() const override { return DT_TRIANGLES; }
 
     	/**
-		 * \brief Returns the type of the drawable.
-		 * \return The type of the drawable.
+		 * \brief Returns whether smooth shading is enabled.
+		 * \return True if smooth shading is enabled.
 		 */
 		bool smooth_shading() const { return smooth_shading_; }
     	/**
@@ -74,14 +73,14 @@ namespace easy3d {
 		 * \brief Query the opacity of the drawable, in the range [0.0, 1.0], with 0.0 being fully transparent and
 		 *		1.0 being fully opaque.
 		 * \return The opacity of the drawable.
-		 * \note Opacity is effective only when transparency (e.g., depth peeling, average color blending) rendering
+		 * \note Opacity is effective only when transparency rendering (e.g., depth peeling, average color blending)
 		 *		is enabled.
 		 */
 		float opacity() const { return opacity_; }
 		/**
 		 * \brief Set the opacity of the drawable.
 		 * \param opacity The new opacity value, in the range [0.0, 1.0].
-		 * \note Opacity is effective only when transparency (e.g., depth peeling, average color blending) rendering
+		 * \note Opacity is effective only when transparency rendering (e.g., depth peeling, average color blending)
 		 *		is enabled.
 		 */
 		void set_opacity(float opacity);

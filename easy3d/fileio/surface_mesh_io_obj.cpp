@@ -451,7 +451,7 @@ namespace easy3d {
             memset(&s, 0, 200);
 
 
-            // parse line by line (currently only supports vertex positions & faces
+            // parse line by line (currently only supports vertex positions & faces)
             while (in && !feof(in) && fgets(s, 200, in))
             {
                 // comment
@@ -640,7 +640,7 @@ namespace easy3d {
             tok.setVerbose();
 #endif
 
-            // parse line by line (currently only supports vertex positions & faces
+            // parse line by line (currently only supports vertex positions & faces)
             while (!tok.atEOF())
             {
                 if (!tok.readToken()) {

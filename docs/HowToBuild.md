@@ -1,15 +1,15 @@
 This is a step by step "How To" for those who have no experience with C/C++ programming to build the software.
 
-NOTE: There are usually many options to set up a development environment on each operating system. What proposed here is not the only option, but I try to minimize your effort. Besides, you may skip some steps if they have been properly set up already.
+NOTE: There are usually many options to set up a development environment on each operating system. What is proposed here is not the only option, but I try to minimize your effort. Besides, you may skip some steps if they have been properly set up already.
 
  
 **Step #1. Install a C/C++ compiler and necessary tools.** Some compilers can be installed separately, but some compilers do come along with an IDE (Integrated Development Environment). We install the commonly used IDE if available on your operating system.
 
- - For Windows user, install [Microsoft Visual Studio](https://visualstudio.microsoft.com/) (NOT Visual Studio Code).
+ - For Windows users, install [Microsoft Visual Studio](https://visualstudio.microsoft.com/) (NOT Visual Studio Code).
  
- - For Mac users, install XCode from the Apple's App Store.
+ - For Mac users, install Xcode from Apple's App Store.
 
- - For Linux users, install C/C++ compiler and related tools through a few commands
+ - For Linux users, install a C/C++ compiler and related tools through a few commands
      - If you are using Fedora, RedHat, CentOS, or Scientific Linux, etc., use the following yum command:
        - `sudo yum groupinstall 'Development Tools'`
        
@@ -26,7 +26,7 @@ NOTE: There are usually many options to set up a development environment on each
 
  - Option 2: Use CMake to generate project files for your IDE. Then load the project to your IDE and build. 
   
- - Option 3: Use CMake to generate Makefiles and then `make` (on Linux/macOS) or `nmake`(on Windows with Microsoft Visual Studio).
+ - Option 3: Use CMake to generate Makefiles and then `make` (on Linux/macOS) or `nmake` (on Windows with Microsoft Visual Studio).
  
 For more details, see [How to Build a CMake-Based Project](https://preshing.com/20170511/how-to-build-a-cmake-based-project/).
 

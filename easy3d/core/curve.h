@@ -61,7 +61,7 @@ namespace easy3d {
          * \param[in] include_end If \c true, the endpoint \p C is included in the output (i.e., extend the curve to
          *      the end point).
          *
-         * \details The Bézier curve is computed using De Casteljau’s algorithm, which recursively  interpolates
+         * \details The Bézier curve is computed using De Casteljau’s algorithm, which recursively interpolates
          *      between the control points. The interpolation formula is:
          *
          *      \f[

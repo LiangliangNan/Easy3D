@@ -92,7 +92,7 @@ int main(int argc,char**) {
             if (!(viewer.device().supported_sample_counts()&samples)) continue;
             viewer.set_samples(samples); frame(viewer);
             const auto baseline=viewer.capture();
-            // Active guide changes color only; cancelling clears it without selecting.
+            // Active guide changes color only; canceling clears it without selecting.
             const auto c=project(viewer,vec3(-.5f,0,0));
             input.move(c-vec2(20)); input.press(Viewer::BUTTON_LEFT);
             input.move(c+vec2(20,-20)); input.move(c+vec2(20)); input.move(c+vec2(-20,20));

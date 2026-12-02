@@ -664,7 +664,7 @@ float KeyframeInterpolator::segment_fraction(float w, bool stop_start, bool stop
 
     // stop_end only: cruise at the start, decelerate into the end keyframe.
     // The value is already in [0,1] (cruise covers w/mean, decel covers the rest),
-    // so no normalisation by seg_len is needed.
+    // so no normalization by seg_len is needed.
     if (w <= 1.0f - kRamp)
         return w / mean;
     const float t = (1.0f - w) / kRamp;

@@ -2488,7 +2488,7 @@ namespace easy3d {
         } else
             VLOG(1) << "samples received: " << samples_ << " (requested: " << samples << ", max support: " << max_num << ")";
 
-        // the request viewer size might not be satisfied, thus we query the actual size
+        // the requested viewer size might not be satisfied, thus we query the actual size
         glfwGetWindowSize(glfw_window, &width_, &height_);
         VLOG(1) << "viewer size (width/height): " << width_ << "/" << height_;
 

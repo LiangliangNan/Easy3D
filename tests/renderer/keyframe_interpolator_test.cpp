@@ -309,7 +309,7 @@ int main() {
         // --- continuity along a many-keyframe path -------------------------
         // A path like a real recording (19 keyframes, ~730 units apart, turning 3-11 degrees
         // at each keyframe) must be sampled smoothly: no sample may be far from its
-        // neighbour, and the camera must not jump back towards the previous keyframe at a
+        // neighbor, and the camera must not jump back towards the previous keyframe at a
         // segment boundary. This is the "video jumps to an earlier view at every keyframe"
         // report, which a per-segment sampling parameter produces.
         kfi.delete_path();

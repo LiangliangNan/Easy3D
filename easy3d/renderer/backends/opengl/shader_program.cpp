@@ -31,7 +31,7 @@
  * Full documentation at
  * http://www.lighthouse3d.com/very-simple-libs
  *
- * This class allows to create programs, load shaders from files,
+ * This class allows creating programs, loading shaders from files,
  * associate vertex attribute names with locations, and work with
  * uniforms, including blocks. It also provides access to the
  * info logs, and many more useful functionalities.

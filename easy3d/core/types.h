@@ -139,7 +139,7 @@ namespace easy3d {
     /**
      * \brief Calculates the next larger power of 2. If the input is already a power of 2, it will return itself.
      * \param a The starting point for finding the next power of 2.
-     * \return value^2.
+     * \return The smallest power of 2 that is greater than or equal to \p a.
      * Example:
      *      next_pow2(50);  // returns 64
      *      next_pow2(64);  // returns 64

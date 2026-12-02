@@ -72,7 +72,7 @@ namespace easy3d {
      * meaningless with Camera::ORTHOGRAPHIC.
      *
      * The near and far planes of the Camera are fitted to the scene and determined from scene radius, scene center,
-     * and z_clipping_coefficient() by the z_near() and z_far() methods. Reasonable values on the scene extends hence have
+     * and z_clipping_coefficient() by the z_near() and z_far() methods. Reasonable values on the scene extents hence have
      * to be provided to the Camera to correctly display the scene. High level positioning methods also use this
      * information (show_entire_scene(), center_scene()...).
      *
@@ -207,7 +207,7 @@ namespace easy3d {
 
         /**
          * \brief Sets the Camera's position() and orientation() from an OpenGL ModelView matrix.
-         * \details This enables a Camera initialisation from another OpenGL application. After this method has been
+         * \details This enables a Camera initialization from another OpenGL application. After this method has been
          *      called, model_view_matrix() returns a matrix equivalent to \p mv (the frame is rebuilt from it, so the
          *      cached matrices are recomputed on the next query).
          *      Only the orientation() and position() of the Camera are modified: \p mv is expected to be a rigid
@@ -233,8 +233,8 @@ namespace easy3d {
          *      in the camera coordinate system. \note t is often mistakenly considered the position of the camera.
          *      The position of the camera expressed in world coordinates is C = -inverse(R) * t = -transpose(R) * t.
          * \param convert True to convert from vision convention to OpenGL convention (i.e., invert Y and Z axes).
-         *      This is because the camera coordinates of computer vision goes X right, Y down, Z forward, while the
-         *      camera coordinates of OpenGL goes X right, Y up, Z inward.
+         *      This is because the camera coordinates of computer vision go X right, Y down, Z forward, while the
+         *      camera coordinates of OpenGL go X right, Y up, Z inward.
          *  \sa set_from_calibration.
          */
         void set_from_calibration(float fx, float fy, float skew, float cx, float cy,
@@ -254,8 +254,8 @@ namespace easy3d {
          *      convention to the OpenGL convention (i.e., inverting Y and Z axes), i.e.,
          *          M(1, 1) = -1;   // invert the Y axis
          *          M(2, 2) = -1;   // invert the Z axis
-         *      This is because the camera coordinates in computer vision goes X right, Y down, Z forward, while the
-         *      camera coordinates in OpenGL goes X right, Y up, Z inward.
+         *      This is because the camera coordinates in computer vision go X right, Y down, Z forward, while the
+         *      camera coordinates in OpenGL go X right, Y up, Z inward.
          *  \sa set_from_calibration.
          */
         void set_from_calibration(const mat34 &proj);
@@ -263,21 +263,21 @@ namespace easy3d {
         // -----------------------------------------------------------------
 
         /**
-         * \brief Temporally change the projection matrix.
+         * \brief Temporarily change the projection matrix.
          * \param proj The projection matrix.
          * \attention This function directly changes the projection matrix. It actually doesn't change any of the camera
          *      parameters (i.e., position, orientation, fov, z_far, z_near, etc.). This is only useful if you want to
-         *      temporally use a different projection matrix for rendering (e.g., grabbing a snapshot from the
+         *      temporarily use a different projection matrix for rendering (e.g., grabbing a snapshot from the
          *      framebuffer).
          */
         void set_projection_matrix(const mat4 &proj);
 
         /**
-         * \brief Temporally change the modelview matrix.
+         * \brief Temporarily change the modelview matrix.
          * \param mv The modelview matrix.
          * \attention This function directly changes the modelview matrix. It actually doesn't change any of the camera
          *      parameters (i.e., position, orientation, fov, z_far, z_near, etc.). This is only useful if you want to
-         *      temporally use a different modelview matrix for rendering (e.g., grabbing a snapshot from the
+         *      temporarily use a different modelview matrix for rendering (e.g., grabbing a snapshot from the
          *      framebuffer).
          */
         void set_model_view_matrix(const mat4 &mv);
@@ -424,7 +424,7 @@ namespace easy3d {
          * \brief Returns the vertical field of view of the camera (in radians).
          * \details Value is set using set_field_of_view(). Default value is pi/4 radians. This value is meaningless if
          *      the Camera type() is Camera::ORTHOGRAPHIC.
-         *      The field of view corresponds the one used in \c gluPerspective (see manual). It sets the Y (vertical)
+         *      The field of view corresponds to the one used in \c gluPerspective (see manual). It sets the Y (vertical)
          *      aperture of the Camera. The X (horizontal) angle is inferred from the window aspect ratio (see
          *      aspect_ratio() and horizontal_field_of_view()).
          *      Use set_fov_to_fit_scene() to adapt the field_of_view() to a given scene.
@@ -537,7 +537,7 @@ namespace easy3d {
          */
         virtual void get_ortho_width_height(float &half_width, float &half_height) const;
         /**
-         * \brief Get the frustum planes coefficients.
+         * \brief Get the frustum plane coefficients.
          * \param coef The coefficients. The six 4-component vectors of \p coef respectively correspond to the left,
          *      right, near, far, top and bottom Camera frustum planes. The first three components are a unit normal
          *      pointing \e out of the frustum and the fourth is the plane offset, i.e. \c p is on the plane when
@@ -548,7 +548,7 @@ namespace easy3d {
         void get_frustum_planes_coefficients(float coef[6][4]) const;
 
         /**
-         * \brief Get the frustum planes coefficients (alternative version).
+         * \brief Get the frustum plane coefficients (alternative version).
          * \details This is the Gribb-Hartmann variant: the planes are extracted from the model view
          *      projection matrix (the classic combination of its rows) instead of being built from the
          *      Camera vectors. The numbers are the same as the ones returned by
@@ -763,7 +763,7 @@ namespace easy3d {
     public:
         /**
          * \brief Returns the screen projected coordinates of a 3D point defined in the frame coordinate system.
-         *      When \p frame in \c NULL (default), \p src is expressed in the world coordinate system.
+         *      When \p frame is \c NULL (default), \p src is expressed in the world coordinate system.
          * \param src The source coordinates in world space.
          * \param frame The frame to use for the conversion.
          * \return Continuous logical coordinates (top-left origin) and normalized depth in [0, 1].

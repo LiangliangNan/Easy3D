@@ -38,7 +38,7 @@ namespace easy3d {
     class TrianglesDrawable;
 
     /**
-     * \brief Implementation of picking elements (i.e, vertices, faces, edges) from a surface mesh.
+     * \brief Implementation of picking elements (i.e., vertices, faces, edges) from a surface mesh.
      * \class SurfaceMeshPicker easy3d/gui/picker_surface_mesh.h
      * \details Coordinates use the camera's logical screen extent; on HiDPI displays
      *      this differs from framebuffer pixels.
@@ -94,7 +94,7 @@ namespace easy3d {
          * \param x The cursor x-coordinate in logical window units (top-left origin, x right).
          * \param y The cursor y-coordinate in logical window units (top-left origin, y down).
          * \return The picked face, or an invalid face if no face is under the cursor.
-         * \note The coordinate is in logical window units (camera()->screen_width()/Height()), not framebuffer pixels.
+         * \note The coordinate is in logical window units (camera()->screen_width()/screen_height()), not framebuffer pixels.
          *       The method renders the visible face drawable with primitive IDs into an offscreen target, samples
          *       the pixel at (x, y), and maps the primitive ID back to the mesh face. Both OpenGL and Vulkan
          *       backends present the same coordinate contract.
@@ -152,7 +152,7 @@ namespace easy3d {
         /**
          * \brief Query the previously picked face.
          * \return The previously picked face.
-         * \attention This method must be called after calling to one of the above pick element methods. The result is
+         * \attention This method must be called after calling one of the above pick-element methods. The result is
          *            valid only if a face has been picked.
          */
         SurfaceMesh::Face picked_face() const;
@@ -180,7 +180,7 @@ namespace easy3d {
          * \note The face drawable is rasterized with primitive IDs, including the active clipping planes, and a
          *       face is selected when it wins a pixel inside the rectangle. Occluded and clipped-away faces are
          *       excluded, and a face crossing the rectangle boundary is selected. Coordinates are in logical
-         *       window units (camera()->screen_width()/Height()), not framebuffer pixels. Both OpenGL and Vulkan
+         *       window units (camera()->screen_width()/screen_height()), not framebuffer pixels. Both OpenGL and Vulkan
          *       backends present the same coordinate contract.
          */
         std::vector<SurfaceMesh::Face> pick_faces(SurfaceMesh *model, const Rect &rect);
@@ -191,7 +191,7 @@ namespace easy3d {
          * \param plg Polygon region in logical window coordinates (top-left origin).
          * \return Faces that own a pixel inside the polygon. This does not modify mesh selection properties.
          * \note Same rasterized selection as the rectangle overload. The polygon may be concave or self-crossing;
-         *       it is given in logical window units (camera()->screen_width()/Height()), not framebuffer pixels.
+         *       it is given in logical window units (camera()->screen_width()/screen_height()), not framebuffer pixels.
          *       A polygon with fewer than three points or zero area returns no faces.
          */
         std::vector<SurfaceMesh::Face> pick_faces(SurfaceMesh *model, const Polygon2 &plg);
@@ -204,7 +204,7 @@ namespace easy3d {
          * \note Geometric through-selection: a face is selected when all its vertices project inside the
          *       rectangle, are in front of the camera, and are not clipped, so occluded faces are included and
          *       faces crossing the boundary are excluded. The coordinates are in logical window units
-         *       (camera()->screen_width()/Height()), not framebuffer pixels.
+         *       (camera()->screen_width()/screen_height()), not framebuffer pixels.
          */
         std::vector<SurfaceMesh::Face> pick_faces_CPU(SurfaceMesh *model, const Rect &rect);
 
@@ -214,7 +214,7 @@ namespace easy3d {
          * \param plg Polygon region in logical window coordinates (top-left origin).
          * \return Faces whose vertices satisfy the region tests. This does not modify mesh selection properties.
          * \note Same geometric through-selection as the rectangle overload. The polygon may be concave; it is
-         *       given in logical window units (camera()->screen_width()/Height()), not framebuffer pixels.
+         *       given in logical window units (camera()->screen_width()/screen_height()), not framebuffer pixels.
          *       A polygon with fewer than three points or zero area returns no faces.
          */
         std::vector<SurfaceMesh::Face> pick_faces_CPU(SurfaceMesh *model, const Polygon2 &plg);

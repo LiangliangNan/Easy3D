@@ -484,7 +484,7 @@ namespace mapple {
         path_up.normalize();
 
         // In-plane heading that stays continuous: the central difference of the
-        // neighbours, with repeated waypoints skipped and an arbitrary in-plane
+        // neighbors, with repeated waypoints skipped and an arbitrary in-plane
         // heading as the last resort.
         auto heading = [&](size_t i, const vec3 &up) -> vec3 {
             const vec3 &a = feet[i > 0 ? i - 1 : i];

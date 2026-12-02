@@ -20,13 +20,13 @@
 namespace easy3d {
 
 
-    SurfaceMeshTetrehedralization::SurfaceMeshTetrehedralization()
+    SurfaceMeshTetrahedralization::SurfaceMeshTetrahedralization()
             : allow_steiner_points_on_boundary_(true), tag_regions_(false), max_tet_shape_(2.0),
               min_dihedral_angle_(0.0), max_tet_volume_(-1.0), command_line_("") {
     }
 
 
-    std::shared_ptr<PolyMesh> SurfaceMeshTetrehedralization::apply(SurfaceMesh *mesh) {
+    std::shared_ptr<PolyMesh> SurfaceMeshTetrahedralization::apply(SurfaceMesh *mesh) {
         if (!mesh) {
             LOG(WARNING) << "input mesh is nullptr";
             return nullptr;
@@ -111,13 +111,13 @@ namespace easy3d {
                       << "#cell: " << result->n_cells() << "). "
                       << w.time_string();
         } else
-            LOG(WARNING) << "tetrehedralization failed. " << w.time_string();
+            LOG(WARNING) << "tetrahedralization failed. " << w.time_string();
 
         return result;
     }
 
 
-    std::unique_ptr<tetgenio> SurfaceMeshTetrehedralization::to_tetgen_surface(SurfaceMesh *mesh) const {
+    std::unique_ptr<tetgenio> SurfaceMeshTetrahedralization::to_tetgen_surface(SurfaceMesh *mesh) const {
         std::unique_ptr<tetgenio> tetgen_surface(new tetgenio);
         tetgen_surface->initialize();
 
@@ -155,7 +155,7 @@ namespace easy3d {
     }
 
 
-    std::shared_ptr<PolyMesh> SurfaceMeshTetrehedralization::to_easy3d_poly_mesh(tetgenio *volume) const {
+    std::shared_ptr<PolyMesh> SurfaceMeshTetrahedralization::to_easy3d_poly_mesh(tetgenio *volume) const {
         if (volume->numberofpoints <= 0 || volume->numberoftetrahedra <= 0)
             return nullptr;
 

@@ -82,7 +82,7 @@ namespace easy3d {
         }
 
 
-        /// Reads Geojson format files using the single header file JSON library: https://github.com/nlohmann/json
+        /// Reads GeoJSON files using the single-header JSON library: https://github.com/nlohmann/json
         /// 2D polygons are stored as faces of a 3D surface mesh (all Z-coordinates are set to 0).
         bool load_geojson(const std::string &file_name, SurfaceMesh *mesh) {
             if (!mesh) {

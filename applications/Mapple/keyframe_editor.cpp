@@ -317,7 +317,7 @@ int KeyframeEditor::insert_after_selected() {
     const int after = selected() >= 0 ? selected() : count - 1;
 
     // Halfway to the next keyframe, so the section keeps its timing and shape
-    // between the two neighbours; past the last keyframe the last segment is
+    // between the two neighbors; past the last keyframe the last segment is
     // extended, so the new glyph does not land on top of an existing one.
     Frame frame;
     float time = 0.0f;

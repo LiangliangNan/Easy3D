@@ -41,10 +41,10 @@ namespace easy3d {
      * \brief Cubic spline interpolation.
      * \details SplineInterpolation generates a piecewise polynomial function of degree 3 and is twice continuously
      *      differentiable everywhere. Boundary conditions default to zero-curvature at the end points. It extrapolates
-     *      linearly, if default boundary conditions are used, or otherwise extrapolation is a quadratic function.
+     *      linearly if the default boundary conditions are used; otherwise extrapolation is a quadratic function.
      *      The math behind this implementation is described here: https://kluge.in-chemnitz.de/opensource/spline/
      *
-     *      Spline interpolation have many applications, e.g., curve interpolation (for any dimensions).
+     *      Spline interpolation has many applications, e.g., curve interpolation (for any dimensions).
      *
      * The following code shows how to use SplineInterpolation for 3D curve interpolation.
      *      \code
@@ -93,7 +93,7 @@ namespace easy3d {
 
     public:
         /// Constructor.
-        /// Sets default boundary condition to be zero curvature at both ends
+        /// Sets the default boundary condition to zero curvature at both ends
         SplineInterpolation() : left_(second_deriv), right_(second_deriv),
                         left_value_(0), right_value_(0),
                         linear_extrapolation_(false) {

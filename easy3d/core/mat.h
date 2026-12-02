@@ -39,7 +39,7 @@ namespace easy3d {
 
 
     /**
-     * \attention: Matrices are stored internally as column - major unless MATRIX_ROW_MAJOR is defined.
+     * \attention Matrices are stored internally as column-major unless MATRIX_ROW_MAJOR is defined.
      **/
     //#define MATRIX_ROW_MAJOR
 
@@ -84,7 +84,7 @@ namespace easy3d {
          * \tparam rN The number of rows in the source matrix.
          * \tparam rM The number of columns in the source matrix.
          * \param rhs The source matrix to copy from.
-         * \attention This function does not support smaller incoming matrices (i.e, rN < N, rM < M ).
+         * \attention This function does not support smaller incoming matrices (i.e., rN < N, rM < M).
          * \todo Can this ever actually get called? A templated constructor for a templated class seems dodgy!
          */
         template <size_t rN, size_t rM>
@@ -176,7 +176,7 @@ namespace easy3d {
 
         /**
          * \brief Sets the specified row from a vector.
-         * \details This function copies the first M components	from v, so vN must be >= M.
+         * \details This function copies the first M components from v, so vN must be >= M.
          * \tparam vN The dimension of the vector.
          * \param row The row index.
          * \param v The vector to set the row from.
@@ -186,7 +186,7 @@ namespace easy3d {
 
         /**
          * \brief Sets the specified column from a vector.
-         * \details This function copies the first N components	from v, so vN must be >= N.
+         * \details This function copies the first N components from v, so vN must be >= N.
          * \tparam vN The dimension of the vector.
          * \param col The column index.
          * \param v The vector to set the column from.
@@ -582,7 +582,7 @@ namespace easy3d {
      *	\code
      *	    //	inputs:
      *	    Mat<N, N, T> a; // input matrix
-     *	    //	outpus:
+     *	    //	outputs:
      *	    Mat<N, N, T> alu; // result of LU decomposition
      *	    Vec<N, size_t> rowp; // result row permutation data for alu
      *	    T d; // output determinant
@@ -1723,7 +1723,7 @@ namespace easy3d {
         Mat2() = default;
 
         /**
-         * \brief Constructor that initializes diagonal elements to a scalar value and others zeros.
+         * \brief Constructor that initializes the diagonal elements to a scalar value and the others to zero.
          * \param s The scalar value to initialize the diagonal elements.
          */
         explicit Mat2(T s);
@@ -1772,7 +1772,7 @@ namespace easy3d {
             );
 
         /**
-         * \brief Static constructor return a 2D rotation matrix.
+         * \brief Static constructor returning a 2D rotation matrix.
          * \param angle Angle of rotation in radians.
          * \note Positive values of angle rotate counter-clockwise as per the right-hand rule.
          * \return 2D rotation matrix.
@@ -1780,14 +1780,14 @@ namespace easy3d {
         static Mat2<T> rotation(T angle);
 
         /**
-         * \brief Static constructor return a 2D uniform scale matrix.
+         * \brief Static constructor returning a 2D uniform scale matrix.
          * \param s x, y scale (uniform).
          * \return Uniform 2D scale matrix.
          */
         static Mat2<T> scale(T s);
 
         /**
-         * \brief Static constructor return a 2D non-uniform scale matrix.
+         * \brief Static constructor returning a 2D non-uniform scale matrix.
          * \param x x scale.
          * \param y y scale.
          * \return Non-uniform 2D scale matrix.
@@ -1910,7 +1910,7 @@ namespace easy3d {
         Mat3() = default;
 
         /**
-         * \brief Constructor that initializes diagonal elements to a scalar value and others zeros.
+         * \brief Constructor that initializes the diagonal elements to a scalar value and the others to zero.
          * \param s The scalar value to initialize the diagonal elements.
          */
         explicit Mat3(T s);
@@ -2276,7 +2276,7 @@ namespace easy3d {
         Mat4() = default;
 
         /**
-         * \brief Constructor that initializes diagonal elements to a scalar value and others zeros.
+         * \brief Constructor that initializes the diagonal elements to a scalar value and the others to zero.
          * \param s The scalar value to initialize the diagonal elements.
          */
         explicit Mat4(T s);
@@ -2424,13 +2424,13 @@ namespace easy3d {
         static Mat4<T> rotation(T x, T y, T z, int order = 312);
 
         /**
-         * \brief Static constructor return a 3D translation matrix (as a 4D affine transformation).
+         * \brief Static constructor returning a 3D translation matrix (as a 4D affine transformation).
          * \param t Translation vector.
          * \return Translation matrix.
          */
         static Mat4<T> translation(const Vec<3, T> &t);
         /**
-         * \brief Static constructor return a 3D translation matrix (as a 4D affine transformation).
+         * \brief Static constructor returning a 3D translation matrix (as a 4D affine transformation).
          * \param x The x component of the translation vector.
          * \param y The y component of the translation vector.
          * \param z The z component of the translation vector.

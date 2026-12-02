@@ -57,7 +57,7 @@ namespace easy3d {
 
         // resource directory (containing color maps, shaders, textures, fonts, etc.)
         std::string directory() {
-            // first check if the resource directory (with the Easy3D distribution) exist
+            // first check if the resource directory (with the Easy3D distribution) exists
             static std::string& dir = easy3d_resource_dir;
             if (is_valid_resource_dir(dir))
                 return dir;

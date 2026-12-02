@@ -64,7 +64,7 @@ namespace easy3d {
          * \param radius Scene radius in world units.
          */
         void fit_scene(const vec3 &center, float radius);
-        /// radius used by the plane guide and relative cross-section width.
+        /// Return the radius used by the plane guide and relative cross-section width.
         /// \return Scene radius in world units.
         float scene_radius() const { return scene_radius_; }
 

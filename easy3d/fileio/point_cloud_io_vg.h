@@ -55,13 +55,13 @@ namespace easy3d {
          *       xN  yN  zN
          *
          *       // the colors of the points
-         *       num_colors: N      // N is an integer denoting the number of colors (can be 0; if not, it must equal to num_points)
+         *       num_colors: N      // N is an integer denoting the number of colors (can be 0; if not, it must equal num_points)
          *       r1 g1 b1	        // 3 floating point numbers
          *       ...
          *       rN gN bN
          *
          *       // the normals of the points
-         *       num_normals: N     // N is an integer denoting the number of normals (can be 0; if not, it must equal to num_points)
+         *       num_normals: N     // N is an integer denoting the number of normals (can be 0; if not, it must equal num_points)
          *       nx1  ny1  nz1	    // 3 floating point numbers
          *       ...
          *       nxN  nyN  nzN
@@ -75,9 +75,9 @@ namespace easy3d {
          *       group_parameters: float[NUM_GROUP_PARAMETERS] // a sequence of NUM_GROUP_PARAMETERS floating point numbers (e.g., a, b, c, and d for a plane)
          *       group_label: label         // the label (a string) of the segment
          *       group_color: r g b         // 3 floating point numbers denoting the color of this segment
-         *       group_num_point: N         // N is the number of point indices in this group (can be 0)
+         *       group_num_points: N        // N is the number of point indices in this group (can be 0)
          *       id1 ... idN                // N integer numbers denoting the indices of the points in this segment
-         *       num_children: num          // a segment/primitive/object may contain subsegment (that has the same representation as this segment)
+         *       num_children: num          // a segment/primitive/object may contain subsegments (that have the same representation as this segment)
          *       ...
          *       group_type: type           // integer: 0 PLANE, 1 SPHERE, 2 CYLINDER, 3 CONE, 4 TORUS, 5 GENERAL
          *       num_group_parameters: NUM_GROUP_PARAMETERS    // integer number denoting the number of floating point values representing the segment (e.g., 4 for planes)
@@ -86,7 +86,7 @@ namespace easy3d {
          *       group_color: r g b         // 3 floating point numbers denoting the color of this segment
          *       group_num_points: N        // N is an integer denoting the number of points in this segment (can be 0)
          *       id1 ... idN                // N integer numbers denoting the indices of the points in this segment
-         *       num_children: num          // a segment/primitive/object may contain subsegment (that has the same representation as this segment)
+         *       num_children: num          // a segment/primitive/object may contain subsegments (that have the same representation as this segment)
          *       ...
          *       \endcode
          */
@@ -102,7 +102,7 @@ namespace easy3d {
              */
             static bool load_vg(const std::string& file_name, PointCloud* cloud);
             /**
-             * \brief Saves a point_cloud to an ASCII file.
+             * \brief Saves a point cloud to an ASCII file.
              * \param file_name The file name.
              * \param cloud Point cloud to write.
              * \return True on success; false on an I/O or format error.
@@ -117,7 +117,7 @@ namespace easy3d {
              */
             static bool load_bvg(const std::string& file_name, PointCloud* cloud);
             /**
-             * \brief Saves a point_cloud to a binary file.
+             * \brief Saves a point cloud to a binary file.
              * \param file_name The file name.
              * \param cloud Point cloud to write.
              * \return True on success; false on an I/O or format error.
@@ -148,7 +148,7 @@ namespace easy3d {
                     UNKNOWN = -1
                 };
 
-                //      - "v:primitive_type"  (one of PLANE, SPHERE, CYLINDER, CONE, TORUS, and UNKNOWN)
+                //      - "v:primitive_type"  (one of PLANE, SPHERE, CYLINDER, CONE, TORUS, GENERAL, and UNKNOWN)
                 //      - "v:primitive_index" (-1, 0, 1, 2...). -1 meaning a vertex does not belong to any primitive (thus its
                 //        primitive_type must be UNKNOWN).
                 int primitive_type_;

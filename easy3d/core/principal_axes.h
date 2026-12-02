@@ -80,14 +80,14 @@ namespace easy3d {
 
         /**
          * \brief The \p i_th axis.
-         * \details This function supports different types of vectors, e.g. vec3 and dvec. To call this function, use
+         * \details This function supports different types of vectors, e.g. vec3 and dvec3. To call this function, use
          *      \code
          *          normal = pca.axis<float>(2);
          *      \endcode
          * \tparam FT2 The type of the floating-point number for the result.
          * \param i The index of the axis.
          * \return The \p i_th axis.
-         * \note The eigenvectors are sorted in accordance with eigenvalues stored in the descending order.
+         * \note The eigenvectors are sorted according to the eigenvalues, which are stored in descending order.
          */
         template<typename FT2>
         Vec<DIM, FT2> axis(int i) const;

@@ -52,13 +52,13 @@ namespace easy3d {
 
         /**
           * \brief Detects duplicate faces and folding faces.
-          * \details Two triangle faces are said duplicate if they have the same geometry (vertices within a distance
-          *         threshold). Two triangle faces are said folding if they are coplanar, share one edge (i.e., have
+          * \details Two triangle faces are said to be duplicate if they have the same geometry (vertices within a distance
+          *         threshold). Two triangle faces are said to be folding if they are coplanar, share one edge (i.e., have
           *         the same edge geometry), and partially overlap.
           * \param mesh The input surface mesh.
           * \param duplicate_faces Returns the duplicate face pairs found.
           * \param folding_faces Returns the folding face pairs found.
-          * \param dist_threshold Two vertices are considered coincident if their distance is smaller than it.
+          * \param dist_threshold Two vertices are considered coincident if their distance is smaller than this threshold.
           * \pre mesh.is_triangle_mesh().
           */
         void detect(
@@ -70,11 +70,11 @@ namespace easy3d {
 
         /**
          * \brief Removes duplicate faces and folding faces.
-         * \details Two triangle faces are said duplicate if they have the same geometry (vertices within a distance
-         *         threshold). Two triangle faces are said folding if they are coplanar, share one edge (i.e., have
+         * \details Two triangle faces are said to be duplicate if they have the same geometry (vertices within a distance
+         *         threshold). Two triangle faces are said to be folding if they are coplanar, share one edge (i.e., have
          *         the same edge geometry), and partially overlap.
          * \param mesh The input surface mesh.
-         * \param dist_threshold Two vertices are considered coincident if their distance is smaller than it.
+         * \param dist_threshold Two vertices are considered coincident if their distance is smaller than this threshold.
          * \return The number of faces that have been deleted.
          * \pre mesh.is_triangle_mesh().
          */

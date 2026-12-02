@@ -392,7 +392,7 @@ namespace easy3d {
          *         pixel, or vec3(0) if no scene surface was found.
          * \details This is a fresh synchronous query; it is not affected by window
          * multisampling. HUD, overlays, clipping-plane guides, and callback drawing
-         * are excluded. Coordinates outside the logical window set found to false.
+         * are excluded. Coordinates outside the logical window will set found to false.
          */
         virtual vec3 point_under_pixel(int x, int y, bool &found) const;
 

@@ -98,7 +98,7 @@ namespace easy3d {
 		};
 
 		/**
-		 * \brief Is shader program supported?
+		 * \brief Is the shader program supported?
 		 * \return \c true if supported, \c false otherwise.
 		 */
         static bool is_supported();
@@ -166,8 +166,8 @@ namespace easy3d {
 		 * send data to the shader.
 		 * \param at The semantic of the attribute.
 		 * \param name The name of the vertex attribute.
-		 * \note To specify a location for an attribute you must do it prior to linking the program, or, if the
-		 *      program is already linked, to link it again afterward (call method link_program).
+		 * \note To specify a location for an attribute you must do it prior to linking the program, or link it
+		 *      again afterward if the program is already linked (call method link_program).
 		 */
 		void set_attrib_name(ShaderProgram::AttribType at, const std::string& name) const;
 		/**
@@ -212,7 +212,7 @@ namespace easy3d {
 		 * \return A pointer to the ShaderProgram object.
 		 * \note If your uniform is an array type, be careful to use the correct uniform names. For example, you have
 		 *		'uniform vec2/float values[8]' in your shader code, the uniform name is 'values[0]' (not 'values').
-		 *		So calling to this function looks like: program->set_uniform("values[0]", valueArray);
+		 *		So calling this function looks like: program->set_uniform("values[0]", valueArray);
 		 */
 		ShaderProgram* set_uniform(const std::string& name, const void *value);
 
@@ -422,7 +422,7 @@ namespace easy3d {
 		};
 
 		// Uniform blocks are a very convenient feature for two reasons :
-		//  (1) Allow uniform sharing between programs �C set once, use many times
+		//  (1) Allow uniform sharing between programs — set once, use many times
 		//	(2) Allow setting multiple values at once
 		struct UniformBlock { // stores information for a block and its uniforms
             std::string name;
@@ -434,7 +434,7 @@ namespace easy3d {
             unsigned int bindingIndex;
 			// uniforms information
 			// maps of std::string can be super slow when calling find with a string literal or const char* 
-			// as find forces construction/copy/destruction of a std::sting copy of the const char*.
+			// as find forces construction/copy/destruction of a std::string copy of the const char*.
             std::unordered_map<std::string, BlockUniform> uniformOffsets;
 		};
 
@@ -445,7 +445,7 @@ namespace easy3d {
 
 		// Stores info on all blocks found
 		// maps of std::string can be super slow when calling find with a string literal or const char* 
-		// as find forces construction/copy/destruction of a std::sting copy of the const char*.
+		// as find forces construction/copy/destruction of a std::string copy of the const char*.
         static std::unordered_map<std::string, UniformBlock> spBlocks;
         std::vector<std::string> block_names_;
 
@@ -460,7 +460,7 @@ namespace easy3d {
 
 		// stores info on the uniforms
 		// maps of std::string can be super slow when calling find with a string literal or const char* 
-		// as find forces construction/copy/destruction of a std::sting copy of the const char*.
+		// as find forces construction/copy/destruction of a std::string copy of the const char*.
         std::unordered_map<std::string, Uniform> pUniforms;
 
 		// AUX FUNCTIONS

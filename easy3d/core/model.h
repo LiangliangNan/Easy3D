@@ -93,7 +93,7 @@ namespace easy3d {
         /// \return Model positions.
         virtual const std::vector<vec3>& points() const = 0;
 
-        /// Test whether the model contains any points.
+        /// Test whether the model is empty (i.e., contains no points).
         /// \return True when points() is empty.
         bool empty() const { return points().empty(); };
 

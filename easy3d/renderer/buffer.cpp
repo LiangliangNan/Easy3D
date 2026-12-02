@@ -270,16 +270,16 @@ namespace easy3d {
 
                     /**
                      * For non-triangular surface meshes, all polygonal faces are internally triangulated to allow a unified
-                     * rendering APIs. Thus for performance reasons, the selection of polygonal faces is also internally
+                     * rendering API. Thus for performance reasons, the selection of polygonal faces is also internally
                      * implemented by selecting triangle primitives using shaders. This allows data uploaded to the GPU
-                     * for the rendering purpose be shared for selection. Yeah, performance gain!
+                     * for the rendering purpose to be shared for selection. Yeah, performance gain!
                      */
                     auto triangle_range = model->face_property<std::pair<int, int> >("f:triangle_range");
                     int count_triangles = 0;
 
                     /**
                      * Efficiency in switching between flat and smooth shading.
-                     * Easy3d always transfer vertex normals to GPU and the normals for flat shading are computed on the fly in
+                     * Easy3D always transfers vertex normals to GPU and the normals for flat shading are computed on the fly in
                      * the fragment shader:
                      *          normal = normalize(cross(dFdx(DataIn.position), dFdy(DataIn.position)));
                      *          if ((gl_FrontFacing == false) && (two_sides_lighting == false))
@@ -307,7 +307,7 @@ namespace easy3d {
                     std::vector<vec2> d_texcoords;
 
                     /**
-                     * Tessellator can actually eliminate duplicate vertices, but I want to updated only the texcoord
+                     * Tessellator can actually eliminate duplicate vertices, but I want to update only the texcoord
                      * buffer outside (using the "f:triangle_range"). This will be easier if each triangle has
                      * exact 3 txcoords, that is why the "tessellator.reset()"
                      */
@@ -414,16 +414,16 @@ namespace easy3d {
 
                     /**
                      * For non-triangular surface meshes, all polygonal faces are internally triangulated to allow a unified
-                     * rendering APIs. Thus for performance reasons, the selection of polygonal faces is also internally
+                     * rendering API. Thus for performance reasons, the selection of polygonal faces is also internally
                      * implemented by selecting triangle primitives using shaders. This allows data uploaded to the GPU
-                     * for the rendering purpose be shared for selection. Yeah, performance gain!
+                     * for the rendering purpose to be shared for selection. Yeah, performance gain!
                      */
                     auto triangle_range = model->face_property<std::pair<int, int> >("f:triangle_range");
                     int count_triangles = 0;
 
                     /**
                      * Efficiency in switching between flat and smooth shading.
-                     * Easy3d always transfer vertex normals to GPU and the normals for flat shading are computed on the fly in
+                     * Easy3D always transfers vertex normals to GPU and the normals for flat shading are computed on the fly in
                      * the fragment shader:
                      *          normal = normalize(cross(dFdx(DataIn.position), dFdy(DataIn.position)));
                      *          if ((gl_FrontFacing == false) && (two_sides_lighting == false))
@@ -982,16 +982,16 @@ namespace easy3d {
 
                     /**
                      * For non-triangular surface meshes, all polygonal faces are internally triangulated to allow a unified
-                     * rendering APIs. Thus for performance reasons, the selection of polygonal faces is also internally
+                     * rendering API. Thus for performance reasons, the selection of polygonal faces is also internally
                      * implemented by selecting triangle primitives using shaders. This allows data uploaded to the GPU
-                     * for the rendering purpose be shared for selection. Yeah, performance gain!
+                     * for the rendering purpose to be shared for selection. Yeah, performance gain!
                      */
                     auto triangle_range = model->face_property<std::pair<int, int> >("f:triangle_range");
                     int count_triangles = 0;
 
                     /**
                      * Efficiency in switching between flat and smooth shading.
-                     * Easy3d always transfer vertex normals to GPU and the normals for flat shading are computed on the fly in
+                     * Easy3D always transfers vertex normals to GPU and the normals for flat shading are computed on the fly in
                      * the fragment shader:
                      *          normal = normalize(cross(dFdx(DataIn.position), dFdy(DataIn.position)));
                      *          if ((gl_FrontFacing == false) && (two_sides_lighting == false))
@@ -1120,16 +1120,16 @@ namespace easy3d {
 
                     /**
                      * For non-triangular surface meshes, all polygonal faces are internally triangulated to allow a unified
-                     * rendering APIs. Thus for performance reasons, the selection of polygonal faces is also internally
+                     * rendering API. Thus for performance reasons, the selection of polygonal faces is also internally
                      * implemented by selecting triangle primitives using shaders. This allows data uploaded to the GPU
-                     * for the rendering purpose be shared for selection. Yeah, performance gain!
+                     * for the rendering purpose to be shared for selection. Yeah, performance gain!
                      */
                     auto triangle_range = model->face_property<std::pair<int, int> >("f:triangle_range");
                     int count_triangles = 0;
 
                     /**
                      * Efficiency in switching between flat and smooth shading.
-                     * Easy3d always transfer vertex normals to GPU and the normals for flat shading are computed on the fly in
+                     * Easy3D always transfers vertex normals to GPU and the normals for flat shading are computed on the fly in
                      * the fragment shader:
                      *          normal = normalize(cross(dFdx(DataIn.position), dFdy(DataIn.position)));
                      *          if ((gl_FrontFacing == false) && (two_sides_lighting == false))
@@ -1237,16 +1237,16 @@ namespace easy3d {
 
                     /**
                      * For non-triangular surface meshes, all polygonal faces are internally triangulated to allow a unified
-                     * rendering APIs. Thus for performance reasons, the selection of polygonal faces is also internally
+                     * rendering API. Thus for performance reasons, the selection of polygonal faces is also internally
                      * implemented by selecting triangle primitives using shaders. This allows data uploaded to the GPU
-                     * for the rendering purpose be shared for selection. Yeah, performance gain!
+                     * for the rendering purpose to be shared for selection. Yeah, performance gain!
                      */
                     auto triangle_range = model->face_property<std::pair<int, int> >("f:triangle_range");
                     int count_triangles = 0;
 
                     /**
                      * Efficiency in switching between flat and smooth shading.
-                     * Easy3d always transfer vertex normals to GPU and the normals for flat shading are computed on the fly in
+                     * Easy3D always transfers vertex normals to GPU and the normals for flat shading are computed on the fly in
                      * the fragment shader:
                      *          normal = normalize(cross(dFdx(DataIn.position), dFdy(DataIn.position)));
                      *          if ((gl_FrontFacing == false) && (two_sides_lighting == false))
@@ -1353,16 +1353,16 @@ namespace easy3d {
 
                     /**
                      * For non-triangular surface meshes, all polygonal faces are internally triangulated to allow a unified
-                     * rendering APIs. Thus for performance reasons, the selection of polygonal faces is also internally
+                     * rendering API. Thus for performance reasons, the selection of polygonal faces is also internally
                      * implemented by selecting triangle primitives using shaders. This allows data uploaded to the GPU
-                     * for the rendering purpose be shared for selection. Yeah, performance gain!
+                     * for the rendering purpose to be shared for selection. Yeah, performance gain!
                      */
                     auto triangle_range = model->face_property<std::pair<int, int> >("f:triangle_range");
                     int count_triangles = 0;
 
                     /**
                      * Efficiency in switching between flat and smooth shading.
-                     * Easy3d always transfer vertex normals to GPU and the normals for flat shading are computed on the fly in
+                     * Easy3D always transfers vertex normals to GPU and the normals for flat shading are computed on the fly in
                      * the fragment shader:
                      *          normal = normalize(cross(dFdx(DataIn.position), dFdy(DataIn.position)));
                      *          if ((gl_FrontFacing == false) && (two_sides_lighting == false))
@@ -1478,16 +1478,16 @@ namespace easy3d {
 
                     /**
                      * For non-triangular surface meshes, all polygonal faces are internally triangulated to allow a unified
-                     * rendering APIs. Thus for performance reasons, the selection of polygonal faces is also internally
+                     * rendering API. Thus for performance reasons, the selection of polygonal faces is also internally
                      * implemented by selecting triangle primitives using shaders. This allows data uploaded to the GPU
-                     * for the rendering purpose be shared for selection. Yeah, performance gain!
+                     * for the rendering purpose to be shared for selection. Yeah, performance gain!
                      */
                     auto triangle_range = model->face_property<std::pair<int, int> >("f:triangle_range");
                     int count_triangles = 0;
 
                     /**
                      * Efficiency in switching between flat and smooth shading.
-                     * Easy3d always transfer vertex normals to GPU and the normals for flat shading are computed on the fly in
+                     * Easy3D always transfers vertex normals to GPU and the normals for flat shading are computed on the fly in
                      * the fragment shader:
                      *          normal = normalize(cross(dFdx(DataIn.position), dFdy(DataIn.position)));
                      *          if ((gl_FrontFacing == false) && (two_sides_lighting == false))

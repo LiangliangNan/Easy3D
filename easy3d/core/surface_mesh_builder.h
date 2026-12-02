@@ -119,7 +119,7 @@ namespace easy3d {
          * \brief Finalize surface construction.
          * \details Must be called at the end of the surface construction and used in
          *          pair with begin_surface() at the beginning of surface mesh construction.
-         * \param log_issues True to log the issues detected and a report on the process of the issues to the log file.
+         * \param log_issues True to log the detected issues and a report on the process to the log file.
          * \sa begin_surface().
          */
         void end_surface(bool log_issues = true);
@@ -128,7 +128,7 @@ namespace easy3d {
 
         /**
          * \brief Get the actual vertices of the previously added face.
-         * \details The order of the vertices are the same as those provided to add_[face/triangle/quad]() for the
+         * \details The order of the vertices is the same as those provided to add_[face/triangle/quad]() for the
          *      construction of the face.
          * \attention The result is valid if the face was successfully added, and it will remain valid until the next
          *            call to add_[face/triangle/quad]() and end_surface().
@@ -140,7 +140,7 @@ namespace easy3d {
 
         // A face (without duplicating a vertex) cannot be added to a SurfaceMesh if
         //  - it has less than 3 vertices, or
-        //  - it has self duplicated vertices, or
+        //  - it has self-duplicated vertices, or
         //  - one of the vertex is out-of-range.
         bool vertices_valid(const std::vector<Vertex> &vertices);
 

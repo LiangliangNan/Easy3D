@@ -168,8 +168,8 @@ namespace easy3d {
         // TessVertex() takes 3 params: tess object, pointer to vertex coords,
         // and pointer to vertex data to be passed to vertex callback.
         // The second param is used only to perform tessellation, and the third
-        // param is the actual vertex data to draw. It is usually same as the second
-        // param, but It can be more than vertex coord, for example, color, normal
+        // param is the actual vertex data to draw. It is usually the same as the second
+        // param, but it can be more than vertex coords, for example, color, normal
         // and UV coords which are needed for actual drawing.
         TessVertex(get_tess(tess_obj_), new_v->data(), new_v);
     }
@@ -355,7 +355,7 @@ namespace easy3d {
     // Method: Tessellator::combineCallback
     // Purpose:
     //   Combine callback for the tessellator that gets called when new vertices
-    //   need to be created by combining existing method.
+    //   need to be created by combining existing vertices.
     // ****************************************************************************
     void Tessellator::combineCallback(const double coords[3], void *vertex_data[4], const float weight[4], void **dataOut,
                                       void *cbdata) {

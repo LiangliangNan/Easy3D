@@ -157,8 +157,8 @@ namespace easy3d {
          *      orthogonal vectors base1(), base2(), and normal().
          * \param p The 3D point to convert.
          * \return The corresponding 2D point.
-         * \note After 3D->2D and then 2D->3D conversion, the resulted 3D point remains unchanged ONLY IF the input
-         *      point lies on the plane. In case the original 3D point does not lie on the plane, the resulted 3D point
+         * \note After 3D->2D and then 2D->3D conversion, the resulting 3D point remains unchanged ONLY IF the input
+         *      point lies on the plane. In case the original 3D point does not lie on the plane, the resulting 3D point
          *      will have coordinates equal to the projection of the input point onto the plane.
          */
         Point2 to_2d(const Point3 &p) const;
@@ -168,7 +168,7 @@ namespace easy3d {
          *      base2(), and normal() into the 3D space.
          * \param p The 2D point to convert.
          * \return The corresponding 3D point.
-         * \note After 3D->2D and then 2D->3D conversion, the resulted 3D point remains unchanged ONLY IF the input
+         * \note After 3D->2D and then 2D->3D conversion, the resulting 3D point remains unchanged ONLY IF the input
          *      point lies on the plane. In case the original 3D point does not lie on the plane, the resulted 3D
          *      point will have coordinates equal to the projection of the input point onto the plane.
          */

@@ -90,7 +90,7 @@ namespace easy3d {
          *      framebuffer-pixel line width, see line_width()) to draw a DPI-independent overlay;
          *      logical coordinates with a DPI-scaled width would mix two pixel spaces.
          * \attention In the current implementation, each pair of consecutive vertices represent a line. Thus for
-         *      polylines or polygons, the shared vertices has to be duplicated in the vertex buffer. This is not
+         *      polylines or polygons, the shared vertices have to be duplicated in the vertex buffer. This is not
          *      optimal in terms of memory usage, but it is easier to implement and use.
          *      For a more memory efficient implementation, an element buffer should be used.
          */

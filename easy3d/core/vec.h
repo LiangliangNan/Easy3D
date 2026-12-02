@@ -37,7 +37,7 @@ namespace easy3d {
         Vec() { for (size_t i = 0; i < N; i++) { data_[i] = T(0); } }
 
         /// \brief Constructs a vector from a scalar number.
-        /// \param s The scalar value to initialize all elements of the vector.
+        /// \param s The scalar value used to initialize every element of the vector.
         explicit Vec(const T& s) { for (size_t i = 0; i < N; i++) { data_[i] = s; } }
 
         /// \brief Constructs a vector from another vector of the same dimension/size.
@@ -366,7 +366,7 @@ namespace easy3d {
         return v * s;
     }
 
-    /// linear interpolation between two vectors (x and y).
+    /// Linear interpolation between two vectors (v1 and v2).
     /// The return value is computed as (1 − w) * v1 + w * v2.
     /// \param v1 First endpoint.
     /// \param v2 Second endpoint.
@@ -399,11 +399,11 @@ namespace easy3d {
         Vec(T x_in, T y_in) : x(x_in), y(y_in) { }
 
         /// \brief Constructs a 2D vector from a 3D vector (drops the z-coordinate).
-        /// \param v The 3D vector to promote from.
+        /// \param v The 3D vector to construct from.
         explicit Vec(const Vec<3, T>& v) : x(v.x), y(v.y) { }
 
         /// \brief Constructs a 2D vector with all elements initialized to a scalar value.
-        /// \param s The scalar value to initialize all elements of the vector.
+        /// \param s The scalar value used to initialize every element of the vector.
         explicit Vec(const T& s) : x(s), y(s) { }
 
         /// \brief Constructs a 2D vector from another 2D vector of a different scalar type.
@@ -621,7 +621,7 @@ namespace easy3d {
         Vec(T x_in, T y_in, T z_in) : x(x_in), y(y_in), z(z_in) {}
 
         /// \brief Constructs a 3D vector with all elements initialized to a scalar value.
-        /// \param s The scalar value to initialize all elements of the vector.
+        /// \param s The scalar value used to initialize every element of the vector.
         explicit Vec(const T& s) : x(s), y(s), z(s) {  }
 
         /// \brief Constructs a 3D vector from another 3D vector of a different scalar type.
@@ -736,8 +736,8 @@ namespace easy3d {
         ///     vector as a data pointer to functions.
         /// \return A const pointer to the underlying data array.
         operator const T*() const { return _array; }
-        /// \brief Conversion operator returning the constant memory address of the data. Very convenient to pass this
-        ///     vector as a data pointer to functions.
+        /// \brief Conversion operator returning the memory address of the data. Very convenient to pass this vector as
+        ///     a data pointer to functions.
         /// \return A pointer to the underlying data array.
         operator T*() { return _array; }
 
@@ -857,7 +857,7 @@ namespace easy3d {
         Vec(T x_in, T y_in, T z_in, T w_in) : x(x_in), y(y_in), z(z_in), w(w_in) {}
 
         /// \brief Constructs a 4D vector with all elements initialized to a scalar value.
-        /// \param s The scalar value to initialize all elements of the vector.
+        /// \param s The scalar value used to initialize every element of the vector.
         explicit Vec(const T& s) : x(s), y(s), z(s), w(s) {  }
 
         /// \brief Constructs a 4D vector from another 4D vector of a different scalar type.

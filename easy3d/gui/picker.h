@@ -133,7 +133,7 @@ namespace easy3d {
          * \param y The cursor y-coordinate in logical window units (top-left origin, y down).
          * \return The picking line from the near plane through the cursor position into the scene.
          * \note The coordinate must lie within the camera screen extent and is in logical window units, not framebuffer pixels. On HiDPI displays
-         *       the logical extent is camera()->screen_width()/Height(), which is smaller than the
+         *       the logical extent is camera()->screen_width()/screen_height(), which is smaller than the
          *       framebuffer pixel dimensions by the DPI scaling factor.
          */
         Line3 picking_line(int x, int y) const {

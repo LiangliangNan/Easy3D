@@ -555,7 +555,7 @@ public:
     ///      plane), which keeps the heading continuous; the interpolator smooths the
     ///      path between the poses. The feet may lie at different heights (terrain
     ///      following) and the camera still never banks, because every pose stands on
-    ///      the same up. Coincident neighbours borrow the heading of the nearest
+    ///      the same up. Coincident neighbors borrow the heading of the nearest
     ///      distinct foot, and a near-vertical step falls back to an arbitrary
     ///      in-plane heading.
     /// \param feet Ground-contact positions in path order; at least two are needed.

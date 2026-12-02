@@ -62,10 +62,10 @@ before calling `easy3d.create_graphics_device()`.
 See the [3.0 preview notes](https://github.com/LiangliangNan/Easy3D/blob/main/changes/20261129_release_3.0.0.md) and
 [migration guide](https://github.com/LiangliangNan/Easy3D/blob/main/changes/Migration-guide.md) before migrating 2.x code.
 
-### (Optional) Create distributable installer for Easy3D Python bindings
+### (Optional) Create a distributable installer for Easy3D Python bindings
 
 If you prefer not to build Easy3D from source on each machine, you can create a wheel (`.whl`) installer for easier
-distribution and installation. This will allow you to install Easy3D like any other Python package (e.g., [Numpy](https://numpy.org/)).
+distribution and installation. This will allow you to install Easy3D like any other Python package (e.g., [NumPy](https://numpy.org/)).
 
 Follow these steps to create and install the wheel file (after you have successfully built the bindings following the steps above):
 

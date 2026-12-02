@@ -58,7 +58,7 @@ namespace easy3d {
         enum ImposterType {
             PLAIN,      //!< Plain mode.
             CYLINDER,   //!< The lines will be drawn as cylinders.
-            CONE        //!< The lines will be drawn as cons.
+            CONE        //!< The lines will be drawn as cones.
         };
 	    /**
          * \brief Returns the type of the line imposter.

@@ -342,7 +342,7 @@ namespace easy3d {
 
         /**
          * \brief Returns the bisector vertex for facet `f`.
-         * \details This VoronoiCell3d is the dual of vertex v1, Facet f lies on the bisector plane of [v1,v2], and
+         * \details This VoronoiCell3d is the dual of vertex v1, facet f lies on the bisector plane of [v1,v2], and
          *      facet_bisector(f) returns v2.
          * \param f The index of the facet.
          * \return The bisector vertex.

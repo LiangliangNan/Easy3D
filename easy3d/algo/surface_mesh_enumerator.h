@@ -89,7 +89,7 @@ namespace easy3d {
          * \param mesh The input mesh.
          * \param id The face property storing the result.
          * \param seed The seed face from which the planar patch will be propagated.
-         * \param cur_id The index of the connected component to be propagated.
+         * \param cur_id The index of the planar patch to be propagated.
          * \param angle_threshold Two faces sharing a common edge are considered coplanar if the angle between
          *      their normals is smaller than \p angle_threshold (in degrees). Only neighboring normals are
          *      compared, so the normals inside a patch may drift by more than the threshold.

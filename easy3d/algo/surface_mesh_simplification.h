@@ -62,7 +62,7 @@ namespace easy3d {
         void simplify(unsigned int n_vertices);
 
     private:
-        //! Store data for an halfedge collapse
+        //! Store data for a halfedge collapse
         /*
                     vl
                     *

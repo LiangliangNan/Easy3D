@@ -76,7 +76,7 @@ namespace easy3d {
         int height = 600;
         /// Multisample count to request (\ref multisample_counts). 1 (the default)
         /// and 0 both disable MSAA, while 2, 4, 8, 16, 32 or 64 enable it at that
-        /// quality (if device allows). A power of two the device cannot do steps down
+        /// quality (if the device allows). A power of two the device cannot do steps down
         /// to the largest supported count with a warning, so a request such as 4 never
         /// makes the constructor throw; negative and other non-power-of-two counts are
         /// rejected. Ask samples() for the count actually obtained.
@@ -407,7 +407,7 @@ namespace easy3d {
         bool open() override;
 
         /**
-         * \brief Save the active model (if exists) to a file.
+         * \brief Save the active model (if it exists) to a file.
          * \details This method saves the active model to a file. Internally, it will pop up a file
          *      dialog for specifying the file name.
          * \return true on success and false otherwise.
@@ -466,7 +466,7 @@ namespace easy3d {
 
         /**
          * \brief Delete a model. The memory of the model will be released and its existing drawables
-         *        also be deleted.
+         *        will also be deleted.
          * \param model The pointer to the model.
          * \return True if the model has been deleted.
          */
@@ -483,7 +483,7 @@ namespace easy3d {
         /**
          * \brief Query the active model.
          * \details The viewer can manage/visualize/process multiple models. The default behavior
-         *          of the Easy3D viewer is, when a command is triggered (e.g., the Save menu was
+         *          of the Easy3D viewer is that, when a command is triggered (e.g., the Save menu is
          *          clicked), only the active model is processed. This method is used to identify
          *          the active model.
          * \return The active model.
@@ -564,13 +564,13 @@ namespace easy3d {
         bool snapshot() const override;
 
         /**
-         * \brief  Take a snapshot of the screen and save it to an image file. Supported image format: png, jpg, bmp, and tga.
+         * \brief  Take a snapshot of the screen and save it to an image file. Supported image formats: png, jpg, bmp, and tga.
          * \details This function renders the scene into a framebuffer and takes a snapshot of the framebuffer.
          *      It allows the snapshot image to have a dimension different from
          *      the viewer. The output size is subject to available memory and
          *      graphics-backend limits.
          * \param file_name The image file name.
-         * \param scaling The scaling factor that determines the size of the image (default to 1.0, using the viewer size), i.e.,
+         * \param scaling The scaling factor that determines the size of the image (defaults to 1.0, using the viewer size), i.e.,
          *      image_width = viewer_width * scaling;
          *      image_height = viewer_height * scaling;
          * \param samples Sample count of the offscreen target used for the snapshot,
@@ -629,7 +629,7 @@ namespace easy3d {
 
         /**
          * \brief Bind a function that will be triggered by the shortcut 'modifier + key'.
-         * \details This operation will overwrite the previous function (if exist) bound to the same key-modifier shortcut.
+         * \details This operation will overwrite the previous function (if it exists) bound to the same key-modifier shortcut.
          *      The model pointer is borrowed: delete_model() and clear_scene() remove the bindings that target it.
          * \param func The function to be executed, which will be triggered by the shortcut.
          * \param model The model to be processed.
@@ -643,7 +643,7 @@ namespace easy3d {
 
         /**
          * \brief Bind a model-free action that will be triggered by the shortcut 'modifier + key'.
-         * \details This operation will overwrite the previous function (if exist) bound to the same key-modifier shortcut.
+         * \details This operation will overwrite the previous function (if it exists) bound to the same key-modifier shortcut.
          * \param action The action to be executed, which will be triggered by the shortcut.
          * \param key The shortcut key.
          * \param modifier The shortcut key modifier (e.g., Ctrl, Shift, Alt). This can be MODIF_NONE.

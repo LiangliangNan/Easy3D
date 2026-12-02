@@ -132,7 +132,7 @@ namespace easy3d {
         /// \return True on success; false on an I/O or parse error.
         bool load_trilist(const std::string& file_name, SurfaceMesh* mesh);
 
-        /// Reads Geojson format files. 2D polygons are stored as faces of a 3D surface mesh
+        /// Reads GeoJSON files. 2D polygons are stored as faces of a 3D surface mesh
         /// (all Z-coordinates are set to 0).
         /// \param file_name Input GeoJSON path.
         /// \param mesh Destination mesh.

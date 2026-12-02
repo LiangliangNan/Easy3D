@@ -747,8 +747,8 @@ bool test_algo_surface_mesh_tetrahedralization() {
         return false;
     }
 
-    std::cout << "tetrehedralization..." << std::endl;
-    SurfaceMeshTetrehedralization tetra;
+    std::cout << "tetrahedralization..." << std::endl;
+    SurfaceMeshTetrahedralization tetra;
     auto result = tetra.apply(mesh.get());
     test::require(mesh->n_vertices()>0 && mesh->n_faces()>0,"algorithm produced an empty surface");
     for(const auto& p:mesh->points()) test::require(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z),"algorithm produced non-finite geometry");

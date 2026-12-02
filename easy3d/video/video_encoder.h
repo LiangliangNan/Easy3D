@@ -45,7 +45,7 @@ namespace easy3d {
 	 *          Frame dimensions must be multiples of eight and must remain the same for every frame.
 	 *          Input pixels are tightly packed rows in the selected channel order.
      *      \code
-     *          VideoEncoder encoder(image_file, 30, 8 * 1024 * 1024); // framereate: 30 fps. bitrate: 8 Mbits/sec.
+     *          VideoEncoder encoder(image_file, 30, 8 * 1024 * 1024); // framerate: 30 fps. bitrate: 8 Mbits/sec.
      *          for (std::size_t i = 0; i < image_files.size(); ++i) {
      *              std::vector<unsigned char> data;
      *              int w, h, c;

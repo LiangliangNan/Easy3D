@@ -175,7 +175,7 @@ namespace easy3d {
         std::size_t drop_degenerate_faces(CGALMesh *mesh) {
             std::size_t dropped = 0;
             std::vector<CGALMesh::Face_index> degenerate;
-            // Removing a face can leave a neighbour degenerate, so scan until nothing is found.
+            // Removing a face can leave a neighbor degenerate, so scan until nothing is found.
             // Every round drops at least one face, so the scan terminates.
             for (;;) {
                 degenerate.clear();

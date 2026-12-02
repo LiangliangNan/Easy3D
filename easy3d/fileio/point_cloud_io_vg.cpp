@@ -40,16 +40,16 @@ num_points: num
 x  y  z
 ...
 
-num_colors: num		// can be 0; if not, it must equal to num_points
+num_colors: num		// can be 0; if not, it must equal num_points
 r g b               // all values are floating point numbers in range [0,1]
 ...
 
-num_normals: num	// can be 0; if not, it must equal to num_points
+num_normals: num	// can be 0; if not, it must equal num_points
 nx  ny  nz          // all values are floating point numbers in range [0,1]
 
 num_groups: num		// can be 0
 
-group_type: type    // integer: PLANE = 0, CYLINDER = 1, SPHERE = 2, CONE = 3, TORUS = 4, GENERAL = 5
+group_type: type    // integer: PLANE = 0, SPHERE = 1, CYLINDER = 2, CONE = 3, TORUS = 4, GENERAL = 5
 num_group_parameters: NUM_GROUP_PARAMETERS      // integer: the number of parameters for this group type.
 group_parameters: float[NUM_GROUP_PARAMETERS]   // NUM_GROUP_PARAMETERS values in range [0,1]. Parameters of this group.
 group_label: label                              // string: the label of this group.
@@ -144,7 +144,7 @@ namespace easy3d {
         }
 
         /*
-        group_type: type    // integer: PLANE = 0, CYLINDER = 1, SPHERE = 2, CONE = 3, TORUS = 4, GENERAL = 5
+        group_type: type    // integer: PLANE = 0, SPHERE = 1, CYLINDER = 2, CONE = 3, TORUS = 4, GENERAL = 5
         num_group_parameters: NUM_GROUP_PARAMETERS      // integer: the number of parameters for this group type.
         group_parameters: float[NUM_GROUP_PARAMETERS]   // NUM_GROUP_PARAMETERS values in range [0,1]. Parameters of this group.
         group_label: label                              // string: the label of this group.
@@ -170,7 +170,7 @@ namespace easy3d {
             output << "group_color: " << c << std::endl;
 
             std::size_t num_point = g.size();
-            output << "group_num_point: " << num_point << std::endl;
+            output << "group_num_points: " << num_point << std::endl;
 
             for (std::size_t i = 0; i < num_point; ++i)
                 output << g[i] << " ";

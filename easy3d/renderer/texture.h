@@ -161,7 +161,7 @@ namespace easy3d {
     /**
      * \brief Discretize a gradually varying-color (from left to right) image into a set of uniform colored vertical
      *      stripes.
-     * \param data The input data to be discrete.
+     * \param data The input data to be discretized.
      * \param width The width of the image (i.e., number of pixels in a row).
      * \param height The height of the image (i.e., number of pixels in a column).
      * \param channels The number of color components per pixel.

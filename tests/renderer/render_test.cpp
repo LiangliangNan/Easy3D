@@ -32,7 +32,7 @@ std::shared_ptr<const Geometry> triangle(float z, const vec4& color) {
 void analytic_msaa_interior(unsigned w, unsigned h, const FrameImage& single, const FrameImage& aa) {
     // The impostor shader ramps its analytic coverage and alpha-to-coverage turns the
     // ramp into a sample mask, so a silhouette pixel may now resolve fractionally.
-    // What must hold everywhere else: a pixel whose whole 3x3 neighbourhood is opaque
+    // What must hold everywhere else: a pixel whose whole 3x3 neighborhood is opaque
     // lies inside both surface and proxy, so its coverage is exactly 1 and the
     // multisampled image has to equal the single-sample one. The clip-plane boundary in
     // tests/viewer/clipping_test.cpp checks the other side of the same trade.

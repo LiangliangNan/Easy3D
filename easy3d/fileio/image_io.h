@@ -45,7 +45,7 @@ namespace easy3d {
          *		The file format is determined by the file extension given in the file name.
          * \param file_name The image file to load.
          * \param data  Outputs the image data. Data will be empty if the specified image file doesn't exist, allocation
-         *		failed, or the image is corrupt or invalid. The image data returned is a 1D array of 'unsigned char'
+         *		fails, or the image is corrupt or invalid. The image data returned is a 1D array of 'unsigned char'
          *		which points to the pixel data, or empty when failed. The pixel data consists of 'height' scanlines of
          *		'width' pixels, with each pixel consisting of N interleaved 8-bit channels/components; the first pixel
          *		points to the top-left-most in the image. There is no padding between image scanlines or between pixels,
@@ -54,15 +54,15 @@ namespace easy3d {
          *      each pixel:
     	 *          | N (Channels) | Components              |
 		 *          |--------------|-------------------------|
-		 *          | 1            | Grey                    |
-		 *          | 2            | Grey, Alpha             |
+		 *          | 1            | Gray                    |
+		 *          | 2            | Gray, Alpha             |
 		 *          | 3            | Red, Green, Blue        |
 		 *          | 4            | Red, Green, Blue, Alpha |
          * \param width Outputs image width in pixels. Unchanged if failed.
          * \param height Outputs image height in pixels. Unchanged if failed.
          * \param channels Outputs the number of 8-bit image channels per pixel. Unchanged if failed.
          * \param requested_channels User requested image channels. If non-zero, force to treat the image as if it has
-         *		this number of components. For example, if you set it 4,  you will always get RGBA output, but you can
+         *		this number of components. For example, if you set it to 4, you will always get RGBA output, but you can
          *		check channels to get the actual number of channels.
          * \param flip_vertically Flip the image data vertically if true (default value). This is convenient for
          *		OpenGL applications where the first pixel in the output array is expected to be the bottom left corner
@@ -88,15 +88,15 @@ namespace easy3d {
 
         /**
          * \brief Write image data into a file.
-         * \details The following formats are supported JPG/JPEG, PNG, BMP, and TGA. The file format is determined by
+         * \details The following formats are supported: JPG/JPEG, PNG, BMP, and TGA. The file format is determined by
          *		the file extension given in the file name.
          *
          * \param file_name The file to which the image data will be saved.
          * \param data  The image data. The image data storage must follow:
 		 *                  | N (Channels) | Components              |
 		 *                  |--------------|-------------------------|
-		 *                  | 1            | Grey                    |
-		 *                  | 2            | Grey, Alpha             |
+		 *                  | 1            | Gray                    |
+		 *                  | 2            | Gray, Alpha             |
 		 *                  | 3            | Red, Green, Blue        |
 		 *                  | 4            | Red, Green, Blue, Alpha |
          * \param width The width of the image, in pixels.

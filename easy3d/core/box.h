@@ -50,7 +50,7 @@ namespace easy3d {
 
     public:
         /**
-         * \brief Construct a box uninitialized (which is invalid).
+         * \brief Construct an uninitialized box (which is invalid).
          */
         GenericBox()
                 : min_(std::numeric_limits<FT>::max())   // is_valid to an invalid value

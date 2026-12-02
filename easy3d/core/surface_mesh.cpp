@@ -1456,7 +1456,7 @@ namespace easy3d {
         // a non-manifold mesh, hence check for yourself
         // whether this operation is allowed or not!
 
-        //let's make it sure it is actually checked
+        //let's make sure it is actually checked
         assert(is_flip_ok(e));
 
         Halfedge a0 = halfedge(e, 0);
@@ -1591,7 +1591,7 @@ namespace easy3d {
         // CAUTION : Stitching two halfedges may result in a non-manifold mesh, hence check for yourself
         // whether this operation is allowed or not!
 
-        //let's make it sure it is actually checked
+        //let's make sure it is actually checked
         assert(is_stitch_ok(h0, h1));
 
         // the new position of the end points
@@ -1759,7 +1759,7 @@ namespace easy3d {
 
     void SurfaceMesh::collapse(Halfedge h)
     {
-        //let's make it sure it is actually checked
+        //let's make sure it is actually checked
         assert(is_collapse_ok(h));
 
         Halfedge h0 = h;

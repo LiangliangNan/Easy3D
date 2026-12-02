@@ -54,7 +54,7 @@ namespace easy3d {
                      *        to fail with std::runtime_error.
                      * \details The callback is invoked during device creation. It must return
                      * VK_SUCCESS and a non-null surface. The callback and any data it captures
-                     * need remain valid only until the factory call returns.
+                     * need to remain valid only until the factory call returns.
                      */
                     std::function<VkResult(VkInstance, VkSurfaceKHR *)> create;
                     /**

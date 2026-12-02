@@ -40,7 +40,7 @@ namespace easy3d {
     /**
      * \brief A matrix representation, which supports dynamic sizes.
      * \attention Matrix has a row-major storage.
-     * \note The matrix classes in easy3d/core/mat.h has their dimensions templated. So their dimensions
+     * \note The matrix classes in easy3d/core/mat.h have their dimensions templated. So their dimensions
      *      must be constant and known at the compile time. In contrast, this matrix can have dynamic dimensions.
      * \class Matrix easy3d/core/matrix.h
      */
@@ -62,7 +62,7 @@ namespace easy3d {
         /**
          * Construct a matrix by specifying its dimension (i.e., number of rows and number of columns) and initialize
          * all entries to zero.
-         * \param rows Number of rows
+         * \param rows Number of rows.
          * \param cols Number of columns.
          * \param x Default value of each element of the matrix.
          */
@@ -72,23 +72,23 @@ namespace easy3d {
          * Construct a matrix by specifying its dimension (i.e., number of rows and number of columns) and initialize
          * the matrix from an array. The first row of the matrix will be initialized by the first cols elements of
          * the array. Then the second row will be initialized by the next cols elements of the array, and so on.
-         * \param rows Number of rows
+         * \param rows Number of rows.
          * \param cols Number of columns.
          * \param array An array containing at least (rows * cols) elements.
-         * \attention: Matrices are stored internally as row-major.
+         * \attention Matrices are stored internally as row-major.
          */
         Matrix(int rows, int cols, const std::vector<FT> &array);
 
         /**
-         * This is an override of the above constructor.
+         * This is an overload of the above constructor.
          * Construct a matrix by specifying its dimension (i.e., number of rows and number of columns) and initialize
          * the matrix from an array. The first row of the matrix will be initialized by the first cols elements of
          * the array. Then the second row will be initialized by the next cols elements of the array, and so on.
-         * \param rows Number of rows
+         * \param rows Number of rows.
          * \param cols Number of columns.
          * \param array The pointer to the first element of an array used to initialize the matrix. It must have at
          *      least (rows * cols) elements.
-         * \attention: Matrices are stored internally as row-major.
+         * \attention Matrices are stored internally as row-major.
          */
         Matrix(int rows, int cols, const FT *array);
 
@@ -189,10 +189,10 @@ namespace easy3d {
         void load_zero();
 
         /// Make this matrix diagonal with the requested diagonal value.
-        /// \note This function also allow to set the elements on the diagonal to have values other than 1.
+        /// \note This function also allows setting the elements on the diagonal to values other than 1.
         void load_identity(FT v = FT(1));
 
-        /// Set all elements to a random value (in the range [0.0, 1.0])
+        /// Set all elements to a random value (in the range [0.0, 1.0]).
         void load_random();
 
         /// Return the transposed matrix.
@@ -344,8 +344,8 @@ namespace easy3d {
     template<typename FT>
     Matrix<FT> random(int row, int col);
 
-    /// Generate an unity/identity matrix (i.e., all elements on the diagonal have a value of 1).
-    /// \note This function also allow to set the elements on the diagonal to have values other than 1.
+    /// Generate a unity/identity matrix (i.e., all elements on the diagonal have a value of 1).
+    /// \note This function also allows setting the elements on the diagonal to values other than 1.
     template<typename FT>
     Matrix<FT> identity(int N, const FT& v = FT(1));
 
@@ -355,7 +355,7 @@ namespace easy3d {
     template<typename FT>
     std::vector<FT> diagonal(const Matrix<FT> &);     // Get the diagonal entries of matrix.
 
-    /// the trace of this matrix, i.e. the sum of the coefficients on the main diagonal.
+    /// the trace of this matrix, i.e., the sum of the coefficients on the main diagonal.
     /// NOTE: the matrix can be any matrix, not necessarily square.
     template<typename FT>
     FT trace(const Matrix<FT> &);
@@ -736,7 +736,7 @@ namespace easy3d {
         }
     }
 
-    /// Set all elements to a random value (in the range [0.0, 1.0])
+    /// Set all elements to a random value (in the range [0.0, 1.0]).
     template<typename FT>
     inline void Matrix<FT>::load_random() {
         for (int i = 0; i < nRow_; i++) {
@@ -1600,7 +1600,7 @@ namespace easy3d {
 
 
     /**
-     * Compute the trace of this matrix, i.e. the sum of the coefficients on the main diagonal.
+     * Compute the trace of this matrix, i.e., the sum of the coefficients on the main diagonal.
      * NOTE: the matrix can be any matrix, not necessarily square.
      * \param A Input matrix.
      * \return Sum of the main-diagonal entries up to the smaller dimension.

@@ -17,7 +17,7 @@
 namespace easy3d {
 
     /**
-     * \brief Compute per-vertex curvatures, i.e., principle (min, max), mean, Gaussian.
+     * \brief Compute per-vertex curvatures, i.e., principal (min, max), mean, Gaussian.
      *
      * \class SurfaceMeshCurvature easy3d/algo/surface_mesh_curvature.h
      *
@@ -39,29 +39,29 @@ namespace easy3d {
         ~SurfaceMeshCurvature();
 
         /**
-         * \brief Computes principle curvature information for each vertex.
+         * \brief Computes principal curvature information for each vertex.
          * \param post_smoothing_steps Number of smoothing iterations to apply after computing curvatures.
-         * \details Upon finish, the principle curvatures are stored as vertex properties "v:curv-min" and "v:curv-max".
+         * \details Upon finish, the principal curvatures are stored as vertex properties "v:curv-min" and "v:curv-max".
          */
         void analyze(unsigned int post_smoothing_steps = 0);
 
         /**
-         * \brief Computes principle curvature information for each vertex using tensor analysis.
+         * \brief Computes principal curvature information for each vertex using tensor analysis.
          * \param post_smoothing_steps Number of smoothing iterations to apply after computing curvatures.
          * \param two_ring_neighborhood If true, uses a two-ring neighborhood for the analysis.
-         * \details Upon finish, the principle curvatures are stored as vertex properties "v:curv-min" and "v:curv-max".
+         * \details Upon finish, the principal curvatures are stored as vertex properties "v:curv-min" and "v:curv-max".
          */
         void analyze_tensor(unsigned int post_smoothing_steps = 0, bool two_ring_neighborhood = false);
 
         /**
          * Computes the mean curvature.
-         * \attention This function must be called after calling to the "analyze" function.
+         * \attention This function must be called after calling the "analyze" function.
          */
         void compute_mean_curvature();
 
         /**
          * Computes the Gaussian curvature.
-         * \attention This function must be called after calling to the "analyze" function.
+         * \attention This function must be called after calling the "analyze" function.
          */
         void compute_gauss_curvature();
 

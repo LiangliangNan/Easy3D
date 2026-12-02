@@ -37,7 +37,7 @@
 namespace easy3d {
 
     /**
-     * \brief A generic segmentation representation, which supports both 2D and 3D line segments.
+     * \brief A generic segment representation, which supports both 2D and 3D line segments.
      * \tparam DIM The dimension of the space (2 or 3).
      * \tparam FT The scalar type for segment coordinates.
      * \class GenericSegment easy3d/core/segment.h
@@ -113,7 +113,7 @@ namespace easy3d {
         /**
          * \brief Returns the squared distance of a point \p p to this segment.
          * \param p The point to compute the distance to.
-         * \return The squared distance to the segment. The return the value is the min of the following:
+         * \return The squared distance to the segment. The return value is the min of the following:
          *      - the squared distance between \p p and the supporting_line() of this segment;
          *      - the squared distance between \p p and the source() of this segment;
          *      - the squared distance between \p p and the target() of this segment.

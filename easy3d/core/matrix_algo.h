@@ -88,7 +88,7 @@ namespace easy3d {
      *
      * \param A The m-by-n (m >= n) coefficient matrix.
      * \param b The right-hand constant vector (m dimensional).
-     * \param x The result of the system was successfully solved (m dimensional).
+     * \param x The solution of the system (m dimensional) if it was successfully solved.
      * \return false if failed. If true, x carries the least-squares solution to the linear system.
      */
     bool solve_least_squares(const MATRIX &A, const std::vector<double> &b, std::vector<double> &x);

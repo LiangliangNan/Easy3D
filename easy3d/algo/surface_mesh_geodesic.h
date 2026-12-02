@@ -40,7 +40,7 @@ namespace easy3d {
         ~SurfaceMeshGeodesic();
 
         //! \brief Compute geodesic distances from specified seed points.
-        //! \details The results are store as SurfaceMesh::VertexProperty<float> with a name "v:geodesic:distance".
+        //! \details The results are stored as SurfaceMesh::VertexProperty<float> with a name "v:geodesic:distance".
         //! \param[in] seed The vector of seed vertices.
         //! \param[in] max_dist The maximum distance up to which to compute the
         //! geodesic distances.

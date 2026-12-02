@@ -27,7 +27,7 @@
 
 namespace easy3d {
     /**
-     * \brief Detects and resolves self-intersection for surface mesh.
+     * \brief Detects and resolves self-intersection for a surface mesh.
      * \details Given a triangle mesh, compute a new mesh which is the same as the input mesh except that any
      *      self-intersecting triangles have been subdivided (new vertices and faces created) so that the
      *      self-intersection contour lies exactly on edges in the new mesh. New vertices will appear in original
@@ -63,7 +63,7 @@ namespace easy3d {
          * \param mesh The input mesh. If self-intersection exists, it carries the remeshed model. Otherwise, it
          *      remains unchanged.
          * \param stitch If true, stitch the borders.
-         * \return \c true if remesh actually occurred (i.e., self-intersection was detected).
+         * \return \c true if a remesh actually occurred (i.e., self-intersection was detected).
          */
         bool remesh(SurfaceMesh *mesh, bool stitch);
 

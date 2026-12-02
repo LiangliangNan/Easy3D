@@ -41,9 +41,11 @@ namespace easy3d {
     public:
         /**
          * \brief Sample the surface mesh into a point cloud.
+         * \details All vertices of \p mesh are always included in the point cloud; additional points are sampled
+         *      from the surface so that the point cloud has \p num points in total. If \p num is not greater than
+         *      the number of vertices of \p mesh, the point cloud simply contains all vertices.
          * \param mesh The surface mesh to be sampled.
-         * \param num The expected number of points. Must be greater than the number of vertices of the surface mesh.
-         *      Default: 1000000.
+         * \param num The expected number of points in the sampled point cloud. Default: 1000000.
          * \return Shared ownership of the generated point cloud, or nullptr on failure.
          */
         static std::shared_ptr<PointCloud> apply(const SurfaceMesh *mesh, int num = 1000000);

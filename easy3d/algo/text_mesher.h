@@ -46,8 +46,8 @@ namespace easy3d {
          * \brief Create an instance of TextMesher.
          * \param font_file The full path name to a TrueType font file (normally with a "ttf" extension).
          * \param quality This parameter controls the smoothness of the curved corners. A greater value results in a
-         *      smoother transitions but more vertices. The suggested value is 4.
-         * \note The font will be used in all subsequent generation until being modified by calling to set_font().
+         *      smoother transition but more vertices. The suggested value is 4.
+         * \note The font will be used in all subsequent generation until being modified by a call to set_font().
          */
         explicit TextMesher(const std::string &font_file, unsigned short quality = 4);
         /**
@@ -58,7 +58,7 @@ namespace easy3d {
         /**
          * \brief Change the font.
          * \param font_file The full path name to a TrueType font file (normally with a "ttf" extension).
-         * \note The font will be used in all subsequent generation until being modified by calling to set_font().
+         * \note The font will be used in all subsequent generation until being modified by a call to set_font().
          */
         void set_font(const std::string &font_file);
 
@@ -113,8 +113,8 @@ namespace easy3d {
          * \param y The y-coordinate of the starting position.
          * \param font_size The size of the font.
          * \param height The height (in the Z direction) of the 3D model.
-         * \param collision_free True the mesh will be the union of all the characters.
-         * \retrun True on success and false on failure.
+         * \param collision_free If true, the mesh will be the union of all the characters.
+         * \return True on success and false on failure.
          */
         bool _generate(SurfaceMesh *mesh, const std::wstring &text, float x, float y, int font_size, float height,
                        bool collision_free);
@@ -125,8 +125,8 @@ namespace easy3d {
          * \param x The x-coordinate of the starting position.
          * \param y The y-coordinate of the starting position.
          * \param font_size The size of the font.
-         * \param contours The contours of the text. The generated contours are simply appended to his variable.
-         * \param collision_free True the contours will be the union of the contours of all the characters.
+         * \param contours The contours of the text. The generated contours are simply appended to this variable.
+         * \param collision_free If true, the contours will be the union of the contours of all the characters.
          */
         bool _generate_contours(const std::wstring &text, float x, float y, int font_size,
                                 std::vector<std::vector<Polygon2> > &contours, bool collision_free);
@@ -149,7 +149,7 @@ namespace easy3d {
         std::string font_file_;
         std::vector<unsigned char> font_data_;
 
-        // Controls the smoothness of the curved corners. A greater value results in a smooth transitions but more
+        // Controls the smoothness of the curved corners. A greater value results in a smooth transition but more
         // vertices. Suggested value is 4.
         unsigned short bezier_steps_;
     };

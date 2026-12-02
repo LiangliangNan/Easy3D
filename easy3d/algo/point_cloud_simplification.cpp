@@ -240,7 +240,7 @@ namespace easy3d {
 
             KdTreeSearch_ETH kdtree(cloud);
 
-            // the average squared distance to its nearest neighbor; smaller value means highter density
+            // the average squared distance to its nearest neighbor; smaller value means higher density
             std::vector<float> sqr_distance(cloud->n_vertices());
             std::set<internal::PointPair, internal::LessDistPointPair> point_pairs;
             for (unsigned int i = 0; i < num; ++i) {
@@ -255,7 +255,7 @@ namespace easy3d {
                     internal::PointPair pair(i, neighbors[1], sqr_dists[1]);
                     point_pairs.insert(pair);
                 } else {
-                    // ignore, no point will not be deleted
+                    // ignore, no point will be deleted
                 }
             }
 

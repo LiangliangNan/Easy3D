@@ -1,27 +1,27 @@
 /** \cond LICENSE
- * Copyright (C) 2015 Liangliang Nan <liangliang.nan@gmail.com>
- * https://3d.bk.tudelft.nl/liangliang/
+			 * Copyright (C) 2015 Liangliang Nan <liangliang.nan@gmail.com>
+			 * https://3d.bk.tudelft.nl/liangliang/
  *
- * This file is part of Easy3D. If it is useful in your research/work,
- * I would be grateful if you show your appreciation by citing it:
- * ------------------------------------------------------------------
- *      Liangliang Nan.
- *      Easy3D: a lightweight, easy-to-use, and efficient C++ library
- *      for processing and rendering 3D data.
- *      Journal of Open Source Software, 6(64), 3255, 2021.
- * ------------------------------------------------------------------
+			 * This file is part of Easy3D. If it is useful in your research/work,
+			 * I would be grateful if you show your appreciation by citing it:
+			 * ------------------------------------------------------------------
+			 *      Liangliang Nan.
+			 *      Easy3D: a lightweight, easy-to-use, and efficient C++ library
+			 *      for processing and rendering 3D data.
+			 *      Journal of Open Source Software, 6(64), 3255, 2021.
+			 * ------------------------------------------------------------------
  *
- * Easy3D is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License Version 3
- * as published by the Free Software Foundation.
+			 * Easy3D is free software; you can redistribute it and/or modify
+			 * it under the terms of the GNU General Public License Version 3
+			 * as published by the Free Software Foundation.
  *
- * Easy3D is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+			 * Easy3D is distributed in the hope that it will be useful,
+			 * but WITHOUT ANY WARRANTY; without even the implied warranty of
+			 * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+			 * GNU General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
- * along with this program. If not, see <http://www.gnu.org/licenses/>.
+			 * You should have received a copy of the GNU General Public License
+			 * along with this program. If not, see <http://www.gnu.org/licenses/>.
  \endcond */
 
 #ifndef EASY3D_CORE_GRAPH_H
@@ -308,7 +308,7 @@ namespace easy3d {
 		{
 		public:
 			/**
-			 * \brief Default constructor.
+			 * \brief Constructor.
 			 * \param v The vertex.
 			 * \param g The graph.
 			 */
@@ -508,7 +508,7 @@ namespace easy3d {
 	    {
 	    public:
 	    	/**
-			 * \brief Default constructor.
+			 * \brief Constructor.
 			 * \param g The graph.
 			 * \param v The vertex.
 			 */
@@ -860,7 +860,7 @@ namespace easy3d {
 		bool is_deleted(Edge e) const { return edeleted_[e]; }
 
 		/**
-		 * \brief Checks if a vertex is valid, i.e. the index is within the array bounds.
+		 * \brief Checks if a vertex is valid, i.e., the index is within the array bounds.
 		 * \param v The vertex to check.
 		 * \return True if the vertex is valid, false otherwise.
 		 */
@@ -869,7 +869,7 @@ namespace easy3d {
 			return (0 <= v.idx()) && (v.idx() < static_cast<int>(vertices_size()));
 		}
 		/**
-		 * \brief Checks if an edge is valid, i.e. the index is within the array bounds.
+		 * \brief Checks if an edge is valid, i.e., the index is within the array bounds.
 		 * \param e The edge to check.
 		 * \return True if the edge is valid, false otherwise.
 		 */
@@ -1313,14 +1313,14 @@ namespace easy3d {
 
 	private: //---------------------------------------------- allocate new elements
 
-		/// allocate a new vertex, resize vertex properties accordingly.
+		/// Allocate a new vertex, resize vertex properties accordingly.
 		Vertex new_vertex()
 		{
 			vprops_.push_back();
 			return Vertex(static_cast<int>(vertices_size() - 1));
 		}
 
-		/// allocate a new edge, resize edge properties accordingly.
+		/// Allocate a new edge, resize edge properties accordingly.
 		Edge new_edge()
 		{
 			eprops_.push_back();

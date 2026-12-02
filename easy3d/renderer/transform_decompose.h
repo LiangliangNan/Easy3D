@@ -81,7 +81,7 @@ namespace easy3d {
         void decompose(const mat4& M, mat3& rotation, vec3& translation);
 
         /**
-         * \brief Decomposes a transformation matrix into to its original components (i.e., scaling, rotation,
+         * \brief Decomposes a transformation matrix into its original components (i.e., scaling, rotation,
          *      translation, skew and perspective).
          * \param M The input transformation matrix.
          * \param scaling The output scaling for the x, y, z axes.

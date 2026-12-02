@@ -46,7 +46,7 @@ namespace easy3d {
      *      intersecting face pairs. This implementation is a wrapper of Opcode. It can achieve real-time performance
      *      for large meshes.
      * \class Collider easy3d/algo/collider.h
-     * \todo Extension to general polygonal meshes (by internally triangulate the input).
+     * \todo Extension to general polygonal meshes (by internally triangulating the input).
      */
     class Collider {
     public:

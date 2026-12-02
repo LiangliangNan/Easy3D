@@ -106,7 +106,7 @@ namespace easy3d {
 
 			//--------------------------------------------------------------------------
 
-			// we've blitted the data to [0, 0] or the normal buffer.
+			// we've blitted the data to [0, 0] of the normal buffer.
 			read_color(rgba, 0, 0);
 
 			// clean

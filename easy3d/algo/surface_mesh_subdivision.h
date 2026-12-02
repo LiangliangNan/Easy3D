@@ -17,7 +17,7 @@ namespace easy3d {
 
     class SurfaceMesh;
 
-    /// \brief SurfaceMeshSubdivision implement several well-known subdivision algorithms.
+    /// \brief SurfaceMeshSubdivision implements several well-known subdivision algorithms.
     /// \class SurfaceMeshSubdivision easy3d/algo/surface_mesh_subdivision.h
     class SurfaceMeshSubdivision {
     public:

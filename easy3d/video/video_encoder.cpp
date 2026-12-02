@@ -67,7 +67,7 @@ namespace internal {
 
         //! Default constructor
         /**
-         * \param filename video file name. The video format will be automatically automatically from the extension, e.g.,
+         * \param filename video file name. The video format will be automatically determined from the extension, e.g.,
          *      - mp4: MPEG-4 Part 14;
          *      - mpeg: MPEG-1 Systems / MPEG program stream;
          *      - avi: Audio Video Interleaved;
@@ -101,7 +101,7 @@ namespace internal {
         /**
          * Adds an image to the stream
          * \param image_data The input image data. It is a 1D array of 'unsigned char' which points to the pixel data.
-         *		The pixel data consists of 'height' rows of 'width' pixels, with each pixel has one of the
+         *		The pixel data consists of 'height' rows of 'width' pixels, with each pixel having one of the
          *		following structures.
          * \param width video width (must be a multiple of 8)
          * \param height video height (must be a multiple of 8)
@@ -111,7 +111,7 @@ namespace internal {
          *          BGR 8:8:8, 24bpp     <--->  PIX_FMT_BGR_888    <--->  GL_BGR
          *          RGBA 8:8:8:8, 32bpp  <--->  PIX_FMT_RGBA_8888  <--->  GL_RGBA
          *          BGRA 8:8:8:8, 32bpp  <--->  PIX_FMT_BGRA_8888  <--->  GL_BGRA
-         * \return true on successful.
+         * \return true on success.
          **/
 
          virtual bool encode(const unsigned char *image_data, int width, int height, int channels, AVPixelFormat pixel_format);
@@ -632,7 +632,7 @@ namespace easy3d {
         }
 
         // In this implementation, the creation of the internal encoder can be delayed when the first image is received.
-        // This makes it convenient to encode image sequences (because the image size is not know before loading the
+        // This makes it convenient to encode image sequences (because the image size is not known before loading the
         // first image in the sequence).
         if (!encoder_) {
             if (!encoder_) {

@@ -39,7 +39,7 @@ namespace easy3d {
      * \details Timer functionalities are usually implemented in large libraries
      *      (e.g., the [QTimer of Qt](http://doc.qt.io/archives/qt-5.5/qtimer.html)).
      *      This Timer class provides a single-header implementation.
-     *      With Timer, tasks (i.e., calling to functions) can be easily scheduled at either constant intervals
+     *      With Timer, tasks (i.e., calling functions) can be easily scheduled at either constant intervals
      *      or after a specified period. Timer supports any types of functions with any number of arguments.
      *      Scheduled work runs on detached worker threads, not on an event loop or the calling thread.
      *      The class does not synchronize access to its state: concurrent calls, or destroying an object while

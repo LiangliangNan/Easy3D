@@ -48,7 +48,7 @@ namespace mapple {
  * \class KeyframeGizmo applications/Mapple/keyframe_gizmo.h
  * \brief The manipulation handles of one keyframe pose: three axis arrows and three
  *      turn rings.
- * \details The handles are real world-space geometry centred on the pose, sized
+ * \details The handles are real world-space geometry centered on the pose, sized
  *      relative to the camera glyph that KeyframeInterpolator draws for the pose, so
  *      the gizmo hugs the glyph it edits instead of dwarfing it. Their rendering is
  *      a depth-tested overlay: the parts behind the scene are hidden, as for a real

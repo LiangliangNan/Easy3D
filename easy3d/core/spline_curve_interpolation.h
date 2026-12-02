@@ -99,7 +99,7 @@ namespace easy3d {
          *      to a point in \c points.
          * \param points The points. Each point corresponds to a parameter in \c parameters.
          * \param cubic_spline \c true for cubic spline interpolation; \c false for linear interpolation.
-         * \note The \c parameters have to be monotonously increasing along the curve.
+         * \note The \c parameters have to be monotonically increasing along the curve.
          */
         void set_points(const std::vector<T> &parameters, const std::vector<Point_t> &points, bool cubic_spline = true);
 

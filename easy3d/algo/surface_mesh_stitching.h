@@ -63,7 +63,7 @@ namespace easy3d {
 
         // given a border halfedge h (its face is nullptr), return the matched border halfedge.
         //  - if multiple edges match, return the closest one;
-        //  - if could not found, return an invalid halfedge.
+        //  - if none could be found, return an invalid halfedge.
         SurfaceMesh::Halfedge matched_border(SurfaceMesh::Halfedge h, float squared_dist_threshold) const;
 
         // given a border halfedge, return all border halfedges that are within a distance threshold.

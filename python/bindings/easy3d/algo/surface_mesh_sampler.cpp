@@ -19,7 +19,7 @@ void bind_easy3d_algo_surface_mesh_sampler(pybind11::module_& m)
         pybind11::class_<easy3d::SurfaceMeshSampler, std::shared_ptr<easy3d::SurfaceMeshSampler>> cl(m, "SurfaceMeshSampler", "Sample a surface mesh (near uniformly) into a point cloud.\n \n");
         cl.def( pybind11::init( [](){ return new easy3d::SurfaceMeshSampler(); } ) );
         cl.def_static("apply", [](const class easy3d::SurfaceMesh *a0) -> std::shared_ptr<easy3d::PointCloud> { return easy3d::SurfaceMeshSampler::apply(a0); }, "", pybind11::return_value_policy::automatic, pybind11::arg("mesh"));
-        cl.def_static("apply", (std::shared_ptr<class easy3d::PointCloud> (*)(const class easy3d::SurfaceMesh *, int)) &easy3d::SurfaceMeshSampler::apply, "The expected point number, must be greater than the number of vertices of the surface mesh.\n\nC++: easy3d::SurfaceMeshSampler::apply(const class easy3d::SurfaceMesh *, int) --> std::shared_ptr<class easy3d::PointCloud>", pybind11::return_value_policy::automatic, pybind11::arg("mesh"), pybind11::arg("num"));
+        cl.def_static("apply", (std::shared_ptr<class easy3d::PointCloud> (*)(const class easy3d::SurfaceMesh *, int)) &easy3d::SurfaceMeshSampler::apply, "The expected number of points in the sampled point cloud. All vertices of the mesh are always included, and additional points are sampled until the point cloud has this many points; if this number is not greater than the number of vertices, the point cloud simply contains all vertices.\n\nC++: easy3d::SurfaceMeshSampler::apply(const class easy3d::SurfaceMesh *, int) --> std::shared_ptr<class easy3d::PointCloud>", pybind11::return_value_policy::automatic, pybind11::arg("mesh"), pybind11::arg("num"));
     }
 
 }

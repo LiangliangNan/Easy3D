@@ -47,7 +47,7 @@ struct ClipboardRestore {
     ~ClipboardRestore() { glfwSetClipboardString(window,value.c_str()); }
 };
 // Copying and pasting the camera go through glfwSetClipboardString/glfwGetClipboardString, so
-// that roundtrip depends on an OS service rather than on Easy3D behaviour. A macOS runner whose
+// that roundtrip depends on an OS service rather than on Easy3D behavior. A macOS runner whose
 // GUI session cannot reach the pasteboard reports GLFW_FEATURE_UNAVAILABLE ("Cocoa: Failed to
 // retrieve string from pasteboard", CI run 13 on macos-15), and with nothing readable there is
 // no roundtrip left to assert. Echoing a sentinel first keeps the checks required wherever the

@@ -5,7 +5,7 @@
  * The code in this file is partly from Magic Software with
  * modifications and enhancement:
  *      http://www.magic-software.com
- * The original code was under the "FREE SOURCE CODE" licence
+ * The original code was under the "FREE SOURCE CODE" license
  *      http://www.magic-software.com/License/free.pdf
  \endcond */
 

@@ -147,7 +147,7 @@ namespace easy3d {
 		implementation is empty (no filtering).
 
 		Overload this method in your own Constraint class to define a new translation
-		constraint. \p frame is the Frame to which is applied the translation. It is
+		constraint. \p frame is the Frame to which the translation is applied. It is
 		not defined \c const, but you should refrain from directly changing its value
 		in the constraint. Use its Frame::position() and update the \p translation
 		accordingly instead.
@@ -194,13 +194,13 @@ namespace easy3d {
 	   expressed.
 
 	   Different implementations of this class are illustrated in the
-	   <a href="../examples/constrainedCamera.html">contrainedCamera</a> and
+	   <a href="../examples/constrainedCamera.html">constrainedCamera</a> and
 	   <a href="../examples/constrainedFrame.html">constrainedFrame</a> examples.
 	   \see Constraint, LocalConstraint, WorldConstraint, CameraConstraint
 
 	   \attention When applied, the rotational Constraint may not intuitively follow
 	   the mouse displacement. A solution would be to directly measure the rotation
-	   angle in screen coordinates, but that would imply to know the
+	   angle in screen coordinates, but that would imply knowing the
 	   QGLViewer::camera(), so that we can compute the projected coordinates of the
 	   rotation center (as is done with the QGLViewer::SCREEN_ROTATE binding).
 	   However, adding an extra pointer to the QGLViewer::camera() in all the
@@ -283,7 +283,7 @@ namespace easy3d {
 		Depending on this value, the Frame will freely translate
 		(AxisPlaneConstraint::FREE), will only be able to translate along an axis
 		direction (AxisPlaneConstraint::AXIS), will be forced to stay into a plane
-		(AxisPlaneConstraint::PLANE) or will not able to translate at all
+		(AxisPlaneConstraint::PLANE) or will not be able to translate at all
 		(AxisPlaneConstraint::FORBIDDEN).
 
 		Use Frame::set_position() to define the position of the constrained Frame

@@ -1515,7 +1515,7 @@ void MappleViewer::run_process_algorithm(Model *model) {
 
         case ProcessOp::MESH_TETRAHEDRALIZE:
             if (mesh) {
-                SurfaceMeshTetrehedralization tetra;
+                SurfaceMeshTetrahedralization tetra;
                 std::shared_ptr<PolyMesh> result(tetra.apply(mesh));
                 if (!result || result->empty()) {
                     LOG(WARNING) << "tetrahedralization failed (it needs a closed triangle mesh)";

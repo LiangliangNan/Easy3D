@@ -235,7 +235,7 @@ namespace easy3d {
          *  - With an element buffer: this can reduce the GPU memory consumption.
          *  - Without an element buffer: easier data transfer, but uses more GPU memory. In this case, vertices need to
          *    be in a correct order, like f1_v1, f1_v2, f1_v3, f2_v1, f2_v2, f2_v3... This requires the shared vertices
-         *    be duplicated in the vertex buffer.
+         *    to be duplicated in the vertex buffer.
          * \param elements The new element data.
          */
         void update_element_buffer(const std::vector<unsigned int> &elements);

@@ -41,7 +41,7 @@ namespace easy3d {
      *      create a device without a GLFW window or presentation surface. Backend
      *      selection is determined by the Easy3D build.
      *
-     *      The canvas has a fixed pixel size and DPI scale 1. Resize it explicitly with
+     *      The canvas has a fixed pixel size and a DPI scale of 1. Resize it explicitly with
      *      resize(). File rendering is performed by render(); this class does not
      *      provide an interactive run loop.
      *

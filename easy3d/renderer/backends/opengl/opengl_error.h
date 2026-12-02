@@ -34,17 +34,17 @@
 
 namespace easy3d {
 
-/// Checks if OpenGL error occurred. If so, the error message will be written to the std::cerr.
+/// Checks if an OpenGL error occurred. If so, the error message will be written to std::cerr.
 #define easy3d_gl_error {                                                   \
     opengl::check_gl_error(__FILE__, __FUNCTION__, __LINE__) ;              \
 }
 
-/// Checks if framebuffer error occurred. If so, the error message will be written to the std::cerr.
+/// Checks if a framebuffer error occurred. If so, the error message will be written to std::cerr.
 #define easy3d_frame_buffer_error {                                         \
     opengl::check_frame_buffer_error(__FILE__, __FUNCTION__, __LINE__) ;    \
 }
 
-/// Checks if OpenGL error occurred. If so, the error will be logged (by the default logger).
+/// Checks if an OpenGL error occurred. If so, the error will be logged (by the default logger).
 #define easy3d_log_gl_error {                                               \
     std::string msg;                                                        \
     LOG_IF(!opengl::gl_error(msg), ERROR) << "GL error: \n"                 \
@@ -54,7 +54,7 @@ namespace easy3d {
     << "\tinfo: " << msg;                                                   \
 }
 
-/// Checks if framebuffer error occurred. If so, the error will be logged (by the default logger).
+/// Checks if a framebuffer error occurred. If so, the error will be logged (by the default logger).
 #define easy3d_log_frame_buffer_error {                                     \
     std::string msg;                                                        \
     LOG_IF(!opengl::frame_buffer_error(msg), ERROR) << "GL framebuffer error: \n"       \

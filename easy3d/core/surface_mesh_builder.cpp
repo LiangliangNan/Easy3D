@@ -288,7 +288,7 @@ namespace easy3d {
         // Check and resolve duplicate edges.
 
         // For each edge, we check the 'to' vertex only. The handling of the last edge (i.e., last_vertex -> first_vertex)
-        // may make of copy of the first vertex. This is OK because a new copy won't change the validity of the first edge.
+        // may make a copy of the first vertex. This is OK because a new copy won't change the validity of the first edge.
         for (std::size_t s = 0, t = 1; s < n; ++s, ++t, t %= n) {
             auto h = mesh_->find_halfedge(face_vertices_[s], face_vertices_[t]);
             if (h.is_valid() && !mesh_->is_border(h)) {
@@ -324,7 +324,7 @@ namespace easy3d {
                     if (boundary_next == inner_next) {
                         face_vertices_[t] = copy_vertex(vertices[t]);
 
-                        // keep a record that this copy if for linking a face to the mesh. This is just for the report.
+                        // keep a record that this copy is for linking a face to the mesh. This is just for the report.
                         copied_vertices_for_linking_[vertices[t]].push_back(face_vertices_[t]);
                     }
                 }
@@ -407,7 +407,7 @@ namespace easy3d {
         //  - type 1: Vertices touching closed disks.
         //
         //  - type 2: Vertices shared by multiple umbrellas. This type of non-manifold vertices have not been resolved
-        //            yet. We will have to resolve them by calling to resolve_non_manifold_vertices().
+        //            yet. We will have to resolve them by calling resolve_non_manifold_vertices().
 
         auto null_h = Halfedge();
 
@@ -415,7 +415,7 @@ namespace easy3d {
         auto visited_vertex = mesh->add_vertex_property<Halfedge>(name_visited_vertex, null_h);
         auto visited_halfedge = mesh->add_halfedge_property<bool>(name_visited_halfedge, false);
 
-        // keep a record that the vertex copies are occurred in the 'resolve_non_manifold_vertices()' phase.
+        // keep a record that the vertex copies occurred in the 'resolve_non_manifold_vertices()' phase.
         // NOTE: not possible to reuse 'copied_vertices_', because this phase requires a clean record but some vertices
         //       might have already been copied in the previous phase (i.e., in add_face()).
         CopyRecord copy_record;

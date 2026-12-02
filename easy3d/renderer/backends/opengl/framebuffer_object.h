@@ -38,7 +38,7 @@
 namespace easy3d {
 
     /**
-     * \brief An implementation of framebuffer object (FBO).
+     * \brief An implementation of a framebuffer object (FBO).
      * \class FramebufferObject easy3d/renderer/backends/opengl/framebuffer_object.h
      * \details A framebuffer object is conceptually a structure containing pointers to GPU memory.
      *      The memory pointed to is either an OpenGL texture or an OpenGL RenderBuffer. FBOs can be
@@ -56,12 +56,12 @@ namespace easy3d {
      *
      * \note
      *      - A valid OpenGL context must be present when creating a FramebufferObject, otherwise initialization will fail.
-     *      - GL_TEXTURE_2D textures must have a power of 2 width and height(e.g. 256x512), unless you are using OpenGL 2.0
+     *      - GL_TEXTURE_2D textures must have a power of 2 width and height (e.g. 256x512), unless you are using OpenGL 2.0
      *        or higher.
      *      - To create a multisample framebuffer object you should set the sample property to a non-zero value.
      *      - If you want to use a multisample framebuffer object as texture, you need to blit it to a regular framebuffer
      *        object using blit_framebuffer().
-     *      - It is more efficient(but not required) to call bind() on an FBO before making multiple method calls.
+     *      - It is more efficient (but not required) to call bind() on an FBO before making multiple method calls.
      *        For example :
      * 		        \code
      * 				    FramebufferObject fbo;
@@ -92,7 +92,7 @@ namespace easy3d {
      * 		    glClearDepth(1.0f);								// optional, done by default
      * 		    glClearColor(1.0f, 1.0f, 1.0f, 1.0f);				// optional, done by default
      * 		    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);	// optional, done by default
-     * 		    you draw code here...
+     * 		    your draw code here...
      * 		    fbo.release();
      *          //... Now you can use fbo.color_texture() for other purposes.
      *      \endcode
@@ -104,14 +104,14 @@ namespace easy3d {
      * 		    fbo.bind();
      * 		    glClearDepth(1.0f);				// optional, done by default
      * 		    glClear(GL_DEPTH_BUFFER_BIT);	    // optional, done by default
-     * 		    you draw code here...
+     * 		    your draw code here...
      * 		    fbo.release();
      *          //... Now you can use the fbo.depth_texture().
      *      \endcode
-     * For both the above examples, it's easy to enable MSAA by creating a multisample FBO and render to it.
+     * For both the above examples, it's easy to enable MSAA by creating a multisample FBO and rendering into it.
      * But do remember to blit to a normal FBO before using the   texture.
      *
-     * Current implement support only GL_TEXTURE_2D (see the texture_target_ variable), and it does not manage
+     * Current implementation supports only GL_TEXTURE_2D (see the texture_target_ variable), and it does not manage
      * externally created textures.
      * \todo
      *   - add a class TextureFormat for flexible format specification and add related
@@ -148,7 +148,7 @@ namespace easy3d {
          *      GL_RG8, GL_RGBA16, GL_R16F, GL_RG16, GL_RGBA32F.
          * \param format The format of the pixel data, e.g., GL_RED, GL_RG, GL_RGB, GL_BGR, GL_BGRA.
          * \param type The data type of the pixel data, e.g., GL_BYTE, GL_SHORT, GL_UNSIGNED_INT, GL_INT, GL_FLOAT.
-         * \param filter The texture minifying/magnification functions, e.g., GL_NEAREST, GL_LINEAR.
+         * \param filter The texture minification/magnification functions, e.g., GL_NEAREST, GL_LINEAR.
          * \return True if successful, false otherwise.
          */
         bool add_color_texture(
@@ -174,7 +174,7 @@ namespace easy3d {
          * \brief Add a depth texture render buffer.
          * \param internal_format The internal format of the texture, e.g., GL_DEPTH_COMPONENT32, GL_DEPTH_COMPONENT32F,
          *      GL_DEPTH24_STENCIL8, GL_DEPTH32F_STENCIL8, GL_DEPTH_COMPONENT16
-         * \param filter The texture minifying/magnification functions, e.g., GL_NEAREST, GL_LINEAR.
+         * \param filter The texture minification/magnification functions, e.g., GL_NEAREST, GL_LINEAR.
          * \param compare_mode The compare mode for the texture, e.g., GL_NONE, GL_COMPARE_REF_TO_TEXTURE.
          * \param compare_func The compare function for the texture, e.g., GL_GEQUAL, GL_LESS, GL_GREATER, GL_EQUAL,
          *      GL_NOTEQUAL, GL_ALWAYS(for 1.0) and GL_NEVER(for 0.0).
@@ -250,7 +250,7 @@ namespace easy3d {
         /**
          * \brief Choose the buffers to render into. This command lets you select which attachments are written to.
          * \param index The index of the buffer.
-         * \note The default buffer is the 0. In such a case calling to this function is optional.
+         * \note The default buffer is 0. In such a case calling this function is optional.
          */
         void activate_draw_buffer(unsigned int index) const;
         /**
@@ -273,7 +273,7 @@ namespace easy3d {
         /**
          * \brief Choose the buffers to read from. This command lets you select which attachment to read from.
          * \param index The index of the buffer.
-         * \note The default buffer is the 0. In such a case calling to this function is optional.
+         * \note The default buffer is 0. In such a case calling this function is optional.
          */
         void activate_read_buffer(unsigned int index) const;
         /**
@@ -372,7 +372,7 @@ namespace easy3d {
         bool   has_depth_texture() const;
 
         /**
-         * \brief Makes a copy of the current buffer into a texture (regardless the attachments already have textures).
+         * \brief Makes a copy of the current buffer into a texture (regardless of whether the attachments already have textures).
          * \details Internally it creates a texture and uses glCopyTexSubImage2D() to directly copy the buffer in it.
          *
          * \param texture_handle The target texture (will be created if it does not exist).
@@ -393,12 +393,12 @@ namespace easy3d {
          *					       GL_INT, GL_FLOAT ...
          *	        Use GL_LUMINANCE as the \p internal_format and GL_RED, GL_GREEN or GL_BLUE as \p format to capture
          *	        a single color component as a luminance (gray scaled) value.
-         * \param filter The texture minifying/magnification functions.
+         * \param filter The texture minification/magnification functions.
          * \return True if successful, false otherwise.
          * \note
          *      - GL_STENCIL is not supported as a format.
          *		- The GL_DEPTH_COMPONENT format may not be supported by all hardware. It may sometimes be emulated in
-         *		  software, resulting in poor performances.
+         *		  software, resulting in poor performance.
          *		- You need to release the texture when you're done.
          */
         bool copy_color_to_texture(
@@ -414,7 +414,7 @@ namespace easy3d {
          * \brief Makes a copy of the current depth buffer into a texture.
          * \param texture_handle The target texture (will be created if it does not exist).
          * \param internal_format The internal format of the texture.
-         * \param filter The texture minifying/magnification functions.
+         * \param filter The texture minification/magnification functions.
          * \return True if successful, false otherwise.
          * \note
          *		- You need to release the texture when you're done.
@@ -570,7 +570,7 @@ namespace easy3d {
          * \param sx1 The x-coordinate of the upper-right corner of the source rectangle.
          * \param sy1 The y-coordinate of the upper-right corner of the source rectangle.
          * \param buffers The buffers to blit (e.g., GL_COLOR_BUFFER_BIT, GL_DEPTH_BUFFER_BIT, GL_STENCIL_BUFFER_BIT,
-         *      , or GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT).
+         *      or GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT).
          * \param filter The interpolation method (GL_LINEAR or GL_NEAREST).
          */
         static void blit_framebuffer(
@@ -595,7 +595,7 @@ namespace easy3d {
          * \param target_color_attachment_index The index of the color attachment in the target framebuffer.
          * \param source_color_attachment_index The index of the color attachment in the source framebuffer.
          * \param buffers The buffers to blit (e.g., GL_COLOR_BUFFER_BIT, GL_DEPTH_BUFFER_BIT, GL_STENCIL_BUFFER_BIT,
-         *      , or GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT).
+         *      or GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT).
          * \param filter The interpolation method (GL_LINEAR or GL_NEAREST).
          */
         static void blit_framebuffer(

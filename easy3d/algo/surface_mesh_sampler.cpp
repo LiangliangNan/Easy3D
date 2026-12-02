@@ -159,14 +159,12 @@ namespace easy3d {
 
         if (input_mesh->is_triangle_mesh())
             return func(input_mesh, expected_num);
-        else {
-            LOG(WARNING)
-                    << "this is not a triangle mesh (creating a temporary triangle mesh by triangulating the input...)";
-            SurfaceMesh mesh = *input_mesh;
-            SurfaceMeshTriangulation triangulator(&mesh);
-            triangulator.triangulate(SurfaceMeshTriangulation::MIN_AREA);
-            return func(&mesh, expected_num);
-        }
+
+        LOG(WARNING) << "not a triangle mesh (creating a temporary triangle mesh by triangulating the input...)";
+        SurfaceMesh mesh = *input_mesh;
+        SurfaceMeshTriangulation triangulator(&mesh);
+        triangulator.triangulate(SurfaceMeshTriangulation::MIN_AREA);
+        return func(&mesh, expected_num);
     }
 
 }

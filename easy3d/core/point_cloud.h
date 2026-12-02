@@ -1,27 +1,27 @@
 /** \cond LICENSE
- * Copyright (C) 2015 Liangliang Nan <liangliang.nan@gmail.com>
- * https://3d.bk.tudelft.nl/liangliang/
+             * Copyright (C) 2015 Liangliang Nan <liangliang.nan@gmail.com>
+             * https://3d.bk.tudelft.nl/liangliang/
  *
- * This file is part of Easy3D. If it is useful in your research/work,
- * I would be grateful if you show your appreciation by citing it:
- * ------------------------------------------------------------------
- *      Liangliang Nan.
- *      Easy3D: a lightweight, easy-to-use, and efficient C++ library
- *      for processing and rendering 3D data.
- *      Journal of Open Source Software, 6(64), 3255, 2021.
- * ------------------------------------------------------------------
+             * This file is part of Easy3D. If it is useful in your research/work,
+             * I would be grateful if you show your appreciation by citing it:
+             * ------------------------------------------------------------------
+             *      Liangliang Nan.
+             *      Easy3D: a lightweight, easy-to-use, and efficient C++ library
+             *      for processing and rendering 3D data.
+             *      Journal of Open Source Software, 6(64), 3255, 2021.
+             * ------------------------------------------------------------------
  *
- * Easy3D is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License Version 3
- * as published by the Free Software Foundation.
+             * Easy3D is free software; you can redistribute it and/or modify
+             * it under the terms of the GNU General Public License Version 3
+             * as published by the Free Software Foundation.
  *
- * Easy3D is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+             * Easy3D is distributed in the hope that it will be useful,
+             * but WITHOUT ANY WARRANTY; without even the implied warranty of
+             * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+             * GNU General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
- * along with this program. If not, see <http://www.gnu.org/licenses/>.
+             * You should have received a copy of the GNU General Public License
+             * along with this program. If not, see <http://www.gnu.org/licenses/>.
  \endcond */
 
 
@@ -233,7 +233,7 @@ namespace easy3d {
         {
         public:
             /**
-             * \brief Default constructor.
+             * \brief Constructor.
              * \param v The vertex.
              * \param m The point cloud.
              */
@@ -464,7 +464,7 @@ namespace easy3d {
         }
 
         /**
-         * \brief Return whether vertex \c v is valid, i.e. the index is stores it within the array bounds.
+         * \brief Return whether vertex \c v is valid, i.e., the index is within the array bounds.
          * \param v The vertex to check.
          * \return True if the vertex is valid, false otherwise.
          */
@@ -535,7 +535,7 @@ namespace easy3d {
          * \param name The name of the property.
          * \param t The default value of the property.
          * \return The vertex property. If a vertex property of type \c T with name \c name exists, it is returned.
-         *      otherwise this property is added (with default value \c t) and then returned.
+         *      Otherwise this property is added (with default value \c t) and then returned.
          */
         template <class T> VertexProperty<T> vertex_property(const std::string& name, const T t=T()) {
             return VertexProperty<T>(vprops_.get_or_add<T>(name, t));
@@ -545,7 +545,7 @@ namespace easy3d {
          * \param name The name of the property.
          * \param t The default value of the property.
          * \return The model property. If a model property of type \c T with name \c name exists, it is returned.
-         *      otherwise this property is added (with default value \c t) and then returned.
+         *      Otherwise this property is added (with default value \c t) and then returned.
          */
         template <class T> ModelProperty<T> model_property(const std::string& name, const T t = T()) {
             return ModelProperty<T>(mprops_.get_or_add<T>(name, t));
@@ -710,7 +710,7 @@ namespace easy3d {
 
     private: //---------------------------------------------- allocate new elements
 
-        /// \brief allocate a new vertex, resize vertex properties accordingly.
+        /// \brief Allocate a new vertex, resize vertex properties accordingly.
         Vertex new_vertex()
         {
             vprops_.push_back();

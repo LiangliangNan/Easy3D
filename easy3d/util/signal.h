@@ -41,9 +41,9 @@ namespace easy3d {
      *      number of arguments. Connected functions will be called when the send() method of the signal object is
      *      invoked. Any argument passed to send() will be passed to the given functions.
      *      Multiple slots can be connected to the same signal object. A signal (i.e., the sender) can be connected
-     *      to another signal (e.g., the receiver).
+     *      to another signal (i.e., the receiver).
      *      A typical usage of Signal in Easy3D is camera manipulation. When the camera has been manipulated, the
-     *      viewer should be notified (e.g., a repaint event should be triggered). This is done by calling to the
+     *      viewer should be notified (e.g., a repaint event should be triggered). This is done by calling the
      *      viewer's update() function. So in Easy3D, the viewer's update function is connected to the camera's
      *      corresponding signal.
      *
@@ -237,7 +237,7 @@ namespace easy3d {
     }
 
     /**
-     * \brief Connects a member function of an object to this Signal.
+     * \brief Connects a member function of an object to a signal.
      * \details The returned value can be used to disconnect the function from this signal.
      *    \code
      *       easy3d::connect(&kfi_->interpolation_stopped, viewer, &Viewer::update);
@@ -316,7 +316,7 @@ namespace easy3d {
      * \details In case of overloading, the pointer to a member function does not map to a unique symbol, so the compiler
      *      won't be able to pick the right symbol. One way of resolving the right symbol is to explicitly cast
      *      the function pointer to the right function type, e.g.,
-     *      static_cast<void (Viewer::*)(const std::string&, int)>(&Viewer::print), which is a bit heave syntax.
+     *      static_cast<void (Viewer::*)(const std::string&, int)>(&Viewer::print), which is a bit heavy syntax.
      *      This helper function does just that for a lighter syntax.
      * Example usage:
      *     \code
@@ -348,7 +348,7 @@ namespace easy3d {
      * can be invoked with the signal argument types, but at this point the existence of default arguments is unknown,
      * so there might be a mismatch in the number of arguments. Below is an example,
      *      \code
-     *          void foo(int &i, int b = 1) {}  // a function with an default argument
+     *          void foo(int &i, int b = 1) {}  // a function with a default argument
      *          Signal<int &> signal;           // a signal with one argument
      *          signal.connect(foo);            // this will never work
      *          // but the following work

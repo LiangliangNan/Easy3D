@@ -1252,7 +1252,7 @@ void MainWindow::surfaceMeshTetrahedralization() {
     if (!mesh)
         return;
 
-    SurfaceMeshTetrehedralization tetra;
+    SurfaceMeshTetrahedralization tetra;
     std::shared_ptr<PolyMesh> result(tetra.apply(mesh));
     if (result) {
         const std::string &name = file_system::name_less_extension(mesh->name()) + "_tetrahedralization.plm";

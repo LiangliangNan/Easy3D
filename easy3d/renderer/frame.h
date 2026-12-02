@@ -65,7 +65,7 @@ namespace easy3d {
      * <h3>Hierarchy of Frames</h3>
      * The position and the orientation of a Frame are actually defined with respect to a reference_frame().
      * The default reference_frame() is the world coordinate system (represented by a NULL reference_frame()).
-     * Frames can hence easily be organized in a tree hierarchy, which root is the world coordinate system.
+     * Frames can hence easily be organized in a tree hierarchy, whose root is the world coordinate system.
      *
      * <h3>Constraints</h3>
      * An interesting feature of Frames is that their displacements can be constrained.
@@ -228,7 +228,7 @@ namespace easy3d {
          * \return The reference Frame.
          * \details Returns the reference Frame, in which coordinates system the Frame is defined.
          *      The translation() and rotation() of the Frame are defined with respect to the reference_frame()
-         *      coordinate system. A \c NULL reference_frame() (default value)means that the Frame is defined in
+         *      coordinate system. A \c NULL reference_frame() (default value) means that the Frame is defined in
          *      the world coordinate system.
          *      Use position() and orientation() to recursively convert values along the reference_frame() chain
          *      and to get values expressed in the world coordinate system. The values match when the

@@ -65,7 +65,7 @@ namespace easy3d {
 
         /**
          * \brief Stitches together border halfedges in a polygon mesh.
-         * \details The pairs of halfedges to be stitched are automatically found amongst all border halfedges.
+         * \details The pairs of halfedges to be stitched are automatically found among all border halfedges.
          *      Two border halfedges h1 and h2 can be stitched if the points associated to the source and target
          *      vertices of h1 are the same as those of the target and source vertices of h2 respectively.
          * \param mesh The input surface mesh.
@@ -126,7 +126,7 @@ namespace easy3d {
          *      - simplification of polygons to remove geometrically identical consecutive vertices;
          *      - splitting of "pinched" polygons, that is polygons in which a geometric position appears more than once.
          *        The splitting process results in multiple non-pinched polygons;
-         *      - removal of invalid polygons, that is polygons with fewer than 2 vertices;
+         *      - removal of invalid polygons, that is polygons with fewer than 3 vertices;
          *      - removal of duplicate polygons, using Polygon_mesh_processing::merge_duplicate_polygons_in_polygon_soup();
          *      - removal of isolated points, using Polygon_mesh_processing::remove_isolated_points_in_polygon_soup().
          * \param points Points of the soup of polygons.
@@ -141,9 +141,9 @@ namespace easy3d {
          * \details This function carries out the following tasks, in the same order as they are listed:
          *      - merging of duplicate points;
          *      - simplification of faces to remove geometrically identical consecutive vertices;
-         *      - splitting of "pinched" faces, that is face in which a geometric position appears more than once.
+         *      - splitting of "pinched" faces, that is faces in which a geometric position appears more than once.
          *        The splitting process results in multiple non-pinched faces;
-         *      - removal of invalid faces, that is faces with fewer than 2 vertices;
+         *      - removal of invalid faces, that is faces with fewer than 3 vertices;
          *      - removal of duplicate faces;
          *      - removal of isolated points.
          *  This function treats the input mesh as a polygon soup. Internally, it calls
@@ -172,13 +172,13 @@ namespace easy3d {
 
         /**
           * \brief Detects duplicate faces and folding faces.
-          * \details Two triangle faces are said duplicate if they have the same geometry (vertices within a distance
-          *         threshold). Two triangle faces are said folding if they are coplanar, share one edge (i.e., have
+          * \details Two triangle faces are said to be duplicate if they have the same geometry (vertices within a distance
+          *         threshold). Two triangle faces are said to be folding if they are coplanar, share one edge (i.e., have
           *         the same edge geometry), and partially overlap.
           * \param mesh The input surface mesh.
           * \param duplicate_faces Returns the duplicate face pairs found.
           * \param folding_faces Returns the folding face pairs found.
-          * \param dist_threshold Two vertices are considered coincident if their distance is smaller than it.
+          * \param dist_threshold Two vertices are considered coincident if their distance is smaller than this threshold.
           * \pre mesh.is_triangle_mesh().
           */
         static void detect_overlapping_faces(
@@ -190,11 +190,11 @@ namespace easy3d {
 
         /**
          * \brief Removes duplicate faces and folding faces.
-          * \details Two triangle faces are said duplicate if they have the same geometry (vertices within a distance
-          *         threshold). Two triangle faces are said folding if they are coplanar, share one edge (i.e., have
+          * \details Two triangle faces are said to be duplicate if they have the same geometry (vertices within a distance
+          *         threshold). Two triangle faces are said to be folding if they are coplanar, share one edge (i.e., have
           *         the same edge geometry), and partially overlap.
          * \param mesh The input surface mesh.
-         * \param dist_threshold Two vertices are considered coincident if their distance is smaller than it.
+         * \param dist_threshold Two vertices are considered coincident if their distance is smaller than this threshold.
          * \return The number of faces that have been deleted.
          * \pre mesh.is_triangle_mesh().
          */
@@ -225,7 +225,7 @@ namespace easy3d {
          * \param mesh The input mesh. If self-intersection exists, it carries the remeshed model. Otherwise, it remains
          *             unchanged.
          * \param stitch If true, stitch the borders.
-         * \return \c true if remesh actually occurred (i.e., self-intersection was detected).
+         * \return \c true if a remesh actually occurred (i.e., self-intersection was detected).
          */
         static bool remesh_self_intersections(SurfaceMesh *mesh, bool stitch = true);
         //@}
@@ -239,7 +239,7 @@ namespace easy3d {
          *       normal vector).
          * \details If \p mesh is closed, the clipped part can be closed too if the named parameter \p clip_volume
          *          is set to \c true.
-         * \pre mesh.is_triangle_mesh(), !does_self_intersect(SurfaceMesh* mesh).
+         * \pre mesh.is_triangle_mesh() and the mesh does not self-intersect.
          * \param mesh The input triangle mesh.
          * \param plane The clipping plane whose negative side defines the half-space to intersect \p mesh with.
          * \param clip_volume If true, the clipped part will be closed.
@@ -251,7 +251,7 @@ namespace easy3d {
         /**
          * \brief Splits a triangle mesh by a plane.
          * \details It adds intersection edges of \p mesh and \p plane in \p mesh and duplicates those edges.
-         * \pre mesh.is_triangle_mesh(), !does_self_intersect(SurfaceMesh* mesh).
+         * \pre mesh.is_triangle_mesh() and the mesh does not self-intersect.
          * \param mesh The input triangle mesh.
          * \param plane The plane that will be used to split \p mesh.
          */
@@ -259,12 +259,12 @@ namespace easy3d {
 
         /**
          * \brief Computes the intersection of a plane with a triangle surface mesh.
-         * \pre mesh.is_triangle_mesh(), !does_self_intersect(SurfaceMesh* mesh).
+         * \pre mesh.is_triangle_mesh() and the mesh does not self-intersect.
          * \param mesh The input triangle mesh.
          * \param plane The plane to intersect the triangle surface mesh with.
          * \return The intersecting polylines. Each resulting polyline \p P is oriented such that for two consecutive
          *         points \p p and \p q in \p P, the normal vector of the face(s) containing the segment pq,
-         *         the vector \p pq, and the normal of \p plane is a direct orthogonal basis. The normal vector of
+         *         the vector \p pq, and the normal of \p plane form a direct orthogonal basis. The normal vector of
          *         each face is chosen to point on the side of the face where its sequence of vertices is seen
          *         counterclockwise.
          * \note An edge shared by two faces included in the plane will not be reported. For example, if the plane passes
@@ -275,13 +275,13 @@ namespace easy3d {
 
         /**
          * \brief Computes the intersection of a set of planes with a triangle surface mesh.
-         * \pre mesh.is_triangle_mesh(), !does_self_intersect(SurfaceMesh* mesh).
+         * \pre mesh.is_triangle_mesh() and the mesh does not self-intersect.
          * \param mesh The input triangle mesh.
          * \param planes The set of planes to intersect the triangle surface mesh with.
          * \return The intersecting polylines by all the planes. The \c i_th entry denotes the polylines created by
          *         the \c i_th plane. Each resulting polyline \p P is oriented such that for two consecutive
          *         points \p p and \p q in \p P, the normal vector of the face(s) containing the segment pq,
-         *         the vector \p pq, and the normal of \p plane is a direct orthogonal basis. The normal vector of
+         *         the vector \p pq, and the normal of \p planes form a direct orthogonal basis. The normal vector of
          *         each face is chosen to point on the side of the face where its sequence of vertices is seen
          *         counterclockwise.
          * \note An edge shared by two faces included in the plane will not be reported. For example, if the plane passes

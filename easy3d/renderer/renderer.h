@@ -207,7 +207,7 @@ namespace easy3d {
          * \param mesh The surface mesh.
          * \param segments The vertex property storing the segmentation of the surface mesh.
          * \param colors The vertex property to store the colors. Must be allocated beforehand.
-         * \attention The face property \c segments must have a type of \c int, \c {unsigned int}, \c std::size_t,
+         * \attention The vertex property \c segments must have a type of \c int, \c {unsigned int}, \c std::size_t,
          *      \c bool, or \c {unsigned char}. Besides, any negative values are treated as out of range.
          */
         template<typename FT>
@@ -221,7 +221,7 @@ namespace easy3d {
          * \brief Generates random colors for visualizing the segmentation of a PointCloud.
          * \param cloud  The point cloud.
          * \param segments  The vertex property storing the segmentation of the point cloud.
-         * \attention The face property \c segments must have a type of \c int, \c {unsigned int}, \c std::size_t,
+         * \attention The vertex property \c segments must have a type of \c int, \c {unsigned int}, \c std::size_t,
          *      \c bool, or \c {unsigned char}. Besides, any negative values are treated as out of range.
          * \param colors The vertex property to store the colors. Must be allocated beforehand.
          */

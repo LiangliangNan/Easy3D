@@ -127,7 +127,7 @@ namespace easy3d {
         );
 
         /**
-         * \brief Prepares data (points, normals, and colors) for a 3D cone defined by two 3D points b and t.
+         * \brief Prepares data (points, normals, and colors) for a 3D cone defined by two 3D points s and t.
          * \param radius The radius of the cone.
          * \param slices The number of subdivisions around the z axis (similar to lines of longitude).
          * \param s The base center.

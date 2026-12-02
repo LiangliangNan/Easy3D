@@ -160,7 +160,7 @@ namespace easy3d {
             unsigned int t = vt;
             do {
                 unsigned int lvit = index(t, static_cast<int>(v));
-                // In the current cell, test all edges incident to current vertex 'it'
+                // In the current cell, test all edges incident to the current vertex 'v'
                 for (unsigned int lv = 0; lv < cell_size(); lv++) {
                     if (lvit != lv) {
                         int neigh = cell_vertex(t, lv);

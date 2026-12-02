@@ -81,14 +81,14 @@ namespace easy3d
         /**
          * \brief Open a native file save dialog.
          * \param title The title of the dialog, e.g., "Please choose a file name".
-         * \param default_file_name The suggested file name, e.g., /project/data/bunny.ply"
+         * \param default_file_name The suggested file name, e.g., /project/data/bunny.ply
          * \param filters The accepted file filters, e.g.,
          *              const std::vector<std::string> filters = {
          *                  "Mesh Files (*.obj *.ply)", "*.obj *.ply",
          *                  "Point Cloud Files (*.bin *.xyz *.ply)", "*.bin *.xyz *.ply",
          *                  "All Files (*.*)", "*.*"
          *              };
-         * \param confirm_overwrite If set true (default value), prompt a confirm dialog if a
+         * \param confirm_overwrite If set true (default value), prompt a confirmation dialog if a
 		 *						    file with the same name already exists.
          * \return The chosen file name (empty if no file name was chosen).
          */
@@ -104,7 +104,7 @@ namespace easy3d
         /**
          * \brief Open a folder dialog.
          * \param title The title of the dialog, e.g., "Please choose a folder".
-         * \param default_path The suggested file path, e.g., /project/data/"
+         * \param default_path The suggested file path, e.g., /project/data/
          * \return The chosen folder (empty if no folder was chosen).
          */
         std::string open_folder(
@@ -184,7 +184,7 @@ namespace easy3d
 
         /**
          * \brief Open a native file open dialog.
-         * \param filetypes The accepted file extensions, e.g., "{"*.jpg","*.png"}"
+         * \param filetypes The accepted file extensions, e.g., {"*.jpg", "*.png"}
          * \param default_path The default file path.
          */
         static std::string open(
@@ -194,7 +194,7 @@ namespace easy3d
 
         /**
          * \brief Open a native file open dialog, which allows multiple selection.
-         * \param filetypes The accepted file extensions, e.g., "{"*.jpg","*.png"}"
+         * \param filetypes The accepted file extensions, e.g., {"*.jpg", "*.png"}
          * \param default_path The default file path.
          * \param multiple Set to ``true`` if you would like to be able to select multiple
          *     files at once.

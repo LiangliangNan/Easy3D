@@ -134,22 +134,22 @@ namespace easy3d {
         /// \details Fragments beyond the capacity are discarded.
         extern EASY3D_UTIL_EXPORT int effect_transparency_fragments;
 
-        /// \brief Whether ambient occlusion effect is enabled.
+        /// \brief Whether the ambient occlusion effect is enabled.
         /// \details This variable enables or disables the AO effect, which darkens creases and cavities.
         extern EASY3D_UTIL_EXPORT bool effect_ao_enabled;
-        /// \brief Whether EDL (Eye-Dome Lighting) effect is enabled.
+        /// \brief Whether the EDL (Eye-Dome Lighting) effect is enabled.
         /// \details This variable enables or disables the EDL effect, which enhances depth perception by adding shading to the scene.
         extern EASY3D_UTIL_EXPORT bool effect_edl_enabled;
-        /// \brief Whether transparency effect is enabled.
+        /// \brief Whether the transparency effect is enabled.
         /// \details This variable enables or disables the transparency effect, which allows objects to be rendered with transparency.
         extern EASY3D_UTIL_EXPORT bool effect_transparency_enabled;
-        /// \brief Whether shadow effect is enabled.
+        /// \brief Whether the shadow effect is enabled.
         /// \details This variable enables or disables the shadow effect, which adds shadows to the scene based on the light source.
         extern EASY3D_UTIL_EXPORT bool effect_shadow_enabled;
 
         // Points drawable settings
-        /// \brief Whether two-side lighting is enabled for points drawable.
-        /// \details This variable enables or disables two-side lighting for points, which ensures both sides of the points are illuminated.
+        /// \brief Whether two-sided lighting is enabled for points drawable.
+        /// \details This variable enables or disables two-sided lighting for points, which ensures both sides of the points are illuminated.
         extern EASY3D_UTIL_EXPORT bool points_drawable_two_side_lighting;
         /// \brief Whether a distinct backside color is used for points drawable.
         /// \details This variable enables or disables the use of a distinct color for the backside of points.
@@ -159,8 +159,8 @@ namespace easy3d {
         extern EASY3D_UTIL_EXPORT vec4 points_drawable_backside_color;
 
         // Lines drawable settings
-        /// \brief Whether two-side lighting is enabled for lines drawable.
-        /// \details This variable enables or disables two-side lighting for lines, which ensures both sides of the lines are illuminated.
+        /// \brief Whether two-sided lighting is enabled for lines drawable.
+        /// \details This variable enables or disables two-sided lighting for lines, which ensures both sides of the lines are illuminated.
         extern EASY3D_UTIL_EXPORT bool lines_drawable_two_side_lighting;
         /// \brief Whether a distinct backside color is used for lines drawable.
         /// \details This variable enables or disables the use of a distinct color for the backside of lines.
@@ -178,8 +178,8 @@ namespace easy3d {
         extern EASY3D_UTIL_EXPORT bool lines_drawable_screen_space_width;
 
         // Triangles drawable settings
-        /// \brief Whether two-side lighting is enabled for triangles drawable.
-        /// \details This variable enables or disables two-side lighting for triangles, which ensures both sides of the triangles are illuminated.
+        /// \brief Whether two-sided lighting is enabled for triangles drawable.
+        /// \details This variable enables or disables two-sided lighting for triangles, which ensures both sides of the triangles are illuminated.
         extern EASY3D_UTIL_EXPORT bool triangles_drawable_two_side_lighting;
         /// \brief Whether a distinct backside color is used for triangles drawable.
         /// \details This variable enables or disables the use of a distinct color for the backside of triangles.

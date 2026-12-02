@@ -75,7 +75,7 @@ int main() {
         require(close_to(kfi.total_duration(), 3.0f + 2.5f),
                 "the rebuilt path lost the dwell time of its keyframes");
 
-        // --- insert leaves the neighbours' pauses where they were ----------------
+        // --- insert leaves the neighbors' pauses where they were ----------------
         // The inserted keyframe is new, so it holds nothing until it is given a dwell.
         editor.set_selected(1);
         require(editor.insert_after_selected() == 2, "no keyframe was inserted");

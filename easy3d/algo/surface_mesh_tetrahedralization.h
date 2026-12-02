@@ -23,23 +23,23 @@ namespace easy3d {
     class PolyMesh;
 
     /// \brief Generate quality tetrahedralization from closed shells.
-    /// \class SurfaceMeshTetrehedralization easy3d/algo/surface_mesh_tetrahedralization.h
-    class SurfaceMeshTetrehedralization {
+    /// \class SurfaceMeshTetrahedralization easy3d/algo/surface_mesh_tetrahedralization.h
+    class SurfaceMeshTetrahedralization {
     public:
         /**
          * \brief Constructor.
          */
-        SurfaceMeshTetrehedralization();
+        SurfaceMeshTetrahedralization();
 
         /**
          * \brief Destructor.
          */
-        ~SurfaceMeshTetrehedralization() = default;
+        ~SurfaceMeshTetrahedralization() = default;
 
         /**
          * \brief Sets if Steiner points are allowed on the boundary edges and faces of the input surface.
          * \param x Boolean value to allow or disallow Steiner points on boundary. Default is true.
-         * \details Disable this will preserve the input boundary edges and faces. In this case, Steiner points (if
+         * \details Disabling this will preserve the input boundary edges and faces. In this case, Steiner points (if
          *      there exists any) will appear only in the interior space of the input surface.
          */
         void set_allow_steiner_points_on_boundary(bool x) {
@@ -69,8 +69,8 @@ namespace easy3d {
         /**
          * \brief Sets the maximum volume constraint on all tetrahedra.
          * \param x The maximum volume constraint. Default value is -1 (no max volume constraint).
-         * \details A positive value indicates that no tetrahedra is generated whose volume is larger than this value.
-         * \note A negative value indicates no such a constraint.
+         * \details A positive value indicates that no tetrahedron is generated whose volume is larger than this value.
+         * \note A negative value indicates no such constraint.
          *      More complicated constraints can be set by using set_command_line(). See the "-a" switch in tetgen manual.
          *      http://wias-berlin.de/software/tetgen/1.5/doc/manual/manual005.html#cmd-a
          */

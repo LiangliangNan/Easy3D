@@ -86,10 +86,10 @@ namespace easy3d {
      * only rotate on the vertical axis. Therefore, it is easier to write, understand and
      * maintain "float direction" than 3 different orientations. Another good use of Euler
      * angles is an FPS camera: you have one angle for heading (Y), and one for up/down (X).
-     * However, when things get more complex, Euler angle will be hard to work with, eg.,:
+     * However, when things get more complex, Euler angles will be hard to work with, e.g.:
      *  - Interpolating smoothly between 2 orientations is hard. Naively interpolating the
      *    X, Y, and Z angles will be ugly.
-     *  - Applying several rotations is complicated and unprecise: you have to compute the
+     *  - Applying several rotations is complicated and imprecise: you have to compute the
      *    final rotation matrix, and guess the Euler angles from this matrix.
      *  - A well-known problem, the "Gimbal Lock", will sometimes block your rotations, and
      *    other singularities which will flip your model upside-down.
@@ -149,8 +149,8 @@ namespace easy3d {
         /**
          * \brief Constructor from the four values of a Quaternion. First three values are
          * `axis*sin(angle/2)` and the last one is `cos(angle/2)`.
-         * \attention The identity Quaternion is Quat(0,0,0,1) and not Quat(0,0,0,0) (which is not unitary). The
-         * default Quat() creates such identity Quaternion.
+         * \attention The identity Quaternion is Quat(0,0,0,1) and not Quat(0,0,0,0). The default Quat() creates such
+         *      identity Quaternion.
          * \param q0 First vector component.
          * \param q1 Second vector component.
          * \param q2 Third vector component.
@@ -175,7 +175,7 @@ namespace easy3d {
         }
 
         /**
-         * brief Sets the Quaternion as a rotation of axis and angle (in radians).
+         * \brief Sets the Quaternion as a rotation of axis and angle (in radians).
          * \p axis does not need to be normalized. A null axis will result in an identity Quaternion.
          * \param axis Rotation axis; it need not be normalized.
          * \param angle Rotation angle in radians.
@@ -321,7 +321,7 @@ namespace easy3d {
 
         /**
          * \brief Negates all the coefficients of the Quaternion.
-         * This results in an other representation of the same rotation (opposite rotation angle, but with a negated
+         * This results in another representation of the same rotation (opposite rotation angle, but with a negated
          * axis direction: the two cancel out). However, note that the results of axis() and angle() are unchanged
          * after a call to this method since angle() always returns a value in [0,pi]. This method is mainly useful
          * for Quaternion interpolation, so that the spherical interpolation takes the shortest path on the unit sphere.
@@ -597,7 +597,7 @@ namespace easy3d {
     void Quat<FT>::get_axis_angle(Vec3& axis, FT& angle) const
     {
         // The normalize() is here to prevent failure introduced by numerical error.
-        // We call std::acos(_q[3]), but _q[3] equaling to 1 can actually be e.g., 1.00000012.
+        // We call std::acos(_q[3]), but _q[3] equal to 1 can actually be e.g., 1.00000012.
         if (_q[3] > FT(1)) {
             const_cast<Quat*>(this)->normalize();
         }
@@ -622,7 +622,7 @@ namespace easy3d {
             res = res / sinus;
 
         // The normalize() is here to prevent failure introduced by numerical error.
-        // We call std::acos(_q[3]), but _q[3] equaling to 1 can actually be e.g., 1.00000012.
+        // We call std::acos(_q[3]), but _q[3] equal to 1 can actually be e.g., 1.00000012.
         if (_q[3] > FT(1)) {
             const_cast<Quat*>(this)->normalize();
         }
@@ -633,7 +633,7 @@ namespace easy3d {
     FT Quat<FT>::angle() const
     {
         // The normalize() is here to prevent failure introduced by numerical error.
-        // We call std::acos(_q[3]), but _q[3] equaling to 1 can actually be e.g., 1.00000012.
+        // We call std::acos(_q[3]), but _q[3] equal to 1 can actually be e.g., 1.00000012.
         if (_q[3] > FT(1)) {
             const_cast<Quat*>(this)->normalize();
         }
@@ -771,7 +771,7 @@ namespace easy3d {
         else
         {
             // The normalize() is here to prevent failure introduced by numerical error.
-            // We call std::acos(_q[3]), but _q[3] equaling to 1 can actually be e.g., 1.00000012.
+            // We call std::acos(_q[3]), but _q[3] equal to 1 can actually be e.g., 1.00000012.
             if (_q[3] > FT(1)) {
                 const_cast<Quat*>(this)->normalize();
             }		FT coef = std::acos(_q[3]) / len;
@@ -821,7 +821,7 @@ namespace easy3d {
     Quat<FT> Quat<FT>::random_quat()
     {
         // The rand() function is not very portable and may not be available on your system.
-        // Add the appropriate include or replace it by another random function in case of problem.
+        // Add the appropriate include or replace it by another random function in case of a problem.
         FT seed = rand() / (FT)RAND_MAX;
         FT r1 = std::sqrt(1.0f - seed);
         FT r2 = std::sqrt(seed);

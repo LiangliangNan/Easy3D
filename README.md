@@ -12,7 +12,7 @@
     <b><img src="https://img.shields.io/badge/rendering-Vulkan%20%7C%20OpenGL-red"
             title="Rendering backends"/></b><br>
     <b><img src="https://img.shields.io/badge/license-GPL-blue"
-            title="license-GPL"/></b><br>
+            title="License"/></b><br>
 </div>
 
 ![3D model generated and rendered by Easy3D](resources/images/logo.jpg)
@@ -37,8 +37,8 @@ Few visualization libraries ship a native Vulkan renderer. Easy3D does, and keep
   and macOS (via MoltenVK).
 * **One option picks the backend**: `Easy3D_ENABLE_VULKAN` (`ON` by default, `OFF` for OpenGL).
 * **One code base for both**: `Viewer`, `MultiViewer`, `OffScreen`, drawables, picking, effects, and snapshots
-  share one C++ application API. The tutorials, Python bindings, and Mapple build against either backend;
-  Python exposure of the new unified rendering types remains future work.
+  share one C++ application API. The tutorials, Python bindings, and Mapple build against either backend, and
+  Python wraps the same hosts and rendering types (`RenderSettings`, `DrawCommand`, `RenderDevice`).
 * **Rendering feature parity**: point/line impostors, ambient occlusion (GTAO), shadow maps, soft shadows (PCSS),
   eye-dome lighting, and four transparency methods (sorted alpha blending, average color blending, depth peeling,
   and per-pixel linked lists). Availability and documented fallbacks depend on the backend and driver; ordinary
@@ -101,7 +101,7 @@ included in the source tree.
 | Backend | CMake option                    | Needs                                                                                  |
 |---------|---------------------------------|----------------------------------------------------------------------------------------|
 | Vulkan  | `Easy3D_ENABLE_VULKAN=ON` (default) | [Vulkan SDK](https://vulkan.lunarg.com/) to build (on Linux, `libvulkan-dev` and `glslang-tools` suffice); a Vulkan driver to run (MoltenVK on macOS, bundled with the SDK) |
-| OpenGL  | `Easy3D_ENABLE_VULKAN=OFF`      | an OpenGL driver                                                        |
+| OpenGL  | `Easy3D_ENABLE_VULKAN=OFF`      | an OpenGL 3.3 driver                                                    |
 
 A build contains exactly one backend, so use a separate build directory for each.
 Consumers can read `Easy3D_BACKEND` (`OpenGL` or `Vulkan`) after `find_package(Easy3D)`, or set
@@ -122,8 +122,8 @@ Useful options: `Easy3D_BUILD_TUTORIALS` (off by default), `Easy3D_BUILD_TESTS` 
 algorithms such as self-intersection resolving and clipping/slicing; needs [CGAL](https://www.cgal.org/) 5.1 or later,
 and `CGAL_DIR` can point to a specific version).
 
-**Migrating from the OpenGL-only Easy3D (i.e., v2.6.1 or earlier).** Core class names, headers, and the
-`virtual void draw() const` hook are unchanged, but there are a few breaking API changes:
+**Migrating from the OpenGL-only Easy3D (v2.6.1 or earlier).** Core class names and headers are unchanged, but
+there are a few breaking API changes:
 - The viewer constructor is `Viewer(title, window, options)`, where `window` is a `WindowOptions` struct (`width`,
   `height`, `samples`, `full_screen`, `visible`, `resizable`) and `options` is an `easy3d::DeviceOptions` value.
   `DeviceOptions` has one public name on both backends: Vulkan builds expose device/validation settings, while
@@ -132,10 +132,13 @@ and `CGAL_DIR` can point to a specific version).
   `Viewer(title, 4, 3, 2, false, false)` must be updated.
 - `Camera`, `Frame` and related classes now use snake_case method names (e.g., `viewDirection()` became
   `view_direction()`, `showEntireScene()` became `show_entire_scene()`).
+- `Drawable::draw()` and the native graphics handles are gone: drawables expose backend-neutral CPU state, and
+  hosts render them through `graphics::DrawCommand`.
 - Qt and wxWidgets are no longer supported.
 
-See the [v2.7.0 release notes](https://github.com/LiangliangNan/Easy3D/blob/main/changes/20261123_release_2.7.0.md)
-for the full migration table.
+See the [3.0 migration guide](https://github.com/LiangliangNan/Easy3D/blob/main/changes/Migration-guide.md) and the
+[v2.7.0 release notes](https://github.com/LiangliangNan/Easy3D/blob/main/changes/20261123_release_2.7.0.md) for the
+full migration tables.
 
 **Python bindings:** see the [Python guide](https://github.com/LiangliangNan/Easy3D/blob/main/python/README.md).
 
@@ -189,9 +192,9 @@ any later version. See the accompanying [`LICENSE`](https://github.com/Lianglian
 ### Acknowledgments
 Easy3D benefited from and was inspired by [PMP](http://www.pmp-library.org/),
 [libQGLViewer](https://github.com/GillesDebunne/libQGLViewer), and
-[Surface mesh](https://opensource.cit-ec.de/projects/surface_mesh). Several surface mesh algorithms (simplification, 
-subdivision, smoothing, parameterization, remeshing, hole filling, geodesic distances, fairing, curvatures, 
-and triangulation) were taken, with modifications, from PMP. We thank the original authors for their permissive 
+[Surface mesh](https://opensource.cit-ec.de/projects/surface_mesh). Several surface mesh algorithms (simplification,
+subdivision, smoothing, parameterization, remeshing, hole filling, geodesic distances, fairing, curvatures,
+and triangulation) were taken, with modifications, from PMP. We thank the original authors for their permissive
 licenses, and all users and contributors for bug reports, fixes, testing, and feedback.
 
 ### Citation

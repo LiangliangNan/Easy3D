@@ -46,11 +46,11 @@ namespace easy3d {
          * \brief Query the average spacing of a point cloud.
          * \param cloud The point cloud.
          * \param k The number of nearest points used.
-         * \param accurate True to use every point to get an accurate calculation; false to obtain aa approximate
+         * \param accurate True to use every point to get an accurate calculation; false to obtain an approximate
          *                 measure, which uses only a subset (i.e., less than samples) of the points.
          * \param samples  Use less than this number of points for the calculation.
          * \param kdtree   A kdtree defined on this point cloud. If null, a new kdtree will be built and used.
-         * \return The average space of the point cloud.
+         * \return The average spacing of the point cloud.
          */
         static float
         average_space(PointCloud *cloud, KdTreeSearch *kdtree = nullptr, int k = 6, bool accurate = false,
@@ -74,8 +74,8 @@ namespace easy3d {
         /**
          * \brief Uniformly downsample a point cloud based on a distance criterion. This function can also be used for
          *        removing duplicate points of a point cloud.
-         * \param cloud: The point cloud.
-         * \param epsilon: The minimum allowed distance between points. Two points with a distance smaller than this
+         * \param cloud The point cloud.
+         * \param epsilon The minimum allowed distance between points. Two points with a distance smaller than this
          *                 value are considered identical. After simplification, the distance of any point pair is
          *                 larger than this value.
          * \param kdtree   A kdtree defined on this point cloud. If null, a new kdtree will be built and used.
@@ -88,8 +88,8 @@ namespace easy3d {
 
         /**
          * \brief Uniformly downsample a point cloud given the expected point number.
-         * \param cloud: The point cloud.
-         * \param num:   The expected point number, which must be less than or equal to the original point number.
+         * \param cloud The point cloud.
+         * \param num   The expected point number, which must be less than or equal to the original point number.
          * \return The indices of points to be deleted.
          */
         static std::vector<PointCloud::Vertex> uniform_simplification(PointCloud *cloud, unsigned int num);

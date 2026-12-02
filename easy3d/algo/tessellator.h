@@ -43,7 +43,7 @@ namespace easy3d {
      *   - Tessellate concave polygons, polygons with holes, or polygons with intersecting edges;
      *   - Generate buffer data for rendering;
      *   - Triangulate non-triangle surfaces;
-     *   - Stitch patches of a triangle meshes;
+     *   - Stitch patches of a triangle mesh;
      *   - CSG operations
      *  \see
      *   - csg::tessellate(std::vector<Polygon2> &polygons, Tessellator::WindingRule rule);
@@ -153,7 +153,7 @@ namespace easy3d {
          *           the unmodified contours from A, followed by the contours of B, C, and D, with their vertex order
          *           reversed. To extract the result, use the WINDING_POSITIVE winding rule. (If B, C, and D are the
          *           result of a BOUNDARY_ONLY operation, an alternative to reversing the vertex order is to reverse
-         *           the sign of the supplied normal. See begin_polygon().
+         *           the sign of the supplied normal.) See begin_polygon().
          * Explanation of the winding rule can be found here:
          * https://www.glprogramming.com/red/chapter11.html
          */
@@ -163,7 +163,7 @@ namespace easy3d {
          * \brief Begin the tessellation of a complex polygon.
          * \details This function lets the user supply the polygon normal if known (to improve robustness or to achieve
          *        a specific tessellation purpose like CSG). All input data is projected into a plane perpendicular to
-         *        the normal before tesselation.  All output triangles are oriented CCW with respect to the normal.
+         *        the normal before tessellation.  All output triangles are oriented CCW with respect to the normal.
          *        If the supplied normal is (0,0,0) (the default value), the normal is determined as follows. The
          *        direction of the normal, up to its sign, is found by fitting a plane to the vertices, without regard
          *        to how the vertices are connected. It is expected that the input data lies approximately in plane;
@@ -282,7 +282,7 @@ namespace easy3d {
         /**
          * \brief The number of elements (triangle or contour) in the last polygon.
          * \return The number of elements in the last polygon.
-         * \note Must be used after call to end_polygon() and before the next call to begin_polygon().
+         * \note Must be used after a call to end_polygon() and before the next call to begin_polygon().
          */
         unsigned int num_elements_in_polygon() const { return num_elements_in_polygon_; }
 

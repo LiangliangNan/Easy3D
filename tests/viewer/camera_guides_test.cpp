@@ -37,7 +37,7 @@ namespace {
 
     struct Counts {
         unsigned markers = 0;  //!< Pixels shaded with the red marker color, lit or unlit.
-        unsigned lit = 0;      //!< Marker pixels carrying the ambient/specular grey term.
+        unsigned lit = 0;      //!< Marker pixels carrying the ambient/specular gray term.
         unsigned path = 0;     //!< Pixels of the blue path line.
     };
 

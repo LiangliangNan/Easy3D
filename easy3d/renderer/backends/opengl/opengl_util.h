@@ -35,7 +35,7 @@
 namespace easy3d {
 
     /**
-     * \brief Utilities for OpenGL initialization and states query.
+     * \brief Utilities for OpenGL initialization and state queries.
      * \class OpenglUtil easy3d/renderer/backends/opengl/opengl_util.h
      */
     class OpenglUtil {
@@ -220,7 +220,7 @@ namespace easy3d {
         get_uniform_in_block_info(unsigned int program, const std::string &blockName, const std::string &uniName);
 
     private:
-        /// printf() style + plus a newline at the end
+        /// printf() style plus a newline at the end
         static void _add_message(std::string format, ...);
 
         static bool _init();

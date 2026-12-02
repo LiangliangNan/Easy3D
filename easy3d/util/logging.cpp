@@ -182,7 +182,7 @@ namespace easy3d
             defaultConf.set(el::Level::Verbose, el::ConfigurationType::ToStandardOutput, verbose_to_stdcout ? "true" : "false");
 
             // If you wish to have a configuration for existing and future loggers, you can use the following.
-            // This is useful when you are working on fairly large scale, or using a third-party library that is
+            // This is useful when you are working on a fairly large scale, or using a third-party library that is
             // already using Easylogging++. Any newly created logger will use default configurations. If you wish
             // to configure existing loggers as well, you can set second argument to true (it defaults to false).
             el::Loggers::setDefaultConfigurations(defaultConf, true);

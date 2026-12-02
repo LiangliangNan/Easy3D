@@ -1074,7 +1074,7 @@ migrated; retirement proceeded on 2026-11-23, closing Phase 4.
   normals; Give Up resets the current model's manipulator; Translational Recenter
   subtracts the first model's bounding-box center from every model, resets their
   manipulators and fits the screen.
-- Process > Surface Mesh > Tetrahedralization runs `SurfaceMeshTetrehedralization` in
+- Process > Surface Mesh > Tetrahedralization runs `SurfaceMeshTetrahedralization` in
   the background and adds `<base>_tetrahedralization.plm`, warning when the mesh is
   not a closed triangle mesh. Create from Text... drives `TextMesher` with the Qt
   defaults (text "Easy3D", 45 pt, extrusion 10, 4 bezier steps, collision-free) and a

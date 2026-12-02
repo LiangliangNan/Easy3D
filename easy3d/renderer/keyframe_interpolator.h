@@ -49,7 +49,7 @@ namespace easy3d {
      * \class KeyframeInterpolator easy3d/renderer/keyframe_interpolator.h
      *
      * \details A KeyframeInterpolator holds keyframes (that define a path) and a pointer to a frame (which will be
-     *      interpolated) of your application. When the user start_interpolation(), the KeyframeInterpolator regularly
+     *      interpolated) of your application. When the user calls start_interpolation(), the KeyframeInterpolator regularly
      *      updates the frame() position and orientation along the path.
      *
      *      A keyframe is defined by a Frame and a time, expressed in seconds. The time has to be monotonously
@@ -57,7 +57,7 @@ namespace easy3d {
      *      to actual user's seconds during interpolation (provided that your main loop is fast enough).
      *      The interpolation is then real-time: the keyframes will be reached at their keyframe_time().
      *
-     *      When the user start_interpolation(), a timer is started which will update the frame()'s position and
+     *      When the user calls start_interpolation(), a timer is started which will update the frame()'s position and
      *      orientation every interpolation_period() milliseconds. This update increases the time by
      *      interpolation_period() * interpolation_speed() milliseconds. This mechanism ensures that the number of
      *      interpolation steps is constant and equal to the total path duration divided by the
@@ -65,7 +65,7 @@ namespace easy3d {
      *      creation (constant number of snapshots).
      *
      *      During the interpolation, the KeyframeInterpolator emits a \c frame_interpolated Signal which will usually
-     *      be connected to the viewer's update() method. The interpolation is stopped when duration has reached.
+     *      be connected to the viewer's update() method. The interpolation is stopped when its duration has been reached.
      *      Another Signal interpolation_stopped will be emitted when the interpolation reaches its end or when the
      *      stop_interpolation() method was triggered.
      *
@@ -76,7 +76,7 @@ namespace easy3d {
      *      suggested to regularly sample the viewpoints (as equally as possible).
      *
      * \attention If a Constraint is attached to the frame() (see Frame::constraint()), it should be deactivated before
-     *      is_interpolation_started(), otherwise the interpolated motion (computed as if there was no constraint) will
+     *      calling start_interpolation(), otherwise the interpolated motion (computed as if there was no constraint) will
      *      probably be erroneous.
      *
      * Animation example:
@@ -110,7 +110,7 @@ namespace easy3d {
         /**
          * \brief Appends a new keyframe to the path.
          * \details Same as add_keyframe(const Frame&, float), except that the keyframe_time() is automatically set
-         *      to previous keyframe_time() plus one second (or 0.0 if there is no previous keyframe).
+         *      to the previous keyframe_time() plus one second (or 0.0 if there is no previous keyframe).
          * \param frame The frame to be added as a keyframe.
          * \return \c true if the keyframe has been successfully added.
          */
@@ -122,7 +122,7 @@ namespace easy3d {
          * \param frame The frame to be added as a keyframe.
          * \param time The time associated with the keyframe.
          * \return \c true if the keyframe has been successfully added.
-         * \attention The keyframe_time() have to be monotonously increasing over keyframes.
+         * \attention The keyframe_time() has to be monotonically increasing over keyframes.
          */
         bool add_keyframe(const Frame& frame, float time);
 
@@ -151,7 +151,7 @@ namespace easy3d {
          * \details The \p index has to be in the range [0, number_of_keyframes()-1].
          * \param index The index of the keyframe.
          * \param t The time to be set for the keyframe.
-         * \note The time \c t have to be monotonously increasing over keyframes.
+         * \note The time \c t has to be monotonically increasing over keyframes.
          * \sa keyframe_time()
          */
         void set_keyframe_time(std::size_t index, float t);
@@ -185,7 +185,7 @@ namespace easy3d {
         //@{
     public:
         /**
-         * \brief Returns the associated Frame and that is interpolated by the KeyframeInterpolator.
+         * \brief Returns the associated Frame, which is interpolated by the KeyframeInterpolator.
          * \details The returned Frame was set using set_frame() or with the KeyframeInterpolator constructor.
          *      When is_interpolation_started(), this Frame's position and orientation will regularly be updated
          *      by a timer, so that they follow the KeyframeInterpolator path.
@@ -196,7 +196,7 @@ namespace easy3d {
 
     public:
         /**
-         * \brief Sets the frame() associated to the KeyframeInterpolator.
+         * \brief Sets the frame() associated with the KeyframeInterpolator.
          * \param frame The frame to be associated with the KeyframeInterpolator.
          */
         void set_frame(Frame* const frame) { frame_ = frame; }
@@ -295,7 +295,7 @@ namespace easy3d {
         };
         /**
          * \brief Returns the interpolation method.
-         * \details Default value is \c Interpolation (cubic spline interpolation).
+         * \details Default value is \c INTERPOLATION (cubic spline interpolation).
          * \return The interpolation method.
          */
         Method interpolation_method() const { return interpolation_method_; }
@@ -311,7 +311,7 @@ namespace easy3d {
         /**
          * \brief Returns the current interpolation period, expressed in milliseconds.
          * \details The update of the frame() state will be done by a timer at this period when
-         *      is_interpolation_started(). This period (multiplied by interpolation_speed()) will be added to be the
+         *      is_interpolation_started(). This period (multiplied by interpolation_speed()) will be added to the
          *      next frame's time.
          *      The interpolation_period() multiplied by frame_rate() is always equal to 1.0.
          * \return The interpolation period in milliseconds.
@@ -363,7 +363,7 @@ namespace easy3d {
     public:
         /**
          * \brief Returns whether the interpolation is being performed.
-         * \details Use start_interpolation(), stop_interpolation() or toggleInterpolation() to modify this state.
+         * \details Use start_interpolation(), stop_interpolation() or toggle_interpolation() to modify this state.
          * \return \c true if the interpolation is started, \c false otherwise.
          */
         bool is_interpolation_started() const { return interpolation_started_; }
@@ -373,7 +373,7 @@ namespace easy3d {
          * \brief Starts the interpolation process.
          * \details A timer is started with an interpolation_period() period that updates the frame()'s position and
          *      orientation. is_interpolation_started() will return \c true until stop_interpolation() or
-         *      toggleInterpolation() is called.
+         *      toggle_interpolation() is called.
          * \note The keyframes must be defined (see add_keyframe()) \e before you start_interpolation(), or else
          *      the interpolation will naturally immediately stop.
          */
@@ -404,7 +404,7 @@ namespace easy3d {
 
         /**
          * \brief Stops an interpolation started with start_interpolation().
-         * \sa start_interpolation(), is_interpolation_started(), and toggleInterpolation().
+         * \sa start_interpolation(), is_interpolation_started(), and toggle_interpolation().
          */
         void stop_interpolation();
 

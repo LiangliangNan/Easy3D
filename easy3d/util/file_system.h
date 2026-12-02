@@ -60,7 +60,7 @@ namespace easy3d {
         bool	is_directory(const std::string& path);
 
         /**
-         * \brief Creates a directory entitled 'path'.
+         * \brief Creates a directory named 'path'.
          * \param path The full path of the directory to be created.
          * \return True if the directory exists or was created successfully.
          */
@@ -75,7 +75,7 @@ namespace easy3d {
         bool	delete_file(const std::string& path);
 
         /**
-         * \brief Deletes the directory 'path' (and its contents will be deleted recursively).
+         * \brief Deletes the directory 'path' (including its contents, recursively).
          * \param path The full path of a directory.
          * \return True if the directory was removed or did not exist; false if removal failed.
          * \todo [Liangliang] Test if path should be absolute.
@@ -154,7 +154,7 @@ namespace easy3d {
         /**
          * \brief Rename the file from 'old_name' to 'new_name'.
          * \param old_name The full path of the file to be renamed.
-         * \param new_name The full path of the file's new name.
+         * \param new_name The full path of the new name.
          * \return true on success.
          */
         bool    rename_file(const std::string& old_name, const std::string& new_name);
@@ -181,7 +181,7 @@ namespace easy3d {
         std::ifstream::pos_type file_size(const std::string& path);
 
         /**
-         * \brief Query the parent path from full name of a file or directory
+         * \brief Query the parent path from the full name of a file or directory
          *        (e.g., /a/b/c.Ext => /a/b)
          * \param path The full path of the file or directory.
          * \return The string of the parent path.
@@ -197,7 +197,7 @@ namespace easy3d {
         std::string extension(const std::string& path, bool lower = true) ;
 
         /**
-         * \brief Gets file name without path but with extension (e.g, /a/b/c.Ext => c.Ext)
+         * \brief Gets file name without path but with extension (e.g., /a/b/c.Ext => c.Ext)
          * \param path The full path of a file.
          * \return The string of the file name without path but with extension.
          */
@@ -258,7 +258,7 @@ namespace easy3d {
          *         otherwise it just returns the file name.
          * \attention The function does \b not automatically resolve paths as the system does, so
          *            be careful to give canonical paths. However, the function interprets slashes
-         *            ('/') and backslashes ('\') as they were equal.
+         *            ('/') and backslashes ('\') as if they were equal.
          */
         std::string relative_path(const std::string& from, const std::string& to);
 

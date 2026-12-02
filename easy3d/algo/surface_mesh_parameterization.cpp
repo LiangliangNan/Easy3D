@@ -274,7 +274,7 @@ namespace easy3d {
             if (area)
                 area = 1.0 / area;
 
-            // uncommend the following line if your meshes are very bad...
+            // uncomment the following line if your meshes are very bad...
             //area = 1.0;
 
             // calculate W_j,Ti (index by corner a,b,c and real/imaginary)
@@ -385,7 +385,7 @@ namespace easy3d {
             }
         }
 
-        // scale tex coordiantes to unit square
+        // scale tex coordinates to unit square
         vec2 bbmin(1, 1), bbmax(0, 0);
         for (auto v : mesh_->vertices()) {
             bbmin = comp_min(bbmin, tex[v]);

@@ -32,7 +32,7 @@
 namespace easy3d {
 
     /**
-     * \brief A halfedge data structure for polygonal meshes of 2-manifold.
+     * \brief A halfedge data structure for polygonal meshes of 2-manifold topology.
      *
      * \details A surface mesh is a consistent and orientable polygonal mesh that may have one or more boundaries.
      * The faces are simple polygons and the edges are line segments. Each edge connects two vertices, and is
@@ -167,7 +167,7 @@ namespace easy3d {
         };
 
 
-        /// this type represents an edge (internally it is basically an index)
+        /// This type represents an edge (internally it is basically an index).
         /// \sa Vertex, Halfedge, Face
         struct Edge : BaseHandle
         {
@@ -185,7 +185,7 @@ namespace easy3d {
         };
 
 
-        /// this type represents a face (internally it is basically an index)
+        /// This type represents a face (internally it is basically an index).
         /// \sa Vertex, Halfedge, Edge
         struct Face : BaseHandle
         {
@@ -756,8 +756,8 @@ namespace easy3d {
              */
             HalfedgeIterator begin() const { return begin_; }
             /**
-             * \brief Get the beginning iterator
-             * \return The beginning iterator
+             * \brief Get the ending iterator
+             * \return The ending iterator
              */
             HalfedgeIterator end()   const { return end_;   }
         private:
@@ -1366,7 +1366,7 @@ namespace easy3d {
         /// \brief Merges another surface mesh into the current one.
         /// Shifts the indices of vertices of the other mesh by `number_of_vertices() + number_of_removed_vertices()`
         /// and analogously for halfedges, edges, and faces.
-        /// Copies entries of all property maps which have the same name in both meshes. That is, properties maps which
+        /// Copies entries of all property maps which have the same name in both meshes. That is, property maps which
         /// are only in `other` are ignored.
         /// Also copies elements which are marked as removed, and concatenates the freelists of both meshes.
         /// \param other Mesh to append.
@@ -1376,7 +1376,7 @@ namespace easy3d {
         /// \brief Merges another surface mesh into the current one.
         /// Shifts the indices of vertices of the other mesh by `number_of_vertices() + number_of_removed_vertices()`
         /// and analogously for halfedges, edges, and faces.
-        /// Copies entries of all property maps which have the same name in both meshes. That is, properties maps which
+        /// Copies entries of all property maps which have the same name in both meshes. That is, property maps which
         /// are only in `other` are ignored.
         /// Also copies elements which are marked as removed, and concatenates the freelists of both meshes.
         /// \param other Mesh whose elements and matching properties are appended.
@@ -1612,7 +1612,7 @@ namespace easy3d {
         bool is_manifold(Vertex v) const
         {
             // [Liangliang: I doubt. It should also check if more than 1 cones meet at the same vertex.
-            //              See the "resolve_non_manifold_vertices()" in manifold_builder.cpp
+            //              See the "resolve_non_manifold_vertices()" in surface_mesh_builder.cpp
 
             // The vertex is non-manifold if more than one gap exists, i.e.
             // more than one outgoing boundary halfedge.
@@ -1697,7 +1697,7 @@ namespace easy3d {
         }
 
         /// Return the halfedge rotated counter-clockwise around the
-        /// start vertex of \c h. it is the opposite halfedge of the previous halfedge of \c h.
+        /// start vertex of \c h. It is the opposite halfedge of the previous halfedge of \c h.
         /// \param h Halfedge to query.
         /// \return Previous halfedge around the source vertex.
         Halfedge prev_around_source(Halfedge h) const {
@@ -1705,7 +1705,7 @@ namespace easy3d {
         }
 
         /// Return the halfedge rotated clockwise around the
-        /// start vertex of \c h. it is the next halfedge of the opposite halfedge of \c h.
+        /// start vertex of \c h. It is the next halfedge of the opposite halfedge of \c h.
         /// \param h Halfedge to query.
         /// \return Next halfedge around the source vertex.
         Halfedge next_around_source(Halfedge h) const {
@@ -1713,7 +1713,7 @@ namespace easy3d {
         }
 
         /// Return the halfedge rotated counter-clockwise around the
-        /// end vertex of \c h. it is the prev halfedge of the opposite halfedge of \c h.
+        /// end vertex of \c h. It is the prev halfedge of the opposite halfedge of \c h.
         /// \param h Halfedge to query.
         /// \return Previous halfedge around the target vertex.
         Halfedge prev_around_target(Halfedge h) const {
@@ -1721,7 +1721,7 @@ namespace easy3d {
         }
 
         /// Return the halfedge rotated clockwise around the
-        /// end vertex of \c h. it is the opposite halfedge of the next halfedge of \c h.
+        /// end vertex of \c h. It is the opposite halfedge of the next halfedge of \c h.
         /// \param h Halfedge to query.
         /// \return Next halfedge around the target vertex.
         Halfedge next_around_target(Halfedge h) const {
@@ -2661,14 +2661,14 @@ namespace easy3d {
 
     private: //---------------------------------------------- allocate new elements
 
-        /// allocate a new vertex, resize vertex properties accordingly.
+        /// Allocate a new vertex, resize vertex properties accordingly.
         Vertex new_vertex()
         {
             vprops_.push_back();
             return Vertex(static_cast<int>(vertices_size()-1));
         }
 
-        /// allocate a new edge, resize edge and halfedge properties accordingly.
+        /// Allocate a new edge, resize edge and halfedge properties accordingly.
         Halfedge new_edge(Vertex start, Vertex end)
         {
             assert(start != end);
@@ -2686,7 +2686,7 @@ namespace easy3d {
             return h0;
         }
 
-        /// allocate a new face, resize face properties accordingly.
+        /// Allocate a new face, resize face properties accordingly.
         Face new_face()
         {
             fprops_.push_back();
@@ -2698,7 +2698,7 @@ namespace easy3d {
 
         /**
          * [Liangliang]:
-         * The outgoing halfedges of the vertices may not be valid after a sequence calls to add_face() operations or
+         * The outgoing halfedges of the vertices may not be valid after a sequence of calls to add_face() operations or
          * after deleting faces, because manifoldness is not maintained). This function assigns the correct outgoing
          * halfedge to each vertex.
          */

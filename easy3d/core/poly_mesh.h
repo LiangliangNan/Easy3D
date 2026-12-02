@@ -237,7 +237,7 @@ namespace easy3d {
              */
             void read(std::istream& in);
             /**
-             * \brief Writes the edge connectivity to an output stream.
+             * \brief Writes the vertex connectivity to an output stream.
              * \param out The output stream.
              */
             void write(std::ostream& out) const;
@@ -2108,14 +2108,14 @@ namespace easy3d {
 
     private: //---------------------------------------------- allocate new elements
 
-        /// allocate a new vertex, resize vertex properties accordingly.
+        /// Allocate a new vertex, resize vertex properties accordingly.
         Vertex new_vertex()
         {
             vprops_.push_back();
             return Vertex(static_cast<int>(n_vertices()-1));
         }
 
-        /// allocate a new edge, resize edge and edge properties accordingly.
+        /// Allocate a new edge, resize edge and edge properties accordingly.
         Edge new_edge(Vertex s, Vertex t)
         {
             assert(s != t);
@@ -2129,7 +2129,7 @@ namespace easy3d {
             return e;
         }
 
-        /// allocate a new face (i.e., creates two halffaces), resize face/halfface properties accordingly.
+        /// Allocate a new face (i.e., creates two halffaces), resize face/halfface properties accordingly.
         HalfFace new_face()
         {
             fprops_.push_back();
@@ -2144,7 +2144,7 @@ namespace easy3d {
             return h0;
         }
 
-        /// allocate a new cell, resize cell properties accordingly.
+        /// Allocate a new cell, resize cell properties accordingly.
         Cell new_cell()
         {
             cprops_.push_back();

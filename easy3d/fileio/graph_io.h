@@ -51,7 +51,7 @@ namespace easy3d {
 
         /**
          * \brief Saves \p graph to file \p file_name.
-         * \details File extension determines file format (currently only PLY format is supported).
+         * \details The file extension determines the file format (currently only PLY is supported).
          * \param file_name Output path.
          * \param graph Graph to write.
          * \return True on success; false for an unsupported extension or I/O/format failure.

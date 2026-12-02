@@ -46,9 +46,9 @@ namespace easy3d {
          *  \details PTX is an ASCII based interchange format for point cloud data. It utilizes the concept of separate scans,
          *  each with points defined in their own coordinate system and a 'Registration' of all of those point clouds
          *  into a single coordinate system. The point data for each cloud is stored in its original coordinate system
-         *  and a matrix of transforms for each point cloud are provided as header information.
+         *  and a matrix of transforms for each point cloud is provided as header information.
          *
-         *  A PTX file can have one or more point cloud. Each point cloud starts with a header. Each following line
+         *  A PTX file can have one or more point clouds. Each point cloud starts with a header. Each following line
          *  then describes one point in the cloud. Cyclone exports PTX with 7 columns when the cloud has RGB values
          *  from the digital camera (x, y, z, intensity, red, green, blue). Red, Green, Blue have the integer range [0, 255].
          *  A cloud in PTX has 4 columns (x, y, z, intensity) when the cloud does not have RGB values. PTX intensities
@@ -79,8 +79,8 @@ namespace easy3d {
          *  each would be 0,0,0; 1,0,0; 0,1,0; 0,0,1. The 4x4 matrix may not be identity if there is a UCS applied.
          *
          *  Note that a cloud that was registered may have a 4x4 identity matrix due to a UCS that is set to that
-         *  scanner's registered position. For both formats, in a point cloud with color (i.e., the R G B values a
-         *  re present for each point in that cloud), the RGB value (0, 0, 0) is reserved to mean "no color". An
+         *  scanner's registered position. For both formats, in a point cloud with color (i.e., the R G B values
+         *  are present for each point in that cloud), the RGB value (0, 0, 0) is reserved to mean "no color". An
          *  example where this might happen would be if a digital camera did not cover that point. That point then
          *  has "no color", even though other points may have color.
          *

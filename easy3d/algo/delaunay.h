@@ -218,7 +218,7 @@ namespace easy3d {
 
     protected:
         unsigned int dimension_;        ///< The dimension of the triangulation (2 or 3).
-        unsigned int cell_size_;        ///< The number of vertices per cell (3 for 2D, 4 for 3
+        unsigned int cell_size_;        ///< The number of vertices per cell (3 for 2D, 4 for 3D).
         unsigned int cell_v_stride_;    ///< The stride of the cell-to-vertex mapping.
         unsigned int cell_neigh_stride_;///< The stride of the cell-to-cell mapping.
         const float *vertices_;         ///< The array of vertex coordinates.

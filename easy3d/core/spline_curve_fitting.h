@@ -38,7 +38,7 @@ namespace easy3d {
     /**
      * \brief Spline curve fitting for arbitrary dimensions.
      * \details This class uses the efficient blossom algorithm to compute a position on the curve.
-     *      It allows to set the order of the spline and the end points behavior (passing or not).
+     *      It allows setting the order of the spline and the end points behavior (passing or not).
      *      The class can be instantiated with any point type (1D (float), 2D, 3D etc.) as long as the
      *      necessary operator overloads are implemented.
      *
@@ -177,8 +177,8 @@ namespace easy3d {
 
         /**
          * \brief Evaluates the equation of a spline using the blossom algorithm.
-         * \param u The curve parameter which ranges from the values [node[k-1]; node[point.size()]].
-         * \param point The control points which size must be at least equal to the order of the spline (point.size() >= k).
+         * \param u The curve parameter, which ranges over [node[k-1], node[point.size()]].
+         * \param point The control points, whose size must be at least the order of the spline (point.size() >= k).
          * \param k The spline order (degree == k-1).
          * \param node The nodal vector which defines the speed of the spline parameter u. The nodal vector size must be equal to (k + point.size()).
          * \param off Offset to apply to the nodal vector 'node' before reading from it. This is useful to compute derivatives.
@@ -387,7 +387,7 @@ namespace easy3d {
         assert((int) point.size() >= k);
         assert_splines();
         int dec = 0;
-        // TODO: better search with dychotomi ?
+        // TODO: better search with dichotomy ?
         // TODO: check for overflow
         while (u > node[dec + k + off])
             dec++;
