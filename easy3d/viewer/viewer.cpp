@@ -2365,6 +2365,12 @@ namespace easy3d {
         const int samples = window.samples;
         const int gl_major = options.major;
         const int gl_minor = options.minor;
+        if (gl_major < 3 || (gl_major == 3 && gl_minor < 3)) {
+            const std::string message = "OpenGL viewer requires OpenGL 3.3 or later (requested " +
+                                        std::to_string(gl_major) + "." + std::to_string(gl_minor) + ")";
+            LOG(ERROR) << message;
+            throw std::invalid_argument(message);
+        }
         int width = window.width;
         int height = window.height;
 
@@ -2396,11 +2402,9 @@ namespace easy3d {
         glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
         glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
 #else
-        if (gl_major >= 3) {
-            if (gl_minor >= 3)
-                glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE); // 3.3+ only
-            if (gl_minor >= 0)
-                glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE); // 3.0+ only
+        if (gl_major > 3 || (gl_major == 3 && gl_minor >= 3)) {
+            glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+            glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
         }
 #endif
 

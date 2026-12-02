@@ -822,7 +822,7 @@ for constructor, arguments in (
 
 host_options = easy3d.DeviceOptions()
 host_options.major = 3
-host_options.minor = 2
+host_options.minor = 3
 zero_samples = easy3d.Viewer("No MSAA", width=31, height=23, samples=0, visible=False, options=host_options)
 assert zero_samples.samples() == 1
 del zero_samples

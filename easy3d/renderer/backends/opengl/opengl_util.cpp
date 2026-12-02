@@ -49,17 +49,16 @@ namespace easy3d {
     bool OpenglUtil::init() {
         if (_glew_initialized)
             return true;
-        _glew_initialized = true;
 
         // Core-profile contexts do not expose all OpenGL entry points to GLEW by
         // default (e.g. glVertexAttribDivisor and glDrawArraysInstanced on OpenGL 3.2).
-        // Advertise the experimental entry points so every supported function is loaded.
         // Note: glDrawArraysInstanced and glVertexAttribDivisor both come from the same extension:
         //       GL_ARB_instanced_arrays (core since OpenGL 3.3).
         // [202612-02] Easy3D raised to OpenGL 3.3. glVertexAttribDivisor is now a core function (not just an
-        //             extension), so it's guaranteed available on any 3.3+ context. The glewExperimental = GL_TRUE
-        //             line is kept as defense in depth — it ensures GLEW loads all driver-exported entry points, which
-        //             is harmless on 3.3+ contexts where they're already core.
+        //             extension), so it's guaranteed available on any 3.3+ context. Thus 'glewExperimental = GL_TRUE'
+        //             is not necessary, but it can be kept as defense in depth (only a safety net) — it ensures GLEW
+        //             loads all driver-exported entry points, harmless on 3.3+ contexts where they're already core.
+        //             Easy3D enforces this strictly: you get what you requested, but nothing more.
         // glewExperimental = GL_TRUE;
         GLenum status = glewInit();
         if (GLEW_OK != status) {
@@ -68,6 +67,13 @@ namespace easy3d {
             return false;
         }
 
+        // Experimental GLEW initialization probes extension entry points and can leave
+        // GL_INVALID_ENUM behind on a core profile. Drain it here so the first
+        // check_error() after window creation does not report a stale error. The loop
+        // is bounded because a lost context would otherwise report forever.
+        for (int i = 0; i < 16 && glGetError() != GL_NO_ERROR; ++i) {}
+
+        _glew_initialized = true;
         return true;
     }
 
@@ -78,15 +84,15 @@ namespace easy3d {
 
 
     bool OpenglUtil::is_supported(const std::string& name) {
-        if (!_glew_initialized)
-            init();
+        if (!_glew_initialized && !init())
+            return false;
         return (glewIsSupported(name.c_str()) != 0);
     }
 
 
     bool OpenglUtil::has_extension(const std::string &ext) {
-        if (!_glew_initialized)
-            init();
+        if (!_glew_initialized && !init())
+            return false;
         int num = 0;
         glGetIntegerv(GL_NUM_EXTENSIONS, &num);
         for(int i = 0; i < num; ++i) {
