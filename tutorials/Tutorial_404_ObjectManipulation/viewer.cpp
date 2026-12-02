@@ -168,7 +168,9 @@ void TutorialObjectManipulation::pre_draw() {
     if (model && model->renderer()->is_selected() && model->manipulator()) {
         // draw_frame() returns an immutable draw command in framebuffer pixels, ready for
         // set_overlays(); an empty command means there is nothing to draw.
-        auto command = model->manipulator()->draw_frame(camera(), framebuffer_width(), framebuffer_height());
+        int fw = 0, fh = 0;
+        framebuffer_size(fw, fh);
+        auto command = model->manipulator()->draw_frame(camera(), fw, fh);
         set_overlays(command.geometry ? std::vector<graphics::DrawCommand>{command}
                                       : std::vector<graphics::DrawCommand>{});
     } else {

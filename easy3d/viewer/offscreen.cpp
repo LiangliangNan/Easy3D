@@ -65,8 +65,10 @@ namespace easy3d {
     }
 #endif
     bool OffScreen::render(const std::string &file, float scale, int samples, int bg, bool expand) const {
-        if (!std::isfinite(scale) || scale <= 0 || double(width()) * scale > std::numeric_limits<int>::max() ||
-            double(height()) * scale > std::numeric_limits<int>::max() || samples <= 0 || samples > 64 ||
+        int w = 0, h = 0;
+        viewer_size(w, h);
+        if (!std::isfinite(scale) || scale <= 0 || double(w) * scale > std::numeric_limits<int>::max() ||
+            double(h) * scale > std::numeric_limits<int>::max() || samples <= 0 || samples > 64 ||
             (samples & (samples - 1)) || bg < 0 || bg > 2) // (samples & (samples - 1)) is a bitwise trick to check whether samples is a power of two
             return false;
         activate();

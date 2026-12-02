@@ -101,7 +101,8 @@ void create_drawable(Viewer &viewer, const std::vector<vec2> &curve_points, cons
     viewer.add_drawable(drawable);
     // LinesDrawable2D works in pixel coordinates, so it needs the viewport size to map the
     // 2D points onto the screen.
-    const int width = viewer.width(), height = viewer.height();
+    int width = 0, height = 0;
+    viewer.viewer_size(width, height);
     drawable->update_vertex_buffer(curve_points, width, height);
     drawable->update_element_buffer(indices);
     drawable->set_uniform_coloring(vec4(color, 1.0f));

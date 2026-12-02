@@ -74,8 +74,10 @@ void MappleViewer::draw_snapshot_dialog() {
 
     ImGui::InputFloat("Scale", &p.scale, 0.25f, 1.0f, "%.2f");
     p.scale = clamp(p.scale, 0.1f, 8.0f);
-    const int width = static_cast<int>(std::ceil(framebuffer_width() * p.scale));
-    const int height = static_cast<int>(std::ceil(framebuffer_height() * p.scale));
+    int fw = 0, fh = 0;
+    framebuffer_size(fw, fh);
+    const int width = static_cast<int>(std::ceil(fw * p.scale));
+    const int height = static_cast<int>(std::ceil(fh * p.scale));
     ImGui::TextDisabled("Output: %d x %d pixels", width, height);
 
     // Easy3D accepts the powers of two only, and a number field with + - buttons

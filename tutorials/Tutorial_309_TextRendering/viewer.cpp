@@ -133,7 +133,9 @@ void TutorialTextRendering::pre_draw() {
     // Text sizes are in framebuffer pixels, so scale by this ratio to keep the text
     // crisp and the same physical size on any display.
     int w = width();
-    const float dpi = w > 0 ? float(framebuffer_width()) / w : 1;
+    int fw = 0, fh = 0;
+    framebuffer_size(fw, fh);
+    const float dpi = w > 0 ? float(fw) / w : 1;
     if (dpi != dpi_) {
         dirty_ = true;
         dpi_ = dpi;
@@ -156,7 +158,7 @@ void TutorialTextRendering::pre_draw() {
     // into the atlas and returns one textured-quad draw command per character.
     auto intro = text_.layout(
         "This example shows how to render strings with Easy3D\n" "'+'/'-': increase/decrease font size\n" "'<'/'>': increase/decrease character spacing\n" "'up'/'down': increase/decrease line spacing\n" "'l'/'c'/'r': left/center/right align the multi-line text\n" "'o': switch the origin between 'upper left' and 'bottom left'\n" "'space': enable/disable kerning",
-        framebuffer_width(), framebuffer_height(), o);
+        fw, fh, o);
     auto commands = std::move(intro.commands);
     // Move below the instruction block (7 lines plus a gap) for the font gallery.
     o.y += 7 * intro.line_height + size_ * dpi * 0.5f;
@@ -170,7 +172,7 @@ void TutorialTextRendering::pre_draw() {
         o.x = (i % 2) ? next_x : 50 * dpi;
         o.color = vec4(color_from_index(i), 1.0f);
         const auto label = std::to_string(i) + (i % 2 ? " - I Love Easy3D!" : " - Easy3D makes 3D easy!     ");
-        auto line = text_.layout(label, framebuffer_width(), framebuffer_height(), o);
+        auto line = text_.layout(label, fw, fh, o);
         // advance = how far the line extended; the next sample on this row starts there.
         next_x = o.x + line.advance;
         commands.insert(commands.end(), line.commands.begin(), line.commands.end());

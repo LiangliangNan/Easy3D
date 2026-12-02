@@ -162,7 +162,8 @@ namespace easy3d {
         // Outside positions still reach the hook, so subclasses can clear hover
         // highlights there; the cursor is then pinned to the edge so an in-flight
         // drag cannot run away.
-        const int w = width(), h = height();
+        int w = 0, h = 0;
+        viewer_size(w, h);
         if (window() && (x < 0 || x > w || y < 0 || y > h))
             glfwSetCursorPos(window(), std::max(0.0, std::min(double(w), double(x))),
                              std::max(0.0, std::min(double(h), double(y))));

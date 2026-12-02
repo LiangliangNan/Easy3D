@@ -56,7 +56,8 @@ namespace easy3d {
                 LOG(WARNING) << "sample count must be a power of two from 1 to 64 (1 means no multisampling)";
                 return false;
             }
-            int fw = framebuffer_width(), fh = framebuffer_height();
+            int fw = 0, fh = 0;
+            framebuffer_size(fw, fh);
             if (!std::isfinite(scaling) || scaling <= 0 || fw <= 0 || fh <= 0 ||
                 double(fw) * scaling > std::numeric_limits<int>::max() ||
                 double(fh) * scaling > std::numeric_limits<int>::max() ||

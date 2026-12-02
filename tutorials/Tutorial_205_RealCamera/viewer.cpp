@@ -231,18 +231,20 @@ Rect TutorialRealCamera::calculate_image_rect() const {
         return {0, 0, 0, 0};
     int tex_w = int(image_->width()), tex_h = int(image_->height());
     const float image_as = static_cast<float>(tex_w) / static_cast<float>(tex_h);
-    const float viewer_as = static_cast<float>(framebuffer_width()) / static_cast<float>(framebuffer_height());
+    int fw = 0, fh = 0;
+    framebuffer_size(fw, fh);
+    const float viewer_as = static_cast<float>(fw) / static_cast<float>(fh);
     if (image_as < viewer_as) { // thin
         // Image is taller than the window: constrain by height, derive width.
-        tex_h = static_cast<int>(static_cast<float>(framebuffer_height()) * scale);
+        tex_h = static_cast<int>(static_cast<float>(fh) * scale);
         tex_w = static_cast<int>(static_cast<float>(tex_h) * image_as);
     } else {
         // Image is wider than the window: constrain by width, derive height.
-        tex_w = static_cast<int>(static_cast<float>(framebuffer_width()) * scale);
+        tex_w = static_cast<int>(static_cast<float>(fw) * scale);
         tex_h = static_cast<int>(static_cast<float>(tex_w) / image_as);
     }
 
-    const float xmax = static_cast<float>(framebuffer_width()) - 20 * dpi_scaling();
+    const float xmax = static_cast<float>(fw) - 20 * dpi_scaling();
     const float ymin = 22.5f * dpi_scaling(); // aligned with Easy3D logo
     return Rect(
         xmax - static_cast<float>(tex_w), xmax,
@@ -267,20 +269,20 @@ void TutorialRealCamera::pre_draw() {
         }
         return;
     }
+    int fw = 0, fh = 0;
+    framebuffer_size(fw, fh);
     const Rect rect = calculate_image_rect();
-    const bool changed = overlay_image_ != image_.get() || overlay_width_ != framebuffer_width() ||
-                         overlay_height_ != framebuffer_height() || overlay_rect_.x_min() != rect.x_min() ||
+    const bool changed = overlay_image_ != image_.get() || overlay_width_ != fw ||
+                         overlay_height_ != fh || overlay_rect_.x_min() != rect.x_min() ||
                          overlay_rect_.x_max() != rect.x_max() || overlay_rect_.y_min() != rect.y_min() ||
                          overlay_rect_.y_max() != rect.y_max();
     if (changed) {
-        graphics::DrawCommand image = graphics::shape::draw_quad_textured(
-            rect, image_, framebuffer_width(), framebuffer_height());
-        image_commands_ = {image, graphics::shape::draw_quad_wire(rect, vec4(1, 0, 0, 1), framebuffer_width(),
-                                                                  framebuffer_height(), dpi_scaling())};
+        graphics::DrawCommand image = graphics::shape::draw_quad_textured(rect, image_, fw, fh);
+        image_commands_ = {image, graphics::shape::draw_quad_wire(rect, vec4(1, 0, 0, 1), fw, fh, dpi_scaling())};
         overlay_image_ = image_.get();
         overlay_rect_ = rect;
-        overlay_width_ = framebuffer_width();
-        overlay_height_ = framebuffer_height();
+        overlay_width_ = fw;
+        overlay_height_ = fh;
     }
     const bool visible = cross_visible_;
     const bool cross_changed = visible != cross_overlay_visible_ || cross_geometry_dirty_ || changed;
@@ -288,8 +290,7 @@ void TutorialRealCamera::pre_draw() {
         std::vector<vec2> segments;
         for (const auto &p : cross_points_)
             segments.emplace_back(p.x, p.y);
-        cross_command_ = graphics::shape::draw_lines_2d(segments, vec4(0, 1, 0, 1), framebuffer_width(),
-                                                        framebuffer_height(), 3 * dpi_scaling());
+        cross_command_ = graphics::shape::draw_lines_2d(segments, vec4(0, 1, 0, 1), fw, fh, 3 * dpi_scaling());
     }
     if (changed || cross_changed) {
         auto commands = image_commands_;
@@ -311,8 +312,12 @@ bool TutorialRealCamera::mouse_free_move_event(int x, int y, int dx, int dy, int
         return false;
     }
 
-    const float pixel_x = float(x) * framebuffer_width() / width();
-    const float pixel_y = float(y) * framebuffer_height() / height();
+    int fw = 0, fh = 0;
+    framebuffer_size(fw, fh);
+    int w = 0, h = 0;
+    viewer_size(w, h);
+    const float pixel_x = float(x) * fw / w;
+    const float pixel_y = float(y) * fh / h;
     const CameraPara &cam = views_[current_view_];
     const Rect image_rect = calculate_image_rect();
     cross_visible_ = false;

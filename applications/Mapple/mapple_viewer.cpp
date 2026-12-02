@@ -319,7 +319,9 @@ void MappleViewer::init() {
     imgui_.reset(new ImGuiLayer);
     if (!imgui_->init(window(), dpi_scaling(), pixel_ratio()))
         throw std::runtime_error("failed to initialize Dear ImGui");
-    imgui_->set_display_size(width(), height());
+    int w = 0, h = 0;
+    viewer_size(w, h);
+    imgui_->set_display_size(w, h);
 
     // The walking and orbit tools create keyframes on the app-owned camera path.
     camera_path_.reset(new mapple::CameraPath(camera(), kfi_.get()));
@@ -370,7 +372,9 @@ void MappleViewer::pre_draw() {
     if (recording_video())
         advance_video_recording();
 
-    std::vector<graphics::DrawCommand> commands = imgui_->render(framebuffer_width(), framebuffer_height());
+    int fw = 0, fh = 0;
+    framebuffer_size(fw, fh);
+    std::vector<graphics::DrawCommand> commands = imgui_->render(fw, fh);
     // The rubber band belongs to the scene layer: insert it before the UI geometry
     // so panels and menus always cover it.
     std::vector<graphics::DrawCommand> hints;
@@ -380,8 +384,8 @@ void MappleViewer::pre_draw() {
     append_scene_axes_overlay(hints);
     append_path_stroke_overlay(hints);
     if (keyframe_editor_)
-        keyframe_editor_->append_overlay(hints, static_cast<unsigned>(framebuffer_width()),
-                                         static_cast<unsigned>(framebuffer_height()), dpi_scaling());
+        keyframe_editor_->append_overlay(hints, static_cast<unsigned>(fw), static_cast<unsigned>(fh),
+                                         dpi_scaling());
     append_manipulator_frame(hints);
     if (!hints.empty())
         commands.insert(commands.begin(), hints.begin(), hints.end());
@@ -1678,8 +1682,10 @@ void MappleViewer::clear_hover() {
 void MappleViewer::append_selection_overlay(std::vector<graphics::DrawCommand> &commands) const {
     if (!selecting_)
         return;
-    const unsigned fw = static_cast<unsigned>(framebuffer_width());
-    const unsigned fh = static_cast<unsigned>(framebuffer_height());
+    int fw_px = 0, fh_px = 0;
+    framebuffer_size(fw_px, fh_px);
+    const unsigned fw = static_cast<unsigned>(fw_px);
+    const unsigned fh = static_cast<unsigned>(fh_px);
     if (fw == 0 || fh == 0)
         return;
 
@@ -1716,8 +1722,8 @@ void MappleViewer::append_selection_overlay(std::vector<graphics::DrawCommand> &
 void MappleViewer::append_hover_overlay(std::vector<graphics::DrawCommand> &commands) const {
     if (hover_face_.empty())
         return;
-    const int fw = framebuffer_width();
-    const int fh = framebuffer_height();
+    int fw = 0, fh = 0;
+    framebuffer_size(fw, fh);
     if (fw <= 0 || fh <= 0)
         return;
 
@@ -1752,8 +1758,10 @@ void MappleViewer::append_hover_overlay(std::vector<graphics::DrawCommand> &comm
 void MappleViewer::append_measure_overlay(std::vector<graphics::DrawCommand> &commands) const {
     if (measure_point_count_ == 0)
         return;
-    const unsigned fw = static_cast<unsigned>(framebuffer_width());
-    const unsigned fh = static_cast<unsigned>(framebuffer_height());
+    int fw_px = 0, fh_px = 0;
+    framebuffer_size(fw_px, fh_px);
+    const unsigned fw = static_cast<unsigned>(fw_px);
+    const unsigned fh = static_cast<unsigned>(fh_px);
     if (fw == 0 || fh == 0)
         return;
 
@@ -1792,8 +1800,10 @@ void MappleViewer::append_scene_axes_overlay(std::vector<graphics::DrawCommand> 
     // scene's center, the in-scene counterpart of the corner triad the Viewer draws elsewhere.
     if (!show_camera_path_)
         return;
-    const auto fw = static_cast<unsigned>(framebuffer_width());
-    const auto fh = static_cast<unsigned>(framebuffer_height());
+    int fw_px = 0, fh_px = 0;
+    framebuffer_size(fw_px, fh_px);
+    const auto fw = static_cast<unsigned>(fw_px);
+    const auto fh = static_cast<unsigned>(fh_px);
     if (fw == 0 || fh == 0)
         return;
 
@@ -1851,8 +1861,10 @@ void MappleViewer::append_path_stroke_overlay(std::vector<graphics::DrawCommand>
     const bool stroke = tracing_route_ && route_stroke_screen_.size() >= 2;
     if (!stroke)
         return;
-    const unsigned fw = static_cast<unsigned>(framebuffer_width());
-    const unsigned fh = static_cast<unsigned>(framebuffer_height());
+    int fw_px = 0, fh_px = 0;
+    framebuffer_size(fw_px, fh_px);
+    const unsigned fw = static_cast<unsigned>(fw_px);
+    const unsigned fh = static_cast<unsigned>(fh_px);
     if (fw == 0 || fh == 0)
         return;
 
@@ -1886,8 +1898,8 @@ void MappleViewer::append_manipulator_frame(std::vector<graphics::DrawCommand> &
     // modifier bits of the events the scene receives (see set_alt_held()).
     if (!alt_held_ && manipulator->matrix() == mat4::identity())
         return;
-    const int fw = framebuffer_width();
-    const int fh = framebuffer_height();
+    int fw = 0, fh = 0;
+    framebuffer_size(fw, fh);
     if (fw <= 0 || fh <= 0)
         return;
     graphics::DrawCommand command = manipulator->draw_frame(camera(), fw, fh, dpi_scaling());

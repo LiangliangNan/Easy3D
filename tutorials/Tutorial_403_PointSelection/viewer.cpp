@@ -64,8 +64,10 @@ bool TutorialPointSelection::mouse_press_event(int x, int y, int button, int mod
                 // The region is stored in framebuffer pixels (top-left origin) because that
                 // is what the GPU selection query expects. Mouse events arrive in logical
                 // screen units, which differ by the DPI scaling factor on HiDPI displays.
-                polygon_.push_back(easy3d::vec2(float(x) * framebuffer_width() / camera()->screen_width(),
-                                                float(y) * framebuffer_height() / camera()->screen_height()));
+                int fw = 0, fh = 0;
+                framebuffer_size(fw, fh);
+                polygon_.push_back(easy3d::vec2(float(x) * fw / camera()->screen_width(),
+                                                float(y) * fh / camera()->screen_height()));
                 break;
             }
         return true;
@@ -100,8 +102,10 @@ bool TutorialPointSelection::mouse_release_event(int x, int y, int button, int m
         if (drawable && cloud->renderer()->is_visible() && drawable->is_visible()) {
             // Assemble the GPU selection request.
             easy3d::graphics::PointSelectionRequest request;
-            request.width = framebuffer_width();
-            request.height = framebuffer_height();
+            int fw = 0, fh = 0;
+            framebuffer_size(fw, fh);
+            request.width = fw;
+            request.height = fh;
             request.polygon = polygon_;
             // point_resource() is the immutable position snapshot shared by rendering and
             // selection, so the query tests exactly the points that are drawn.
@@ -218,14 +222,15 @@ void TutorialPointSelection::pre_draw() {
     }
     // Submit the overlay draw commands. screen_space_projection() maps framebuffer-pixel
     // coordinates directly to the screen, so the geometry stays glued to the cursor region.
+    int fw = 0, fh = 0;
+    framebuffer_size(fw, fh);
     std::vector<easy3d::graphics::DrawCommand> overlays;
     for (unsigned i = 0; i < 2; ++i) {
         easy3d::graphics::DrawCommand draw;
         draw.geometry = i ? edge_ : fill_;
         if (!draw.geometry)
             continue;
-        draw.model_view_projection =
-            easy3d::graphics::screen_space_projection(framebuffer_width(), framebuffer_height());
+        draw.model_view_projection = easy3d::graphics::screen_space_projection(fw, fh);
         // Translucent fill (alpha 0.2) so the points underneath stay visible; solid outline.
         draw.color = easy3d::vec4(1, 0, 0, i ? 1 : .2f);
         overlays.push_back(draw);
@@ -238,8 +243,10 @@ void TutorialPointSelection::pre_draw() {
 // sufficiently distant sample becomes a new polygon corner.
 void TutorialPointSelection::extend(int x, int y) {
     // Convert logical screen units to framebuffer pixels (HiDPI scaling), as in mouse_press.
-    const easy3d::vec2 p{float(x) * framebuffer_width() / camera()->screen_width(),
-                         float(y) * framebuffer_height() / camera()->screen_height()};
+    int fw = 0, fh = 0;
+    framebuffer_size(fw, fh);
+    const easy3d::vec2 p{float(x) * fw / camera()->screen_width(),
+                         float(y) * fh / camera()->screen_height()};
     if (rectangle_) {
         // Four corners: start, current, and the two mixed-coordinate corners.
         const auto first = polygon_.front();

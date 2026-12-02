@@ -18,8 +18,10 @@ namespace cloudexpert {
 namespace {
 
 easy3d::vec2 framebuffer_point(const CloudViewer& viewer, int x, int y) {
-    return {float(x) * viewer.framebuffer_width() / viewer.camera()->screen_width(),
-            float(y) * viewer.framebuffer_height() / viewer.camera()->screen_height()};
+    int fw = 0, fh = 0;
+    viewer.framebuffer_size(fw, fh);
+    return {float(x) * fw / viewer.camera()->screen_width(),
+            float(y) * fh / viewer.camera()->screen_height()};
 }
 
 easy3d::vec3 display_color(const Point& point, const PointStore& store) {
@@ -124,8 +126,10 @@ void CloudViewer::pre_draw() {
         segments.push_back(lasso_.back());
         segments.push_back(lasso_.front());
     }
+    int fw = 0, fh = 0;
+    framebuffer_size(fw, fh);
     set_overlays({easy3d::graphics::shape::draw_lines_2d(
-        segments, easy3d::vec4(1, .2f, .1f, 1), framebuffer_width(), framebuffer_height(), 1.5f)}, true);
+        segments, easy3d::vec4(1, .2f, .1f, 1), fw, fh, 1.5f)}, true);
 }
 
 bool CloudViewer::select_polygon(const std::vector<easy3d::vec2>& polygon, bool deselect) {
@@ -133,8 +137,10 @@ bool CloudViewer::select_polygon(const std::vector<easy3d::vec2>& polygon, bool 
         return false;
     easy3d::graphics::PointSelectionRequest request;
     request.points = point_resource(drawable_.get());
-    request.width = framebuffer_width();
-    request.height = framebuffer_height();
+    int fw = 0, fh = 0;
+    framebuffer_size(fw, fh);
+    request.width = fw;
+    request.height = fh;
     request.polygon = polygon;
     request.words.assign((visible_ids_.size() + 31) / 32, deselect ? ~std::uint32_t(0) : 0);
     request.model_view_projection = camera()->model_view_projection_matrix();

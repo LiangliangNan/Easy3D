@@ -142,9 +142,12 @@ void MultiViewer::post_resize(int, int) {
 void MultiViewer::update_division() {
     if (views_.empty())
         return;
-    const auto active = cell_bounds(active_row_, active_col_, num_rows_, num_cols_, width(), height());
+    int w = 0, h = 0;
+    viewer_size(w, h);
+    const auto active = cell_bounds(active_row_, active_col_, num_rows_, num_cols_, w, h);
     camera()->set_screen_width_and_height(active.z, active.w);
-    const int fw = framebuffer_width(), fh = framebuffer_height();
+    int fw = 0, fh = 0;
+    framebuffer_size(fw, fh);
     for (int r = 0; r < num_rows_; ++r)
         for (int c = 0; c < num_cols_; ++c)
             views_[r][c].viewport = cell_bounds(r, c, num_rows_, num_cols_, fw, fh);
@@ -197,7 +200,9 @@ void MultiViewer::clear_scene() {
 }
 
 vec3 MultiViewer::world_to_window(const vec3 &world) const {
-    const auto vp = cell_bounds(active_row_, active_col_, num_rows_, num_cols_, width(), height());
+    int w = 0, h = 0;
+    viewer_size(w, h);
+    const auto vp = cell_bounds(active_row_, active_col_, num_rows_, num_cols_, w, h);
     Camera cell(*camera());
     cell.frame()->set_pivot_point(camera()->pivot_point());
     configure_cell(cell, *camera(), vp.z, vp.w);
@@ -205,21 +210,23 @@ vec3 MultiViewer::world_to_window(const vec3 &world) const {
     return transform::project(world, cell.model_view_projection_matrix(), viewport, false);
 }
 vec3 MultiViewer::window_to_world(const vec3 &window) const {
+    int w = 0, h = 0;
+    viewer_size(w, h);
     if (!std::isfinite(window.x) || !std::isfinite(window.y) || !std::isfinite(window.z) ||
-        width() <= 0 || height() <= 0)
+        w <= 0 || h <= 0)
         throw std::invalid_argument("invalid multi-view unprojection");
     int row = num_rows_ - 1, col = num_cols_ - 1;
     for (int r = 0; r < num_rows_; ++r)
-        if (window.y < static_cast<float>((r + 1) * height() / num_rows_)) {
+        if (window.y < static_cast<float>((r + 1) * h / num_rows_)) {
             row = r;
             break;
         }
     for (int c = 0; c < num_cols_; ++c)
-        if (window.x < static_cast<float>((c + 1) * width() / num_cols_)) {
+        if (window.x < static_cast<float>((c + 1) * w / num_cols_)) {
             col = c;
             break;
         }
-    const auto vp = cell_bounds(row, col, num_rows_, num_cols_, width(), height());
+    const auto vp = cell_bounds(row, col, num_rows_, num_cols_, w, h);
     Camera cell(*camera());
     cell.frame()->set_pivot_point(camera()->pivot_point());
     configure_cell(cell, *camera(), vp.z, vp.w);
@@ -228,7 +235,8 @@ vec3 MultiViewer::window_to_world(const vec3 &window) const {
 }
 
 bool MultiViewer::read_scene_depth(int x, int y, const Camera &snapshot, float &depth) const {
-    const int width = framebuffer_width(), height = framebuffer_height();
+    int width = 0, height = 0;
+    framebuffer_size(width, height);
     if (x < 0 || y < 0 || x >= width || y >= height)
         return false;
     detail::QueryContext context_guard(window_);
@@ -253,9 +261,12 @@ vec3 MultiViewer::point_under_pixel(int x, int y, bool &found) const {
     float depth = 1;
     if (!read_scene_depth(px, py, *camera(), depth) || !std::isfinite(depth) || depth < 0 || depth >= 1)
         return vec3(0);
-    const int fw = framebuffer_width(), fh = framebuffer_height();
-    const vec3 window(float(transform::scale_coordinate(px + .5f, fw, width())),
-                      float(transform::scale_coordinate(py + .5f, fh, height())), depth);
+    int fw = 0, fh = 0;
+    framebuffer_size(fw, fh);
+    int w = 0, h = 0;
+    viewer_size(w, h);
+    const vec3 window(float(transform::scale_coordinate(px + .5f, fw, w)),
+                      float(transform::scale_coordinate(py + .5f, fh, h)), depth);
     found = true;
     return window_to_world(window);
 }
@@ -270,6 +281,8 @@ std::vector<graphics::DrawCommand> MultiViewer::draw_commands(const Camera &cam,
     const ivec2 output_size = tiled ? snapshot_output_size() : ivec2(width, height);
     if (output_size.x <= 0 || output_size.y <= 0)
         throw std::runtime_error("multi-view snapshot has empty output dimensions");
+    int logical_w = 0, logical_h = 0;
+    viewer_size(logical_w, logical_h);
     const auto append = [&](graphics::DrawCommand command, ivec4 viewport) {
         if (tiled && !Viewer::remap_command_to_tile(command, viewport, overlay_tile_))
             return;
@@ -283,7 +296,7 @@ std::vector<graphics::DrawCommand> MultiViewer::draw_commands(const Camera &cam,
                 continue;
             // Logical cell bounds keep impostor sizing DPI-independent; the target
             // cell width drives plain point/line scaling in Viewer::draw_commands().
-            const auto lv = cell_bounds(r, c, num_rows_, num_cols_, Viewer::width(), Viewer::height());
+            const auto lv = cell_bounds(r, c, num_rows_, num_cols_, logical_w, logical_h);
             Camera cell(cam);
             cell.frame()->set_pivot_point(cam.pivot_point());
             configure_cell(cell, snapshot_active_ ? *camera() : cam, lv.z, lv.w);
@@ -326,7 +339,7 @@ std::vector<graphics::DrawCommand> MultiViewer::draw_commands(const Camera &cam,
             if (!points.empty())
                 division_commands_.push_back(graphics::shape::draw_lines_2d(
                     points, vec4(0, 0, 0, 1), output_size.x, output_size.y,
-                    division_line_width(output_size.x, Viewer::width())));
+                    division_line_width(output_size.x, logical_w)));
             division_width_ = output_size.x;
             division_height_ = output_size.y;
         }
@@ -337,9 +350,11 @@ std::vector<graphics::DrawCommand> MultiViewer::draw_commands(const Camera &cam,
 }
 
 bool MultiViewer::mouse_press_event(int x, int y, int button, int modifiers) {
+    int w = 0, h = 0;
+    viewer_size(w, h);
     for (int r = 0; r < num_rows_; ++r)
         for (int c = 0; c < num_cols_; ++c) {
-            const auto vp = cell_bounds(r, c, num_rows_, num_cols_, width(), height());
+            const auto vp = cell_bounds(r, c, num_rows_, num_cols_, w, h);
             if (x >= vp.x && y >= vp.y && x < vp.x + vp.z && y < vp.y + vp.w) {
                 active_row_ = r;
                 active_col_ = c;
@@ -366,9 +381,11 @@ bool MultiViewer::snapshot(const std::string &file, float scale, int count, int 
     // target must stay inside int with the layout factor included.
     const int max_target_width = std::numeric_limits<int>::max() / num_cols_;
     const int max_target_height = std::numeric_limits<int>::max() / num_rows_;
+    int fw = 0, fh = 0;
+    framebuffer_size(fw, fh);
     if (!std::isfinite(scale) || scale <= 0 || count <= 0 || count > 64 || (count & (count - 1)) ||
-        bg < 0 || bg > 2 || framebuffer_width() * static_cast<double>(scale) > max_target_width ||
-        framebuffer_height() * static_cast<double>(scale) > max_target_height) {
+        bg < 0 || bg > 2 || fw * static_cast<double>(scale) > max_target_width ||
+        fh * static_cast<double>(scale) > max_target_height) {
         LOG(WARNING) << "invalid multi-view snapshot request";
         return false;
     }
@@ -379,8 +396,8 @@ bool MultiViewer::snapshot(const std::string &file, float scale, int count, int 
             self->initialized_ = true;
         }
         count = int(supported_sample_count(count));
-        const int w = static_cast<int>(std::ceil(framebuffer_width() * static_cast<double>(scale)));
-        const int h = static_cast<int>(std::ceil(framebuffer_height() * static_cast<double>(scale)));
+        const int w = static_cast<int>(std::ceil(fw * static_cast<double>(scale)));
+        const int h = static_cast<int>(std::ceil(fh * static_cast<double>(scale)));
         const vec4 background = bg == 0 ? background_color() : bg == 1 ? vec4(1) : vec4(0, 0, 0, 0);
 
         const double z_near = camera()->z_near(), z_far = camera()->z_far();

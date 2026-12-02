@@ -608,8 +608,10 @@ namespace easy3d {
 
     void Viewer::update_hud_text(std::vector<graphics::DrawCommand> &commands) const {
         const float dpi = dpi_scaling();
-        const bool viewport_changed = hint_dpi_ != dpi || framebuffer_width() != hint_width_ ||
-                                      framebuffer_height() != hint_height_ || rendered_show_logo_ != show_easy3d_logo_;
+        int fw = 0, fh = 0;
+        framebuffer_size(fw, fh);
+        const bool viewport_changed = hint_dpi_ != dpi || fw != hint_width_ ||
+                                      fh != hint_height_ || rendered_show_logo_ != show_easy3d_logo_;
         const bool hint_changed =
             viewport_changed || rendered_hint_ != hint_ || rendered_show_frame_rate_ != show_frame_rate_;
         const std::string frame_rate_text = show_frame_rate_ ? framerate_ : std::string();
@@ -627,7 +629,7 @@ namespace easy3d {
                     options.x = 20 * dpi;
                     options.y = 22.5f * dpi;
                     logo_commands_ =
-                        text_layout_->layout("Easy3D", framebuffer_width(), framebuffer_height(), options).commands;
+                        text_layout_->layout("Easy3D", fw, fh, options).commands;
                 }
                 rendered_show_logo_ = show_easy3d_logo_;
             }
@@ -641,7 +643,7 @@ namespace easy3d {
                     options.y = 22.5f * (1 + int(show_frame_rate_) + int(show_easy3d_logo_)) * dpi;
                     options.color = vec4(0, 0, 1, 1);
                     hint_commands_ =
-                        text_layout_->layout(hint_, framebuffer_width(), framebuffer_height(), options).commands;
+                        text_layout_->layout(hint_, fw, fh, options).commands;
                 }
                 rendered_hint_ = hint_;
                 rendered_show_frame_rate_ = show_frame_rate_;
@@ -655,12 +657,12 @@ namespace easy3d {
                     options.x = 20 * dpi;
                     options.y = 22.5f * (1 + int(show_easy3d_logo_)) * dpi;
                     frame_rate_commands_ =
-                        text_layout_->layout(frame_rate_text, framebuffer_width(), framebuffer_height(), options).commands;
+                        text_layout_->layout(frame_rate_text, fw, fh, options).commands;
                 }
                 rendered_frame_rate_ = frame_rate_text;
             }
-            hint_width_ = framebuffer_width();
-            hint_height_ = framebuffer_height();
+            hint_width_ = fw;
+            hint_height_ = fh;
             hint_dpi_ = dpi;
         }
 
@@ -941,9 +943,13 @@ namespace easy3d {
     }
 
     void Viewer::frame_size(int &width, int &height) const {
+        if (!impl_->snapshot.active) {
+            framebuffer_size(width, height);
+            return;
+        }
         const bool tiled = overlay_tile_.z > 0 && overlay_tile_.w > 0;
-        width = impl_->snapshot.active ? (tiled ? overlay_tile_.z : impl_->snapshot.width) : framebuffer_width();
-        height = impl_->snapshot.active ? (tiled ? overlay_tile_.w : impl_->snapshot.height) : framebuffer_height();
+        width = tiled ? overlay_tile_.z : impl_->snapshot.width;
+        height = tiled ? overlay_tile_.w : impl_->snapshot.height;
     }
 
     graphics::FrameImage Viewer::render_snapshot_frame(int width,
@@ -1968,7 +1974,8 @@ namespace easy3d {
         std::vector<graphics::DrawCommand> result;
         // Recorded overlay viewports use host framebuffer pixels. Map them to the
         // full output image, then clip to the tile currently being rasterized.
-        const int fw = framebuffer_width(), fh = framebuffer_height();
+        int fw = 0, fh = 0;
+        framebuffer_size(fw, fh);
         const ivec2 output = impl_->snapshot.active ? snapshot_output_size() : ivec2(fw, fh);
         const auto append = [&](const std::vector<graphics::DrawCommand> &source) {
             for (auto command : source) {
@@ -2058,7 +2065,8 @@ namespace easy3d {
         axes.projection = projection;
         axes.eye = vec3(0);
         axes.light = vec3(setting::light_position);
-        const int w = framebuffer_width(), h = framebuffer_height();
+        int w = 0, h = 0;
+        framebuffer_size(w, h);
         const int size = std::max(1, std::min({static_cast<int>(100 * dpi_scaling()), w, h}));
         axes.viewport = ivec4(0, h - size, size, size);
         axes.set_depth_range(vec2(0.0f, 0.01f));
@@ -2070,7 +2078,8 @@ namespace easy3d {
 
     void Viewer::update_interaction_overlays() const {
         draw_corner_axes();
-        const int w = framebuffer_width(), h = framebuffer_height();
+        int w = 0, h = 0;
+        framebuffer_size(w, h);
         const float dpi = dpi_scaling();
         std::vector<graphics::DrawCommand> commands;
         update_hud_text(commands);
@@ -2281,9 +2290,10 @@ namespace easy3d {
         // the largest it can, because the capture itself is not a quality debate.
         if (!is_valid_sample_count(sample_count))
             throw std::invalid_argument("invalid capture sample count");
+        int fw = 0, fh = 0;
+        framebuffer_size(fw, fh);
         return impl_->capture(*camera(), background_color(), unsigned(supported_sample_count(int(sample_count))),
-                              framebuffer_width(), framebuffer_height(),
-                              snapshot_hud_, readback);
+                              fw, fh, snapshot_hud_, readback);
     }
 } // namespace easy3d
 #else // OpenGL
@@ -2692,7 +2702,8 @@ namespace easy3d {
             self->init();
             self->initialized_ = true;
         }
-        const int w = framebuffer_width(), h = framebuffer_height();
+        int w = 0, h = 0;
+        framebuffer_size(w, h);
         if (w <= 0 || h <= 0)
             throw std::invalid_argument("unsupported capture dimensions");
         count = unsigned(supported_sample_count(int(count)));
@@ -2786,7 +2797,8 @@ namespace easy3d {
 
     bool Viewer::read_scene_depth(int x, int y, const Camera &snapshot, float &depth) const {
         // x/y are framebuffer pixels; the camera carries logical screen dimensions.
-        const int fw = framebuffer_width(), fh = framebuffer_height();
+        int fw = 0, fh = 0;
+        framebuffer_size(fw, fh);
         QueryContext context(window_);
         const auto commands = draw_commands(snapshot, fw, fh);
         const auto pixel = query_device().sample_pixel(uint32_t(fw), uint32_t(fh), commands,

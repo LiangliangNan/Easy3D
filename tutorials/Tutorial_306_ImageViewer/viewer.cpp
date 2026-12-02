@@ -111,8 +111,10 @@ void TutorialImageViewer::pre_draw() {
     const float w = image_->width() * scale_;
     const float h = image_->height() * scale_;
     // Center the quad in the window (pixel coordinates, origin at the top-left).
-    const float x = static_cast<float>(framebuffer_width() - w) * 0.5f;
-    const float y = static_cast<float>(framebuffer_height() - h) * 0.5f;
+    int fw = 0, fh = 0;
+    framebuffer_size(fw, fh);
+    const float x = static_cast<float>(fw - w) * 0.5f;
+    const float y = static_cast<float>(fh - h) * 0.5f;
     // Four corners of the quad; UVs (0,0)-(1,1) map the entire image onto it.
     std::vector<graphics::Vertex> vertices(4);
     vertices[0].position = vec3(x, y, 0);
@@ -129,7 +131,7 @@ void TutorialImageViewer::pre_draw() {
     graphics::DrawCommand overlay;
     overlay.geometry = std::make_shared<graphics::Geometry>(vertices, std::vector<uint32_t>{0, 1, 2, 0, 2, 3});
     overlay.texture = image_;
-    overlay.model_view_projection = graphics::screen_space_projection(framebuffer_width(), framebuffer_height());
+    overlay.model_view_projection = graphics::screen_space_projection(fw, fh);
     set_overlays({overlay});
     dirty_ = false;
 }
@@ -137,7 +139,9 @@ void TutorialImageViewer::pre_draw() {
 // Choose the largest scale at which the whole image still fits the window: the minimum of
 // the horizontal and vertical fit ratios preserves the aspect ratio (letterboxing as needed).
 void TutorialImageViewer::fit_screen() {
-    scale_ = std::min(float(framebuffer_width()) / image_->width(), float(framebuffer_height()) / image_->height());
+    int fw = 0, fh = 0;
+    framebuffer_size(fw, fh);
+    scale_ = std::min(float(fw) / image_->width(), float(fh) / image_->height());
     dirty_ = true;
     update();
 }

@@ -62,21 +62,22 @@ void TutorialDepthMap::draw_depth() const {
     const float dpi = dpi_scaling();
     // The device generates and samples current scene depth in its render passes.
     // Keep only the inset's immutable geometry here; presentation stays GPU-only.
-    if (framebuffer_width() != depth_width_ || framebuffer_height() != depth_height_ || dpi != depth_dpi_) {
+    int fw = 0, fh = 0;
+    framebuffer_size(fw, fh);
+    if (fw != depth_width_ || fh != depth_height_ || dpi != depth_dpi_) {
         // The inset rectangle: a quarter of the framebuffer in each dimension, offset by a
         // small DPI-scaled margin from the lower-left corner. Rect takes (xmin, xmax, ymin, ymax).
-        const Rect quad(20 * dpi, 20 * dpi + framebuffer_width() / 4.0f, 40 * dpi,
-                        40 * dpi + framebuffer_height() / 4.0f);
+        const Rect quad(20 * dpi, 20 * dpi + fw / 4.0f, 40 * dpi, 40 * dpi + fh / 4.0f);
         // Two immutable overlay commands: one samples the frame's scene depth texture into
         // the quad (as a grayscale range image, in top-left image order, entirely on the
         // GPU), and one draws a red wire frame around it so the inset is easy to spot.
         depth_commands_ = {
-            graphics::shape::draw_depth_texture(quad, framebuffer_width(), framebuffer_height()),
-            graphics::shape::draw_quad_wire(quad, vec4(1, 0, 0, 1), framebuffer_width(), framebuffer_height(), dpi)};
+            graphics::shape::draw_depth_texture(quad, fw, fh),
+            graphics::shape::draw_quad_wire(quad, vec4(1, 0, 0, 1), fw, fh, dpi)};
         // Remember the configuration the cached geometry was built for; it stays valid
         // until the window is resized or moved to a display with different DPI scaling.
-        depth_width_ = framebuffer_width();
-        depth_height_ = framebuffer_height();
+        depth_width_ = fw;
+        depth_height_ = fh;
         depth_dpi_ = dpi;
     }
     // draw_depth() is logically const (it only prepares what the frame will show), so we

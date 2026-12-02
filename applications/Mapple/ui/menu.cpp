@@ -309,7 +309,9 @@ void MappleViewer::save_view_state(const std::string& file_path) {
 
     nlohmann::json state;
     state["saved"] = string::current_time();
-    state["window"] = {{"width", width()}, {"height", height()}, {"x", x}, {"y", y}};
+    int w = 0, h = 0;
+    viewer_size(w, h);
+    state["window"] = {{"width", w}, {"height", h}, {"x", x}, {"y", y}};
     state["background"] = as_json(background_color());
     state["camera"] = {
             {"type", cam->type() == Camera::PERSPECTIVE ? "perspective" : "orthographic"},
@@ -394,7 +396,8 @@ void MappleViewer::restore_view_state() {
     // The window first: resizing updates the camera's aspect ratio.
     const auto window_state = state.find("window");
     if (window_state != state.end() && window_state->is_object()) {
-        int w = width(), h = height();
+        int w = 0, h = 0;
+        viewer_size(w, h);
         read(*window_state, "width", w);
         read(*window_state, "height", h);
         if (w > 0 && h > 0)

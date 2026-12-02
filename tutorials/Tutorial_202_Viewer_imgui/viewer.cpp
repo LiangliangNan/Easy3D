@@ -216,6 +216,8 @@ void ViewerImGui::pre_draw() {
     // After Render(), ImGui produces triangle lists with a scissor rect per command.
     const auto *data = ImGui::GetDrawData();
     const ImVec2 scale = data->FramebufferScale, origin = data->DisplayPos;
+    int fw = 0, fh = 0;
+    framebuffer_size(fw, fh);
     std::vector<graphics::DrawCommand> commands;
     for (int n = 0; n < data->CmdListsCount; ++n) {
         const auto *list = data->CmdLists[n];
@@ -231,9 +233,8 @@ void ViewerImGui::pre_draw() {
             // viewport for the overlay command so widgets clip correctly.
             const int x = std::max(0, int(std::floor((draw.ClipRect.x - origin.x) * scale.x)));
             const int y = std::max(0, int(std::floor((draw.ClipRect.y - origin.y) * scale.y)));
-            const int right = std::min(framebuffer_width(), int(std::ceil((draw.ClipRect.z - origin.x) * scale.x)));
-            const int bottom =
-                std::min(framebuffer_height(), int(std::ceil((draw.ClipRect.w - origin.y) * scale.y)));
+            const int right = std::min(fw, int(std::ceil((draw.ClipRect.z - origin.x) * scale.x)));
+            const int bottom = std::min(fh, int(std::ceil((draw.ClipRect.w - origin.y) * scale.y)));
             if (right <= x || bottom <= y)
                 continue;
             if (draw.GetTexID() != ImGui::GetIO().Fonts->TexID)
@@ -273,7 +274,9 @@ void ViewerImGui::draw_gui() {
     ImGui::SetCurrentContext(context_);
     static bool show_about = false;
     if (show_about) {
-        ImGui::SetNextWindowPos(ImVec2(static_cast<float>(width()) * 0.5f, static_cast<float>(height()) * 0.5f),
+        int w = 0, h = 0;
+        viewer_size(w, h);
+        ImGui::SetNextWindowPos(ImVec2(static_cast<float>(w) * 0.5f, static_cast<float>(h) * 0.5f),
                                 ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
         ImGui::Begin("About Easy3D ImGui Viewer", &show_about, ImGuiWindowFlags_NoResize);
         ImGui::Text("This viewer shows how to use ImGui for GUI creation and event handling");

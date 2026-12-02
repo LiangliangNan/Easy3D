@@ -820,11 +820,12 @@ void MappleViewer::record_camera_path() {
 
     // The encoder needs multiples of 8; cropping at most 7 rows/columns keeps the
     // video identical to the view (its top-left region).
-    const int width = framebuffer_width() / 8 * 8;
-    const int height = framebuffer_height() / 8 * 8;
+    int fb_width = 0, fb_height = 0;
+    framebuffer_size(fb_width, fb_height);
+    const int width = fb_width / 8 * 8;
+    const int height = fb_height / 8 * 8;
     if (width < 8 || height < 8) {
-        LOG(ERROR) << "the view is too small to record (" << framebuffer_width() << " x "
-                   << framebuffer_height() << " pixels)";
+        LOG(ERROR) << "the view is too small to record (" << fb_width << " x " << fb_height << " pixels)";
         return;
     }
 
@@ -837,8 +838,8 @@ void MappleViewer::record_camera_path() {
     recording->frames = std::move(frames);
     recording->width = width;
     recording->height = height;
-    recording->capture_width = framebuffer_width();
-    recording->capture_height = framebuffer_height();
+    recording->capture_width = fb_width;
+    recording->capture_height = fb_height;
     // The count the window shows, resolved once more here: capture() applies the same
     // step-down, and its answer is what the encoder receives.
     recording->samples = static_cast<unsigned>(supported_sample_count(video_samples_));
@@ -868,7 +869,9 @@ void MappleViewer::advance_video_recording() {
 
     std::string error;
     if (!r.cancel_requested && r.next_frame < r.frames.size()) {
-        if (framebuffer_width() != r.capture_width || framebuffer_height() != r.capture_height)
+        int fw = 0, fh = 0;
+        framebuffer_size(fw, fh);
+        if (fw != r.capture_width || fh != r.capture_height)
             error = "the view was resized during the recording";
         else {
             const Frame &f = r.frames[r.next_frame];
