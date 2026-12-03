@@ -2482,7 +2482,7 @@ namespace easy3d {
         VLOG(1) << "OpenGL renderer: " << glGetString(GL_RENDERER);
         // The DeviceOptions request, even if the loop above fell back; the next line reports
         // the context actually created.
-        VLOG(1) << "OpenGL context version requested (at least): " << gl_major << '.' << gl_minor;
+        VLOG(1) << "OpenGL context version requested: " << gl_major << '.' << gl_minor;
         VLOG(1) << "OpenGL version received: " << glGetString(GL_VERSION);
         VLOG(1) << "GLSL version received: " << glGetString(GL_SHADING_LANGUAGE_VERSION);
 
