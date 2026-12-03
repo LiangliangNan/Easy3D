@@ -101,7 +101,7 @@ included in the source tree.
 | Backend | CMake option                    | Needs                                                                                  |
 |---------|---------------------------------|----------------------------------------------------------------------------------------|
 | Vulkan  | `Easy3D_ENABLE_VULKAN=ON` (default) | [Vulkan SDK](https://vulkan.lunarg.com/) to build (on Linux, `libvulkan-dev` and `glslang-tools` suffice); a Vulkan driver to run (MoltenVK on macOS, bundled with the SDK) |
-| OpenGL  | `Easy3D_ENABLE_VULKAN=OFF`      | an OpenGL 3.3 driver                                                    |
+| OpenGL  | `Easy3D_ENABLE_VULKAN=OFF`      | an OpenGL 3.3 driver; the viewer requests 4.3 by default (linked-list transparency needs it) and falls back to 4.1, then 3.3 |
 
 A build contains exactly one backend, so use a separate build directory for each.
 Consumers can read `Easy3D_BACKEND` (`OpenGL` or `Vulkan`) after `find_package(Easy3D)`, or set

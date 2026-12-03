@@ -248,8 +248,12 @@ validation, profiling, and physical-device selection requests and requires a
 current context. Create an `OffScreen` host first, or manage the context through
 an explicit native integration. Requested
 validation, synchronization validation, device-name selection, or failure to
-create a usable context/device is an error, not a fallback. OpenGL hosts request
-at least OpenGL 3.3.
+create a usable context/device is an error, not a fallback. An OpenGL host
+requests exactly `easy3d::DeviceOptions::major`/`minor` and never a lower
+version; the default asks for 4.3 because linked-list transparency needs it, and
+`major = 3, minor = 3` targets the 3.3 baseline deliberately. A version the
+driver cannot create falls back to 4.1 and then to the 3.3 floor with a one-time
+warning.
 
 | Request | Behavior |
 |---|---|
@@ -257,7 +261,7 @@ at least OpenGL 3.3.
 | Unsupported valid power-of-two MSAA count | Step down to the largest supported count with a warning. Invalid counts throw. Query `supported_sample_counts()` for the authoritative mask. |
 | Vulkan native large points | Used only when `largePoints` is available and `use_native_large_points` is true; otherwise expanded portable points. OpenGL reports its own capability without depending on a Vulkan feature. |
 | OpenGL average-color transparency | Without floating-point color blending, warns once and falls back to sorted transparency. Vulkan implements average-color directly. |
-| OpenGL linked-list transparency | Requires OpenGL 4.3; otherwise warns once and falls back to depth peeling. Vulkan implements linked lists and reports dropped fragments through `oit_dropped_fragments()`. |
+| OpenGL linked-list transparency | Requires OpenGL 4.3, which is the default context request; an explicit lower request warns once and falls back to depth peeling. macOS returns a 4.1 context for a 4.3 request, so the feature is unsupported there without a fallback warning. Vulkan implements linked lists and reports dropped fragments through `oit_dropped_fragments()`. |
 | `layers` / `peel_layers` | Depth-peeling layer limit (zero requests all layers, backend-capped); linked-list fragments-per-pixel capacity hint. Positive settings are validated before render-time fallback selection. |
 | Point lasso selection | Same source-slot bitset result. Vulkan uses compute; OpenGL currently evaluates the CPU-backed snapshot, so throughput/upload diagnostics differ. |
 

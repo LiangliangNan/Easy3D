@@ -4892,6 +4892,9 @@ runs used desktop access and ran sequentially. Source scans found no remaining
 
 `OpenGLOptions` now uses default member initializers, like `VulkanOptions`, with no
 custom constructor. Defaults remain OpenGL 3.3, 24 depth bits and 8 stencil bits.
+(Superseded 2026-12-03: the context-version default is now 4.3 so linked-list
+transparency, program introspection and debug messages are reachable; depth and
+stencil bits are unchanged. See the 2026-12-03 entry.)
 Viewer, MultiViewer and OffScreen default their options arguments to `{}`, which is
 valid default construction in C++11. Callers configuring individual settings assign
 fields rather than using positional construction.
@@ -12477,3 +12480,41 @@ with driver 595.99.02; the behavior is driver-specific, so other drivers may not
 show the original corruption. `vulkan.textviewer` ("text controls changed depth")
 and `vulkan.imageviewer` ("resize did not recenter") fail identically at the same
 commit without this change and are unrelated.
+
+## 2026-12-03 - OpenGL context requests are honored, 4.3 by default
+
+An OpenGL host used to create exactly the `easy3d::DeviceOptions` request, whose
+default was 3.3. On a driver that could have provided 4.3 (shader storage
+buffers, image load/store, atomic counters) that made per-pixel linked lists,
+shader-program introspection and debug-message dispatch unreachable, so every
+linked-list frame logged "OpenGL per-pixel linked lists require OpenGL 4.3;
+falling back to depth peeling". Raising the requested version unconditionally
+would instead override an application that deliberately targets the 3.3 baseline
+(the Python rendering test asks for 3.3), so the request is now used verbatim and
+only the default changed:
+
+- `easy3d::DeviceOptions::major`/`minor` (default 4.3) are requested exactly; a
+  driver may return a higher version.
+- A driver that cannot honour the request either maps it to the best profile it
+  has or fails. macOS maps it: the bundled GLFW NSGL backend turns any
+  `major >= 4` request into `NSOpenGLProfileVersion4_1Core` (`nsgl_context.m`),
+  so a 4.3 request returns a 4.1 context without failing and needs no rung. As on
+  any other context below 4.3, linked lists, program introspection and
+  debug-message dispatch are then reported unavailable.
+- A failing request falls back to 4.1 and then to the 3.3 floor with one warning
+  per process instead of failing. The 4.1 rung keeps program binaries and the
+  rest of the 4.1 feature set on drivers capped below 4.3.
+- A context below 3.3 remains an error: no Easy3D shader or device path works
+  there. Feature-level fallbacks are unchanged - linked lists need 4.3,
+  average-color blending needs floating-point blending, program introspection
+  needs 4.3, program binaries need 4.1, and the debug-message callback needs 4.3
+  or `KHR_debug`.
+
+**Validation** (Windows, MSVC 19.42, NVIDIA; Debug/OpenGL and Release/Vulkan
+trees). A context-version probe on `corneraxes` reported 4.3 with the default
+options, 3.3 with `major = 3, minor = 3`, and 3.3 plus "OpenGL 3.5 context
+unavailable; falling back to 3.3" with `minor = 5`. Both trees built cleanly. The
+complete OpenGL suite passed 133/133 and contained no linked-list fallback
+message, confirming the 4.3 context is in use; the Vulkan tree ignores the OpenGL
+version fields and is unaffected. Documentation updated: the README build table,
+the 3.0.0 release notes, the migration guide, and `backend-parity.md`.

@@ -125,7 +125,8 @@ namespace easy3d {
         /// \details 0 = average-color blending, 1 = dual depth peeling (the default),
         ///      2 = per-pixel linked lists. Hosts map it to \c graphics::TransparencyMethod
         ///      in \c RenderSettings; linked lists need Vulkan or OpenGL 4.3+ (macOS OpenGL
-        ///      is limited to 4.1).
+        ///      is limited to 4.1). The viewer requests 4.3 by default and warns before it
+        ///      falls back to another method.
         extern EASY3D_UTIL_EXPORT int effect_transparency_method;
         /// \brief Maximum number of layers for the depth-peeling method.
         /// \details Zero means no explicit bound.

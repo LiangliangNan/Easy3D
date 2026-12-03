@@ -93,8 +93,11 @@ was produced for this documentation update.
   Without it, the device warns once and falls back to sorted transparency;
   `opengl.renderdevice` checks fallback output. Vulkan implements average-color
   directly. Exact one-time log strings are not asserted.
-- **Linked-list transparency:** OpenGL requires OpenGL 4.3; older contexts warn
-  once and fall back to depth peeling. Vulkan implements linked lists and counts
+- **Linked-list transparency:** OpenGL requires OpenGL 4.3, which the viewer
+  requests by default; a lower explicit request warns once and falls back to depth
+  peeling. macOS returns a 4.1 context for any 4.x request (NSGL maps it to the
+  4.1 core profile), so linked lists are unsupported there without a fallback
+  warning. Vulkan implements linked lists and counts
   dropped fragments when its node pool overflows. `peel_layers` is the
   layer/fragment-capacity hint. OpenGL 4.3 also reports dropped fragments, but
   reads its counter asynchronously (fenced staging copy) so presenting frames

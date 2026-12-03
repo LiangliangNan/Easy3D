@@ -37,6 +37,7 @@
 #include <limits>
 #include <sstream>
 #include <stdexcept>
+#include <utility>
 
 
 // Headers shared by both backends.
@@ -2393,56 +2394,67 @@ namespace easy3d {
 
         impl_->runtime = detail::GlfwRuntime::acquire();
 
-        // Reset the hints, allowing viewers to have different hints.
-        glfwDefaultWindowHints();
-
-        glfwWindowHint(GLFW_SAMPLES, msaa_hint);
-
-        glfwWindowHint(GLFW_STENCIL_BITS, options.stencil_bits);
-        glfwWindowHint(GLFW_DEPTH_BITS, options.depth_bits);
-
-        /* Request a forward compatible OpenGL glMajor.glMinor core profile context.
-           Default value is an OpenGL 3.3 core profile context. */
-        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, gl_major);
-        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, gl_minor);
-
-#ifdef __APPLE__
-        // The only OpenGL 3.x and 4.x contexts currently supported by macOS are
-        // forward-compatible, core profile contexts.
-        glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-        glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
-#else
-        if (gl_major > 3 || (gl_major == 3 && gl_minor >= 3)) {
-            glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-            glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
-        }
-#endif
-
-        // make the whole window transparent
-        //glfwWindowHint(GLFW_TRANSPARENT_FRAMEBUFFER, GLFW_TRUE);
-
-        glfwWindowHint(GLFW_VISIBLE, window.visible ? GLFW_TRUE : GLFW_FALSE);
-        glfwWindowHint(GLFW_RESIZABLE, window.resizable ? GL_TRUE : GL_FALSE);
+        // The request is used verbatim, so asking for 3.3 gets a 3.3 context and the 4.3
+        // default gets the context linked lists, program introspection and debug messages
+        // need. Each rung is tried only if the one above it cannot be created; 4.1 keeps
+        // program binaries on drivers capped below 4.3 (macOS returns a 4.1 context for any
+        // 4.x request, so its first attempt already succeeds), and 3.3 is the floor.
+        std::vector<std::pair<int, int>> versions{{gl_major, gl_minor}};
+        if (gl_major > 4 || (gl_major == 4 && gl_minor > 1))
+            versions.emplace_back(4, 1);
+        if (gl_major > 3 || (gl_major == 3 && gl_minor > 3))
+            versions.emplace_back(3, 3);
 
         const std::string title_str = window_title(title);
 
         GLFWwindow *glfw_window = nullptr;
-        if (window.full_screen) {
-            GLFWmonitor *monitor = glfwGetPrimaryMonitor();
-            const GLFWvidmode *mode = glfwGetVideoMode(monitor);
-            width = mode->width;
-            height = mode->height;
-            glfw_window = glfwCreateWindow(width, height, title_str.c_str(), monitor, impl_->runtime->opengl_share_window());
-        } else {
-            glfw_window = glfwCreateWindow(width, height, title_str.c_str(), nullptr, impl_->runtime->opengl_share_window());
+        for (size_t i = 0; i < versions.size() && !glfw_window; ++i) {
+            const int major = versions[i].first, minor = versions[i].second;
+            if (i > 0)
+                LOG_N_TIMES(1, WARNING) << "OpenGL " << versions[i - 1].first << '.' << versions[i - 1].second
+                                        << " context unavailable; falling back to " << major << '.' << minor;
+
+            // Reset the hints, allowing viewers to have different hints.
+            glfwDefaultWindowHints();
+
+            glfwWindowHint(GLFW_SAMPLES, msaa_hint);
+
+            glfwWindowHint(GLFW_STENCIL_BITS, options.stencil_bits);
+            glfwWindowHint(GLFW_DEPTH_BITS, options.depth_bits);
+
+            /* Request a forward compatible core profile context. Every candidate is at
+               least 3.3, and the usable 3.3+ contexts on both platforms are
+               forward-compatible core profiles. */
+            glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, major);
+            glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, minor);
+            glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+            glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
+
+            // make the whole window transparent
+            //glfwWindowHint(GLFW_TRANSPARENT_FRAMEBUFFER, GLFW_TRUE);
+
+            glfwWindowHint(GLFW_VISIBLE, window.visible ? GLFW_TRUE : GLFW_FALSE);
+            glfwWindowHint(GLFW_RESIZABLE, window.resizable ? GLFW_TRUE : GLFW_FALSE);
+
+            if (window.full_screen) {
+                GLFWmonitor *monitor = glfwGetPrimaryMonitor();
+                const GLFWvidmode *mode = glfwGetVideoMode(monitor);
+                width = mode->width;
+                height = mode->height;
+                glfw_window = glfwCreateWindow(width, height, title_str.c_str(), monitor, impl_->runtime->opengl_share_window());
+            } else {
+                glfw_window = glfwCreateWindow(width, height, title_str.c_str(), nullptr, impl_->runtime->opengl_share_window());
+            }
         }
 
         if (!glfw_window) {
             std::string error_message =
-                "could not create an OpenGL " + std::to_string(gl_major) + "." + std::to_string(gl_minor) + " context!";
+                "could not create an OpenGL " + std::to_string(gl_major) + "." + std::to_string(gl_minor) +
+                " context, nor any version down to 3.3!";
             LOG(ERROR) << error_message;
             throw std::runtime_error(error_message);
         }
+
         const auto previous_context = glfwGetCurrentContext();
         auto close_failed_window = [previous_context](GLFWwindow *failed) {
             glfwDestroyWindow(failed);
@@ -2468,7 +2480,9 @@ namespace easy3d {
 
         VLOG(1) << "OpenGL vendor: " << glGetString(GL_VENDOR);
         VLOG(1) << "OpenGL renderer: " << glGetString(GL_RENDERER);
-        VLOG(1) << "OpenGL version requested: " << gl_major << "." << gl_minor;
+        // The DeviceOptions request, even if the loop above fell back; the next line reports
+        // the context actually created.
+        VLOG(1) << "OpenGL context version requested (at least): " << gl_major << '.' << gl_minor;
         VLOG(1) << "OpenGL version received: " << glGetString(GL_VERSION);
         VLOG(1) << "GLSL version received: " << glGetString(GL_SHADING_LANGUAGE_VERSION);
 
