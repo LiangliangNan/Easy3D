@@ -7,22 +7,65 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
-#include <type_traits>
 #include <vector>
 
 using namespace easy3d;
 using namespace easy3d::graphics;
 
-static_assert(std::is_standard_layout<DrawCommand>::value,
-              "DrawCommand must retain its 2.8 layout compatibility");
-static_assert(sizeof(DrawCommand) == 616,
-              "DrawCommand must retain its frozen 616-byte 2.8 layout");
-static_assert(offsetof(DrawCommand, model_view_projection) == 32 &&
-              offsetof(DrawCommand, model) == 172 &&
-              offsetof(DrawCommand, clipping_planes) == 392 &&
-              offsetof(DrawCommand, depth_range_min) == 610 &&
-              offsetof(DrawCommand, depth_range_max) == 612,
-              "DrawCommand members moved within the frozen 2.8 layout");
+// DrawCommand is a public aggregate, so member order is the part of its layout that
+// callers can observe: inserting or moving a field silently rebinds positional aggregate
+// initializers. Order alone is checked, because it is the only part that holds in every
+// build configuration. Byte-exact size and offset values are not asserted: 3.0 declares
+// no 2.x ABI compatibility, and MSVC's debug STL (iterator debugging) legitimately grows
+// the container members and makes the struct non-standard-layout in Debug builds.
+#define EASY3D_CONTRACT_BEFORE(a, b) (offsetof(DrawCommand, a) < offsetof(DrawCommand, b))
+static_assert(EASY3D_CONTRACT_BEFORE(geometry, texture) &&
+              EASY3D_CONTRACT_BEFORE(texture, model_view_projection) &&
+              EASY3D_CONTRACT_BEFORE(model_view_projection, normal_matrix) &&
+              EASY3D_CONTRACT_BEFORE(normal_matrix, color) &&
+              EASY3D_CONTRACT_BEFORE(color, object_id) &&
+              EASY3D_CONTRACT_BEFORE(object_id, viewport) &&
+              EASY3D_CONTRACT_BEFORE(viewport, lighting) &&
+              EASY3D_CONTRACT_BEFORE(lighting, material_lighting) &&
+              EASY3D_CONTRACT_BEFORE(material_lighting, lighting_two_sides) &&
+              EASY3D_CONTRACT_BEFORE(lighting_two_sides, distinct_back_color) &&
+              EASY3D_CONTRACT_BEFORE(distinct_back_color, model) &&
+              EASY3D_CONTRACT_BEFORE(model, eye) &&
+              EASY3D_CONTRACT_BEFORE(eye, light) &&
+              EASY3D_CONTRACT_BEFORE(light, ambient) &&
+              EASY3D_CONTRACT_BEFORE(ambient, specular) &&
+              EASY3D_CONTRACT_BEFORE(specular, back_color) &&
+              EASY3D_CONTRACT_BEFORE(back_color, shininess) &&
+              EASY3D_CONTRACT_BEFORE(shininess, overlay) &&
+              EASY3D_CONTRACT_BEFORE(overlay, overlay_depth_test) &&
+              EASY3D_CONTRACT_BEFORE(overlay_depth_test, overlay_independent_depth) &&
+              EASY3D_CONTRACT_BEFORE(overlay_independent_depth, scene_depth_texture) &&
+              EASY3D_CONTRACT_BEFORE(scene_depth_texture, transparent) &&
+              EASY3D_CONTRACT_BEFORE(transparent, eye_dome_lighting) &&
+              EASY3D_CONTRACT_BEFORE(eye_dome_lighting, ambient_occlusion) &&
+              EASY3D_CONTRACT_BEFORE(ambient_occlusion, shadow_caster) &&
+              EASY3D_CONTRACT_BEFORE(shadow_caster, shadow_background) &&
+              EASY3D_CONTRACT_BEFORE(shadow_background, shadow) &&
+              EASY3D_CONTRACT_BEFORE(shadow, shadow_matrix) &&
+              EASY3D_CONTRACT_BEFORE(shadow_matrix, shadow_map_size) &&
+              EASY3D_CONTRACT_BEFORE(shadow_map_size, clipping_planes) &&
+              EASY3D_CONTRACT_BEFORE(clipping_planes, object_clipping_planes) &&
+              EASY3D_CONTRACT_BEFORE(object_clipping_planes, discard_clipped_primitives) &&
+              EASY3D_CONTRACT_BEFORE(discard_clipped_primitives, point_style) &&
+              EASY3D_CONTRACT_BEFORE(point_style, point_size) &&
+              EASY3D_CONTRACT_BEFORE(point_size, sphere_radius) &&
+              EASY3D_CONTRACT_BEFORE(sphere_radius, sphere_light) &&
+              EASY3D_CONTRACT_BEFORE(sphere_light, model_view) &&
+              EASY3D_CONTRACT_BEFORE(model_view, projection) &&
+              EASY3D_CONTRACT_BEFORE(projection, line_style) &&
+              EASY3D_CONTRACT_BEFORE(line_style, line_radius) &&
+              EASY3D_CONTRACT_BEFORE(line_radius, line_width) &&
+              EASY3D_CONTRACT_BEFORE(line_width, line_screen_space_width) &&
+              EASY3D_CONTRACT_BEFORE(line_screen_space_width, depth_bias) &&
+              EASY3D_CONTRACT_BEFORE(depth_bias, depth_range_min) &&
+              EASY3D_CONTRACT_BEFORE(depth_range_min, depth_range_max),
+              "DrawCommand members were reordered or inserted");
+#undef EASY3D_CONTRACT_BEFORE
 
 namespace {
 

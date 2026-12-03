@@ -80,6 +80,7 @@ struct CrossSectionHost : CrossSection {
 int main(int argc,char**) {
     try {
         initialize(false,false,false);
+        ensure_test_glfw();
         setting::clipping_plane_color=vec4(1,0,0,.25f);
         const std::string file="vulkan-cross-section.off";
         { std::ofstream out(file); out << "OFF\n8 6 0\n-1 -1 -1\n1 -1 -1\n1 1 -1\n-1 1 -1\n"

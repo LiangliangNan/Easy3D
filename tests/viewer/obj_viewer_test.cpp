@@ -28,6 +28,9 @@ void frame(TexturedViewer& viewer) {
 int main(int argc,char**) {
     try {
         initialize(false,false,false);
+#ifdef EASY3D_HAS_VULKAN // the only GLFW calls below are in this backend's blocks
+        ensure_test_glfw();
+#endif
 #ifdef EASY3D_HAS_VULKAN
         const std::string dir="vulkan-obj-viewer-fixture";
 #else

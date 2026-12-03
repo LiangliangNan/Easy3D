@@ -192,6 +192,7 @@ int main(int argc,char**) {
     static_assert(std::is_base_of<Viewer,MultiViewer>::value,"multi-view uses the same Viewer");
     try {
         initialize(false,false,false);
+        ensure_test_glfw();
 #ifdef EASY3D_HAS_VULKAN
         DeviceOptions options;options.validation=options.sync_validation=argc>1;
         Grid grid(2,3,"Shared multi-view test",window_options(301,223,1,false,false,true),options);

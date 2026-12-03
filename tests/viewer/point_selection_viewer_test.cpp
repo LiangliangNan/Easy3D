@@ -60,6 +60,7 @@ vec2 project(Viewer& viewer,vec3 p) {
 int main(int argc,char**) {
     try {
         initialize(false,false,false);
+        ensure_test_glfw();
         TestWindow options; options.visible=false; options.width=360; options.height=260;
         options.device.validation=options.device.sync_validation=argc>1;
         SelectionHost viewer("GPU point selection interaction"); set_size(viewer, options);

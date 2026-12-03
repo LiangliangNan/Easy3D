@@ -39,6 +39,7 @@ void same_picking(const graphics::FrameImage& a,const graphics::FrameImage& b) {
 int main(int argc,char**) {
     try {
         initialize(false,false,false);
+        ensure_test_glfw();
         TestWindow options; options.visible=false;options.width=480;options.height=300;
         options.device.validation=options.device.sync_validation=argc>1;
         Inspect<Viewer> v("Usage HUD", options.window(), options.device);

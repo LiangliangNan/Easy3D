@@ -34,6 +34,7 @@ int main(int argc,char**) {
     auto* plane=ClippingPlane::instance();
     try {
         initialize(false,false,false);
+        ensure_test_glfw();
         TestWindow options;options.visible=false;options.width=360;options.height=280;
         options.device.validation=options.device.sync_validation=argc>1;
         ClipViewer viewer("Shared clipping plane", options.window(), options.device);

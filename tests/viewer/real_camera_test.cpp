@@ -59,6 +59,7 @@ void image_pixels(RealCameraViewer& v,const graphics::FrameImage& image,const st
 int main(int argc,char**) {
     try {
         initialize(false,false,false);
+        ensure_test_glfw();
         const mat3 rotation=mat3(quat(vec3(0,1,0),.4f).matrix());const vec3 translation(1,-2,3);
         for (bool convert:{false,true}) {
             const auto ray=TutorialRealCamera::pixel_to_ray(18,39,100,120,3,31,27,rotation,translation,convert);

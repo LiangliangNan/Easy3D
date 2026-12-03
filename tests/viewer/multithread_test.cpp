@@ -67,6 +67,7 @@ struct StreamViewer : Viewer {
 int main(int argc,char**) {
     try {
         initialize(false,false,false);
+        ensure_test_glfw();
         worker_lifetime();
         TestWindow options; options.visible=false; options.width=211; options.height=179;
         options.device.validation=options.device.sync_validation=argc>1;

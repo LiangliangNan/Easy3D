@@ -26,6 +26,7 @@ void same_picking(const graphics::FrameImage& a,const graphics::FrameImage& b) {
 int main(int argc,char**) {
     try {
         initialize(false,false,false);
+        ensure_test_glfw();
         TestWindow options; options.width=800; options.height=600;
         options.device.validation=options.device.sync_validation=argc>1;
         TutorialTextRendering viewer("Native text viewer test"); set_size(viewer, options);

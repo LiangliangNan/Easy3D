@@ -200,6 +200,7 @@ void run(bool validation) {
 int main(int argc,char**) {
     try {
         initialize(false,false,false);
+        ensure_test_glfw();
         { ImGuiViewer uninitialized("Unused ImGui viewer"); }
         run(argc>1);run(false);
         std::cout<<"PASS: ImGui menus, input capture, draw clipping, resize, overlays and context lifetime\n";

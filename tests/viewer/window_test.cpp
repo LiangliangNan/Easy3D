@@ -63,6 +63,7 @@ struct RunViewer : Viewer {
 int main(int argc, char**) {
     try {
         initialize(false, false, false);
+        ensure_test_glfw();
         TestWindow options;
         options.width = 171; options.height = 129;
         options.device.validation = argc > 1;

@@ -39,6 +39,7 @@ void same_picking(const graphics::FrameImage& a,const graphics::FrameImage& b) {
 int main(int argc,char**) {
     try {
         initialize(false,false,false);
+        ensure_test_glfw();
         const std::string file="vulkan-picker-mesh.off";
         { std::ofstream out(file); out << "OFF\n8 2 0\n-2 -1 0\n0 -1 0\n0 1 0\n-2 1 0\n"
             "1 -1 0\n3 -1 0\n3 1 0\n1 1 0\n4 0 1 2 3\n4 4 5 6 7\n"; require(bool(out),"could not write picker fixture"); }

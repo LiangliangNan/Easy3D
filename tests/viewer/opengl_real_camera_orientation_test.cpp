@@ -3,6 +3,7 @@
 #include <easy3d/fileio/image_io.h>
 #include <easy3d/util/initializer.h>
 #include <easy3d/util/resource.h>
+#include "test_window.h" // ensure_test_glfw()
 
 #define GLFW_INCLUDE_NONE
 #include <3rd_party/glfw/include/GLFW/glfw3.h>
@@ -78,6 +79,7 @@ namespace {
 int main() {
     try {
         initialize(false, false, false);
+        ensure_test_glfw();
         const std::string root = resource::directory() + "/data/fountain/";
         OrientationViewer viewer("RealCamera orientation", root + "bundle.out", root + "pointcloud.ply");
         viewer.hide();

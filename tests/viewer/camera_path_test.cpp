@@ -145,7 +145,9 @@ void scene_guides(PathViewer& v) {
 }
 int main(int argc,char**) {
     try {
-        initialize(false,false,false);core_playback();
+        initialize(false,false,false);
+        ensure_test_glfw();
+        core_playback();
         TestWindow options;options.visible=false;options.width=580;options.height=420;
         options.samples=4;
         options.device.validation=options.device.sync_validation=argc>1;

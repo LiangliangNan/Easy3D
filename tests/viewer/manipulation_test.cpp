@@ -42,6 +42,7 @@ void frame(Viewer& v) {
 int main(int argc,char**) {
     try {
         initialize(false,false,false);
+        ensure_test_glfw();
         auto retained=quad(-1.2f);
         TestWindow options;options.visible=false;options.width=520;options.height=360;
         options.device.validation=options.device.sync_validation=argc>1;

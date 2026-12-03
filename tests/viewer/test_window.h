@@ -4,11 +4,13 @@
 
 #include <easy3d/viewer/viewer.h>
 
-namespace easy3d { namespace detail { class TestWindowAccess; } }
 
 namespace easy3d {
 namespace detail {
-struct TestWindowAccess {
+// Declared as `class` in viewer_base.h, where the friend declaration and its forward
+// declaration spell the class-key; matching it here avoids MSVC C4099.
+class TestWindowAccess {
+public:
     static GLFWwindow* window(const ViewerBase& viewer) {
         return viewer.window();
     }

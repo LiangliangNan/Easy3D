@@ -45,6 +45,7 @@ void check_colors(const SurfaceMesh& a,const SurfaceMesh& b,const Collider& refe
 int main(int argc,char**) {
     try {
         initialize(false,false,false);
+        ensure_test_glfw();
         TestWindow options;options.visible=false;options.width=480;options.height=360;
         options.device.validation=options.device.sync_validation=argc>1;
         auto first=std::make_shared<SurfaceMesh>(),second=std::make_shared<SurfaceMesh>();

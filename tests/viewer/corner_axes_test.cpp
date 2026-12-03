@@ -23,6 +23,9 @@ void same_picking(const graphics::FrameImage& a,const graphics::FrameImage& b) {
 int main(int argc,char**) {
     try {
         initialize(false,false,false);
+        // This executable links its own static GLFW (see test_window.h); initialize that
+        // copy before calling GLFW, or every call below returns without doing anything.
+        ensure_test_glfw();
 #ifdef EASY3D_HAS_VULKAN
         TestWindow options;options.visible=false;options.width=360;options.height=280;
         options.device.validation=options.device.sync_validation=argc>1;

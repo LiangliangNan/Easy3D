@@ -25,6 +25,7 @@ void same_picking(const graphics::FrameImage& a,const graphics::FrameImage& b) {
 int main(int argc,char**) {
     try {
         initialize(false,false,false);
+        ensure_test_glfw();
         TestWindow options;options.visible=false;options.width=580;options.height=420;
         options.device.validation=options.device.sync_validation=argc>1;
         RateViewer v("Frame rate HUD", options.window(), options.device);

@@ -31,6 +31,7 @@ struct ImageViewer : TutorialImageViewer {
 int main(int argc,char**) {
     try {
         initialize(false,false,false);
+        ensure_test_glfw();
         std::vector<unsigned char> wide(4*2*4,255),tall(2*4*4,255);
         for (unsigned i=0;i<8;++i) {
             wide[4*i]=i<4 ? 255 : 0; wide[4*i+1]=0; wide[4*i+2]=i<4 ? 0 : 255;
