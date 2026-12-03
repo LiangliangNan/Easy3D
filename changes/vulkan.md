@@ -12518,3 +12518,30 @@ complete OpenGL suite passed 133/133 and contained no linked-list fallback
 message, confirming the 4.3 context is in use; the Vulkan tree ignores the OpenGL
 version fields and is unaffected. Documentation updated: the README build table,
 the 3.0.0 release notes, the migration guide, and `backend-parity.md`.
+
+## 2026-12-03 — viewer.pointbenchmark runs at 1024x768
+
+`viewer.pointbenchmark` asserted a 1600x917 logical window, and that exact-size
+contract failed on this Mac: the display is 1512x982 logical points (3024x1964
+Retina, work area 1512x949), so Cocoa clamped the requested width once the window
+was ordered on screen. A probe against the vendored GLFW reported 1600x917 only
+before the window appeared and 1512x917 afterwards, and the test itself read
+1512x917 with a 3024x1834 framebuffer at DPI 2, while the 917 height still fit
+the work area. The OpenGL 4.3 to 4.1 fallback in the same log is macOS's context
+cap and has nothing to do with the window geometry; the assertion is
+backend-independent, so the Vulkan legs would have failed the same way. This is
+the same machine-setting failure recorded for a 1600x900 desktop on 2026-11-14,
+now triggered by width rather than height.
+
+The benchmark now requests and asserts 1024x768 at all three construction sites
+(`tests/viewer/point_benchmark_test.cpp`). That size fits the work areas in use
+here and on the CI runners, keeps the 4:3 aspect and the point workload
+unchanged, and makes the window-size check independent of the host display again.
+It is not a universal fit: a 1366x768 laptop with a taskbar would still clamp the
+768-pixel height once the title bar is added. Throughput figures recorded earlier
+in this file were measured at 1600x917 (and a 3200x1834 framebuffer) and are not
+directly comparable with later runs.
+
+Validation: OpenGL RelWithDebInfo tree on macOS (`cmake-build-relwithdebinfo`),
+`viewer.pointbenchmark` passes 1/1 in 10.86 s; the expected macOS 4.1 fallback
+warning still appears.

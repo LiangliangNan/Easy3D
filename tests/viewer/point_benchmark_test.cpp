@@ -23,7 +23,11 @@ void require(bool ok, const char *text) {
 }
 
 // Tutorial_205_RealCamera's point workload: the fountain reconstruction (479187 points),
-// 5 px points, neutral overview camera, 1600x917 logical window, 4x MSAA, hidden window.
+// 5 px points, neutral overview camera, 1024x768 logical window, 4x MSAA, hidden window.
+// 1024x768 fits the work areas this suite runs on (this Mac and the CI runners); the
+// earlier 1600x917 request exceeded a 1512x982 screen and was clamped by the window
+// system.
+// Throughput records in changes/vulkan.md predating this size were taken at 1600x917.
 // The tutorial's camera frusta and photo overlay are excluded; the cloud dominates the
 // frame and is identical on every path. No performance threshold is asserted because
 // throughput is machine-dependent; the numbers are recorded in changes/vulkan.md.
@@ -62,7 +66,7 @@ void measure(Viewer &v, const char *path) {
     for (int i = 0; i < warmup_frames; ++i)
         require(v.draw_frame(), "warmup frame did not present");
     // Backend-independent DPI contract: logical window size, physical framebuffer, and their ratio.
-    require(v.width() == 1600 && v.height() == 917, "logical window size differs from the requested size");
+    require(v.width() == 1024 && v.height() == 768, "logical window size differs from the requested size");
     require(v.framebuffer_width() >= v.width() && v.framebuffer_height() >= v.height(),
             "framebuffer is smaller than the logical window");
     require(std::abs(v.dpi_scaling() - double(v.framebuffer_width()) / v.width()) < 1e-3,
@@ -105,18 +109,18 @@ int main() {
         {
             DeviceOptions options;
             options.use_native_large_points = true;
-            Viewer v("Point benchmark", window_options(1600, 917, 4, false, false, true), options);
+            Viewer v("Point benchmark", window_options(1024, 768, 4, false, false, true), options);
             measure(v, "vulkan-native");
         }
         {
             DeviceOptions options;
             options.use_native_large_points = false;
-            Viewer v("Point benchmark", window_options(1600, 917, 4, false, false, true), options);
+            Viewer v("Point benchmark", window_options(1024, 768, 4, false, false, true), options);
             measure(v, "vulkan-expanded");
         }
 #else
         {
-            Viewer v("Point benchmark", window_options(1600, 917, 4, false, false, true));
+            Viewer v("Point benchmark", window_options(1024, 768, 4, false, false, true));
             measure(v, "opengl");
         }
 #endif
