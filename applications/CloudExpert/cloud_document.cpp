@@ -316,7 +316,7 @@ void CloudDocument::set_classification(const std::unordered_set<std::uint64_t>& 
         if (id >= size())
             throw std::out_of_range("invalid point ID");
     }
-    edit_points(&sorted, value, 0, true, false, false);
+    edit_points(&sorted, value, 0, true, false);
 }
 
 void CloudDocument::set_intensity(const std::unordered_set<std::uint64_t>& ids, float value) {
@@ -328,36 +328,26 @@ void CloudDocument::set_intensity(const std::unordered_set<std::uint64_t>& ids, 
         if (id >= size())
             throw std::out_of_range("invalid point ID");
     }
-    edit_points(&sorted, 0, value, false, true, false);
-}
-
-void CloudDocument::increment_classification(unsigned amount) {
-    edit_selection(static_cast<std::uint8_t>(amount), 0, amount != 0, false, true);
-}
-
-void CloudDocument::increment_intensity(float amount) {
-    if (!std::isfinite(amount))
-        throw std::invalid_argument("intensity increment must be finite");
-    edit_selection(0, amount, false, true, true);
+    edit_points(&sorted, 0, value, false, true);
 }
 
 void CloudDocument::set_selected_classification(std::uint8_t value) {
-    edit_selection(value, 0, true, false, false);
+    edit_selection(value, 0, true, false);
 }
 
 void CloudDocument::set_selected_intensity(float value) {
     if (!std::isfinite(value))
         throw std::invalid_argument("intensity must be finite");
-    edit_selection(0, value, false, true, false);
+    edit_selection(0, value, false, true);
 }
 
 void CloudDocument::edit_selection(std::uint8_t classification, float intensity,
-                                   bool change_classification, bool change_intensity, bool relative) {
-    edit_points(nullptr, classification, intensity, change_classification, change_intensity, relative);
+                                   bool change_classification, bool change_intensity) {
+    edit_points(nullptr, classification, intensity, change_classification, change_intensity);
 }
 
 void CloudDocument::edit_points(const std::vector<std::uint64_t>* ids, std::uint8_t classification, float intensity,
-                                bool change_classification, bool change_intensity, bool relative) {
+                                bool change_classification, bool change_intensity) {
     if (ids ? ids->empty() : selected_count() == 0)
         return;
     std::vector<Change> command;
@@ -398,10 +388,9 @@ void CloudDocument::edit_points(const std::vector<std::uint64_t>* ids, std::uint
                 ? EditValue{page.points[i].intensity, page.points[i].classification} : found->second;
             auto after = before;
             if (change_classification)
-                after.classification = relative
-                    ? static_cast<std::uint8_t>(after.classification + classification) : classification;
+                after.classification = classification;
             if (change_intensity)
-                after.number = relative ? after.number + intensity : intensity;
+                after.number = intensity;
             if (!std::isfinite(after.number))
                 throw std::invalid_argument("edited intensity must be finite");
             if (before.number == after.number && before.classification == after.classification)

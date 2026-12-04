@@ -127,8 +127,6 @@ expect a pause on very large clouds.
 | Remove a lasso selection | `Shift` + right drag |
 | Select all | `A` |
 | Clear selection | `N` |
-| Increment classification | `C` |
-| Increment intensity by 0.1 | `I` |
 | Undo | `Ctrl+Z` |
 | Redo | `Ctrl+Y` |
 | Save | `Ctrl+S` |

@@ -213,10 +213,6 @@ void test_document() {
     test::require(document->point(1).classification == 1 && document->point(5).classification == 5,
                   "classification undo values");
     test::require(document->redo(), "classification edit must redo");
-    document->set_selection({1});
-    document->increment_classification(2);
-    test::require(document->point(1).classification == 79, "relative classification increment");
-    document->undo();
     document->set_selection({1, 5});
     document->set_intensity({2, 6}, .75f);
     test::require(document->point(2).intensity == .75f && document->point(6).intensity == .75f,
@@ -230,13 +226,6 @@ void test_document() {
     test::require(document->revision() == revision && document->selected_count() == 2,
                   "invalid edits must not mutate the document");
 
-    document->set_intensity({7}, std::numeric_limits<float>::max());
-    document->select_all();
-    const auto before_failure = document->point(0).intensity;
-    const auto failed_revision = document->revision();
-    require_throws([&] { document->increment_intensity(std::numeric_limits<float>::max()); });
-    test::require(document->point(0).intensity == before_failure && document->revision() == failed_revision,
-                  "failed transactions must not apply partial edits");
 }
 
 void test_native_format() {

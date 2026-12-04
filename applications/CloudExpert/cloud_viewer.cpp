@@ -318,8 +318,7 @@ bool CloudViewer::key_press_event(int key, int modifiers) {
     }
     if (key == KEY_A) select_all();
     else if (key == KEY_N) clear_selection();
-    else if (key == KEY_C && document_->selected_count() != 0) document_->increment_classification();
-    else if (key == KEY_I && document_->selected_count() != 0) document_->increment_intensity(.1f); else return Viewer::key_press_event(key, modifiers);
+    else return Viewer::key_press_event(key, modifiers);
     return true;
 }
 
@@ -347,7 +346,7 @@ void CloudViewer::update_hint() {
     set_usage("default", "Points " + std::to_string(visible_points_) + "/" + std::to_string(document_->size()) +
                " | nodes " + std::to_string(visible_nodes_.size()) + " | selected " +
                std::to_string(document_->selected_count()) +
-               " | Shift+drag: lasso | A/N: all/none | C/I: edit | Del: remove | Ctrl+E: export"
+               " | Shift+drag: lasso | A/N: all/none | Del: remove | Ctrl+E: export"
                " | Ctrl+O: open | Ctrl+Z/Y: undo/redo | Ctrl+S: save");
 }
 

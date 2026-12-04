@@ -55,8 +55,6 @@ public:
 
     void set_classification(const std::unordered_set<std::uint64_t>& ids, std::uint8_t value);
     void set_intensity(const std::unordered_set<std::uint64_t>& ids, float value);
-    void increment_classification(unsigned amount = 1);
-    void increment_intensity(float amount);
     void set_selected_classification(std::uint8_t value);
     void set_selected_intensity(float value);
     bool can_undo() const { return !undo_.empty(); }
@@ -99,8 +97,8 @@ private:
     void touch(const std::list<CacheEntry>::iterator& entry) const;
     void apply(const Change& change, bool forward);
     void edit_points(const std::vector<std::uint64_t>* ids, std::uint8_t classification, float intensity,
-                     bool change_classification, bool change_intensity, bool relative);
-    void edit_selection(std::uint8_t classification, float intensity, bool change_classification, bool change_intensity, bool relative);
+                     bool change_classification, bool change_intensity);
+    void edit_selection(std::uint8_t classification, float intensity, bool change_classification, bool change_intensity);
 
     std::shared_ptr<PointStore> store_;
     std::string name_;
