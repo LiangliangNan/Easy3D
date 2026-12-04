@@ -224,7 +224,8 @@ void CloudDocument::clear_selection() {
 
 std::uint64_t CloudDocument::select_projected(const std::vector<easy3d::vec2>& polygon,
                                               const easy3d::mat4& model_view_projection,
-                                              int width, int height, bool deselect) {
+                                              int width, int height, bool deselect,
+                                              std::size_t* unreadable_nodes) {
     if (polygon.size() < 3 || width <= 0 || height <= 0)
         return 0;
 
@@ -285,7 +286,15 @@ std::uint64_t CloudDocument::select_projected(const std::vector<easy3d::vec2>& p
             continue;
         }
 
-        const PointPage& page = this->page(node);
+        PointPage page;
+        try {
+            page = store_->read(node);
+        } catch (const std::exception&) {
+            // An unreadable or oversized node must not abort the whole selection.
+            if (unreadable_nodes)
+                ++*unreadable_nodes;
+            continue;
+        }
         const auto limit = std::min<std::size_t>(page.points.size(), count);
         for (std::size_t i = 0; i < limit; ++i) {
             easy3d::vec2 screen;
@@ -409,7 +418,9 @@ void CloudDocument::edit_points(const std::vector<std::uint64_t>* ids, std::uint
     cache_index_.clear();
     cache_.clear();
     ++revision_;
-    undo_.push_back(std::move(command));
+    Operation operation;
+    operation.changes = std::move(command);
+    undo_.push_back(std::move(operation));
     redo_.clear();
 }
 
@@ -422,11 +433,15 @@ bool CloudDocument::undo() {
         return false;
     auto command = std::move(undo_.back());
     undo_.pop_back();
-    cached_points_ = 0;
-    cache_index_.clear();
-    cache_.clear();
-    for (auto it = command.rbegin(); it != command.rend(); ++it)
-        apply(*it, false);
+    if (command.rebuilds())
+        adopt(command, false);
+    else {
+        cached_points_ = 0;
+        cache_index_.clear();
+        cache_.clear();
+        for (auto it = command.changes.rbegin(); it != command.changes.rend(); ++it)
+            apply(*it, false);
+    }
     ++revision_;
     redo_.push_back(std::move(command));
     return true;
@@ -437,14 +452,107 @@ bool CloudDocument::redo() {
         return false;
     auto command = std::move(redo_.back());
     redo_.pop_back();
-    cached_points_ = 0;
-    cache_index_.clear();
-    cache_.clear();
-    for (const auto& change : command)
-        apply(change, true);
+    if (command.rebuilds())
+        adopt(command, true);
+    else {
+        cached_points_ = 0;
+        cache_index_.clear();
+        cache_.clear();
+        for (const auto& change : command.changes)
+            apply(change, true);
+    }
     ++revision_;
     undo_.push_back(std::move(command));
     return true;
+}
+
+void CloudDocument::adopt(const Operation& operation, bool forward) {
+    if (forward) {
+        store_ = operation.store_after;
+        bounds_ = operation.bounds_after;
+        edits_.clear();
+        selection_.clear();
+        select_everything_ = false;
+    } else {
+        store_ = operation.store_before;
+        bounds_ = operation.bounds_before;
+        edits_ = operation.edits_before;
+        selection_ = operation.selection_before;
+        select_everything_ = operation.select_all_before;
+    }
+    cached_points_ = 0;
+    cache_index_.clear();
+    cache_.clear();
+}
+
+bool CloudDocument::collect(bool keep_selected, std::vector<Point>& points) const {
+    points.clear();
+    const auto total = size();
+    const auto selected_total = selected_count();
+    points.reserve(static_cast<std::size_t>(keep_selected ? selected_total : total - selected_total));
+    for (std::uint32_t node = 0; node < store_->node_count(); ++node) {
+        const auto count = store_->node_point_count(node);
+        if (count == 0)
+            continue;
+        PointPage page;
+        try {
+            page = store_->read(node);
+        } catch (const std::exception&) {
+            points.clear();
+            return false;
+        }
+        const auto first = store_->first_point(node);
+        const auto limit = std::min<std::size_t>(page.points.size(), count);
+        for (std::size_t i = 0; i < limit; ++i) {
+            const auto id = first + i;
+            if (selected(id) != keep_selected)
+                continue;
+            Point point = page.points[i];
+            const auto edit = edits_.find(id);
+            if (edit != edits_.end()) {
+                point.intensity = edit->second.number;
+                point.classification = edit->second.classification;
+            }
+            points.push_back(point);
+        }
+    }
+    return true;
+}
+
+bool CloudDocument::remove_selected() {
+    const auto removed = selected_count();
+    if (removed == 0)
+        return false;
+    if (removed == size())
+        throw std::runtime_error("cannot remove every point in the document");
+    std::vector<Point> survivors;
+    if (!collect(false, survivors) || survivors.empty())
+        return false;
+    auto rebuilt = build_document(std::move(survivors), name_, store_->has_colors(), store_->has_intensities());
+
+    Operation operation;
+    operation.store_before = store_;
+    operation.store_after = rebuilt->store_handle();
+    operation.bounds_before = bounds_;
+    operation.bounds_after = rebuilt->bounds();
+    operation.edits_before = std::move(edits_);
+    operation.selection_before = std::move(selection_);
+    operation.select_all_before = select_everything_;
+    adopt(operation, true);
+    undo_.push_back(std::move(operation));
+    redo_.clear();
+    ++revision_;
+    return true;
+}
+
+bool CloudDocument::save_selected(const std::string& path) const {
+    if (path.empty() || selected_count() == 0)
+        return false;
+    std::vector<Point> subset;
+    if (!collect(true, subset) || subset.empty())
+        return false;
+    auto document = build_document(std::move(subset), name_, store_->has_colors(), store_->has_intensities());
+    return save_native(*document, path);
 }
 
 std::shared_ptr<CloudDocument> CloudDocument::load(const std::string& path) {

@@ -27,6 +27,8 @@ public:
 
     PointStore& store() { return *store_; }
     const PointStore& store() const { return *store_; }
+    // Shared handle, used to swap stores when points are removed or restored.
+    std::shared_ptr<PointStore> store_handle() const { return store_; }
     const std::string& name() const { return name_; }
     std::uint64_t size() const { return store_->point_count(); }
     bool empty() const { return size() == 0; }
@@ -49,7 +51,7 @@ public:
     // pixels). The test covers the whole document, not only the rendered LOD working set.
     std::uint64_t select_projected(const std::vector<easy3d::vec2>& polygon,
                                    const easy3d::mat4& model_view_projection, int width, int height,
-                                   bool deselect);
+                                   bool deselect, std::size_t* unreadable_nodes = nullptr);
 
     void set_classification(const std::unordered_set<std::uint64_t>& ids, std::uint8_t value);
     void set_intensity(const std::unordered_set<std::uint64_t>& ids, float value);
@@ -61,6 +63,11 @@ public:
     bool can_redo() const { return !redo_.empty(); }
     bool undo();
     bool redo();
+
+    // Removes every selected point and rebuilds the spatial index; undoable.
+    bool remove_selected();
+    // Writes the selected points, with their current attributes, to a native .cex document.
+    bool save_selected(const std::string& path) const;
 
     bool save(const std::string& path) const;
     static std::shared_ptr<CloudDocument> load(const std::string& path);
@@ -75,8 +82,20 @@ private:
         EditValue before;
         EditValue after;
     };
+    struct Operation {
+        std::vector<Change> changes;
+        // Set when the operation rebuilt the store to remove points.
+        std::shared_ptr<PointStore> store_before, store_after;
+        easy3d::Box3 bounds_before, bounds_after;
+        std::unordered_map<std::uint64_t, EditValue> edits_before;
+        std::unordered_set<std::uint64_t> selection_before;
+        bool select_all_before = false;
+        bool rebuilds() const { return store_after != nullptr; }
+    };
 
     std::uint32_t node_for_point(std::uint64_t id) const;
+    void adopt(const Operation& operation, bool forward);
+    bool collect(bool keep_selected, std::vector<Point>& points) const;
     void touch(const std::list<CacheEntry>::iterator& entry) const;
     void apply(const Change& change, bool forward);
     void edit_points(const std::vector<std::uint64_t>* ids, std::uint8_t classification, float intensity,
@@ -94,8 +113,8 @@ private:
     bool select_everything_ = false;
     std::unordered_set<std::uint64_t> selection_;
     std::unordered_map<std::uint64_t, EditValue> edits_;
-    std::vector<std::vector<Change>> undo_;
-    std::vector<std::vector<Change>> redo_;
+    std::vector<Operation> undo_;
+    std::vector<Operation> redo_;
 };
 
 std::shared_ptr<CloudDocument> load_document(const std::string& path);

@@ -142,8 +142,11 @@ bool CloudViewer::select_polygon(const std::vector<easy3d::vec2>& polygon, bool 
     framebuffer_size(fw, fh);
     // The polygon covers the whole document, so the selection no longer follows the LOD working
     // set and stays identical while zooming or panning.
+    std::size_t unreadable = 0;
     const auto matched = document_->select_projected(polygon, camera()->model_view_projection_matrix(),
-                                                    fw, fh, deselect);
+                                                    fw, fh, deselect, &unreadable);
+    if (unreadable != 0)
+        std::cerr << "CloudExpert: skipped " << unreadable << " unreadable nodes during selection\n";
     if (matched == 0)
         return false;
     refresh_working_set();
@@ -188,6 +191,28 @@ void CloudViewer::open_document(const std::string& path) {
     screen_error_ = 0;
     fit_document();
     refresh_working_set();
+}
+
+void CloudViewer::reset_working_set() {
+    visible_ids_.clear();
+    visible_nodes_.clear();
+    visible_counts_.clear();
+    visible_points_ = 0;
+    rendered_revision_ = 0;
+    screen_error_ = 0;
+    // The next frame rebuilds the working set from the new store.
+    update_hint();
+}
+
+bool CloudViewer::remove_selected() {
+    if (!document_ || !document_->remove_selected())
+        return false;
+    reset_working_set();
+    return true;
+}
+
+bool CloudViewer::export_selection(const std::string& path) {
+    return document_ && document_->save_selected(path);
 }
 
 bool CloudViewer::mouse_press_event(int x, int y, int button, int modifiers) {
@@ -264,10 +289,33 @@ bool CloudViewer::key_press_event(int key, int modifiers) {
             save_document(save_path_);
         return true;
     }
+    if (modifiers == MODIF_CTRL && key == KEY_E) {
+        if (document_ && document_->selected_count() != 0) {
+            const auto path = easy3d::dialog::save(
+                "Export the selection", "selection.cex",
+                {"CloudExpert Document (*.cex)", "*.cex", "All Files (*.*)", "*"});
+            if (!path.empty()) {
+                try {
+                    export_selection(path);
+                } catch (const std::exception& e) {
+                    easy3d::dialog::notify("Cannot export the selection", e.what(), easy3d::dialog::Type::error);
+                }
+            }
+        }
+        return true;
+    }
     if (modifiers != 0)
         return Viewer::key_press_event(key, modifiers);
     if (!document_)
         return Viewer::key_press_event(key, modifiers);
+    if (key == KEY_DELETE) {
+        try {
+            remove_selected();
+        } catch (const std::exception& e) {
+            easy3d::dialog::notify("Cannot remove the selection", e.what(), easy3d::dialog::Type::error);
+        }
+        return true;
+    }
     if (key == KEY_A) select_all();
     else if (key == KEY_N) clear_selection();
     else if (key == KEY_C && document_->selected_count() != 0) document_->increment_classification();
@@ -299,7 +347,8 @@ void CloudViewer::update_hint() {
     set_usage("default", "Points " + std::to_string(visible_points_) + "/" + std::to_string(document_->size()) +
                " | nodes " + std::to_string(visible_nodes_.size()) + " | selected " +
                std::to_string(document_->selected_count()) +
-               " | Shift+drag: lasso | A/N: all/none | C/I: edit | Ctrl+O: open | Ctrl+Z/Y: undo/redo | Ctrl+S: save");
+               " | Shift+drag: lasso | A/N: all/none | C/I: edit | Del: remove | Ctrl+E: export"
+               " | Ctrl+O: open | Ctrl+Z/Y: undo/redo | Ctrl+S: save");
 }
 
 } // namespace cloudexpert

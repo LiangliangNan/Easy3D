@@ -275,6 +275,82 @@ void test_projected_selection() {
                   "degenerate polygons must not change the selection");
 }
 
+class ThrowingStore : public TestStore {
+public:
+    using TestStore::TestStore;
+    PointPage read(std::uint32_t node) const override {
+        if (node == 1)
+            throw std::runtime_error("simulated page read failure");
+        return TestStore::read(node);
+    }
+};
+
+void test_selection_robustness() {
+    const easy3d::mat4 identity = easy3d::mat4::identity();
+    const std::vector<easy3d::vec2> screen = {{0, 0}, {100, 0}, {100, 100}, {0, 100}};
+
+    // A failing page read must skip that node and leave the rest selectable.
+    auto document = std::make_shared<CloudDocument>(
+        std::make_shared<ThrowingStore>(easy3d::dvec3(0, 0, 0)), "throwing", 4);
+    std::size_t unreadable = 0;
+    const auto matched = document->select_projected(screen, identity, 100, 100, false, &unreadable);
+    test::require(unreadable == 1, "unreadable nodes must be counted, not fatal");
+    test::require(matched == 5 && document->selected(0) && document->selected(1) &&
+                      document->selected(2) && document->selected(3) && document->selected(5) &&
+                      !document->selected(4),
+                  "unreadable nodes must be skipped without losing the rest");
+
+    // A node larger than the page budget must still be selectable.
+    auto cramped = std::make_shared<CloudDocument>(std::make_shared<TestStore>(easy3d::dvec3(0, 0, 0)),
+                                                   "cramped", 1);
+    require_throws([&] { cramped->page(0); });
+    std::size_t skipped = 0;
+    test::require(cramped->select_projected(screen, identity, 100, 100, false, &skipped) == 6 &&
+                      skipped == 0,
+                  "selection must not depend on the page cache budget");
+}
+
+void test_removal_and_export() {
+    auto document = std::make_shared<CloudDocument>(std::make_shared<TestStore>(), "removal", 4);
+    document->set_selection({1, 5});
+    document->set_classification({1}, 200);
+    document->set_classification({2}, 150);
+
+    test::require(document->remove_selected(), "remove selected points");
+    test::require(document->size() == 6, "removal must drop exactly the selected points");
+    test::require(document->selected_count() == 0, "removal must clear the selection");
+    std::vector<std::uint8_t> remaining;
+    for (std::uint64_t id = 0; id < document->size(); ++id)
+        remaining.push_back(document->point(id).classification);
+    test::require(std::find(remaining.begin(), remaining.end(), 1) == remaining.end() &&
+                      std::find(remaining.begin(), remaining.end(), 5) == remaining.end() &&
+                      std::find(remaining.begin(), remaining.end(), 200) == remaining.end(),
+                  "removed points must be gone from the rebuilt store");
+    test::require(std::find(remaining.begin(), remaining.end(), 150) != remaining.end(),
+                  "edits on surviving points must survive the rebuild");
+
+    test::require(document->undo(), "removal must be undoable");
+    test::require(document->size() == 8 && document->selected_count() == 2 && document->selected(1) &&
+                      document->selected(5),
+                  "undo must restore the removed points and the selection");
+    test::require(document->redo() && document->size() == 6, "removal must redo");
+    test::require(document->undo(), "redo state must stay undoable");
+
+    document->set_selection({1, 5});
+    const std::string path = "cloudexpert-core-selection.cex";
+    std::remove(path.c_str());
+    test::require(document->save_selected(path), "selection export");
+    auto exported = CloudDocument::load(path);
+    test::require(exported->size() == 2, "the export must contain only the selection");
+    std::vector<std::uint8_t> exported_classes;
+    for (std::uint64_t id = 0; id < exported->size(); ++id)
+        exported_classes.push_back(exported->point(id).classification);
+    std::sort(exported_classes.begin(), exported_classes.end());
+    test::require(exported_classes == std::vector<std::uint8_t>({5, 200}), "exported point IDs and edits");
+    test::require(document->size() == 8, "exporting must not modify the source document");
+    std::remove(path.c_str());
+}
+
 void test_native_format() {
     auto document = std::make_shared<CloudDocument>(std::make_shared<TestStore>(), "native");
     document->set_classification({0, 3, 7}, 42);
@@ -695,6 +771,8 @@ int main() {
     return easy3d::test::run("CloudExpert core regression", [] {
         cloudexpert::test_document();
         cloudexpert::test_projected_selection();
+        cloudexpert::test_selection_robustness();
+        cloudexpert::test_removal_and_export();
         cloudexpert::test_native_format();
         cloudexpert::test_lod();
         cloudexpert::test_spatial_store();

@@ -31,6 +31,8 @@ struct Options {
     float intensity_value = 0;
     bool undo = false;
     bool redo = false;
+    bool remove_selected = false;
+    std::string export_selection;
 };
 
 unsigned parse_unsigned(const std::string& text, const std::string& option) {
@@ -81,10 +83,13 @@ Options parse_options(int argc, char** argv) {
                                  "  --classify N          set classification (0-255) on selected points\n"
                                  "  --intensity N         set intensity on selected points\n"
                                  "  --undo | --redo       undo or redo the latest property command\n"
+                                 "  --remove-selected     remove the selected points (undoable)\n"
+                                 "  --export-selection F  write only the selected points to a .cex document\n"
                                  "  --save FILE           save the edited document and exit\n"
                                  "  --snapshot FILE       save a rendered frame\n"
                                  "Options that process a document (--convert, --save, --snapshot, --select-all,\n"
-                                 "--clear-selection, --box, --classify, --intensity, --undo, --redo) need an input.\n";
+                                 "--clear-selection, --box, --classify, --intensity, --undo, --redo,\n"
+                                 "--remove-selected, --export-selection) need an input.\n";
             std::exit(EXIT_SUCCESS);
         } else if (arg == "--frames") options.frames = parse_unsigned(value(), arg);
         else if (arg == "--point-budget") options.point_budget = parse_unsigned(value(), arg);
@@ -111,6 +116,8 @@ Options parse_options(int argc, char** argv) {
             options.intensity_value = parse_float(value(), arg);
         } else if (arg == "--undo") options.undo = true;
         else if (arg == "--redo") options.redo = true;
+        else if (arg == "--remove-selected") options.remove_selected = true;
+        else if (arg == "--export-selection") options.export_selection = value();
         else if (arg.compare(0, 2, "--") == 0) throw std::invalid_argument("unknown option: " + arg);
         else if (!options.input.empty()) throw std::invalid_argument("only one input document is supported");
         else options.input = arg;
@@ -128,7 +135,8 @@ int main(int argc, char** argv) {
         const bool processes_document = options.convert || !options.output.empty() ||
                                         !options.snapshot.empty() || options.select_all ||
                                         options.clear_selection || options.box || options.classify ||
-                                        options.intensity || options.undo || options.redo;
+                                        options.intensity || options.undo || options.redo ||
+                                        options.remove_selected || !options.export_selection.empty();
         if (processes_document && options.input.empty())
             throw std::invalid_argument("an input document is required for command-line processing");
 
@@ -161,6 +169,17 @@ int main(int argc, char** argv) {
             document->set_selected_intensity(options.intensity_value);
         if (options.undo && !document->undo()) throw std::runtime_error("nothing to undo");
         if (options.redo && !document->redo()) throw std::runtime_error("nothing to redo");
+        if (options.remove_selected) {
+            if (!viewer.remove_selected())
+                throw std::runtime_error("--remove-selected requires a selection");
+            std::cout << "Removed the selection; " << document->size() << " points remain\n";
+        }
+        if (!options.export_selection.empty()) {
+            if (!viewer.export_selection(options.export_selection))
+                throw std::runtime_error("cannot export the selection to " + options.export_selection);
+            std::cout << "Exported " << document->selected_count() << " points to "
+                      << options.export_selection << '\n';
+        }
         if (!options.snapshot.empty()) {
             if (viewer.run_frames(1) != 0 || !viewer.snapshot(options.snapshot, 1, 4, 0))
                 throw std::runtime_error("snapshot failed: " + options.snapshot);

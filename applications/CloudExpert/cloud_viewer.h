@@ -29,6 +29,8 @@ public:
     bool select_box(int x0, int y0, int x1, int y1);
     bool save_document(const std::string& path);
     void open_document(const std::string& path);
+    bool remove_selected();
+    bool export_selection(const std::string& path);
     std::uint64_t visible_points() const { return visible_points_; }
     std::size_t visible_nodes() const { return visible_ids_.empty() ? 0 : visible_nodes_.size(); }
 
@@ -44,6 +46,7 @@ protected:
 
 private:
     void cancel_lasso();
+    void reset_working_set();
     void fit_document();
     void refresh_working_set();
     bool select_polygon(const std::vector<easy3d::vec2>& polygon, bool deselect);

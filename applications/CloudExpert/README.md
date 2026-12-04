@@ -132,6 +132,14 @@ expect a pause on very large clouds.
 | Undo | `Ctrl+Z` |
 | Redo | `Ctrl+Y` |
 | Save | `Ctrl+S` |
+| Remove the selected points | `Delete` |
+| Export the selection | `Ctrl+E` |
+
+Removing points rebuilds the spatial index from the points that remain, so the
+result can be saved or edited further, and `Ctrl+Z` restores both the removed
+points and the previous selection. Exporting writes only the selected points,
+with their current classification and intensity, to a new `.cex` document; the
+source document is left unchanged.
 
 `Ctrl+O` accepts the same inputs as the command line. The new document replaces
 the active one only after loading succeeds; selection, edit history, working set,
@@ -194,6 +202,8 @@ input                  Potree metadata.json, .cex document, or Easy3D point clou
 --classify N           set classification (0-255) on selected points
 --intensity N          set intensity on selected points
 --undo / --redo        undo or redo the latest property command
+--remove-selected      remove the selected points (undoable)
+--export-selection F   write only the selected points to a .cex document
 ```
 
 `--convert` writes the source representation without applying edit options.
@@ -230,7 +240,10 @@ edits, including an undo/redo round trip.
   `UINT32_MAX` points are rejected.
 - Native `.cex` persistence streams pages, but metadata is loaded into memory.
 - Lasso selection walks the whole document, so its cost grows with the number of
-  points the region covers rather than with the rendered working set.
+  points the region covers rather than with the rendered working set. A node that
+  cannot be read is skipped with a warning instead of failing the selection.
+- Removing points rebuilds the whole spatial index in memory, and undo keeps the
+  previous store alive, so the peak cost is roughly two copies of the cloud.
 - LOD hysteresis smooths small camera movements, but large view changes still
   switch representations discretely; the point drawable has no per-point alpha
   cross-fade.
