@@ -28,6 +28,10 @@
 #include <easy3d/util/resource.h>
 #include <easy3d/util/initializer.h>
 
+#include "easy3d/core/model.h"
+#include "easy3d/renderer/drawable_triangles.h"
+#include "easy3d/renderer/renderer.h"
+
 /**
  * \example Tutorial_309_TextRendering
  *
@@ -92,7 +96,11 @@ int main(int argc, char **argv) {
     // The constructor loads every .ttf font found in the resource fonts directory.
     TutorialTextRendering viewer(EXAMPLE_TITLE);
 
-    viewer.add_model(file_name);
+    // Add the model to the viewer.
+    auto model = viewer.add_model(file_name);
+    // Show the in uniform color.
+    if (model)
+        model->renderer()->get_triangles_drawable("faces")->set_coloring_method(Drawable::UNIFORM_COLOR);
 
     // run the viewer
     return viewer.run();

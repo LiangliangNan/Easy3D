@@ -28,6 +28,10 @@
 #include <easy3d/util/resource.h>
 #include <easy3d/util/initializer.h>
 
+#include "easy3d/core/model.h"
+#include "easy3d/renderer/drawable_triangles.h"
+#include "easy3d/renderer/renderer.h"
+
 /**
  * \example Tutorial_206_CameraInterpolation
  * This example shows how to
@@ -59,11 +63,11 @@ int main(int argc, char **argv) {
     // Create the viewer subclass that adds keyframe/animation shortcuts.
     TutorialCameraInterpolation viewer(EXAMPLE_TITLE);
 
-    // Load and add the model; the second argument (true) centers and scales it to fit.
-    if (!viewer.add_model(file_name, true)) {
-        std::cerr << "failed to load model. Please make sure the file exists and format is correct" << std::endl;
-        return EXIT_FAILURE;
-    }
+    // Add the model to the viewer.
+    auto model = viewer.add_model(file_name);
+    // Show the in uniform color.
+    if (model)
+        model->renderer()->get_triangles_drawable("faces")->set_coloring_method(State::UNIFORM_COLOR);
 
     // Enter the interactive render loop; returns only when the window is closed.
     return viewer.run();

@@ -101,6 +101,7 @@ namespace {
 
         auto drawable = mesh->renderer()->get_triangles_drawable("faces");
         drawable->set_texture_coloring(State::VERTEX, "v:texcoord");
+        drawable->set_texture_repeat(5.0f);
         mesh->renderer()->update();
         viewer->update();
         return true;
