@@ -240,6 +240,42 @@ void test_document() {
 }
 
 void test_native_format() {
+void test_projected_selection() {
+    auto document = std::make_shared<CloudDocument>(std::make_shared<TestStore>(easy3d::dvec3(0, 0, 0)),
+                                                    "projected", 4);
+    const easy3d::mat4 identity = easy3d::mat4::identity();
+    const std::vector<easy3d::vec2> screen = {{0, 0}, {100, 0}, {100, 100}, {0, 100}};
+    const std::vector<easy3d::vec2> region = {{52, 5}, {72, 5}, {72, 45}, {52, 45}};
+
+    // 8 points; only the first 6 survive the frustum test, and none of them is in a working set.
+    test::require(document->select_projected(screen, identity, 100, 100, false) == 6,
+                  "projected selection must cover the whole document, not a working set");
+    test::require(document->selected_count() == 6, "projected selection count");
+    document->clear_selection();
+
+    test::require(document->select_projected(region, identity, 100, 100, false) == 4,
+                  "projected region hit count");
+    test::require(document->selected(1) && document->selected(2) && document->selected(3) &&
+                      document->selected(4) && !document->selected(0) && !document->selected(5),
+                  "projected region IDs");
+    test::require(document->select_projected(region, identity, 100, 100, true) == 4,
+                  "projected region deselection");
+    test::require(document->selected_count() == 0, "projected deselection clears the region");
+
+    easy3d::mat4 translated = identity;
+    translated(0, 3) = .1f;
+    test::require(document->select_projected(region, translated, 100, 100, false) == 3,
+                  "projected selection must follow the projection matrix");
+    test::require(document->selected(1) && document->selected(2) && document->selected(3) &&
+                      !document->selected(4), "translated region IDs");
+    document->clear_selection();
+
+    test::require(document->select_projected({{0, 0}, {10, 0}}, identity, 100, 100, false) == 0 &&
+                      document->selected_count() == 0,
+                  "degenerate polygons must not change the selection");
+}
+
+void test_native_format() {
     auto document = std::make_shared<CloudDocument>(std::make_shared<TestStore>(), "native");
     document->set_classification({0, 3, 7}, 42);
     document->set_intensity({1, 6}, 9.5f);
@@ -658,6 +694,7 @@ void test_potree() {
 int main() {
     return easy3d::test::run("CloudExpert core regression", [] {
         cloudexpert::test_document();
+        cloudexpert::test_projected_selection();
         cloudexpert::test_native_format();
         cloudexpert::test_lod();
         cloudexpert::test_spatial_store();

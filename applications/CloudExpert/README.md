@@ -113,9 +113,12 @@ the GPU.
 
 ## Selection and editing
 
-Selection uses projected point centers in the current rendered working set and
-returns stable dataset IDs. It is intentionally independent of depth/raster
-occlusion, matching Easy3D's portable point-selection behavior.
+Selection projects the centers of every point in the document and returns stable
+dataset IDs, so the same lasso selects the same points at any zoom level and
+points hidden by other points or omitted by the LOD working set are included. It
+is intentionally independent of depth/raster occlusion, matching Easy3D's
+portable point-selection behavior. A large region reads every page it covers, so
+expect a pause on very large clouds.
 
 | Action | Control |
 |---|---|
@@ -162,6 +165,7 @@ For an in-tree build, configure the desired Easy3D backend and enable
 ## Run
 
 ```sh
+/tmp/cloudexpert-vulkan/CloudExpert
 /tmp/cloudexpert-vulkan/CloudExpert resources/data/bunny.ply
 /tmp/cloudexpert-opengl/CloudExpert --point-budget 500000 resources/data/bunny.ply
 /tmp/cloudexpert-vulkan/CloudExpert --convert /tmp/site.cex /path/to/potree
@@ -169,9 +173,16 @@ For an in-tree build, configure the desired Easy3D backend and enable
     --save /tmp/classified.cex /tmp/site.cex
 ```
 
+With no input, `CloudExpert` opens an empty viewer and models are loaded from the
+window with `Ctrl+O`, so the application can also be started from a desktop
+shortcut instead of a command line. The same dialog opens a different document at
+any later point; no restart is needed.
+
 Useful command-line options:
 
 ```text
+input                  Potree metadata.json, .cex document, or Easy3D point cloud
+                       (optional; omit it to start an empty viewer)
 --frames N             render N frames; zero keeps the viewer open
 --point-budget N       maximum points submitted per frame
 --convert FILE         convert the input to .cex and exit
@@ -188,6 +199,8 @@ Useful command-line options:
 `--convert` writes the source representation without applying edit options.
 `--save` runs the normal selection/edit pipeline before writing. If `--frames`
 is also supplied, the viewer continues for that many frames after saving.
+Options that need a document (`--convert`, `--save`, `--snapshot`, and the
+selection/edit options) are rejected when no input is supplied.
 
 ## Tests
 
@@ -216,7 +229,8 @@ edits, including an undo/redo round trip.
   source points and a 32-bit permutation index in memory. Inputs above
   `UINT32_MAX` points are rejected.
 - Native `.cex` persistence streams pages, but metadata is loaded into memory.
-- Selection covers the current LOD working set, not points omitted by LOD.
+- Lasso selection walks the whole document, so its cost grows with the number of
+  points the region covers rather than with the rendered working set.
 - LOD hysteresis smooths small camera movements, but large view changes still
   switch representations discretely; the point drawable has no per-point alpha
   cross-fade.

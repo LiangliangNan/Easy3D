@@ -18,8 +18,10 @@ namespace cloudexpert {
 
 class CloudViewer : public easy3d::Viewer {
 public:
+    // 'document' may be null: the viewer then starts empty and models are opened with Ctrl+O.
     explicit CloudViewer(std::shared_ptr<CloudDocument> document, std::string save_path = "cloud.cex",
                          std::uint32_t point_budget = 1000000);
+    bool has_document() const { return document_ != nullptr; }
     CloudDocument& document() { return *document_; }
 
     void select_all();

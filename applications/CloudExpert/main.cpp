@@ -69,8 +69,9 @@ Options parse_options(int argc, char** argv) {
             return argv[i];
         };
         if (arg == "--help") {
-            std::cout << "Usage: CloudExpert [options] input\n"
-                                 "  input                 Potree metadata.json, .cex document, or Easy3D point cloud\n"
+            std::cout << "Usage: CloudExpert [options] [input]\n"
+                                 "  input                 optional Potree metadata.json, .cex document, or Easy3D point cloud;\n"
+                                 "                        omit it to start with an empty viewer and open files with Ctrl+O\n"
                                  "  --frames N            render N frames; zero runs until closed\n"
                                  "  --point-budget N      maximum points submitted per frame\n"
                                  "  --convert FILE        convert input to a portable .cex document and exit\n"
@@ -81,7 +82,9 @@ Options parse_options(int argc, char** argv) {
                                  "  --intensity N         set intensity on selected points\n"
                                  "  --undo | --redo       undo or redo the latest property command\n"
                                  "  --save FILE           save the edited document and exit\n"
-                                 "  --snapshot FILE       save a rendered frame\n";
+                                 "  --snapshot FILE       save a rendered frame\n"
+                                 "Options that process a document (--convert, --save, --snapshot, --select-all,\n"
+                                 "--clear-selection, --box, --classify, --intensity, --undo, --redo) need an input.\n";
             std::exit(EXIT_SUCCESS);
         } else if (arg == "--frames") options.frames = parse_unsigned(value(), arg);
         else if (arg == "--point-budget") options.point_budget = parse_unsigned(value(), arg);
@@ -112,8 +115,6 @@ Options parse_options(int argc, char** argv) {
         else if (!options.input.empty()) throw std::invalid_argument("only one input document is supported");
         else options.input = arg;
     }
-    if (options.input.empty() && options.output.empty())
-        throw std::invalid_argument("an input document is required");
     if (options.point_budget == 0)
         throw std::invalid_argument("--point-budget must be positive");
     return options;
@@ -122,15 +123,18 @@ Options parse_options(int argc, char** argv) {
 } // namespace
 
 int main(int argc, char** argv) {
-    argc = 2;
-    // argv[1] = "../../resources/data/bunny.bin";
-    argv[1] = "/Users/lnan/Downloads/25GN1_02.LAZ";
-
     try {
         const auto options = parse_options(argc, argv);
-        if (options.input.empty())
-            throw std::invalid_argument("--convert requires an input document");
-        auto document = cloudexpert::load_document(options.input);
+        const bool processes_document = options.convert || !options.output.empty() ||
+                                        !options.snapshot.empty() || options.select_all ||
+                                        options.clear_selection || options.box || options.classify ||
+                                        options.intensity || options.undo || options.redo;
+        if (processes_document && options.input.empty())
+            throw std::invalid_argument("an input document is required for command-line processing");
+
+        std::shared_ptr<cloudexpert::CloudDocument> document;
+        if (!options.input.empty())
+            document = cloudexpert::load_document(options.input);
         if (options.convert) {
             if (!document->save(options.output))
                 throw std::runtime_error("cannot write " + options.output);
@@ -139,8 +143,10 @@ int main(int argc, char** argv) {
         }
 
         easy3d::initialize();
-        cloudexpert::CloudViewer viewer(document, options.output.empty() ? options.input + ".cex" : options.output,
-                                        options.point_budget);
+        const std::string save_path = !options.output.empty() ? options.output
+                                   : options.input.empty()  ? std::string("cloud.cex")
+                                                            : options.input + ".cex";
+        cloudexpert::CloudViewer viewer(document, save_path, options.point_budget);
         if (options.select_all) viewer.select_all();
         if (options.clear_selection) viewer.clear_selection();
         if (options.box || !options.snapshot.empty()) {
@@ -148,7 +154,7 @@ int main(int argc, char** argv) {
                 throw std::runtime_error("initial frame failed");
         }
         if (options.box && !viewer.select_box(options.x0, options.y0, options.x1, options.y1))
-            throw std::runtime_error("rectangle selection matched no rendered points");
+            throw std::runtime_error("rectangle selection matched no points");
         if (options.classify)
             document->set_selected_classification(static_cast<std::uint8_t>(options.classify));
         if (options.intensity)

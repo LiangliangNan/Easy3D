@@ -16,6 +16,56 @@
 namespace cloudexpert {
 namespace {
 constexpr std::uint32_t no_node = std::numeric_limits<std::uint32_t>::max();
+
+// Same top-left framebuffer convention as graphics::PointSelectionRequest::polygon.
+bool inside_polygon(const easy3d::vec2& point, const std::vector<easy3d::vec2>& polygon) {
+    bool inside = false;
+    for (std::size_t i = 0, j = polygon.size() - 1; i < polygon.size(); j = i++) {
+        const easy3d::vec2& a = polygon[j];
+        const easy3d::vec2& b = polygon[i];
+        if (std::abs((b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x)) < 1e-4f &&
+            point.x >= std::min(a.x, b.x) - 1e-4f && point.x <= std::max(a.x, b.x) + 1e-4f &&
+            point.y >= std::min(a.y, b.y) - 1e-4f && point.y <= std::max(a.y, b.y) + 1e-4f)
+            return true;
+        if ((a.y > point.y) != (b.y > point.y) &&
+            point.x < (b.x - a.x) * (point.y - a.y) / (b.y - a.y) + a.x)
+            inside = !inside;
+    }
+    return inside;
+}
+
+bool is_convex(const std::vector<easy3d::vec2>& polygon) {
+    bool left = false, right = false;
+    for (std::size_t i = 0; i < polygon.size(); ++i) {
+        const easy3d::vec2& a = polygon[i];
+        const easy3d::vec2& b = polygon[(i + 1) % polygon.size()];
+        const easy3d::vec2& c = polygon[(i + 2) % polygon.size()];
+        const float cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
+        left |= cross > 0;
+        right |= cross < 0;
+    }
+    return !(left && right);
+}
+
+// Projects a document-local position into top-left framebuffer pixels. Returns false for points
+// behind the eye (or non-finite ones); 'visible' also requires the point to be inside the frustum.
+// Coordinates are clamped to the viewport so that node bounds stay conservative.
+bool project_position(const easy3d::mat4& mvp, const easy3d::dvec3& local, int width, int height,
+                      easy3d::vec2& screen, bool& visible) {
+    const easy3d::vec4 clip = mvp * easy3d::vec4(float(local.x), float(local.y), float(local.z), 1.0f);
+    if (!(clip.w > 0) || !std::isfinite(clip.w))
+        return false;
+    float x = clip.x / clip.w;
+    float y = clip.y / clip.w;
+    const float z = clip.z / clip.w;
+    if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z))
+        return false;
+    visible = std::abs(x) <= 1.0f && std::abs(y) <= 1.0f && std::abs(z) <= 1.0f;
+    x = std::max(-1.0f, std::min(1.0f, x));
+    y = std::max(-1.0f, std::min(1.0f, y));
+    screen = easy3d::vec2((x + 1.0f) * 0.5f * float(width), (1.0f - y) * 0.5f * float(height));
+    return true;
+}
 }
 
 CloudDocument::CloudDocument(std::shared_ptr<PointStore> store, std::string name, std::size_t page_budget)
@@ -170,6 +220,84 @@ void CloudDocument::clear_selection() {
         if (changed)
             ++revision_;
     }
+}
+
+std::uint64_t CloudDocument::select_projected(const std::vector<easy3d::vec2>& polygon,
+                                              const easy3d::mat4& model_view_projection,
+                                              int width, int height, bool deselect) {
+    if (polygon.size() < 3 || width <= 0 || height <= 0)
+        return 0;
+
+    easy3d::vec2 low = polygon.front(), high = polygon.front();
+    for (const auto& point : polygon) {
+        low.x = std::min(low.x, point.x);
+        low.y = std::min(low.y, point.y);
+        high.x = std::max(high.x, point.x);
+        high.y = std::max(high.y, point.y);
+    }
+    const bool convex = is_convex(polygon);
+    const auto& origin = store_->origin();
+    std::uint64_t matched = 0;
+
+    for (std::uint32_t node = 0; node < store_->node_count(); ++node) {
+        const std::uint32_t count = store_->node_point_count(node);
+        if (count == 0)
+            continue;
+        const std::uint64_t first = store_->first_point(node);
+
+        // Decide on the node's projected bounding cube first: a node fully covered by a convex
+        // polygon is selected without reading a page, and a node outside the polygon is skipped.
+        const easy3d::dvec3 center = store_->node_center(node);
+        const double radius = store_->node_radius(node);
+        bool front = true, covered = convex, bounded = true;
+        float min_x = std::numeric_limits<float>::max(), max_x = std::numeric_limits<float>::lowest();
+        float min_y = std::numeric_limits<float>::max(), max_y = std::numeric_limits<float>::lowest();
+        for (unsigned corner = 0; corner < 8; ++corner) {
+            const easy3d::dvec3 position(center.x + ((corner & 1) ? radius : -radius),
+                                         center.y + ((corner & 2) ? radius : -radius),
+                                         center.z + ((corner & 4) ? radius : -radius));
+            easy3d::vec2 screen;
+            bool visible = false;
+            if (!project_position(model_view_projection, position - origin, width, height, screen, visible)) {
+                front = false;
+                covered = false;
+                bounded = false;
+                continue;
+            }
+            if (!visible || !inside_polygon(screen, polygon))
+                covered = false;
+            min_x = std::min(min_x, screen.x);
+            max_x = std::max(max_x, screen.x);
+            min_y = std::min(min_y, screen.y);
+            max_y = std::max(max_y, screen.y);
+        }
+        if (bounded && (max_x < low.x || min_x > high.x || max_y < low.y || min_y > high.y))
+            continue;
+
+        const auto include = [&](std::uint64_t id) {
+            if (selected(id) != !deselect)
+                set_selected(id, !deselect);
+            ++matched;
+        };
+        if (front && covered) {
+            for (std::uint64_t id = first; id < first + count; ++id)
+                include(id);
+            continue;
+        }
+
+        const PointPage& page = this->page(node);
+        const auto limit = std::min<std::size_t>(page.points.size(), count);
+        for (std::size_t i = 0; i < limit; ++i) {
+            easy3d::vec2 screen;
+            bool visible = false;
+            if (!project_position(model_view_projection, page.points[i].position - origin, width, height,
+                                  screen, visible))
+                continue;
+            if (visible && inside_polygon(screen, polygon))
+                include(first + i);
+        }
+    }
+    return matched;
 }
 
 void CloudDocument::set_classification(const std::unordered_set<std::uint64_t>& ids, std::uint8_t value) {

@@ -43,20 +43,21 @@ CloudViewer::CloudViewer(std::shared_ptr<CloudDocument> document, std::string sa
                          std::uint32_t point_budget)
     : Viewer("CloudExpert"), document_(std::move(document)), save_path_(std::move(save_path)),
       point_budget_(point_budget) {
-    if (!document_ || document_->empty())
+    if (document_ && document_->empty())
         throw std::invalid_argument("CloudViewer requires a non-empty document");
-    set_usage("default", "Ctrl+O: open | Shift + drag: lasso | A: all | N: none | C: class | I: intensity | Ctrl+Z/Y: undo/redo | Ctrl+S: save");
     drawable_ = std::make_shared<easy3d::PointsDrawable>("CloudExpert working set");
     drawable_->set_point_size(2.0f);
     drawable_->set_impostor_type(easy3d::PointsDrawable::PLAIN);
     drawable_->set_lighting(false);
     drawable_->set_property_coloring(easy3d::State::VERTEX);
     add_drawable(drawable_);
+    update_hint();
 }
 
 void CloudViewer::init() {
     Viewer::init();
-    fit_document();
+    if (document_)
+        fit_document();
 }
 
 void CloudViewer::fit_document() {
@@ -68,6 +69,8 @@ void CloudViewer::fit_document() {
 }
 
 void CloudViewer::refresh_working_set() {
+    if (!document_)
+        return;
     const auto projection = camera()->projection_matrix();
     const auto focal = .5f * framebuffer_height() * projection[5];
     const auto selection = select_lod(*document_, camera()->model_view_matrix(),
@@ -133,37 +136,18 @@ void CloudViewer::pre_draw() {
 }
 
 bool CloudViewer::select_polygon(const std::vector<easy3d::vec2>& polygon, bool deselect) {
-    if (polygon.size() < 3 || visible_ids_.empty())
+    if (!document_ || polygon.size() < 3)
         return false;
-    easy3d::graphics::PointSelectionRequest request;
-    request.points = point_resource(drawable_.get());
     int fw = 0, fh = 0;
     framebuffer_size(fw, fh);
-    request.width = fw;
-    request.height = fh;
-    request.polygon = polygon;
-    request.words.assign((visible_ids_.size() + 31) / 32, deselect ? ~std::uint32_t(0) : 0);
-    request.model_view_projection = camera()->model_view_projection_matrix();
-    request.deselect = deselect;
-    const auto words = select_points(request);
-    std::vector<std::uint64_t> added, removed;
-    bool matched = false;
-    for (std::size_t i = 0; i < visible_ids_.size(); ++i) {
-        if (i >= words.size() * 32)
-            break;
-        if ((words[i >> 5] & (1u << (i & 31))) != 0) {
-            matched = true;
-            if (deselect && document_->selected(visible_ids_[i])) removed.push_back(visible_ids_[i]);
-            else if (!deselect && !document_->selected(visible_ids_[i])) added.push_back(visible_ids_[i]);
-        }
-    }
-    for (const auto id : added)
-        document_->set_selected(id, true);
-    for (const auto id : removed)
-        document_->set_selected(id, false);
-    if (matched)
-        refresh_working_set();
-    return matched;
+    // The polygon covers the whole document, so the selection no longer follows the LOD working
+    // set and stays identical while zooming or panning.
+    const auto matched = document_->select_projected(polygon, camera()->model_view_projection_matrix(),
+                                                    fw, fh, deselect);
+    if (matched == 0)
+        return false;
+    refresh_working_set();
+    return true;
 }
 
 bool CloudViewer::select_box(int x0, int y0, int x1, int y1) {
@@ -173,14 +157,18 @@ bool CloudViewer::select_box(int x0, int y0, int x1, int y1) {
 }
 
 void CloudViewer::select_all() {
-    document_->select_all();
+    if (document_)
+        document_->select_all();
 }
 
 void CloudViewer::clear_selection() {
-    document_->clear_selection();
+    if (document_)
+        document_->clear_selection();
 }
 
 bool CloudViewer::save_document(const std::string& path) {
+    if (!document_)
+        throw std::runtime_error("no point cloud is open, so there is nothing to save");
     if (!document_->save(path))
         throw std::runtime_error("cannot save CloudExpert document: " + path);
     std::cout << "Saved " << document_->size() << " points to " << path << '\n';
@@ -262,18 +250,23 @@ bool CloudViewer::key_press_event(int key, int modifiers) {
         return true;
     }
     if (modifiers == MODIF_CTRL && key == KEY_Z) {
-        document_->undo();
+        if (document_)
+            document_->undo();
         return true;
     }
     if (modifiers == MODIF_CTRL && key == KEY_Y) {
-        document_->redo();
+        if (document_)
+            document_->redo();
         return true;
     }
     if (modifiers == MODIF_CTRL && key == KEY_S) {
-        save_document(save_path_);
+        if (document_)
+            save_document(save_path_);
         return true;
     }
     if (modifiers != 0)
+        return Viewer::key_press_event(key, modifiers);
+    if (!document_)
         return Viewer::key_press_event(key, modifiers);
     if (key == KEY_A) select_all();
     else if (key == KEY_N) clear_selection();
@@ -299,6 +292,10 @@ void CloudViewer::cancel_lasso() {
 }
 
 void CloudViewer::update_hint() {
+    if (!document_) {
+        set_usage("default", "No point cloud | Ctrl+O: open | Shift+drag: lasso");
+        return;
+    }
     set_usage("default", "Points " + std::to_string(visible_points_) + "/" + std::to_string(document_->size()) +
                " | nodes " + std::to_string(visible_nodes_.size()) + " | selected " +
                std::to_string(document_->selected_count()) +

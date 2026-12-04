@@ -45,6 +45,11 @@ public:
     void set_selected(std::uint64_t id, bool selected);
     void select_all();
     void clear_selection();
+    // (De)selects every point whose center projects inside the polygon (top-left framebuffer
+    // pixels). The test covers the whole document, not only the rendered LOD working set.
+    std::uint64_t select_projected(const std::vector<easy3d::vec2>& polygon,
+                                   const easy3d::mat4& model_view_projection, int width, int height,
+                                   bool deselect);
 
     void set_classification(const std::unordered_set<std::uint64_t>& ids, std::uint8_t value);
     void set_intensity(const std::unordered_set<std::uint64_t>& ids, float value);
