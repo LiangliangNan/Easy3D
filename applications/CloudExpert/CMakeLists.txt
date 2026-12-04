@@ -8,52 +8,73 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     set(CMAKE_INSTALL_RPATH "${Easy3D_LIBRARY_DIRS}")
 endif()
 
-add_library(CloudExpert_core STATIC
-        cloud_document.cpp
-        lod.cpp
-        native_format.cpp
-        potree.cpp
-        spatial_store.cpp
+# The viewer and its test are compiled from these sources directly; there is no separate
+# CloudExpert library in the build tree.
+set(CLOUDEXPERT_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+set(CLOUDEXPERT_SOURCES
+        "${CLOUDEXPERT_DIR}/cloud_document.cpp"
+        "${CLOUDEXPERT_DIR}/lod.cpp"
+        "${CLOUDEXPERT_DIR}/native_format.cpp"
+        "${CLOUDEXPERT_DIR}/potree.cpp"
+        "${CLOUDEXPERT_DIR}/spatial_store.cpp"
         )
-target_include_directories(CloudExpert_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(CloudExpert_core PUBLIC
-        easy3d::core
-        easy3d::fileio
-        easy3d::util
-        )
+
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     find_path(CLOUDEXPERT_JSON_INCLUDE_DIR nlohmann/json.hpp)
     if(NOT CLOUDEXPERT_JSON_INCLUDE_DIR)
         message(FATAL_ERROR "CloudExpert requires the nlohmann JSON headers")
     endif()
-    target_include_directories(CloudExpert_core PRIVATE "${CLOUDEXPERT_JSON_INCLUDE_DIR}")
 else()
-    target_include_directories(CloudExpert_core PRIVATE "${PROJECT_SOURCE_DIR}/3rd_party")
+    set(CLOUDEXPERT_JSON_INCLUDE_DIR "${PROJECT_SOURCE_DIR}/3rd_party")
 endif()
 
 # Brotli is optional: without it, Brotli-compressed Potree nodes are reported as unsupported.
+set(CLOUDEXPERT_BROTLI_LIBS "")
+set(CLOUDEXPERT_BROTLI_INCLUDES "")
+set(CLOUDEXPERT_BROTLI_OPTS "")
+set(CLOUDEXPERT_BROTLI_DEFS "")
 find_package(Brotli CONFIG QUIET)
 if(TARGET Brotli::decoder)
-    target_link_libraries(CloudExpert_core PRIVATE Brotli::decoder)
-    target_compile_definitions(CloudExpert_core PRIVATE CLOUDEXPERT_HAVE_BROTLI)
+    list(APPEND CLOUDEXPERT_BROTLI_LIBS Brotli::decoder)
+    list(APPEND CLOUDEXPERT_BROTLI_DEFS CLOUDEXPERT_HAVE_BROTLI)
 else()
     find_package(PkgConfig QUIET)
     if(PKG_CONFIG_FOUND)
-        pkg_check_modules(CLOUDEXPERT_BROTLI QUIET libbrotlidec)
+        pkg_check_modules(CLOUDEXPERT_BROTLI_DECODER QUIET libbrotlidec)
     endif()
-    if(CLOUDEXPERT_BROTLI_FOUND)
-        target_include_directories(CloudExpert_core PRIVATE ${CLOUDEXPERT_BROTLI_INCLUDE_DIRS})
-        target_link_libraries(CloudExpert_core PRIVATE ${CLOUDEXPERT_BROTLI_LINK_LIBRARIES})
-        target_compile_options(CloudExpert_core PRIVATE ${CLOUDEXPERT_BROTLI_CFLAGS_OTHER})
-        target_compile_definitions(CloudExpert_core PRIVATE CLOUDEXPERT_HAVE_BROTLI)
+    if(CLOUDEXPERT_BROTLI_DECODER_FOUND)
+        list(APPEND CLOUDEXPERT_BROTLI_INCLUDES ${CLOUDEXPERT_BROTLI_DECODER_INCLUDE_DIRS})
+        list(APPEND CLOUDEXPERT_BROTLI_LIBS ${CLOUDEXPERT_BROTLI_DECODER_LINK_LIBRARIES})
+        list(APPEND CLOUDEXPERT_BROTLI_OPTS ${CLOUDEXPERT_BROTLI_DECODER_CFLAGS_OTHER})
+        list(APPEND CLOUDEXPERT_BROTLI_DEFS CLOUDEXPERT_HAVE_BROTLI)
     else()
         message(STATUS "CloudExpert: Brotli decoder not found; Brotli-compressed Potree data will not be supported")
     endif()
 endif()
 
-add_executable(CloudExpert main.cpp cloud_viewer.cpp)
+# Shared build settings for every CloudExpert executable (the viewer and its test).
+function(cloudexpert_configure target)
+    target_include_directories(${target} PRIVATE "${CLOUDEXPERT_DIR}" "${CLOUDEXPERT_JSON_INCLUDE_DIR}")
+    target_link_libraries(${target} PRIVATE
+            easy3d::core
+            easy3d::fileio
+            easy3d::util
+            ${CLOUDEXPERT_BROTLI_LIBS}
+            )
+    if(CLOUDEXPERT_BROTLI_INCLUDES)
+        target_include_directories(${target} PRIVATE ${CLOUDEXPERT_BROTLI_INCLUDES})
+    endif()
+    if(CLOUDEXPERT_BROTLI_OPTS)
+        target_compile_options(${target} PRIVATE ${CLOUDEXPERT_BROTLI_OPTS})
+    endif()
+    if(CLOUDEXPERT_BROTLI_DEFS)
+        target_compile_definitions(${target} PRIVATE ${CLOUDEXPERT_BROTLI_DEFS})
+    endif()
+endfunction()
+
+add_executable(CloudExpert main.cpp cloud_viewer.cpp ${CLOUDEXPERT_SOURCES})
+cloudexpert_configure(CloudExpert)
 target_link_libraries(CloudExpert PRIVATE
-        CloudExpert_core
         easy3d::algo
         easy3d::viewer
         )

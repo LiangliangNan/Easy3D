@@ -228,7 +228,6 @@ void test_document() {
 
 }
 
-void test_native_format() {
 void test_projected_selection() {
     auto document = std::make_shared<CloudDocument>(std::make_shared<TestStore>(easy3d::dvec3(0, 0, 0)),
                                                     "projected", 4);
@@ -276,7 +275,8 @@ public:
 
 void test_selection_robustness() {
     const easy3d::mat4 identity = easy3d::mat4::identity();
-    const std::vector<easy3d::vec2> screen = {{0, 0}, {100, 0}, {100, 100}, {0, 100}};
+    // Non-convex, so the whole-node shortcut is off and every node is read point by point.
+    const std::vector<easy3d::vec2> screen = {{0, 0}, {100, 0}, {100, 100}, {0, 100}, {0, 70}, {20, 60}, {0, 50}};
 
     // A failing page read must skip that node and leave the rest selectable.
     auto document = std::make_shared<CloudDocument>(
@@ -300,7 +300,9 @@ void test_selection_robustness() {
 }
 
 void test_removal_and_export() {
-    auto document = std::make_shared<CloudDocument>(std::make_shared<TestStore>(), "removal", 4);
+    // The rebuilt store pages points in leaves of up to 8192 points, so this test keeps the
+    // default page budget instead of the tiny one used to exercise cache eviction above.
+    auto document = std::make_shared<CloudDocument>(std::make_shared<TestStore>(), "removal");
     document->set_selection({1, 5});
     document->set_classification({1}, 200);
     document->set_classification({2}, 150);

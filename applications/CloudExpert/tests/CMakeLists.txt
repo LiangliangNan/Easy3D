@@ -1,5 +1,6 @@
-add_executable(easy3d_cloudexpert_core_test core_test.cpp)
-target_link_libraries(easy3d_cloudexpert_core_test PRIVATE CloudExpert_core easy3d::renderer easy3d::util)
+add_executable(easy3d_cloudexpert_core_test core_test.cpp ${CLOUDEXPERT_SOURCES})
+cloudexpert_configure(easy3d_cloudexpert_core_test)
+target_link_libraries(easy3d_cloudexpert_core_test PRIVATE easy3d::renderer)
 if(TARGET Brotli::encoder)
     target_link_libraries(easy3d_cloudexpert_core_test PRIVATE Brotli::encoder)
     target_compile_definitions(easy3d_cloudexpert_core_test PRIVATE CLOUDEXPERT_TEST_HAVE_BROTLI_ENCODER)
