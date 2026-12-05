@@ -38,6 +38,7 @@ import argparse
 import os
 import platform
 import plistlib
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -175,7 +176,31 @@ def windows_bundle(exe: Path, output_dir: Path, extra_dll_dirs: list[Path]) -> N
                 copy_file(dll, dest)
 
 
-def write_macos_info_plist(path: Path, *, app_name: str, executable: str) -> None:
+def easy3d_version(repo_root: Path) -> str:
+    """Read Easy3D version from CMakeLists.txt (single source of truth)."""
+    cmake = repo_root / "CMakeLists.txt"
+    if cmake.is_file():
+        text = cmake.read_text(encoding="utf-8", errors="ignore")
+        major = re.search(r"set\(Easy3D_VERSION_MAJOR\s+(\d+)\)", text)
+        minor = re.search(r"set\(Easy3D_VERSION_MINOR\s+(\d+)\)", text)
+        patch = re.search(r"set\(Easy3D_VERSION_PATCH\s+(\d+)\)", text)
+        if major and minor and patch:
+            return f"{major.group(1)}.{minor.group(1)}.{patch.group(1)}"
+    # Fallback to version.h if CMakeLists layout changes.
+    version_h = repo_root / "easy3d" / "util" / "version.h"
+    if version_h.is_file():
+        text = version_h.read_text(encoding="utf-8", errors="ignore")
+        m = re.search(r"EASY3D_VERSION_NR\s+(\d+)", text)
+        if m:
+            nr = int(m.group(1))  # 10MMmmPP
+            major = (nr // 100000) % 100
+            minor = (nr // 1000) % 100
+            patch = nr % 1000
+            return f"{major}.{minor}.{patch}"
+    return "0.0.0"
+
+
+def write_macos_info_plist(path: Path, *, app_name: str, executable: str, version: str) -> None:
     plist = {
         "CFBundleDevelopmentRegion": "en",
         "CFBundleDisplayName": app_name,
@@ -184,8 +209,8 @@ def write_macos_info_plist(path: Path, *, app_name: str, executable: str) -> Non
         "CFBundleInfoDictionaryVersion": "6.0",
         "CFBundleName": app_name,
         "CFBundlePackageType": "APPL",
-        "CFBundleShortVersionString": "3.0.0",
-        "CFBundleVersion": "3.0.0",
+        "CFBundleShortVersionString": version,
+        "CFBundleVersion": version,
         "LSMinimumSystemVersion": "13.0",
         "NSHighResolutionCapable": True,
     }
@@ -202,6 +227,9 @@ def stage(args: argparse.Namespace) -> Path:
     resources = Path(args.resources).resolve()
     output = Path(args.output).resolve()
     system = platform.system()
+    script_dir = Path(__file__).resolve().parent
+    repo_root = script_dir.parent.parent
+    version = easy3d_version(repo_root)
 
     # On macOS, produce a .app bundle by default.
     if system == "Darwin" and output.suffix != ".app":
@@ -233,7 +261,7 @@ def stage(args: argparse.Namespace) -> Path:
         resources_dst.mkdir(parents=True, exist_ok=True)
         exe_dst = macos_dir / exe_src.name
         copy_file(exe_src, exe_dst)
-        write_macos_info_plist(contents / "Info.plist", app_name=output.stem, executable=exe_src.name)
+        write_macos_info_plist(contents / "Info.plist", app_name=output.stem, executable=exe_src.name, version=version)
     else:
         output.mkdir(parents=True, exist_ok=True)
         resources_dst = output / "resources"
