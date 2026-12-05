@@ -200,18 +200,15 @@ jobs:
         shell: bash -l {0}
         run: |
           suffix="${{ matrix.backend == 'VULKAN' && 'vk' || 'gl' }}"
+          backend="${{ matrix.backend == 'VULKAN' && 'vulkan' || 'opengl' }}"
           stage="$RUNNER_TEMP/Mapple-${suffix}-${{ matrix.os }}"
-          mkdir -p "$stage/resources"
-          cp build-vulkan/bin/Release/Mapple.exe "$stage/"
-          cp build-vulkan/bin/Release/*.dll "$stage/" 2>/dev/null || true
-          cp -R resources/fonts resources/colormaps resources/textures resources/icons "$stage/resources/"
-          if [ "${{ matrix.vulkan }}" = "OFF" ]; then
-            cp -R resources/shaders "$stage/resources/"
-          fi
-          conda_bin="$(cygpath -u "$CONDA_PREFIX")/Library/bin"
-          if [ -d "$conda_bin" ]; then
-            cp "$conda_bin"/*.dll "$stage/" 2>/dev/null || true
-          fi
+          python applications/Mapple/package_mapple.py \
+            --build-dir build-vulkan \
+            --config Release \
+            --resources resources \
+            --output "$stage" \
+            --backend "$backend" \
+            --extra-dll-dir "$(cygpath -u "$CONDA_PREFIX")/Library/bin"
           echo "MAPPLE_STAGE=$(cygpath -m "$stage")" >> "$GITHUB_ENV"
           echo "MAPPLE_NAME=Mapple-${suffix}-${{ matrix.os }}" >> "$GITHUB_ENV"
 
@@ -227,89 +224,20 @@ jobs:
         if: runner.os != 'Windows'
         run: cmake --build build-vulkan --parallel 2
 
-      - name: Package Mapple (Linux)
-        if: runner.os == 'Linux'
+      - name: Package Mapple (Unix)
+        if: runner.os != 'Windows'
         run: |
           suffix="${{ matrix.backend == 'VULKAN' && 'vk' || 'gl' }}"
+          backend="${{ matrix.backend == 'VULKAN' && 'vulkan' || 'opengl' }}"
           stage="$RUNNER_TEMP/Mapple-${suffix}-${{ matrix.os }}"
-          mkdir -p "$stage/lib" "$stage/resources"
-          cp build-vulkan/bin/Mapple "$stage/"
-          cp -a build-vulkan/lib/libeasy3d_*.so* "$stage/lib/"
-          cp -a resources/fonts resources/colormaps resources/textures resources/icons "$stage/resources/"
-          if [ "${{ matrix.vulkan }}" = "OFF" ]; then
-            cp -a resources/shaders "$stage/resources/"
+          if [ "${{ runner.os }}" = "macOS" ]; then
+            stage="${stage}.app"
           fi
-          # Bundle non-system shared-library dependencies (e.g. CGAL/FFmpeg/GMP/MPFR).
-          exclude='linux-vdso|ld-linux|libc\.so|libm\.so|libdl\.so|libpthread\.so|librt\.so|libstdc\+\+|libgcc_s|libGL\.so|libGLX|libGLdispatch|libEGL|libOpenGL|libdrm|libX11|libXau|libXdmcp|libXext|libXrandr|libXinerama|libXcursor|libXi|libXfixes|libXrender|libxcb|libxkbcommon|libwayland|libdbus|libsystemd|libgpg-error|libvulkan'
-          seen=""
-          queue="$stage/Mapple $(ls "$stage"/lib/libeasy3d_*.so* 2>/dev/null || true)"
-          for _ in 1 2 3 4 5; do
-            next=""
-            for bin in $queue; do
-              for dep in $(ldd "$bin" 2>/dev/null | awk '/=> \// {print $3}'); do
-                base="$(basename "$dep")"
-                echo "$seen" | grep -q " $base " && continue
-                echo "$dep" | grep -Eq "$exclude" && continue
-                if [ ! -e "$stage/lib/$base" ]; then
-                  cp -L "$dep" "$stage/lib/$base" || true
-                  next="$next $stage/lib/$base"
-                fi
-                seen="$seen $base "
-              done
-            done
-            [ -z "$next" ] && break
-            queue="$next"
-          done
-          patchelf --set-rpath '$ORIGIN/lib' "$stage/Mapple"
-          for lib in "$stage"/lib/*.so*; do
-            patchelf --set-rpath '$ORIGIN' "$lib" 2>/dev/null || true
-          done
-          chmod +x "$stage/Mapple"
-          echo "MAPPLE_STAGE=$stage" >> "$GITHUB_ENV"
-          echo "MAPPLE_NAME=Mapple-${suffix}-${{ matrix.os }}" >> "$GITHUB_ENV"
-
-      - name: Package Mapple (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          suffix="${{ matrix.backend == 'VULKAN' && 'vk' || 'gl' }}"
-          stage="$RUNNER_TEMP/Mapple-${suffix}-${{ matrix.os }}"
-          mkdir -p "$stage/lib" "$stage/resources"
-          cp build-vulkan/bin/Mapple "$stage/"
-          cp -RL build-vulkan/lib/libeasy3d_*.dylib "$stage/lib/"
-          cp -R resources/fonts resources/colormaps resources/textures resources/icons "$stage/resources/"
-          if [ "${{ matrix.vulkan }}" = "OFF" ]; then
-            cp -R resources/shaders "$stage/resources/"
-          fi
-          # Bundle non-system shared-library dependencies (e.g. CGAL/FFmpeg/GMP/MPFR).
-          bundle_deps() {
-            local target="$1"
-            otool -L "$target" | awk '/^\t/ {print $1}' | while read -r dep; do
-              case "$dep" in
-                /usr/lib/*|/System/*|@rpath/*|@executable_path/*|@loader_path/*) continue ;;
-              esac
-              local base
-              base="$(basename "$dep")"
-              if [ ! -f "$stage/lib/$base" ]; then
-                cp -L "$dep" "$stage/lib/$base" 2>/dev/null || continue
-                chmod +w "$stage/lib/$base"
-                install_name_tool -id "@rpath/$base" "$stage/lib/$base" 2>/dev/null || true
-                codesign --force -s - "$stage/lib/$base" 2>/dev/null || true
-                bundle_deps "$stage/lib/$base"
-              fi
-              chmod +w "$target" 2>/dev/null || true
-              install_name_tool -change "$dep" "@rpath/$base" "$target" 2>/dev/null || true
-            done
-          }
-          chmod -R u+w "$stage"
-          install_name_tool -add_rpath @executable_path/lib "$stage/Mapple"
-          for f in "$stage/Mapple" "$stage"/lib/*.dylib; do
-            bundle_deps "$f"
-          done
-          # Re-sign after install_name_tool edits (required on Apple Silicon).
-          for f in "$stage/Mapple" "$stage"/lib/*.dylib; do
-            codesign --force -s - "$f" 2>/dev/null || true
-          done
-          chmod +x "$stage/Mapple"
+          python3 applications/Mapple/package_mapple.py \
+            --build-dir build-vulkan \
+            --resources resources \
+            --output "$stage" \
+            --backend "$backend"
           echo "MAPPLE_STAGE=$stage" >> "$GITHUB_ENV"
           echo "MAPPLE_NAME=Mapple-${suffix}-${{ matrix.os }}" >> "$GITHUB_ENV"
 

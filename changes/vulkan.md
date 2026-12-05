@@ -12616,13 +12616,18 @@ the OpenGL backend loads from files). The Linux bundle rewrites rpaths to
 libraries (glibc/libstdc++/GL/X11/Wayland/Vulkan loader on Linux, system
 frameworks on macOS, OS runtimes on Windows) are intentionally not bundled.
 
+Packaging is implemented by `applications/Mapple/package_mapple.py`, which the
+workflow calls after building Mapple. The same script can be used locally to
+produce a runnable Mapple package on any of the three platforms (a `.app` bundle
+on macOS, a portable directory on Linux/Windows).
+
 `python/helper/deploy.py` was also refreshed: its usage/header now matches the
 actual filename, Linux dependency collection skips common OS/runtime libraries
 and reports unresolved `not found` entries, missing-path fallback resolution runs
 before giving up on all platforms, macOS install-name ids are only set for
-shared libraries, and tool failures no longer raise unexpectedly (`check=False`).
-The workflow packaging remains self-contained because it also needs the
-`resources/` layout and platform-specific artifact staging.
+shared libraries, tool failures no longer raise unexpectedly (`check=False`),
+and empty/malformed dependency names are ignored (fixing a macOS
+`IsADirectoryError` when an unresolved `@rpath` resolved to a directory).
 
-Validation: `python3 -m py_compile python/helper/deploy.py` passes locally; the
-workflow change was not executed on GitHub Actions.
+Validation: `python3 -m py_compile python/helper/deploy.py applications/Mapple/package_mapple.py`
+passes locally; the workflow change was not executed on GitHub Actions.
