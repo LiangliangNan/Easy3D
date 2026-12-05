@@ -27,6 +27,7 @@
 #include <easy3d/renderer/transform_decompose.h>
 
 #include <cmath>
+#include <limits>
 
 
 namespace easy3d {
@@ -42,7 +43,7 @@ namespace easy3d {
             translation.y = _this(1, 3);
             translation.z = _this(2, 3);
 
-            // extract the rows of the matrix
+            // extract the columns of the matrix (the images of the basis vectors)
             vec3 vRows[3] = {
                 vec3(_this(0, 0), _this(1, 0), _this(2, 0)),
                 vec3(_this(0, 1), _this(1, 1), _this(2, 1)),

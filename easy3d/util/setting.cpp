@@ -217,7 +217,7 @@ namespace easy3d {
                     file_path = file_path.substr(0, pos);
 #endif
                 file_path = file_system::parent_directory(file_path);
-                setting_file_name = file_path + "/" + file_system::base_name(app_path) + ".ini";
+                setting_file_name = file_system::join_path(file_path, file_system::base_name(app_path) + ".ini");
                 setting_file_name = file_system::convert_to_native_style(setting_file_name);
             }
 

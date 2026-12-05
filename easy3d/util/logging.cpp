@@ -132,7 +132,7 @@ namespace easy3d
                     log_path = log_path.substr(0, pos);
 #endif
                 log_path = file_system::parent_directory(log_path);
-                full_path_log_file = log_path + "/" + file_system::base_name(app_path) + ".log";
+                full_path_log_file = file_system::join_path(log_path, file_system::base_name(app_path) + ".log");
             }
 
             std::string log_file_failure_msg("");
@@ -143,10 +143,12 @@ namespace easy3d
                         log_file_failure_msg = "failed to create log file: " + full_path_log_file;
 
                     // now let's try the current working directory
-                    full_path_log_file = file_system::current_working_directory() + "/" + file_system::simple_name(full_path_log_file);
+                    full_path_log_file = file_system::join_path(file_system::current_working_directory(),
+                                                                file_system::simple_name(full_path_log_file));
                     output.open(full_path_log_file);
                     if (!output.is_open()) { // if still failed, try the home directory
-                        full_path_log_file = file_system::home_directory() + "/" + file_system::simple_name(full_path_log_file);
+                        full_path_log_file = file_system::join_path(file_system::home_directory(),
+                                                                    file_system::simple_name(full_path_log_file));
                         output.open(full_path_log_file);
                     }
                 }

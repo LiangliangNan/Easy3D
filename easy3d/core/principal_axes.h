@@ -17,19 +17,22 @@
 namespace easy3d {
 
     /**
-     * \brief Computes the principal axes for a set of 2D or 3D points.
-     * \tparam DIM The spatial dimension (must be either 2 or 3).
+     * \brief Computes the principal axes for a set of points in two or more dimensions.
+     * \tparam DIM The spatial dimension (at least 2; 1D is degenerate and not supported).
      * \tparam FT The floating-point type used for computations (float or double). Defaults to 'double'.
      * \note Using 'float' may lead to significant numerical errors, especially when processing a large
      *       number of points with varying coordinate scales, due to floating-point precision limitations.
      * \note Point weights are expected to be non-negative. With fewer than DIM + 1 contributing points
      *       (or a zero total weight) the result is the standard basis with eigenvalues 1, since the
      *       principal directions are not defined by the data.
+     * \note Dimensions 2, 3 and 4 use the eigen solver's dedicated tridiagonal reductions; higher
+     *       dimensions use its generic O(DIM ^ 3) reduction and are slower.
      * \class PrincipalAxes easy3d/core/principal_axes.h
      */
     template <int DIM, typename FT = double>
     class PrincipalAxes {
-        static_assert(DIM == 2 || DIM == 3, "PrincipalAxes supports 2D and 3D points only");
+        // DIM = 1 is rejected: a single principal direction is always +-1, and EigenSolver requires 2x2 or larger.
+        static_assert(DIM >= 2, "PrincipalAxes needs at least 2 spatial dimensions");
 
     public:
         /**
@@ -43,7 +46,8 @@ namespace easy3d {
 
         /**
          * \brief Begins adding points.
-         * \details Resets the accumulated statistics, so a new set of points can be processed.
+         * \details Resets the accumulated statistics, so a new set of points can be processed. Until end()
+         *      is called, the axes are the standard basis with eigenvalues 1.
          */
         void begin();
 
@@ -140,12 +144,11 @@ namespace easy3d {
 	PrincipalAxes<DIM, FT>::PrincipalAxes() : nb_points_(0), sum_weights_(0) {
 		for (int i = 0; i < DIM; ++i) {
 			center_[i] = 0;
-			eigen_value_[i] = 0;
-            for (int j = 0; j < DIM; ++j) {
-                axis_[i][j] = 0;
+            for (int j = 0; j < DIM; ++j)
 				M_(i, j) = 0;
-            }
 		}
+        // Never report an all-zero axis, not even before any point is added.
+        set_trivial_basis();
     }
 
 
@@ -180,6 +183,7 @@ namespace easy3d {
             for (int j = 0; j < DIM; ++j)
                 M_(i, j) = 0;
         }
+        set_trivial_basis();
     }
 
 

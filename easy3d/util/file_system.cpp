@@ -100,6 +100,36 @@ namespace easy3d {
         }
 
 
+        // A path ending with a separator is resolved rather than tested as a link (POSIX follows the link
+        // then), so link handling works on a form without trailing separators.
+        static std::string without_trailing_separators(const std::string& path) {
+            if (path.empty() || path == path_root(path))
+                return path;
+            const std::string root = path_root(path);
+            std::string result(path);
+            while (result.size() > root.size() &&
+                   (result.back() == UNIX_PATH_SEPARATOR || result.back() == WINDOWS_PATH_SEPARATOR))
+                result.pop_back();
+            return result;
+        }
+
+
+        // True if 'path' itself is a link (a symbolic link, or on Windows a junction or another reparse
+        // point), i.e., not the file or directory it may point to.
+        static bool is_symlink(const std::string& path) {
+            const std::string link = without_trailing_separators(path);
+            if (link.empty())
+                return false;
+    #ifdef _WIN32
+            const DWORD attributes = ::GetFileAttributesA(link.c_str());
+            return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+    #else
+            struct stat statbuf{};
+            return ::lstat(link.c_str(), &statbuf) == 0 && S_ISLNK(statbuf.st_mode);
+    #endif
+        }
+
+
         bool create_directory(const std::string& dir) {
             if (dir.empty()) {
                 LOG(WARNING) << "could not create directory: an empty path was given";
@@ -129,13 +159,14 @@ namespace easy3d {
         }
 
         bool delete_contents(const std::string& path) {
-            if (!is_directory(path))
+            // A link is not the directory it points to: nothing of its target's contents is deleted.
+            if (!is_directory(path) || is_symlink(path))
                 return true; // no need to delete
 
             std::vector<std::string> entries;
             get_directory_entries(path, entries, false);
             for (const auto& e : entries) {
-                const std::string& entry = path + "/" + e;
+                const std::string entry = join_path(path, e);
                 if (is_directory(entry)) {
                     if (!delete_directory(entry)) {
 						LOG(WARNING) << "could not delete subdirectory: " << entry;
@@ -155,6 +186,18 @@ namespace easy3d {
         bool delete_directory(const std::string& path) {
             if (!is_directory(path))
                 return true; // no need to delete
+
+            // A link to a directory is reported as a directory, but deleting it removes the link only: the
+            // directory it points to, and everything in it, is left untouched.
+            if (is_symlink(path)) {
+                const std::string link = without_trailing_separators(path);
+    #ifdef _WIN32
+                // '_unlink()' fails on a directory link, while 'RemoveDirectoryA()' removes the link itself.
+                return (::_unlink(link.c_str()) == 0) || (::RemoveDirectoryA(link.c_str()) != 0);
+    #else
+                return (::unlink(link.c_str()) == 0);
+    #endif
+            }
 
             // delete contents first
             if (!delete_contents(path))
@@ -345,6 +388,15 @@ namespace easy3d {
             else
                 return std::string(file_name, 0, slash);
         }
+
+        std::string join_path(const std::string& dir, const std::string& entry) {
+            if (dir.empty())
+                return entry;
+            if (dir.back() == UNIX_PATH_SEPARATOR || dir.back() == WINDOWS_PATH_SEPARATOR)
+                return dir + entry;
+            return dir + UNIX_PATH_SEPARATOR + entry;
+        }
+
 
         std::string simple_name(const std::string& file_name) {
             auto slash = file_name.find_last_of(PATH_SEPARATORS);
@@ -607,14 +659,14 @@ namespace easy3d {
             get_directory_entries(dir, result);
             if (recursive) {
                 for (unsigned int i = 0; i < result.size(); i++) {
-                    const std::string path = dir + "/" + result[i];
+                    const std::string path = join_path(dir, result[i]);
                     if (is_directory(path)) {
                         std::vector<std::string> entries;
                         // no need recursion because 'result' is continuously growing and
                         // the new entries are continuously checked.
                         get_directory_entries(path, entries);
                         for (const auto& e : entries)
-                            result.push_back(result[i] + "/" + e);
+                            result.push_back(join_path(result[i], e));
                     }
                 }
             }
@@ -625,7 +677,7 @@ namespace easy3d {
             std::vector<std::string> entries;
             get_directory_entries(dir, entries, recursive);
             for (const auto& e : entries) {
-                const std::string name = dir + "/" + e;
+                const std::string name = join_path(dir, e);
                 if (is_file(name))
                     result.push_back(e);
             }
@@ -636,7 +688,7 @@ namespace easy3d {
             std::vector<std::string> entries;
             get_directory_entries(dir, entries, recursive);
             for (const auto& e : entries) {
-                const std::string name = dir + "/" + e;
+                const std::string name = join_path(dir, e);
                 if (is_directory(name))
                     result.push_back(e); // simple name, like get_files()
             }

@@ -57,6 +57,8 @@ namespace easy3d {
          * \param path The full path of a directory.
          * \return True if \p path exists and is a directory (a filesystem root is considered a directory,
          *         an empty path is not).
+         * \note Symbolic links are followed here, so a link to a directory is reported as a directory.
+         *       delete_directory() and delete_contents() do not follow links.
          */
         bool	is_directory(const std::string& path);
 
@@ -80,6 +82,8 @@ namespace easy3d {
          * \param path The path of a directory. It may be absolute or relative to the current working directory.
          * \return True if the directory was removed, or if there is no directory at \p path (nothing to
          *         delete, also when \p path is empty or names a file); false if removal failed.
+         * \note If \p path is a link (e.g., a symbolic link to a directory), the link itself is removed and
+         *       the directory it points to, with its contents, is left untouched.
          * \sa delete_file(), delete_contents().
          */
         bool	delete_directory(const std::string& path);
@@ -89,6 +93,8 @@ namespace easy3d {
          * \param path The path of a directory. It may be absolute or relative to the current working directory.
          * \return True if the contents were removed, or if the path is not a directory (nothing to delete,
          *         also when \p path is empty or names a file); false if removal failed.
+         * \note A link is not followed: the contents of the directory it points to are left untouched. A link
+         *       that is an entry of \p path is removed like any other entry.
          * \sa delete_file(), delete_directory().
          */
         bool	delete_contents(const std::string& path);
@@ -190,6 +196,17 @@ namespace easy3d {
          * \return The string of the parent path.
          */
         std::string parent_directory(const std::string& path) ;
+
+        /**
+         * \brief Joins a directory and the name of one of its entries (a file or a subdirectory).
+         * \param dir The path of the directory. It may be empty and may end with a separator.
+         * \param entry The name of the entry in \p dir.
+         * \return \p dir and \p entry joined by a single separator, e.g., "dir/file" for both "dir" and
+         *         "dir/", never "dir//file". A trailing separator already in \p dir is reused, so its style
+         *         ('/' or '\\') is kept, and an empty \p dir gives \p entry itself.
+         * \note This only builds a path string; it does not test or modify the filesystem.
+         */
+        std::string join_path(const std::string& dir, const std::string& entry) ;
 
         /**
          * \brief Query the file extension without dot (e.g., /a/b/c.Ext => Ext).

@@ -17,6 +17,54 @@ namespace {
         close_to(length(actual), 1.0, message);
         test::require(std::abs(dot(actual, expected)) > 1.0 - 1e-9, message);
     }
+
+    // Points spread along a non-trivial orthonormal basis, so the covariance matrix is dense and its axes
+    // cannot be read off the diagonal. Point k is repeated at +-spread along direction k, which gives the
+    // variance (k + 1).
+    template<int N>
+    void check_rotated_covariance() {
+        // a deterministic orthonormal basis (a DCT-II matrix), none of whose directions is axis-aligned
+        const double pi = std::acos(-1.0);
+        std::vector<Vec<N, double> > directions;
+        for (int k = 0; k < N; ++k) {
+            Vec<N, double> v(0.0);
+            const double scale = std::sqrt((k == 0 ? 1.0 : 2.0) / N);
+            for (int c = 0; c < N; ++c)
+                v[c] = scale * std::cos(pi * (double(c) + 0.5) * double(k) / N);
+            directions.push_back(v);
+        }
+        // the expectations below are only meaningful if this basis really is orthonormal
+        for (int i = 0; i < N; ++i) {
+            close_to(length(directions[i]), 1.0, "the test's own basis is not normalized");
+            for (int j = 0; j < N; ++j)
+                close_to(dot(directions[i], directions[j]), i == j ? 1.0 : 0.0,
+                         "the test's own basis is not orthogonal");
+        }
+
+        Vec<N, double> center(0.0);
+        for (int c = 0; c < N; ++c)
+            center[c] = 0.5 + double(c); // away from the origin, so a center mistake cannot pass unnoticed
+
+        PrincipalAxes<N> pca;
+        pca.begin();
+        for (int k = 0; k < N; ++k) {
+            const double spread = std::sqrt(double(k + 1) * N); // two points give spread^2 / N = k + 1
+            pca.add(center + spread * directions[k]);
+            pca.add(center - spread * directions[k]);
+        }
+        pca.end();
+
+        for (int c = 0; c < N; ++c)
+            close_to(pca.template center<double>()[c], center[c], "the center of a rotated set is wrong");
+        for (int i = 0; i < N; ++i) {
+            close_to(pca.eigen_value(i), double(N - i), "the eigenvalues of a rotated set are wrong");
+            const Vec<N, double> axis = pca.template axis<double>(i);
+            const Vec<N, double> &expected = directions[N - 1 - i]; // a direction and its opposite are one axis
+            const double sign = dot(axis, expected) < 0.0 ? -1.0 : 1.0;
+            for (int c = 0; c < N; ++c)
+                close_to(axis[c], sign * expected[c], "a principal axis of a rotated set is wrong");
+        }
+    }
 }
 
 int main() { return test::run("principal axes of 2D and 3D point sets",[] {
@@ -114,6 +162,15 @@ int main() { return test::run("principal axes of 2D and 3D point sets",[] {
         close_to(floats.center<double>().y, 2.0, "float and integer points are not accumulated correctly");
     }
 
+    // a fresh object, or one between begin() and end(), already reports a valid basis rather than zeros
+    {
+        PrincipalAxes<3> fresh;
+        close_direction(fresh.axis<double>(0), dvec3(1, 0, 0), "a fresh object does not report a valid basis");
+        close_to(fresh.eigen_value(0), 1.0, "a fresh object does not report the fallback eigenvalues");
+        fresh.begin();
+        close_direction(fresh.axis<double>(1), dvec3(0, 1, 0), "begin() left an invalid basis behind");
+    }
+
     // a single point is not enough to define the axes: the standard basis is reported
     {
         PrincipalAxes<3> pca;
@@ -167,6 +224,57 @@ int main() { return test::run("principal axes of 2D and 3D point sets",[] {
             test::require(pca.eigen_value(i) < 1e-12, "coincident points have a non-zero eigenvalue");
         }
     }
+
+    // beyond three dimensions: 4D uses the solver's own 4x4 path, 5D the generic one. Points at +-(i+1)
+    // on each axis have eigenvalues (i+1)^2 / N.
+    {
+        const double expected4[4] = {4.0, 2.25, 1.0, 0.25};
+        PrincipalAxes<4> pca4;
+        pca4.begin();
+        for (int axis = 0; axis < 4; ++axis) {
+            for (double sign : {-1.0, 1.0}) {
+                Vec<4, double> p(0.0);
+                p[axis] = sign * double(axis + 1);
+                pca4.add(p);
+            }
+        }
+        pca4.end();
+        test::require(length(pca4.center<double>()) < 1e-12, "the 4D center is not at the origin");
+        for (int i = 0; i < 4; ++i) {
+            close_to(pca4.eigen_value(i), expected4[i], "the 4D eigenvalues are wrong");
+            const Vec<4, double> axis = pca4.axis<double>(i);
+            close_to(length(axis), 1.0, "a 4D axis is not normalized");
+            for (int c = 0; c < 4; ++c)
+                close_to(std::abs(axis[c]), c == 3 - i ? 1.0 : 0.0,
+                         "a 4D axis does not follow the expected coordinate");
+        }
+
+        const double expected5[5] = {5.0, 3.2, 1.8, 0.8, 0.2};
+        PrincipalAxes<5> pca5;
+        pca5.begin();
+        for (int axis = 0; axis < 5; ++axis) {
+            for (double sign : {-1.0, 1.0}) {
+                Vec<5, double> p(0.0);
+                p[axis] = sign * double(axis + 1);
+                pca5.add(p);
+            }
+        }
+        pca5.end();
+        test::require(length(pca5.center<double>()) < 1e-12, "the 5D center is not at the origin");
+        for (int i = 0; i < 5; ++i) {
+            close_to(pca5.eigen_value(i), expected5[i], "the 5D eigenvalues are wrong");
+            const Vec<5, double> axis = pca5.axis<double>(i);
+            close_to(length(axis), 1.0, "a 5D axis is not normalized");
+            for (int c = 0; c < 5; ++c)
+                close_to(std::abs(axis[c]), c == 4 - i ? 1.0 : 0.0,
+                         "a 5D axis does not follow the expected coordinate");
+        }
+    }
+
+    // 4D and 5D sets that are not axis-aligned: their covariance matrices are dense, so the axes have to
+    // come from the solver instead of the diagonal
+    check_rotated_covariance<4>();
+    check_rotated_covariance<5>();
 
     // the float instantiation agrees with the double one
     {

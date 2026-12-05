@@ -1,13 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <tests/test.h>
 #include <easy3d/util/file_system.h>
+#include <algorithm>
 #include <string>
 #include <vector>
+#ifndef _WIN32
+#include <unistd.h> // for symlink(); creating one needs privileges on Windows, so that case is untested here
+#endif
 using namespace easy3d;
 using namespace easy3d::file_system;
 
 namespace {
     bool exists(const std::string& path) { return is_file(path) || is_directory(path); }
+
+    // directory listings come in readdir order, which is not specified
+    bool contains(const std::vector<std::string>& names, const std::string& name) {
+        return std::find(names.begin(), names.end(), name) != names.end();
+    }
 
     void write_file(const std::string& path, const std::string& data) {
         write_string_to_file(data, path);
@@ -26,6 +35,13 @@ int main() { return test::run("file_system deletion and directory queries",[] {
     test::require(!is_file("") && !is_directory(""),"an empty path must be neither a file nor a directory");
     test::require(!create_directory(""),"an empty path must not be reported as a directory");
     test::require(!is_directory(root),"the test directory must not exist yet");
+
+    // join_path(): exactly one separator, whatever the directory path looks like
+    test::require(join_path("dir", "file.txt") == "dir/file.txt","join_path() did not add a separator");
+    test::require(join_path("dir/", "file.txt") == "dir/file.txt","join_path() repeated a trailing separator");
+    test::require(join_path("dir\\", "file.txt") == "dir\\file.txt","join_path() did not reuse a trailing backslash");
+    test::require(join_path("", "file.txt") == "file.txt","join_path() prefixed a separator to an entry given without a directory");
+    test::require(join_path("/", "file.txt") == "/file.txt","join_path() mishandled a filesystem root");
 
     // a relative path resolves against the working directory, and missing parents are created
     test::require(create_directory(nested),"creating a nested relative directory failed");
@@ -72,6 +88,50 @@ int main() { return test::run("file_system deletion and directory queries",[] {
     test::require(subs.size() == 1 && subs[0] == "sub","get_sub_directories() must return simple names only");
     get_files(root, files, false);
     test::require(files.size() == 1 && files[0] == "root.txt","get_files() must return simple names only");
+
+    // a trailing separator on the directory names the same directory and must not produce "dir//entry" lookups
+    get_sub_directories(root + "/", subs, true);
+    test::require(subs.size() == 2 && contains(subs, "sub") && contains(subs, "sub/deeper"),
+                  "a trailing separator broke the recursive subdirectory query");
+    get_files(root + "/", files, true);
+    test::require(files.size() == 2 && contains(files, "root.txt") && contains(files, "sub/deeper/c.txt"),
+                  "a trailing separator broke the recursive file query");
+
+    // deleting a link removes the link and leaves the directory it points to untouched
+#ifndef _WIN32
+    {
+        const std::string target = root + "/target";
+        const std::string link = root + "/link";
+        test::require(create_directory(target),"could not create a directory to link to");
+        write_file(target + "/keep.txt", "keep");
+        // the link target is absolute, otherwise it would resolve relative to the link's own directory
+        test::require(::symlink(absolute_path(target).c_str(), link.c_str()) == 0,"could not create a symbolic link");
+        test::require(is_directory(link),"is_directory() should follow a link to a directory");
+
+        test::require(delete_directory(link),"delete_directory() failed on a symbolic link");
+        test::require(!exists(link),"the symbolic link was not removed");
+        test::require(is_file(target + "/keep.txt"),"deleting a symbolic link deleted the contents of its target");
+
+        // also when the path carries a trailing separator
+        test::require(::symlink(absolute_path(target).c_str(), link.c_str()) == 0,"could not recreate the symbolic link");
+        test::require(delete_directory(link + "/"),"delete_directory() failed on a link with a trailing separator");
+        test::require(!exists(link),"a trailing separator left the symbolic link behind");
+        test::require(is_file(target + "/keep.txt"),"a trailing separator made delete_directory() follow the link");
+
+        // and when the link is an entry of a directory whose contents are deleted
+        const std::string nested_link = root + "/sub/link";
+        test::require(::symlink(absolute_path(target).c_str(), nested_link.c_str()) == 0,"could not create the nested symbolic link");
+        test::require(delete_contents(root + "/sub"),"delete_contents() failed on a directory holding a link");
+        test::require(is_file(target + "/keep.txt"),"delete_contents() followed a symbolic link");
+        test::require(!exists(nested_link),"delete_contents() left a symbolic link behind");
+
+        // delete_contents() on the link itself deletes nothing: it is not the directory it names
+        test::require(::symlink(absolute_path(target).c_str(), link.c_str()) == 0,"could not recreate the symbolic link");
+        test::require(delete_contents(link),"delete_contents() on a link should report success");
+        test::require(is_file(target + "/keep.txt"),"delete_contents() followed a link");
+        test::require(delete_directory(link),"could not remove the symbolic link");
+    }
+#endif
 
     // delete_directory() removes the whole subtree
     test::require(delete_directory(root + "/missing"),"delete_directory() on a missing path should report success");
