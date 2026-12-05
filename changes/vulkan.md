@@ -12584,3 +12584,19 @@ cross-backend `tests/cross_backend/image_diff.py` passed all six workloads; the
 previously failing uniform-color average transparency pair now reports mean RGB
 error 0.011 (limit 1.5), p99 1 (limit 24), 0.0000% over 16 levels, and zero alpha
 mismatches against Vulkan. No commit, push, or hosted CI rerun was made.
+
+## 2026-12-05 — macOS clamps OpenGL requests above 4.1
+
+On macOS any OpenGL 4.x request is satisfied by a 4.1 core context, but GLFW still
+raised 65543 ("Requested OpenGL version 4.3, got version 4.1") for the failed
+attempt. The requested version is now clamped to 4.1 on `__APPLE__` when it is
+above 4.1, so GLFW creates the context on the first attempt without raising 65543.
+The viewer still emits the existing one-time warning ("OpenGL 4.3 context
+unavailable; falling back to 4.1"), now before the clamped request, so the
+reduction stays visible; 3.3 and 4.1 requests are unchanged and the 4.1/3.3
+fallback ladder remains for other drivers.
+
+Validation (macOS, Apple M4 Pro, Release): `opengl.renderdevice` and
+`opengl.snapshoteffects` passed 2/2, and a direct run of the render-device test
+logged the fallback warning but not the GLFW 65543 error. No commit, push, or
+hosted CI rerun was made.

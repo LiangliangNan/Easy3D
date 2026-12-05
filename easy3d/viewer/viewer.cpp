@@ -2374,8 +2374,18 @@ namespace easy3d {
                                       const WindowOptions &window,
                                       const DeviceOptions &options) {
         const int samples = window.samples;
-        const int gl_major = options.major;
-        const int gl_minor = options.minor;
+        int gl_major = options.major;
+        int gl_minor = options.minor;
+#if defined(__APPLE__)
+        // macOS maps any OpenGL 4.x request to a 4.1 core profile. Clamp the
+        // request so GLFW does not raise 65543, but keep the fallback warning.
+        if (gl_major > 4 || (gl_major == 4 && gl_minor > 1)) {
+            LOG_N_TIMES(1, WARNING) << "OpenGL " << gl_major << '.' << gl_minor
+                                    << " context unavailable; falling back to 4.1";
+            gl_major = 4;
+            gl_minor = 1;
+        }
+#endif
         if (gl_major < 3 || (gl_major == 3 && gl_minor < 3)) {
             const std::string message = "OpenGL viewer requires OpenGL 3.3 or later (requested " +
                                         std::to_string(gl_major) + "." + std::to_string(gl_minor) + ")";
@@ -2394,11 +2404,12 @@ namespace easy3d {
 
         impl_->runtime = detail::GlfwRuntime::acquire();
 
-        // The request is used verbatim, so asking for 3.3 gets a 3.3 context and the 4.3
-        // default gets the context linked lists, program introspection and debug messages
-        // need. Each rung is tried only if the one above it cannot be created; 4.1 keeps
-        // program binaries on drivers capped below 4.3 (macOS returns a 4.1 context for any
-        // 4.x request, so its first attempt already succeeds), and 3.3 is the floor.
+        // The requested version leads the ladder, so asking for 3.3 gets a 3.3 context and
+        // the 4.3 default gets the context linked lists, program introspection and debug
+        // messages need. Each rung is tried only if the one above it cannot be created; 4.1
+        // keeps program binaries on drivers capped below 4.3, and 3.3 is the floor. macOS
+        // is clamped to 4.1 above, warning as if the 4.1 rung had been reached, so its first
+        // attempt already succeeds.
         std::vector<std::pair<int, int>> versions{{gl_major, gl_minor}};
         if (gl_major > 4 || (gl_major == 4 && gl_minor > 1))
             versions.emplace_back(4, 1);

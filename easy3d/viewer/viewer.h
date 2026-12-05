@@ -111,14 +111,15 @@ namespace easy3d {
         std::string device_name = {};
 
         // OpenGL fields. The requested context must support at least OpenGL 3.3.
-        /// Requested OpenGL context major version (at least 3). The request is used
-        /// verbatim; a driver may return a higher version. The default asks for 4.3
-        /// because per-pixel linked lists, shader-program introspection and debug-message
-        /// dispatch need it; set 3.3 to target the baseline. If the driver cannot create
-        /// the requested version the viewer falls back to 4.1 and then to 3.3 with a
-        /// warning instead of failing, and the device reports the features the context it
-        /// received has to drop. macOS needs no fallback: it returns a 4.1 context for any
-        /// 4.x request.
+        /// Requested OpenGL context major version (at least 3). A driver may return
+        /// a higher version. The default asks for 4.3 because per-pixel linked
+        /// lists, shader-program introspection and debug-message dispatch need it;
+        /// set 3.3 to target the baseline. If the driver cannot create the
+        /// requested version the viewer falls back to 4.1 and then to 3.3 with a
+        /// warning instead of failing, and the device reports the features the
+        /// context it received has to drop. On macOS a request above 4.1 is clamped
+        /// to 4.1, because that is the newest context the platform provides; the
+        /// viewer still logs the one-time fallback warning.
         int major = 4;
         /// Requested OpenGL context minor version (at least OpenGL 3.3); see major.
         int minor = 3;
