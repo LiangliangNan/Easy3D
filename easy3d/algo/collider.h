@@ -66,6 +66,24 @@ namespace easy3d {
          */
         std::vector< std::pair<SurfaceMesh::Face, SurfaceMesh::Face> > detect(const mat4& t0, const mat4& t1) const;
 
+        /**
+         * Detects the pairs of faces of a mesh that intersect each other (i.e., its self-intersections).
+         * \details A mesh always collides with itself, so this function simply builds a collider
+         *      from the mesh and the same mesh (both with identity transformations) and filters
+         *      the reported pairs: a face is never reported against itself, and neither are two
+         *      faces sharing at least one vertex (they touch at their common edge/vertex by
+         *      construction, which is not a self-intersection). Every remaining pair is reported
+         *      once, with the face of the smaller index first. As a consequence, a fold between
+         *      two faces that share a vertex is not reported.
+         * \param mesh The mesh to be tested (must be a triangle mesh).
+         * \return The self-intersecting face pairs. It is empty if the mesh has no
+         *      self-intersection, or if it cannot be processed.
+         * \note The AABB tree is built on every call, so repeatedly testing a deforming mesh
+         *      costs a rebuild per call. Use detect_self_intersections() of the Surfacer class
+         *      (requires the CGAL extension) if you need a more efficient implementation.
+         */
+        static std::vector< std::pair<SurfaceMesh::Face, SurfaceMesh::Face> > detect_self_intersection(SurfaceMesh* mesh);
+
     private:
         internal::ColliderImpl* collider_;
     };

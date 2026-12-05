@@ -59,6 +59,7 @@ add_subdirectory(Tutorial_403_PointSelection)
 add_subdirectory(Tutorial_404_ObjectManipulation)
 add_subdirectory(Tutorial_405_VirtualScanner)
 add_subdirectory(Tutorial_406_CollisionDetection)
+add_subdirectory(Tutorial_407_SelfIntersection)
 
 # rendering techniques
 add_subdirectory(Tutorial_501_AmbientOcclusion)

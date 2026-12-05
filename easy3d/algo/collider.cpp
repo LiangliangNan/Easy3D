@@ -27,6 +27,9 @@
 #include <easy3d/algo/collider.h>
 #include <easy3d/util/stop_watch.h>
 
+#include <algorithm>
+#include <set>
+
 #include <3rd_party/opcode/Opcode.h>
 
 using namespace Opcode;
@@ -60,17 +63,22 @@ namespace internal {
         }
 
         ~ColliderImpl() {
-            auto mesh0_interface = model0_->GetMeshInterface();
-            delete [] mesh0_interface->GetTris();
-            delete [] mesh0_interface->GetVerts();
-            delete mesh0_interface;
-            delete model0_;
+            // a model (and its mesh interface) may be missing if the mesh cannot be processed
+            if (model0_) {
+                auto mesh0_interface = model0_->GetMeshInterface();
+                delete [] mesh0_interface->GetTris();
+                delete [] mesh0_interface->GetVerts();
+                delete mesh0_interface;
+                delete model0_;
+            }
 
-            auto mesh1_interface = model1_->GetMeshInterface();
-            delete [] mesh1_interface->GetTris();
-            delete [] mesh1_interface->GetVerts();
-            delete mesh1_interface;
-            delete model1_;
+            if (model1_) {
+                auto mesh1_interface = model1_->GetMeshInterface();
+                delete [] mesh1_interface->GetTris();
+                delete [] mesh1_interface->GetVerts();
+                delete mesh1_interface;
+                delete model1_;
+            }
 
             delete cache_;
             delete collider_;
@@ -113,12 +121,12 @@ namespace internal {
     private:
         Opcode::Model* build(const easy3d::SurfaceMesh* mesh) {
             if (!mesh->is_triangle_mesh()) {
-                LOG(WARNING) << "the first mesh (" << mesh->name() << ") is not a triangle mesh";
+                LOG(WARNING) << "the mesh (" << mesh->name() << ") is not a triangle mesh";
                 return nullptr;
             }
 
             if (mesh->n_vertices() <= 0 || mesh->n_faces() <= 0) {
-                LOG(WARNING) << "invalid geometry";
+                LOG(WARNING) << "invalid geometry (" << mesh->name() << ")";
                 return nullptr;
             }
 
@@ -143,10 +151,16 @@ namespace internal {
             udword degenerated_faces = mesh_interface->CheckTopology();
             if (degenerated_faces != 0) {
                 LOG(WARNING) << "model has " << degenerated_faces << " degenerated faces and cannot be processed";
+                delete mesh_interface;
+                delete [] indices;
+                delete [] vertices;
                 return nullptr;
             }
             if (!mesh_interface->IsValid()) {
-                LOG(WARNING) << "the mesh if not valid and cannot be processed";
+                LOG(WARNING) << "the mesh is not valid and cannot be processed";
+                delete mesh_interface;
+                delete [] indices;
+                delete [] vertices;
                 return nullptr;
             }
 
@@ -165,16 +179,20 @@ namespace internal {
             auto model = new Opcode::Model();
             if (!model->Build(data)) {
                 LOG(WARNING) << "failed building AABB tree for the mesh";
+                delete model;
+                delete mesh_interface;
+                delete [] indices;
+                delete [] vertices;
                 return nullptr;
             }
             return model;
         }
 
     private:
-        Opcode::Model* model0_;
-        Opcode::Model* model1_;
-        BVTCache* cache_;
-        AABBTreeCollider* collider_;
+        Opcode::Model* model0_ = nullptr;
+        Opcode::Model* model1_ = nullptr;
+        BVTCache* cache_ = nullptr;
+        AABBTreeCollider* collider_ = nullptr;
     };
 }
 
@@ -196,5 +214,53 @@ namespace easy3d {
 
     std::vector<std::pair<SurfaceMesh::Face, SurfaceMesh::Face> > Collider::detect(const mat4 &t0, const mat4 &t1) const {
         return collider_->detect(t0, t1);
+    }
+
+
+    namespace {
+        // Two faces meeting at a vertex (thus also at an edge) are not self-intersecting.
+        bool share_a_vertex(const SurfaceMesh *mesh, SurfaceMesh::Face f0, SurfaceMesh::Face f1) {
+            for (auto v0 : mesh->vertices(f0))
+                for (auto v1 : mesh->vertices(f1))
+                    if (v0 == v1)
+                        return true;
+            return false;
+        }
+    }
+
+
+    std::vector<std::pair<SurfaceMesh::Face, SurfaceMesh::Face> > Collider::detect_self_intersection(SurfaceMesh *mesh) {
+        std::vector<std::pair<SurfaceMesh::Face, SurfaceMesh::Face> > result;
+        if (!mesh) {
+            LOG(WARNING) << "null mesh";
+            return result;
+        }
+        if (!mesh->is_triangle_mesh()) {
+            LOG(WARNING) << "self-intersection detection requires a triangle mesh (" << mesh->name() << ")";
+            return result;
+        }
+        if (mesh->n_faces() < 2)  // a single face cannot intersect itself
+            return result;
+
+        // The mesh is given to both sides of the collider, without any transformation. The
+        // implementation is used directly: the Collider constructor reports the tree building
+        // time, which would flood the log when this function is called on a deforming mesh.
+        internal::ColliderImpl collider(mesh, mesh);
+        const auto pairs = collider.detect(mat4::identity(), mat4::identity());
+
+        std::set<std::pair<int, int> > visited;
+        for (const auto &pair : pairs) {
+            const int i = pair.first.idx();
+            const int j = pair.second.idx();
+            if (i == j)  // a face cannot intersect itself
+                continue;
+            const std::pair<int, int> key(std::min(i, j), std::max(i, j));
+            if (!visited.insert(key).second)  // a pair may be reported in both orders
+                continue;
+            if (share_a_vertex(mesh, pair.first, pair.second))
+                continue;
+            result.emplace_back(SurfaceMesh::Face(key.first), SurfaceMesh::Face(key.second));
+        }
+        return result;
     }
 }

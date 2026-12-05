@@ -49,6 +49,7 @@ set(tutorial_scenes
         Tutorial_404_ObjectManipulation
         Tutorial_405_VirtualScanner
         Tutorial_406_CollisionDetection
+        Tutorial_407_SelfIntersection
         Tutorial_501_AmbientOcclusion
         Tutorial_502_HardShadow
         Tutorial_503_SoftShadow

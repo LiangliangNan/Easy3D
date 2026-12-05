@@ -1,3 +1,7 @@
+add_executable(easy3d_collider_self_intersection_test collider_self_intersection_test.cpp)
+target_link_libraries(easy3d_collider_self_intersection_test PRIVATE easy3d::algo)
+add_test(NAME algo.collider_self_intersection COMMAND easy3d_collider_self_intersection_test)
+set_tests_properties(algo.collider_self_intersection PROPERTIES TIMEOUT 60)
 add_executable(easy3d_hrbf_test hrbf_test.cpp)
 target_link_libraries(easy3d_hrbf_test PRIVATE easy3d::core easy3d::util)
 add_test(NAME algo.hrbf COMMAND easy3d_hrbf_test)
