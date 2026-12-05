@@ -12618,8 +12618,8 @@ frameworks on macOS, OS runtimes on Windows) are intentionally not bundled.
 
 Packaging is implemented by `applications/Mapple/package_mapple.py`, which the
 workflow calls after building Mapple. The same script can be used locally to
-produce a runnable Mapple package on any of the three platforms (a `.app` bundle
-on macOS, a portable directory on Linux/Windows).
+produce a runnable Mapple package on any of the three platforms (a `.dmg`
+containing a `.app` bundle on macOS, a portable directory on Linux/Windows).
 
 `python/helper/deploy.py` was also refreshed: its usage/header now matches the
 actual filename, Linux dependency collection skips common OS/runtime libraries

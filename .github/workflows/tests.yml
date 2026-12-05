@@ -232,13 +232,21 @@ jobs:
           stage="$RUNNER_TEMP/Mapple-${suffix}-${{ matrix.os }}"
           if [ "${{ runner.os }}" = "macOS" ]; then
             stage="${stage}.app"
+            python3 applications/Mapple/package_mapple.py \
+              --build-dir build-vulkan \
+              --resources resources \
+              --output "$stage" \
+              --backend "$backend" \
+              --dmg
+            echo "MAPPLE_STAGE=${stage%.app}.dmg" >> "$GITHUB_ENV"
+          else
+            python3 applications/Mapple/package_mapple.py \
+              --build-dir build-vulkan \
+              --resources resources \
+              --output "$stage" \
+              --backend "$backend"
+            echo "MAPPLE_STAGE=$stage" >> "$GITHUB_ENV"
           fi
-          python3 applications/Mapple/package_mapple.py \
-            --build-dir build-vulkan \
-            --resources resources \
-            --output "$stage" \
-            --backend "$backend"
-          echo "MAPPLE_STAGE=$stage" >> "$GITHUB_ENV"
           echo "MAPPLE_NAME=Mapple-${suffix}-${{ matrix.os }}" >> "$GITHUB_ENV"
 
       - name: Upload Mapple (Unix)
