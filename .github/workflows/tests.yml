@@ -202,7 +202,7 @@ jobs:
           suffix="${{ matrix.backend == 'VULKAN' && 'vk' || 'gl' }}"
           backend="${{ matrix.backend == 'VULKAN' && 'vulkan' || 'opengl' }}"
           stage="$RUNNER_TEMP/Mapple-${suffix}-${{ matrix.os }}"
-          python applications/Mapple/package_mapple.py \
+          python applications/Mapple/deploy/package_mapple.py \
             --build-dir build-vulkan \
             --config Release \
             --resources resources \
@@ -232,7 +232,7 @@ jobs:
           stage="$RUNNER_TEMP/Mapple-${suffix}-${{ matrix.os }}"
           if [ "${{ runner.os }}" = "macOS" ]; then
             stage="${stage}.app"
-            python3 applications/Mapple/package_mapple.py \
+            python3 applications/Mapple/deploy/package_mapple.py \
               --build-dir build-vulkan \
               --resources resources \
               --output "$stage" \
@@ -240,7 +240,7 @@ jobs:
               --dmg
             echo "MAPPLE_STAGE=${stage%.app}.dmg" >> "$GITHUB_ENV"
           else
-            python3 applications/Mapple/package_mapple.py \
+            python3 applications/Mapple/deploy/package_mapple.py \
               --build-dir build-vulkan \
               --resources resources \
               --output "$stage" \

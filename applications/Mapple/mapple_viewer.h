@@ -679,8 +679,8 @@ private:
     // ui/panels.cpp
     void draw_toolbar(float x, float y, float w, float h);
 
-    // One toolbar button: the named icon from resources/icons with `label` as its tooltip,
-    // or a plain text button when the icon is unavailable.
+    // One toolbar button: the named icon from Mapple's icons directory with `label` as its
+    // tooltip, or a plain text button when the icon is unavailable.
     bool toolbar_button(const char *icon_name, const char *label);
 
     void draw_model_info(easy3d::Model *model);

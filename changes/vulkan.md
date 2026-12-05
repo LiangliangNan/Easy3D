@@ -12608,15 +12608,15 @@ Each OS/backend matrix job now packages and uploads a `Mapple-vk-<os>` (Vulkan)
 or `Mapple-gl-<os>` (OpenGL) artifact containing the `Mapple` executable, the
 Easy3D shared libraries it links against, the non-system runtime dependencies
 found by the platform linker query (`ldd` on Linux, `otool` on macOS, plus the
-Windows build/conda DLLs), and the runtime `resources/` tree (`fonts`,
-`colormaps`, `textures`, `icons`; OpenGL builds also include `shaders`, which
+Windows build/conda DLLs), the app's own `icons/` set, and the runtime `resources/` tree (`fonts`,
+`colormaps`, `textures`; OpenGL builds also include `shaders`, which
 the OpenGL backend loads from files). The Linux bundle rewrites rpaths to
 `$ORIGIN`/`$ORIGIN/lib` with `patchelf`; the macOS bundle rewrites references to
 `@rpath` and ad hoc re-signs after `install_name_tool` edits. System/driver
 libraries (glibc/libstdc++/GL/X11/Wayland/Vulkan loader on Linux, system
 frameworks on macOS, OS runtimes on Windows) are intentionally not bundled.
 
-Packaging is implemented by `applications/Mapple/package_mapple.py`, which the
+Packaging is implemented by `applications/Mapple/deploy/package_mapple.py`, which the
 workflow calls after building Mapple. The same script can be used locally to
 produce a runnable Mapple package on any of the three platforms (a `.dmg`
 containing a `.app` bundle on macOS, a portable directory on Linux/Windows).
@@ -12629,5 +12629,5 @@ shared libraries, tool failures no longer raise unexpectedly (`check=False`),
 and empty/malformed dependency names are ignored (fixing a macOS
 `IsADirectoryError` when an unresolved `@rpath` resolved to a directory).
 
-Validation: `python3 -m py_compile python/helper/deploy.py applications/Mapple/package_mapple.py`
+Validation: `python3 -m py_compile python/helper/deploy.py applications/Mapple/deploy/package_mapple.py`
 passes locally; the workflow change was not executed on GitHub Actions.

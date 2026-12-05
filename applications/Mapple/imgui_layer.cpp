@@ -38,7 +38,18 @@
 #include <3rd_party/imgui/misc/fonts/imgui_fonts_droid_sans.h>
 
 #include <easy3d/fileio/image_io.h>
-#include <easy3d/util/resource.h>
+#include <easy3d/util/file_system.h>
+
+namespace {
+
+    // Where Mapple's own icons (the toolbar and menu PNGs) live: next to the
+    // executable in a portable build/package, or in a macOS bundle's Resources.
+    std::vector<std::string> icon_directories() {
+        const std::string exe_dir = easy3d::file_system::executable_directory();
+        return {exe_dir + "/icons", exe_dir + "/../Resources/icons"};
+    }
+
+} // namespace
 
 
 ImGuiLayer::ImGuiLayer() = default;
@@ -149,12 +160,23 @@ ImTextureID ImGuiLayer::icon(const std::string &icon_name) {
     if (cached != icon_ids_.end())
         return cached->second;
 
-    ImTextureID texture = 0;
-    const std::string file = easy3d::resource::directory() + "/icons/" + icon_name + ".png";
+    // The first candidate that exists wins; a missing one is skipped silently, so a
+    // build-tree run does not complain about the directory a packaged build uses.
+    std::string file;
+    for (const std::string &directory : icon_directories()) {
+        const std::string candidate = directory + "/" + icon_name + ".png";
+        if (easy3d::file_system::is_file(candidate)) {
+            file = candidate;
+            break;
+        }
+    }
+
     std::vector<unsigned char> rgba;
     int width = 0, height = 0, channels = 0;
+    ImTextureID texture = 0;
     // Four channels for the overlay shader; top row first, which is what graphics::Image stores.
-    if (easy3d::ImageIO::load(file, rgba, width, height, channels, 4, false) &&
+    if (!file.empty() &&
+        easy3d::ImageIO::load(file, rgba, width, height, channels, 4, false) &&
         width > 0 && height > 0 && rgba.size() == std::size_t(width) * std::size_t(height) * 4) {
         easy3d::graphics::Sampler sampler;
         sampler.filter = easy3d::graphics::TextureFilter::linear;

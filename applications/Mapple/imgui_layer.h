@@ -85,11 +85,13 @@ public:
     ImGuiContext *context() const { return context_; }
 
     /**
-     * \brief Returns the overlay texture of an icon shipped in `resources/icons`.
-     * \details The file is `<resource directory>/icons/<icon_name>.png`, decoded on first
-     *      use and cached for the lifetime of the layer. Failures are cached as well, so a
-     *      missing icon logs once instead of every frame. The image is drawn at the font
-     *      size, so a 32x32 icon stays sharp on a 2x framebuffer and is minified on a 1x one.
+     * \brief Returns the overlay texture of one of Mapple's icons (`applications/Mapple/icons`).
+     * \details The file is looked up as `<executable directory>/icons/<icon_name>.png` and then
+     *      `<executable directory>/../Resources/icons/<icon_name>.png` (a macOS bundle keeps its
+     *      icons in Resources), decoded on first use and cached for the lifetime of the layer.
+     *      Failures are cached as well, so a missing icon is tried once instead of every frame.
+     *      The image is drawn at the font size, so a 32x32 icon stays sharp on a 2x framebuffer
+     *      and is minified on a 1x one.
      * \param icon_name File base name without directory or extension, e.g. "open".
      * \return The texture ID to pass to ImGui::Image() or ImGui::ImageButton(), or 0 when
      *      the file is missing or cannot be decoded.

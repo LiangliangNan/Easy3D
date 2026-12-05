@@ -433,7 +433,8 @@ migrated; retirement proceeded on 2026-11-23, closing Phase 4.
 - **Font/DPI**: atlas is rasterized at `16 * dpi_scaling()` with
   `FontGlobalScale = 1 / pixel_ratio`; rebuild when the pixel ratio changes.
 - **Textures**: the overlay supports the font atlas plus the icons registered through
-  `ImGuiLayer::icon()`. `<resource directory>/icons/<name>.png` is decoded once into a
+  `ImGuiLayer::icon()`. `<executable directory>/icons/<name>.png` (or, in a macOS bundle,
+  `Contents/Resources/icons/<name>.png`) is decoded once into a
   `graphics::Image` (four channels, top row first, linear filtering) and the texture ID
   is the image pointer, as for the atlas; commands keep the image alive through their
   shared pointer. Icons are drawn at the font size, so the 32x32 files stay sharp on a

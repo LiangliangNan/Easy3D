@@ -6,18 +6,22 @@ Layouts:
   Linux/Windows (portable directory):
     <output>/
       Mapple(.exe)
+      icons/               (toolbar and menu PNGs drawn by the overlay)
       lib/                 (Linux only: Easy3D + bundled third-party libraries)
       *.dll                (Windows: next to the executable, where Windows looks first)
-      resources/           (fonts/colormaps/textures/icons; shaders for OpenGL)
+      resources/           (fonts/colormaps/textures; shaders for OpenGL)
 
   macOS (.app bundle, plus a .dmg when --dmg is given):
     <output>.app/          (or <output>/ when --output already ends with .app)
       Contents/
         Info.plist
+        Resources/
+          Mapple.icns       (window icon; Windows gets the same one from the .exe)
+          icons/            (toolbar and menu PNGs drawn by the overlay)
         MacOS/
           Mapple
           lib/             (Easy3D + bundled third-party libraries)
-          resources/
+          resources/       (fonts/colormaps/textures; shaders for OpenGL)
     <output>.dmg           (volume with the .app and an /Applications link, so the
                             app installs by dragging it onto that link)
 
@@ -52,32 +56,32 @@ EXAMPLES = """Usage examples (run from the repository root; the platform is dete
 from the host, so each command is only valid on the platform it names):
 
   # macOS, Vulkan backend: Mapple.app plus a drag-to-install .dmg
-  python3 applications/Mapple/package_mapple.py \\
+  python3 applications/Mapple/deploy/package_mapple.py \\
       --build-dir build-vulkan --resources resources \\
       --output dist/Mapple-vk-macos --backend vulkan --dmg
 
   # macOS, OpenGL backend: Mapple.app plus a drag-to-install .dmg
-  python3 applications/Mapple/package_mapple.py \\
+  python3 applications/Mapple/deploy/package_mapple.py \\
       --build-dir build-opengl --resources resources \\
       --output dist/Mapple-gl-macos --backend opengl --dmg
 
   # Linux, Vulkan backend: portable directory with lib/ and resources/
-  python3 applications/Mapple/package_mapple.py \\
+  python3 applications/Mapple/deploy/package_mapple.py \\
       --build-dir build-vulkan --resources resources \\
       --output dist/Mapple-vk-linux --backend vulkan
 
   # Linux, OpenGL backend: portable directory with lib/ and resources/
-  python3 applications/Mapple/package_mapple.py \\
+  python3 applications/Mapple/deploy/package_mapple.py \\
       --build-dir build-opengl --resources resources \\
       --output dist/Mapple-gl-linux --backend opengl
 
   # Windows, Vulkan backend: run from a "Developer Command Prompt" (or conda)
   # shell so the third-party DLLs can be found; build-vulkan is a Visual Studio
   # tree, hence --config.
-  python applications/Mapple/package_mapple.py --build-dir build-vulkan --config Release --resources resources --output dist/Mapple-vk-windows --backend vulkan --extra-dll-dir "%CONDA_PREFIX%\\Library\\bin"
+  python applications/Mapple/deploy/package_mapple.py --build-dir build-vulkan --config Release --resources resources --output dist/Mapple-vk-windows --backend vulkan --extra-dll-dir "%CONDA_PREFIX%\\Library\\bin"
 
   # Windows, OpenGL backend
-  python applications/Mapple/package_mapple.py --build-dir build-opengl --config Release --resources resources --output dist/Mapple-gl-windows --backend opengl --extra-dll-dir "%CONDA_PREFIX%\\Library\\bin"
+  python applications/Mapple/deploy/package_mapple.py --build-dir build-opengl --config Release --resources resources --output dist/Mapple-gl-windows --backend opengl --extra-dll-dir "%CONDA_PREFIX%\\Library\\bin"
 
 Notes:
   * --dmg only applies to macOS; elsewhere it is ignored with a warning.
@@ -258,9 +262,9 @@ def macos_bundle(exe: Path, lib_dir: Path, search_dirs: list[Path]) -> None:
 
         codesign treats the executable of an .app bundle as the bundle itself and
         refuses to sign it alone ("code object is not signed at all. In
-        subcomponent: .../Contents/MacOS/resources/icons/snapshot.png") because
-        Mapple's resources sit in Contents/MacOS, where the app looks for them at
-        runtime. Signing an identical copy outside the bundle signs the same bytes
+        subcomponent: .../Contents/MacOS/resources/fonts/en_Earth-Normal.ttf")
+        because Mapple's Easy3D resources sit in Contents/MacOS, where the app looks
+        for them at runtime. Signing an identical copy outside the bundle signs the same bytes
         without sealing a bundle around the resources; the dylibs in
         Contents/MacOS/lib are signed in place.
         """
@@ -494,6 +498,7 @@ def write_macos_info_plist(path: Path, *, app_name: str, executable: str, versio
         "CFBundleDevelopmentRegion": "en",
         "CFBundleDisplayName": app_name,
         "CFBundleExecutable": executable,
+        "CFBundleIconFile": "Mapple.icns",
         "CFBundleIdentifier": f"org.easy3d.{app_name.lower().replace('-', '').replace('_', '')}",
         "CFBundleInfoDictionaryVersion": "6.0",
         "CFBundleName": app_name,
@@ -538,8 +543,11 @@ def build_layout_dirs(exe_src: Path, config: str) -> list[Path]:
     Single-config generators (Makefiles/Ninja) put everything in bin/ and lib/,
     multi-config generators (Visual Studio) append the configuration name.
     """
-    build_root = exe_src.parent.parent
-    candidates = [build_root / "lib" / config, build_root / "lib", exe_src.parent]
+    bin_dir = exe_src.parent
+    if bin_dir.name == "MacOS" and bin_dir.parent.name == "Contents" and bin_dir.parent.parent.suffix == ".app":
+        bin_dir = bin_dir.parent.parent.parent      # .../Mapple.app/Contents/MacOS -> .../bin
+    build_root = bin_dir.parent
+    candidates = [build_root / "lib" / config, build_root / "lib", bin_dir]
     return [path for path in candidates if path.is_dir()]
 
 
@@ -547,6 +555,7 @@ def stage(args: argparse.Namespace) -> Path:
     resources = Path(args.resources).resolve()
     output = Path(args.output).resolve()
     system = platform.system()
+    app_dir = Path(__file__).resolve().parent.parent   # deploy/ -> applications/Mapple
 
     # On macOS, produce a .app bundle by default.
     if system == "Darwin" and output.suffix != ".app":
@@ -559,7 +568,11 @@ def stage(args: argparse.Namespace) -> Path:
     elif system == "Windows":
         exe_src = Path(args.build_dir).resolve() / "bin" / args.config / "Mapple.exe"
     else:
-        exe_src = Path(args.build_dir).resolve() / "bin" / "Mapple"
+        bin_dir = Path(args.build_dir).resolve() / "bin"
+        exe_src = bin_dir / "Mapple"
+        if not exe_src.is_file():
+            # A macOS build is an .app bundle (see applications/Mapple/CMakeLists.txt).
+            exe_src = bin_dir / "Mapple.app" / "Contents" / "MacOS" / "Mapple"
     if not exe_src.is_file():
         raise SystemExit(f"Mapple executable not found: {exe_src}")
 
@@ -581,11 +594,15 @@ def stage(args: argparse.Namespace) -> Path:
             contents / "Info.plist",
             app_name=output.stem,
             executable=exe_src.name,
-            version=easy3d_version(Path(__file__).resolve().parent.parent.parent),
+            version=easy3d_version(app_dir.parent.parent),
         )
+        icon = app_dir / "icons" / "Mapple.icns"
+        if not icon.is_file():
+            raise SystemExit(f"application icon missing: {icon}")
+        copy_file(icon, contents / "Resources" / icon.name)
 
     # Resources required by easy3d::resource::initialize()/directory().
-    for name in ("fonts", "colormaps", "textures", "icons"):
+    for name in ("fonts", "colormaps", "textures"):
         src = resources / name
         if not src.is_dir():
             raise SystemExit(f"required resource directory missing: {src}")
@@ -595,6 +612,15 @@ def stage(args: argparse.Namespace) -> Path:
         if not shaders.is_dir():
             raise SystemExit(f"OpenGL backend requires shaders: {shaders}")
         copy_tree(shaders, resources_dst / "shaders")
+
+    # Mapple's own icon set: a bundle keeps it in Contents/Resources (the second place
+    # ImGuiLayer looks), elsewhere next to the executable (the first place).
+    icon_files = sorted((app_dir / "icons").glob("*.png"))
+    if not icon_files:
+        raise SystemExit(f"application icons missing: {app_dir / 'icons'}")
+    icons_dst = output / "Contents" / "Resources" / "icons" if system == "Darwin" else exe_dst.parent / "icons"
+    for icon_file in icon_files:
+        copy_file(icon_file, icons_dst / icon_file.name)
 
     if args.easy3d_lib_dir:
         lib_search_dirs = [Path(args.easy3d_lib_dir).resolve()]
