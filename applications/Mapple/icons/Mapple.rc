@@ -1,3 +1,3 @@
-// Application icon, the same artwork Mapple-Qt uses.
+// Application icon.
 // Compiled into Mapple.exe by the Windows build (see CMakeLists.txt).
 IDI_ICON_MAIN    ICON    "Mapple.ico"

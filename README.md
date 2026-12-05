@@ -55,7 +55,6 @@ Few visualization libraries ship a native Vulkan renderer. Easy3D does, and keep
   [ImGui](https://github.com/ocornut/imgui) interface
   ([tutorial](tutorials/Tutorial_202_Viewer_imgui)).
 * **Mapple**, an ImGui application built on Easy3D for rendering and processing 3D data, running on either backend.
-  Its predecessor, the Qt-based Mapple-Qt, is retired and kept for reference (OpenGL only).
 * **Python bindings** for either backend.
 * **Easy to use as a library**: usually a few lines of code, with 60+ documented
   [C++ tutorials](https://liangliangnan.github.io/Easy3D/examples.html) and

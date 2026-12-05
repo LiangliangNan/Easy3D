@@ -61,7 +61,7 @@ file(GLOB MAPPLE_ICONS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/icons/*.pn
 
 if (APPLE)
     # macOS takes an application's icon and Dock identity from its .app bundle, so the
-    # build produces one (like Mapple-Qt) and CLion or a command-line build gets the icon
+    # build produces one and CLion or a command-line build gets the icon
     # without going through deploy/package_mapple.py. The toolbar/menu PNGs go into the
     # bundle's Resources, where the app looks for them at runtime.
     target_sources(${name} PRIVATE icons/Mapple.icns ${MAPPLE_ICONS})
