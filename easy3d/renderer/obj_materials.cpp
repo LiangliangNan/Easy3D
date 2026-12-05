@@ -47,7 +47,7 @@ namespace easy3d {
             if (map.path && file_system::is_file(map.path))
                 return map.path;
             if (map.name) {
-                const auto relative = file_system::parent_directory(obj) + "/" + map.name;
+                const auto relative = file_system::join_path(file_system::parent_directory(obj), map.name);
                 if (file_system::is_file(relative))
                     return relative;
             }

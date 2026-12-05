@@ -37,9 +37,6 @@ namespace easy3d {
     /**
      * \brief A very basic filesystem implementation.
      * \namespace easy3d::file_system
-     * \attention Functions are not sufficiently tested.
-     * \todo [Liangliang] Comprehensive tests.
-     *
      * \sa ghc::filesystem - A C++17-like filesystem implementation for C++11/C++14/C++17
      *          https://github.com/gulrak/filesystem/blob/master/include/ghc/filesystem.hpp
      */
@@ -201,10 +198,8 @@ namespace easy3d {
          * \brief Joins a directory and the name of one of its entries (a file or a subdirectory).
          * \param dir The path of the directory. It may be empty and may end with a separator.
          * \param entry The name of the entry in \p dir.
-         * \return \p dir and \p entry joined by a single separator, e.g., "dir/file" for both "dir" and
-         *         "dir/", never "dir//file". A trailing separator already in \p dir is reused, so its style
-         *         ('/' or '\\') is kept, and an empty \p dir gives \p entry itself.
-         * \note This only builds a path string; it does not test or modify the filesystem.
+         * \return The joined path, with exactly one separator: a trailing separator in \p dir is reused
+         *         ("dir" and "dir/" both give "dir/file"), and an empty \p dir gives \p entry.
          */
         std::string join_path(const std::string& dir, const std::string& entry) ;
 

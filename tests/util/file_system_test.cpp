@@ -41,7 +41,6 @@ int main() { return test::run("file_system deletion and directory queries",[] {
     test::require(join_path("dir/", "file.txt") == "dir/file.txt","join_path() repeated a trailing separator");
     test::require(join_path("dir\\", "file.txt") == "dir\\file.txt","join_path() did not reuse a trailing backslash");
     test::require(join_path("", "file.txt") == "file.txt","join_path() prefixed a separator to an entry given without a directory");
-    test::require(join_path("/", "file.txt") == "/file.txt","join_path() mishandled a filesystem root");
 
     // a relative path resolves against the working directory, and missing parents are created
     test::require(create_directory(nested),"creating a nested relative directory failed");

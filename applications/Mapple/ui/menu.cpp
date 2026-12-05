@@ -140,7 +140,7 @@ bool MappleViewer::save() const {
     if (file_system::extension(default_file_name).empty()) // no extension?
         default_file_name += ".ply";                       // default to ply
     if (!settings_.data_directory.empty())
-        default_file_name = settings_.data_directory + "/" + file_system::simple_name(default_file_name);
+        default_file_name = file_system::join_path(settings_.data_directory, file_system::simple_name(default_file_name));
 
     const std::string file_name =
             dialog::save("Please choose a file name", default_file_name, model_save_filters(), true);

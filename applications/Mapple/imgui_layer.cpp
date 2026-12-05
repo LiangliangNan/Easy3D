@@ -164,7 +164,7 @@ ImTextureID ImGuiLayer::icon(const std::string &icon_name) {
     // build-tree run does not complain about the directory a packaged build uses.
     std::string file;
     for (const std::string &directory : icon_directories()) {
-        const std::string candidate = directory + "/" + icon_name + ".png";
+        const std::string candidate = easy3d::file_system::join_path(directory, icon_name + ".png");
         if (easy3d::file_system::is_file(candidate)) {
             file = candidate;
             break;
