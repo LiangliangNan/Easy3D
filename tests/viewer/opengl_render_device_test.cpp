@@ -466,9 +466,12 @@ namespace {
         auto conflicting = visible;
         conflicting.overlay_independent_depth = true;
         rejects([&] { device.render(32, 32, {conflicting}, RenderOptions{}); });
-        // Without floating-point color blending the device reports the capability
-        // limitation once and falls back to sorted transparency; it does not reject
-        // the settings combination. An empty scene makes the fallback pixel-exact.
+        // Average-color transparency falls back to sorted when the device cannot
+        // blend into floating-point color targets. The capability is verified by a
+        // one-time execution probe, so drivers that perform the blend without
+        // advertising an extension (e.g. Apple's GL 4.1 stack) keep true
+        // average-color output. An empty scene is pixel-exact either way, so this
+        // checks that the fallback path does not perturb the background.
         RenderOptions average_options;
         average_options.background = vec4(0);
         average_options.transparency = TransparencyMethod::average;
@@ -478,7 +481,7 @@ namespace {
         const auto average_fallback = device.render(32, 32, {}, average_options);
         const auto sorted_reference = device.render(32, 32, {}, sorted_options);
         require(average_fallback.rgba == sorted_reference.rgba,
-                "average-color fallback did not use sorted transparency");
+                "average-color path did not leave the empty-scene background unchanged");
         require(device.validation_errors() == 0, "rejected commands were reported as backend validation errors");
         require(device.oit_dropped_fragments() == 0, "unsupported OIT reported dropped fragments");
         // Public present() was removed; windowed presentation is host-only.

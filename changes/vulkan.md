@@ -1479,8 +1479,8 @@ cause.
 | Backend and common API | One backend per build (`Easy3D_ENABLE_VULKAN`, default ON). `Viewer`, `MultiViewer`, and `OffScreen` use the shared public classes in either build. The tutorial-facing common API is shared; some installed `Viewer` extensions are Vulkan-only, and the changed constructor order/default is a compatibility risk for old positional calls. |
 | `OffScreen` defaults | Opaque mesh faces; uniform/property, texture-coordinate and scalar-property defaults follow the shared renderer selection. Plain one-pixel points/lines remain the initial style. |
 | Material/lighting | Basic fixed world-space diffuse term; no full material or back-face-color parity yet. Normal transforms use the inverse transpose. Disable lighting for exact unlit colors. |
-| Coplanar mesh edges | Filled triangles are mapped into viewport depth `[0.001, 1]` whenever the same model draws visible lines, including MSAA color passes; both backends use the same range instead of backend-specific polygon/depth bias. Picking and depth-only queries keep the full `[0, 1]` range, so surface points are unchanged. |
-| `TrianglesDrawable::opacity()` | Effective through the scene transparency path: marked triangle commands blend straight alpha over the opaque scene, write depth/IDs and are sorted far-to-near per drawable, then per triangle within each drawable. Both backends implement `RenderSettings` transparency (`sorted`/`average`/`peeling`/`linked_lists`, with capability fallback); peeling keeps one nearest surviving fragment per peel-target sample and layer, resolves premultiplied color and under-blends front to back. The deprecated legacy `DualDepthPeeling` OpenGL path follows the same semantics (2026-11-27). |
+| Coplanar mesh edges | Filled triangles are mapped into viewport depth `[0.003, 1]` whenever the same model draws visible lines, including MSAA color passes; both backends use the same range instead of backend-specific polygon/depth bias. Picking and depth-only queries keep the full `[0, 1]` range, so surface points are unchanged. |
+| `TrianglesDrawable::opacity()` | Effective through the scene transparency path: marked triangle commands blend straight alpha over the opaque scene, write depth/IDs and are sorted far-to-near per drawable, then per triangle within each drawable. Both backends implement `RenderSettings` transparency (`sorted`/`average`/`peeling`/`linked_lists`, with capability fallback); OpenGL checks advertised float-blend extensions/OpenGL 4.4 and, when absent, verifies float blending with a one-time execution probe so drivers such as Apple's GL 4.1 stack still get average-color output. Peeling keeps one nearest surviving fragment per peel-target sample and layer, resolves premultiplied color and under-blends front to back. The deprecated legacy `DualDepthPeeling` OpenGL path follows the same semantics (2026-11-27). |
 | CPU drawable textures/scalars | `Texture` pixel snapshots, vertex/halfedge UVs and scalar fields are supported without GL calls. Clamp/repeat, nearest/linear filtering and OBJ/MTL diffuse-material groups work; no mipmap, anisotropic or PBR material pipeline yet. |
 | Transparency, ambient occlusion, shadows, EDL, text, clipping | Straight-alpha scene triangles support `TrianglesDrawable::opacity()` and the deprecated legacy `AverageColorBlending`/`DualDepthPeeling` classes, ordered far-to-near per drawable and per triangle. Portable `RenderSettings` selects sorted, average-color, peeling or linked-list transparency on both backends; the legacy classes map to the corresponding frame renderer where supported. Both backends now peel front to back with exact previous-depth rejection, premultiplied under-blending and 2x supersampled layer generation resolved at output resolution; OpenGL no longer uses its historical min-max front/back pairing (2026-11-27). Eye-dome lighting, horizon-based ambient occlusion (GTAO) and hard/soft shadows are full-screen effects; EDL and the AO composite sample this frame's scene depth, GTAO marches horizon slices in a depth prepass, and shadows compare against a depth-only light-space map rendered before the scene. Straight-alpha 2D overlays, depth-tested translucent annotations and basic horizontal TrueType/UTF-8 text are supported; shaping, bidi and automatic font fallback remain pending. The scene adapter still rejects the per-drawable AO flag; ambient occlusion is a viewer/effect overlay. |
 | Clipping | Up to two per-viewer world-space halfspaces. Geometric triangle/line-centerline cuts, center-clipped plain points and front-surface analytic clipping preserve IDs/MSAA. No automatic cut caps; native plane guides use depth-tested transparent fill and outlines. |
@@ -12545,3 +12545,42 @@ directly comparable with later runs.
 Validation: OpenGL RelWithDebInfo tree on macOS (`cmake-build-relwithdebinfo`),
 `viewer.pointbenchmark` passes 1/1 in 10.86 s; the expected macOS 4.1 fallback
 warning still appears.
+
+## 2026-12-05 — OpenGL average transparency posts a real operation probe for float blending
+
+`AverageColorBlending` in 2.6.1 accumulated premultiplied color and a fragment
+count with `GL_ONE, GL_ONE` into `GL_RGBA32F` and `GL_R32F` targets and required
+no capability check. The unified 3.0 device replaced that with an extension/version
+gate: `GL_ARB_color_buffer_float`, `GL_EXT_color_buffer_float`, `GL_EXT_float_blend`,
+or OpenGL 4.4. That gate under-reports on this Mac. A CGL probe against the actual
+`4.1 Metal - 90.5` driver, using the same 1x1 `RGBA32F`/`R32F` targets and two
+additive fullscreen draws of `(0.5, 0, 0, 0.5)`, accumulated to `(1, 0, 0, 1)` with
+`glGetError() == 0`, although the context advertises none of the extensions (43
+extensions total, 4.1 core predates the 4.4 float-blend guarantee). The device
+therefore warned once and substituted sorted transparency for a method the driver
+actually performs.
+
+`OpenGLDevice::Impl::float_blending_supported()` now keeps the extension/version
+fast path and, only when it says no, runs `probe_float_blending()` once and caches
+the result per device. The probe uses `opengl::QueryState` to preserve the caller's
+draw/read targets, viewport, blend, depth/color masks, program, VAO, and pixel-store
+state; it creates a 1x1 FBO with `GL_RGBA32F` and `GL_R32F` attachments, links a
+trivial `#version 150` program, clears both attachments, draws the fullscreen
+triangle twice with `GL_FUNC_ADD`/`GL_ONE, GL_ONE`, and reads back attachment 0.
+Success requires approximately `(1, 0, 0, 1)` and no GL error. A driver that genuinely
+cannot blend float targets still fails the probe and keeps the existing one-time
+warning plus sorted fallback; no vendor/backend special case was added. The
+`opengl.renderdevice` comment now describes the probe and the empty-scene check
+(identical output on either path), and the migration guide, backend-parity matrix,
+3.0.0 release notes, and unification report were updated.
+
+Validation (macOS, Apple M4 Pro, Release, serial): recreated the approved
+`build-opengl` (OpenGL) and `build` (Vulkan) trees with tests enabled; temporary
+instrumentation confirmed the probe returned supported on this Mac, then was
+removed. `opengl.snapshoteffects` and `opengl.renderdevice` passed 2/2 (1.66-2.28 s
+across reruns), and the recreated OpenGL snapshot run logged no average-color
+fallback. The
+cross-backend `tests/cross_backend/image_diff.py` passed all six workloads; the
+previously failing uniform-color average transparency pair now reports mean RGB
+error 0.011 (limit 1.5), p99 1 (limit 24), 0.0000% over 16 levels, and zero alpha
+mismatches against Vulkan. No commit, push, or hosted CI rerun was made.

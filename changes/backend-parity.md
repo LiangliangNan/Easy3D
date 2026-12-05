@@ -89,10 +89,14 @@ was produced for this documentation update.
   expanded points. OpenGL reports native-point capability but does not depend on
   a Vulkan feature. Covered by `vulkan.pointfallback` and the diagnostic
   `viewer.pointbenchmark`; the benchmark does not assert cross-backend speed.
-- **Average-color transparency:** OpenGL requires floating-point color blending.
-  Without it, the device warns once and falls back to sorted transparency;
-  `opengl.renderdevice` checks fallback output. Vulkan implements average-color
-  directly. Exact one-time log strings are not asserted.
+- **Average-color transparency:** OpenGL needs floating-point color blending. An
+  advertised float-blend extension or OpenGL 4.4 satisfies this directly; otherwise
+  the device runs a one-time execution probe, because some drivers (including
+  Apple's GL 4.1 stack) blend 32-bit float targets without advertising the
+  capability. If the probe fails, the device warns once and falls back to sorted
+  transparency. `opengl.renderdevice` checks empty-scene output on the average path.
+  Vulkan implements average-color directly. Exact one-time log strings are not
+  asserted.
 - **Linked-list transparency:** OpenGL requires OpenGL 4.3, which the viewer
   requests by default; a lower explicit request warns once and falls back to depth
   peeling. macOS returns a 4.1 context for any 4.x request (NSGL maps it to the

@@ -1590,7 +1590,7 @@ Out of scope:
 
 1. [tests/viewer/render_settings_test.cpp](../tests/viewer/render_settings_test.cpp) covers hard, soft, and scene-only settings shadows, AO, EDL, AO+EDL, all four transparency methods, and one combined shadow+AO+EDL+peeling frame on both backends. It also asserts that setters still reject invalid values while accepting every known transparency method. File snapshots differ from the plain frame; in-memory `capture()` stays byte-identical to the raw reference after every presentation effect.
 2. [tests/viewer/effects_presentation_test.cpp](../tests/viewer/effects_presentation_test.cpp) is a new shared device-path oracle for both backends. It checks stream-ordered effect composition, AO+EDL, shadow+AO+EDL, EDL and shadow over peeled transparency, clipped cut pixels for AO/EDL/shadow casters/transparent geometry, unchanged picking IDs and depth, and per-cell OIT viewports for sorted, average, peeling, and linked lists. Both runs report zero backend validation errors.
-3. [tests/viewer/opengl_render_device_test.cpp](../tests/viewer/opengl_render_device_test.cpp) now asserts that average-color transparency falls back to sorted transparency when floating-point color blending is unavailable. The existing clipping, capture, snapshot, picker, and MultiViewer regressions pass with the new command path.
+3. [tests/viewer/opengl_render_device_test.cpp](../tests/viewer/opengl_render_device_test.cpp) covers the average-color transparency path: the device verifies float blending by extension/version or a one-time execution probe and falls back to sorted when neither succeeds, and empty-scene output is identical on either path. The existing clipping, capture, snapshot, picker, and MultiViewer regressions pass with the new command path.
 4. All targets rebuilt successfully in both approved trees. Focused runs of `effectpresentation`, `rendersettingseffects`, `snapshoteffects`, `renderdevice`, `rendersettings`, `drawablecontract`, `clipping`, `multiview`, and `capture` passed OpenGL 9/9 in 14.20 seconds and Vulkan 8/8 in 11.31 seconds.
 5. Final serial desktop CTest on the final source state: OpenGL **129/129 in 154.35 seconds** and Vulkan **157/157 in 256.90 seconds**, both with zero failures and `CTEST_PARALLEL_LEVEL=1`. `git diff --check` passed.
 
@@ -2573,7 +2573,12 @@ textured average transparency, and scaled MSAA passed. Average transparency
 was not comparable on this Mac because OpenGL lacks floating-point color
 blending and takes its documented sorted fallback while Vulkan renders average
 color. Hosted run #120 subsequently confirmed all six comparisons on Ubuntu
-with a capable OpenGL driver, including average transparency.
+with a capable OpenGL driver, including average transparency. A later change (see
+the OpenGL `float_blending` history in [vulkan.md](vulkan.md)) added a one-time
+execution probe for drivers such as Apple's GL 4.1 stack that blend 32-bit float
+targets without advertising the extension; the local comparator then passed all
+six workloads, with average transparency at mean RGB error 0.011, p99 1, and no
+alpha mismatches.
 
 Hosted [run #120](https://github.com/LiangliangNan/Easy3D/actions/runs/46313907461)
 on `1b94e80c` passed all six Linux/Windows/macOS Vulkan/OpenGL jobs. It covered

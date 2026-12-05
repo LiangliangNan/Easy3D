@@ -1717,6 +1717,9 @@ void main() {
             std::uint32_t dropped_fragments = 0;
             bool counter_queued_this_frame = false;
             int gl_major = 0, gl_minor = 0;
+            // -1 unknown, 0 unsupported, 1 supported. Resolved lazily because the
+            // probe needs a current context and should run at most once.
+            int float_blend_state = -1;
 
             ~Impl() {
                 const GLuint programs[] = {point_program, line_program, wide_line_program, program,
@@ -1893,14 +1896,142 @@ void main() {
                     reject("UINT32_MAX is reserved for the background object ID");
             }
 
-            bool float_blending_supported() const {
-                // Blending to 32-bit float attachments is core from OpenGL 4.4. On
-                // earlier contexts it requires an advertised extension; core
-                // floating-point color buffers alone are not sufficient.
-                return glewIsSupported("GL_ARB_color_buffer_float") ||
-                       glewIsSupported("GL_EXT_color_buffer_float") ||
-                       glewIsSupported("GL_EXT_float_blend") ||
-                       gl_major > 4 || (gl_major == 4 && gl_minor >= 4);
+            // Tests the operation average-color transparency actually needs: additively
+            // blending into 32-bit float color attachments. Extension strings under-report
+            // this on some drivers - notably Apple's OpenGL 4.1 Metal stack, which performs
+            // the blend without advertising any float-blend extension (and predates the
+            // OpenGL 4.4 core requirement). The result is cached per device.
+            bool probe_float_blending() {
+                opengl::QueryState state;
+                drain_errors();
+                GLuint fbo = 0, color = 0, count = 0, program = 0, vao = 0;
+                GLuint vertex_shader = 0, fragment_shader = 0;
+                bool supported = false;
+                try {
+                    static const char *probe_vertex =
+                        "#version 150\n"
+                        "void main() {\n"
+                        "    vec2 p = vec2((gl_VertexID == 1) ? 3.0 : -1.0,\n"
+                        "                  (gl_VertexID == 2) ? 3.0 : -1.0);\n"
+                        "    gl_Position = vec4(p, 0.0, 1.0);\n"
+                        "}\n";
+                    static const char *probe_fragment =
+                        "#version 150\n"
+                        "out vec4 probe_color;\n"
+                        "out vec4 probe_count;\n"
+                        "void main() {\n"
+                        "    probe_color = vec4(0.5, 0.0, 0.0, 0.5);\n"
+                        "    probe_count = vec4(1.0);\n"
+                        "}\n";
+
+                    glGenFramebuffers(1, &fbo);
+                    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+                    // QueryState saves unit 0's binding; keep the probe there so a
+                    // caller texture bound on a higher unit is never replaced.
+                    glActiveTexture(GL_TEXTURE0);
+                    glGenTextures(1, &color);
+                    glBindTexture(GL_TEXTURE_2D, color);
+                    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, 1, 1, 0, GL_RGBA, GL_FLOAT, nullptr);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+                    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, color, 0);
+                    glGenTextures(1, &count);
+                    glBindTexture(GL_TEXTURE_2D, count);
+                    glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, 1, 1, 0, GL_RED, GL_FLOAT, nullptr);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+                    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, count, 0);
+                    const GLenum buffers[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
+                    glDrawBuffers(2, buffers);
+                    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+                        throw std::runtime_error("probe target incomplete");
+
+                    vertex_shader = compile_shader(GL_VERTEX_SHADER, probe_vertex);
+                    fragment_shader = compile_shader(GL_FRAGMENT_SHADER, probe_fragment);
+                    program = glCreateProgram();
+                    glAttachShader(program, vertex_shader);
+                    glAttachShader(program, fragment_shader);
+                    glBindFragDataLocation(program, 0, "probe_color");
+                    glBindFragDataLocation(program, 1, "probe_count");
+                    glLinkProgram(program);
+                    GLint linked = GL_FALSE;
+                    glGetProgramiv(program, GL_LINK_STATUS, &linked);
+                    if (!linked)
+                        throw std::runtime_error("probe program failed to link");
+
+                    glGenVertexArrays(1, &vao);
+                    glBindVertexArray(vao);
+                    glUseProgram(program);
+                    glViewport(0, 0, 1, 1);
+                    glDisable(GL_DEPTH_TEST);
+                    glDisable(GL_SCISSOR_TEST);
+                    glDisable(GL_STENCIL_TEST);
+                    glDisable(GL_CULL_FACE);
+                    glDisable(GL_RASTERIZER_DISCARD);
+                    glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+                    glDisable(GL_SAMPLE_COVERAGE);
+                    glDisable(GL_SAMPLE_MASK);
+                    glDisable(GL_POLYGON_SMOOTH);
+                    glDisable(GL_FRAMEBUFFER_SRGB);
+                    glDisable(GL_DITHER);
+                    glDisable(GL_COLOR_LOGIC_OP);
+                    glDisable(GL_MULTISAMPLE);
+                    glDepthMask(GL_FALSE);
+                    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+                    const GLfloat zero[4] = {0, 0, 0, 0};
+                    glClearBufferfv(GL_COLOR, 0, zero);
+                    glClearBufferfv(GL_COLOR, 1, zero);
+                    glEnable(GL_BLEND);
+                    glBlendEquation(GL_FUNC_ADD);
+                    glBlendFunc(GL_ONE, GL_ONE);
+                    glDrawArrays(GL_TRIANGLES, 0, 3);
+                    glDrawArrays(GL_TRIANGLES, 0, 3);
+                    if (glGetError() != GL_NO_ERROR)
+                        throw std::runtime_error("probe draw raised a GL error");
+
+                    GLfloat pixel[4] = {0, 0, 0, 0};
+                    glReadBuffer(GL_COLOR_ATTACHMENT0);
+                    glReadPixels(0, 0, 1, 1, GL_RGBA, GL_FLOAT, pixel);
+                    // Two draws of (0.5, 0, 0, 0.5) accumulate to (1, 0, 0, 1) when
+                    // float blending works, and stay at (0.5, 0, 0, 0.5) when it does not.
+                    supported = glGetError() == GL_NO_ERROR &&
+                                pixel[0] > 0.9f && pixel[3] > 0.9f;
+                } catch (...) {
+                    supported = false;
+                }
+                if (vao)
+                    glDeleteVertexArrays(1, &vao);
+                if (program)
+                    glDeleteProgram(program);
+                if (vertex_shader)
+                    glDeleteShader(vertex_shader);
+                if (fragment_shader)
+                    glDeleteShader(fragment_shader);
+                if (fbo)
+                    glDeleteFramebuffers(1, &fbo);
+                if (color)
+                    glDeleteTextures(1, &color);
+                if (count)
+                    glDeleteTextures(1, &count);
+                drain_errors();
+                return supported;
+            }
+
+            bool float_blending_supported() {
+                if (float_blend_state >= 0)
+                    return float_blend_state != 0;
+                // Fast path: advertised capability or core version.
+                if (glewIsSupported("GL_ARB_color_buffer_float") ||
+                    glewIsSupported("GL_EXT_color_buffer_float") ||
+                    glewIsSupported("GL_EXT_float_blend") ||
+                    gl_major > 4 || (gl_major == 4 && gl_minor >= 4)) {
+                    float_blend_state = 1;
+                    return true;
+                }
+                // Some drivers perform the blend without advertising it; verify by
+                // execution before falling back.
+                float_blend_state = probe_float_blending() ? 1 : 0;
+                return float_blend_state != 0;
             }
 
             unsigned capabilities() {
