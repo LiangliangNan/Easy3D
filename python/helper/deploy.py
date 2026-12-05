@@ -1,5 +1,5 @@
 """
-copy_runtime_dependencies.py
+deploy.py
 
 This script recursively copies a given shared library (or binary) and its runtime
 dependencies into a specified destination directory. It resolves and rewrites
@@ -12,7 +12,7 @@ Supported platforms:
 - Windows: Uses dumpbin (requires Visual Studio tools) to find DLL dependencies.
 
 Usage:
-    python copy_runtime_dependencies.py <target_binary> <destination_directory>
+    python deploy.py <target_binary> <destination_directory>
 
 Arguments:
     <target_binary>            Path to the binary or shared library to process.
@@ -20,7 +20,7 @@ Arguments:
 
 Note:
 - On macOS, this script ensures all libraries are rewritten with `@loader_path`.
-- On Linux, the rpath of copied libraries is set to `$ORIGIN`.
+- Linux system libraries are not copied; copied libraries get rpath set to `$ORIGIN`.
 - On Windows, it attempts to find dependent DLLs in the PATH or next to the binary.
 
 Dependencies:
@@ -58,9 +58,23 @@ def get_dependencies(lib_path):
             if "=>" in line:
                 parts = line.strip().split("=>")
                 if len(parts) == 2:
-                    dep = parts[1].split()[0]
-                    # Liangliang: uncomment the line below to exclude system libraries from /lib or /usr/lib if desired
-                    # if not (dep.startswith("/lib") or dep.startswith("/usr/lib")):
+                    dep = parts[1].split()[0].strip()
+                    if not dep or dep == "not":
+                        print(f"⚠️ Missing dependency reported by ldd for {lib_path}: {line.strip()}")
+                        continue
+                    # Skip common system/runtime libraries that should come from the OS.
+                    base = os.path.basename(dep)
+                    if dep.startswith(("/lib/", "/lib64/", "/usr/lib/", "/usr/lib64/")):
+                        if base.startswith((
+                            "ld-linux", "libc.so", "libm.so", "libdl.so", "libpthread.so",
+                            "librt.so", "libstdc++.so", "libgcc_s.so", "libGL.so",
+                            "libGLX", "libGLdispatch", "libEGL", "libOpenGL",
+                            "libdrm", "libX11", "libXau", "libXdmcp", "libXext",
+                            "libXrandr", "libXinerama", "libXcursor", "libXi",
+                            "libXfixes", "libXrender", "libxcb", "libxkbcommon",
+                            "libwayland", "libdbus", "libsystemd", "libvulkan",
+                        )):
+                            continue
                     dependencies.append(dep)
         return dependencies
 
@@ -151,17 +165,13 @@ def copy_and_fix_dependencies(source_lib, dest_dir):
 
         while queue:
             lib_path = queue.pop()
-            if lib_path in processed_libs or lib_path in resolved_deps or not os.path.isfile(lib_path):
+            if lib_path in processed_libs or lib_path in resolved_deps:
                 continue
-
-            lib_name = os.path.basename(lib_path)
-            dest_path = os.path.join(dest_dir, lib_name)
-
-            if not os.path.exists(lib_path):
-                # 🔹 Check if missing @rpath libraries exist in the same folder as source_lib
+            if not os.path.isfile(lib_path):
+                lib_name = os.path.basename(lib_path)
                 alternative_path = os.path.join(lib_dir, lib_name)
                 if os.path.exists(alternative_path) and os.path.isfile(alternative_path):
-                    print(f"🔍 Found missing @rpath library: {lib_path} -> {alternative_path}")
+                    print(f"🔍 Found missing library next to source: {lib_path} -> {alternative_path}")
                     lib_path = alternative_path
                 else:
                     print(f"⚠️ Warning: {lib_path} not found. Trying to resolve @rpath.")
@@ -172,6 +182,9 @@ def copy_and_fix_dependencies(source_lib, dest_dir):
                     else:
                         print(f"❌ Could not resolve {lib_path}. Skipping.")
                         continue
+
+            lib_name = os.path.basename(lib_path)
+            dest_path = os.path.join(dest_dir, lib_name)
 
             try:
                 shutil.copy2(lib_path, dest_path)
@@ -203,20 +216,22 @@ def copy_and_fix_dependencies(source_lib, dest_dir):
         # 🔹 FIX: Ensure all dependencies are updated to @loader_path
         for original_path, new_path in copied_libs.items():
             new_name = os.path.basename(new_path)
-            subprocess.run(["install_name_tool", "-id", f"@loader_path/{new_name}", new_path])
+            # Only dylibs/bundles have an install name id; executables do not.
+            if new_name.endswith(".dylib") or ".so" in new_name:
+                subprocess.run(["install_name_tool", "-id", f"@loader_path/{new_name}", new_path], check=False)
 
             for dep in get_dependencies(new_path):
                 dep_name = os.path.basename(dep)
                 if dep in copied_libs:
                     new_dep_path = f"@loader_path/{dep_name}"
                     print(f"🔄 Updating dependency: {new_path} -> {new_dep_path}")
-                    subprocess.run(["install_name_tool", "-change", dep, new_dep_path, new_path])
+                    subprocess.run(["install_name_tool", "-change", dep, new_dep_path, new_path], check=False)
                 # 🔹 Ensure @rpath dependencies are replaced
                 elif dep.startswith("@rpath"):
                     resolved_dep = resolve_rpath(original_path, dep)
                     if resolved_dep and os.path.exists(resolved_dep) and os.path.isfile(resolved_dep):
                         print(f"🔄 Replacing @rpath: {new_path} -> {resolved_dep}")
-                        subprocess.run(["install_name_tool", "-change", dep, f"@loader_path/{os.path.basename(resolved_dep)}", new_path])
+                        subprocess.run(["install_name_tool", "-change", dep, f"@loader_path/{os.path.basename(resolved_dep)}", new_path], check=False)
 
         print("✅ All dependencies copied and fixed successfully.")
 
@@ -234,14 +249,10 @@ def copy_and_fix_dependencies(source_lib, dest_dir):
 
         while queue:
             lib_path = queue.pop()
-            if lib_path in processed_libs or not os.path.isfile(lib_path):
+            if lib_path in processed_libs:
                 continue
-
-            lib_name = os.path.basename(lib_path)
-            dest_path = os.path.join(dest_dir, lib_name)
-
-            if not os.path.exists(lib_path):
-                # Check if missing libraries exist in the same folder as source_lib
+            if not os.path.isfile(lib_path):
+                lib_name = os.path.basename(lib_path)
                 alternative_path = os.path.join(lib_dir, lib_name)
                 if os.path.exists(alternative_path) and os.path.isfile(alternative_path):
                     print(f"Found missing library: {lib_path} -> {alternative_path}")
@@ -249,6 +260,9 @@ def copy_and_fix_dependencies(source_lib, dest_dir):
                 else:
                     print(f"Warning: {lib_path} not found. Skipping.")
                     continue
+
+            lib_name = os.path.basename(lib_path)
+            dest_path = os.path.join(dest_dir, lib_name)
 
             try:
                 shutil.copy2(lib_path, dest_path)
@@ -268,7 +282,7 @@ def copy_and_fix_dependencies(source_lib, dest_dir):
 
         # Update rpath of each copied library to use $ORIGIN (requires patchelf)
         for original_path, new_path in copied_libs.items():
-            subprocess.run(["patchelf", "--set-rpath", "$ORIGIN", new_path])
+            subprocess.run(["patchelf", "--set-rpath", "$ORIGIN", new_path], check=False)
         print("✅ All dependencies copied and fixed successfully on Linux.")
 
     elif sys.platform.startswith("win"):
@@ -285,13 +299,10 @@ def copy_and_fix_dependencies(source_lib, dest_dir):
 
         while queue:
             lib_path = queue.pop()
-            if lib_path in processed_libs or not os.path.isfile(lib_path):
+            if lib_path in processed_libs:
                 continue
-
-            lib_name = os.path.basename(lib_path)
-            dest_path = os.path.join(dest_dir, lib_name)
-
-            if not os.path.exists(lib_path):
+            if not os.path.isfile(lib_path):
+                lib_name = os.path.basename(lib_path)
                 alternative_path = os.path.join(lib_dir, lib_name)
                 if os.path.exists(alternative_path) and os.path.isfile(alternative_path):
                     print(f"Found missing DLL: {lib_path} -> {alternative_path}")
@@ -299,6 +310,9 @@ def copy_and_fix_dependencies(source_lib, dest_dir):
                 else:
                     print(f"Warning: {lib_path} not found. Skipping.")
                     continue
+
+            lib_name = os.path.basename(lib_path)
+            dest_path = os.path.join(dest_dir, lib_name)
 
             try:
                 shutil.copy2(lib_path, dest_path)
@@ -322,7 +336,7 @@ def copy_and_fix_dependencies(source_lib, dest_dir):
 
 if __name__ == "__main__":
     if len(sys.argv) != 3:
-        print("Usage: python copy_runtime_dependencies.py <target_binary> <destination_directory>", file=sys.stderr)
+        print("Usage: python deploy.py <target_binary> <destination_directory>", file=sys.stderr)
         sys.exit(1)
 
     target_binary = sys.argv[1]

@@ -12600,3 +12600,29 @@ Validation (macOS, Apple M4 Pro, Release): `opengl.renderdevice` and
 `opengl.snapshoteffects` passed 2/2, and a direct run of the render-device test
 logged the fallback warning but not the GLFW 65543 error. No commit, push, or
 hosted CI rerun was made.
+
+## 2026-12-05 — CI publishes Mapple runtime bundles instead of Vulkan capture images
+
+The GitHub Actions workflow no longer uploads the `vulkan-capture-*` screenshots.
+Each OS/backend matrix job now packages and uploads a `Mapple-vk-<os>` (Vulkan)
+or `Mapple-gl-<os>` (OpenGL) artifact containing the `Mapple` executable, the
+Easy3D shared libraries it links against, the non-system runtime dependencies
+found by the platform linker query (`ldd` on Linux, `otool` on macOS, plus the
+Windows build/conda DLLs), and the runtime `resources/` tree (`fonts`,
+`colormaps`, `textures`, `icons`; OpenGL builds also include `shaders`, which
+the OpenGL backend loads from files). The Linux bundle rewrites rpaths to
+`$ORIGIN`/`$ORIGIN/lib` with `patchelf`; the macOS bundle rewrites references to
+`@rpath` and ad hoc re-signs after `install_name_tool` edits. System/driver
+libraries (glibc/libstdc++/GL/X11/Wayland/Vulkan loader on Linux, system
+frameworks on macOS, OS runtimes on Windows) are intentionally not bundled.
+
+`python/helper/deploy.py` was also refreshed: its usage/header now matches the
+actual filename, Linux dependency collection skips common OS/runtime libraries
+and reports unresolved `not found` entries, missing-path fallback resolution runs
+before giving up on all platforms, macOS install-name ids are only set for
+shared libraries, and tool failures no longer raise unexpectedly (`check=False`).
+The workflow packaging remains self-contained because it also needs the
+`resources/` layout and platform-specific artifact staging.
+
+Validation: `python3 -m py_compile python/helper/deploy.py` passes locally; the
+workflow change was not executed on GitHub Actions.
