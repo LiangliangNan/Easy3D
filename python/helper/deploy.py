@@ -42,11 +42,18 @@ def get_dependencies(lib_path):
         lines = result.stdout.split("\n")[1:]  # Skip the first line (library itself)
         dependencies = []
         for line in lines:
-            parts = line.strip().split(" ")
-            if parts:
-                dep_path = parts[0]
-                if not dep_path.startswith("/usr/lib") and not dep_path.startswith("/System/"):
-                    dependencies.append(dep_path)
+            line = line.strip()
+            if not line:
+                continue
+            dep_path = line.split(" ", 1)[0].strip()
+            if not dep_path:
+                continue
+            # Ignore self-references and system libraries.
+            if dep_path == lib_path or os.path.basename(dep_path) == os.path.basename(lib_path):
+                continue
+            if dep_path.startswith("/usr/lib") or dep_path.startswith("/System/"):
+                continue
+            dependencies.append(dep_path)
         return dependencies
 
     elif sys.platform.startswith("linux"):
@@ -97,6 +104,9 @@ def get_dependencies(lib_path):
 
 def resolve_rpath(lib_path, dep):
     """Resolves dependency paths for @rpath-like references or similar."""
+    dep_name = os.path.basename((dep or "").strip())
+    if not dep_name:
+        return None
     if sys.platform == "darwin":
         # macOS: find the real path for an @rpath dependency using otool -l.
         result = subprocess.run(["otool", "-l", lib_path], capture_output=True, text=True)
@@ -105,41 +115,49 @@ def resolve_rpath(lib_path, dep):
 
         # Parse LC_RPATH entries
         for i in range(len(lines)):
-            if "LC_RPATH" in lines[i]:
+            if "LC_RPATH" in lines[i] and i + 2 < len(lines):
                 path_line = lines[i + 2].strip().split("path ")[-1].split(" (offset")[0]
                 rpaths.append(path_line)
 
         # Try to resolve @rpath/libXXX.dylib using known rpaths
         for rpath in rpaths:
-            possible_path = os.path.join(rpath, os.path.basename(dep))
-            if os.path.exists(possible_path):
+            possible_path = os.path.join(rpath, dep_name)
+            if os.path.isfile(possible_path):
+                return possible_path
+
+        # Also check next to the referencing library and its parent.
+        for base in (os.path.dirname(lib_path), os.path.dirname(os.path.dirname(lib_path))):
+            possible_path = os.path.join(base, dep_name)
+            if os.path.isfile(possible_path):
                 return possible_path
 
         return None  # Not found
 
     elif sys.platform.startswith("linux"):
         # Linux: ldd already provides full paths, so return the dependency as-is.
-        return dep
+        return dep if os.path.isfile(dep) else None
 
     elif sys.platform.startswith("win"):
         # Windows: try to resolve a DLL by looking in the same folder as lib_path.
         lib_dir = os.path.dirname(lib_path)
-        possible_path = os.path.join(lib_dir, dep)
-        if os.path.exists(possible_path):
+        possible_path = os.path.join(lib_dir, dep_name)
+        if os.path.isfile(possible_path):
             return possible_path
         else: # If not found, check the PATH environment variable.
             # Split PATH into individual directories
-            search_paths = os.environ['PATH'].split(os.pathsep)  # List of directories in PATH
+            search_paths = os.environ.get('PATH', '').split(os.pathsep)  # List of directories in PATH
             for path in search_paths:
-                possible_path = os.path.join(path, dep)
+                if not path:
+                    continue
+                possible_path = os.path.join(path, dep_name)
                 # Exclude system DLLs that are likely in C:\Windows and C:\Windows\System32
-                if (possible_path.lower().startswith("c:\\windows") or
-                        possible_path.lower().startswith("c:\\windows\\system32") or
-                        "api-ms-" in possible_path.lower() or
-                        "vcruntime" in possible_path.lower() or
-                        "msvcp" in possible_path.lower()):
+                lowered = possible_path.lower()
+                if (lowered.startswith("c:\\windows") or
+                        "api-ms-" in lowered or
+                        "vcruntime" in lowered or
+                        "msvcp" in lowered):
                     continue  # Skip this dependency
-                if os.path.exists(possible_path):
+                if os.path.isfile(possible_path):
                     return possible_path
         return None
 
@@ -165,10 +183,13 @@ def copy_and_fix_dependencies(source_lib, dest_dir):
 
         while queue:
             lib_path = queue.pop()
-            if lib_path in processed_libs or lib_path in resolved_deps:
+            if not lib_path or lib_path in processed_libs or lib_path in resolved_deps:
                 continue
             if not os.path.isfile(lib_path):
                 lib_name = os.path.basename(lib_path)
+                if not lib_name:
+                    print(f"⚠️ Warning: empty dependency name for {lib_path!r}. Skipping.")
+                    continue
                 alternative_path = os.path.join(lib_dir, lib_name)
                 if os.path.exists(alternative_path) and os.path.isfile(alternative_path):
                     print(f"🔍 Found missing library next to source: {lib_path} -> {alternative_path}")
@@ -176,13 +197,16 @@ def copy_and_fix_dependencies(source_lib, dest_dir):
                 else:
                     print(f"⚠️ Warning: {lib_path} not found. Trying to resolve @rpath.")
                     resolved_path = resolve_rpath(source_lib, lib_path)
-                    if resolved_path:
+                    if resolved_path and os.path.isfile(resolved_path):
                         print(f"✅ Resolved {lib_path} -> {resolved_path}")
                         lib_path = resolved_path
                     else:
                         print(f"❌ Could not resolve {lib_path}. Skipping.")
                         continue
 
+            if not os.path.isfile(lib_path):
+                print(f"⚠️ Warning: {lib_path} is not a file. Skipping.")
+                continue
             lib_name = os.path.basename(lib_path)
             dest_path = os.path.join(dest_dir, lib_name)
 
@@ -249,10 +273,13 @@ def copy_and_fix_dependencies(source_lib, dest_dir):
 
         while queue:
             lib_path = queue.pop()
-            if lib_path in processed_libs:
+            if not lib_path or lib_path in processed_libs:
                 continue
             if not os.path.isfile(lib_path):
                 lib_name = os.path.basename(lib_path)
+                if not lib_name:
+                    print(f"Warning: empty dependency name for {lib_path!r}. Skipping.")
+                    continue
                 alternative_path = os.path.join(lib_dir, lib_name)
                 if os.path.exists(alternative_path) and os.path.isfile(alternative_path):
                     print(f"Found missing library: {lib_path} -> {alternative_path}")
@@ -261,6 +288,9 @@ def copy_and_fix_dependencies(source_lib, dest_dir):
                     print(f"Warning: {lib_path} not found. Skipping.")
                     continue
 
+            if not os.path.isfile(lib_path):
+                print(f"Warning: {lib_path} is not a file. Skipping.")
+                continue
             lib_name = os.path.basename(lib_path)
             dest_path = os.path.join(dest_dir, lib_name)
 
@@ -299,10 +329,13 @@ def copy_and_fix_dependencies(source_lib, dest_dir):
 
         while queue:
             lib_path = queue.pop()
-            if lib_path in processed_libs:
+            if not lib_path or lib_path in processed_libs:
                 continue
             if not os.path.isfile(lib_path):
                 lib_name = os.path.basename(lib_path)
+                if not lib_name:
+                    print(f"Warning: empty dependency name for {lib_path!r}. Skipping.")
+                    continue
                 alternative_path = os.path.join(lib_dir, lib_name)
                 if os.path.exists(alternative_path) and os.path.isfile(alternative_path):
                     print(f"Found missing DLL: {lib_path} -> {alternative_path}")
@@ -311,6 +344,9 @@ def copy_and_fix_dependencies(source_lib, dest_dir):
                     print(f"Warning: {lib_path} not found. Skipping.")
                     continue
 
+            if not os.path.isfile(lib_path):
+                print(f"Warning: {lib_path} is not a file. Skipping.")
+                continue
             lib_name = os.path.basename(lib_path)
             dest_path = os.path.join(dest_dir, lib_name)
 
