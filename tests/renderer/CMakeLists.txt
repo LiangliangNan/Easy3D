@@ -46,6 +46,17 @@ else()
     set_tests_properties(opengl.camerapathgeneration PROPERTIES TIMEOUT 120)
 endif()
 
+# Transform decomposition is pure matrix algebra: no context or device is involved.
+add_executable(easy3d_transform_decompose_test transform_decompose_test.cpp)
+target_link_libraries(easy3d_transform_decompose_test PRIVATE easy3d::renderer)
+if(Easy3D_ENABLE_VULKAN)
+    add_test(NAME vulkan.transformdecompose COMMAND easy3d_transform_decompose_test)
+    set_tests_properties(vulkan.transformdecompose PROPERTIES TIMEOUT 30)
+else()
+    add_test(NAME opengl.transformdecompose COMMAND easy3d_transform_decompose_test)
+    set_tests_properties(opengl.transformdecompose PROPERTIES TIMEOUT 30)
+endif()
+
 # The interpolator's timing (per-keyframe dwell, speed profiles) is CPU arithmetic too.
 add_executable(easy3d_keyframe_interpolator_test keyframe_interpolator_test.cpp)
 target_link_libraries(easy3d_keyframe_interpolator_test PRIVATE easy3d::renderer)

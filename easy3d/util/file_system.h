@@ -55,7 +55,8 @@ namespace easy3d {
         /**
          * \brief Tests if 'path' is an existing directory.
          * \param path The full path of a directory.
-         * \return True if \p path exists and is a directory (a filesystem root is considered a directory).
+         * \return True if \p path exists and is a directory (a filesystem root is considered a directory,
+         *         an empty path is not).
          */
         bool	is_directory(const std::string& path);
 
@@ -68,25 +69,27 @@ namespace easy3d {
 
         /**
          * \brief Deletes the file 'path'.
-         * \param path The full path of a file.
+         * \param path The path of a file. It may be absolute or relative to the current working directory.
          * \return True if the file was removed; false if it does not exist or cannot be removed.
-         * \todo [Liangliang] Test if path should be absolute.
+         * \sa delete_directory(), delete_contents().
          */
         bool	delete_file(const std::string& path);
 
         /**
          * \brief Deletes the directory 'path' (including its contents, recursively).
-         * \param path The full path of a directory.
-         * \return True if the directory was removed or did not exist; false if removal failed.
-         * \todo [Liangliang] Test if path should be absolute.
+         * \param path The path of a directory. It may be absolute or relative to the current working directory.
+         * \return True if the directory was removed, or if there is no directory at \p path (nothing to
+         *         delete, also when \p path is empty or names a file); false if removal failed.
+         * \sa delete_file(), delete_contents().
          */
         bool	delete_directory(const std::string& path);
 
         /**
          * \brief Deletes the contents of the directory 'path' (the directory will not be deleted).
-         * \param path The full path of a directory.
-         * \return True if the contents were removed or the path is not a directory; false if removal failed.
-         * \todo [Liangliang] Test if path should be absolute.
+         * \param path The path of a directory. It may be absolute or relative to the current working directory.
+         * \return True if the contents were removed, or if the path is not a directory (nothing to delete,
+         *         also when \p path is empty or names a file); false if removal failed.
+         * \sa delete_file(), delete_directory().
          */
         bool	delete_contents(const std::string& path);
 

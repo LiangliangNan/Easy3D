@@ -55,7 +55,6 @@ namespace easy3d {
      * \tparam M The number of columns in this matrix.
      * \tparam T The scalar type for matrix elements.
      * \note Matrices are stored internally as column-major unless MATRIX_ROW_MAJOR is defined.
-     * \todo Add a transform() method or overload operator* to allow matrices to transform vectors that are M-1 in size, as vectors in homogeneous space.
      * \class Mat easy3d/core/mat.h
      * \see Mat2, Mat3, and Mat4
      */
@@ -85,7 +84,6 @@ namespace easy3d {
          * \tparam rM The number of columns in the source matrix.
          * \param rhs The source matrix to copy from.
          * \attention This function does not support smaller incoming matrices (i.e., rN < N, rM < M).
-         * \todo Can this ever actually get called? A templated constructor for a templated class seems dodgy!
          */
         template <size_t rN, size_t rM>
         explicit Mat(const Mat<rN, rM, T> &rhs);

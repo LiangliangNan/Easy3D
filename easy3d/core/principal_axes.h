@@ -22,11 +22,15 @@ namespace easy3d {
      * \tparam FT The floating-point type used for computations (float or double). Defaults to 'double'.
      * \note Using 'float' may lead to significant numerical errors, especially when processing a large
      *       number of points with varying coordinate scales, due to floating-point precision limitations.
+     * \note Point weights are expected to be non-negative. With fewer than DIM + 1 contributing points
+     *       (or a zero total weight) the result is the standard basis with eigenvalues 1, since the
+     *       principal directions are not defined by the data.
      * \class PrincipalAxes easy3d/core/principal_axes.h
-     * \todo Test support for 2D cases.
      */
     template <int DIM, typename FT = double>
     class PrincipalAxes {
+        static_assert(DIM == 2 || DIM == 3, "PrincipalAxes supports 2D and 3D points only");
+
     public:
         /**
          * \brief Default constructor.
@@ -39,6 +43,7 @@ namespace easy3d {
 
         /**
          * \brief Begins adding points.
+         * \details Resets the accumulated statistics, so a new set of points can be processed.
          */
         void begin();
 
@@ -47,13 +52,17 @@ namespace easy3d {
          * \details This function supports different types of vectors, e.g. vec3, dvec3, and ivec3.
          * \tparam FT2 The type of the point's coordinates.
          * \param p The point to be added.
-         * \param weight The weight of the point (default is 1).
+         * \param weight The weight of the point (must be non-negative, default is 1).
          */
         template<typename FT2>
         void add(const Vec<DIM, FT2>& p, FT2 weight = FT2(1));
 
         /**
          * \brief Ends adding points.
+         * \details Computes the center, the eigenvalues (descending) and the corresponding axes. When the
+         *      data cannot define the axes (fewer than DIM + 1 contributing points, or a zero total weight)
+         *      the standard basis is reported and the eigenvalues are 1; the center is still the (weighted)
+         *      average when at least one point contributed, and the origin otherwise.
          */
         void end();
 
@@ -96,11 +105,15 @@ namespace easy3d {
          * \brief The \p i_th eigenvalue.
          * \param i The index of the eigenvalue.
          * \return The \p i_th eigenvalue.
-         * \note The eigenvalues are sorted in descending order.
+         * \note The eigenvalues are sorted in descending order. They are the eigenvalues of the covariance
+         *       matrix, hence non-negative: round-off below zero is reported as 0.
          */
         FT eigen_value(int i) const;
 
     private:
+        /// Reports the standard basis with eigenvalues 1 (used when the data cannot define the axes).
+        void set_trivial_basis();
+
         FT	center_[DIM];
         FT	axis_[DIM][DIM];
         FT	eigen_value_[DIM];
@@ -113,7 +126,10 @@ namespace easy3d {
 } // namespace easy3d
 
 
+#include <algorithm>
 #include <cassert>
+#include <cmath>
+#include <limits>
 #include <easy3d/core/eigen_solver.h>
 
 
@@ -168,17 +184,32 @@ namespace easy3d {
 
 
     template <int DIM, typename FT>
+    void PrincipalAxes<DIM, FT>::set_trivial_basis() {
+        for (int i = 0; i < DIM; ++i) {
+            eigen_value_[i] = FT(1);
+            for (int j = 0; j < DIM; ++j)
+                axis_[i][j] = (i == j ? FT(1) : FT(0));
+        }
+    }
+
+
+    template <int DIM, typename FT>
     void PrincipalAxes<DIM, FT>::end() {
+        // Nothing contributed (no point, or only zero weights): the center is not a ratio of the total
+        // weight, so normalizing it would divide by zero.
+        if (sum_weights_ <= FT(0)) {
+            for (int i = 0; i < DIM; ++i)
+                center_[i] = FT(0);
+            set_trivial_basis();
+            return;
+        }
+
         for (int i = 0; i < DIM; ++i)
             center_[i] /= sum_weights_;
 
         // If the system is under-determined, return the trivial basis.
         if (nb_points_ < DIM + 1) {
-            for (int i = 0; i < DIM; ++i) {
-                eigen_value_[i] = FT(1);
-                for (int j = 0; j < DIM; ++j)
-                    axis_[i][j] = (i == j ? FT(1) : FT(0));
-            }
+            set_trivial_basis();
         }
         else {
             for (int i = 0; i < DIM; ++i) {
@@ -196,9 +227,10 @@ namespace easy3d {
             solver.solve(M_, EigenSolver<Mat<DIM, DIM, double> >::DECREASING);
 
             for (int i=0; i<DIM; ++i) {
-                eigen_value_[i] = solver.eigen_value(i);
+                // A covariance matrix is positive semi-definite; tiny negative values are round-off.
+                eigen_value_[i] = std::max(FT(0), static_cast<FT>(solver.eigen_value(i)));
                 for (int j=0; j<DIM; ++j)
-                    axis_[i][j] = solver.eigen_vector(j, i); // eigenvectors are stored in columns
+                    axis_[i][j] = static_cast<FT>(solver.eigen_vector(j, i)); // eigenvectors are stored in columns
             }
 
             // Normalize the eigen vectors

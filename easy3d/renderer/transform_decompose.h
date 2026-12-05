@@ -61,10 +61,8 @@ namespace easy3d {
          *  \param rotation The output rotation.
          *  \param translation The output translation for the x, y, z axes
          * \note This function cannot handle skew and perspective transformation. See the overloaded function with skew and perspective.
-         * \todo Add functions that extract single components, i.e.,
-         *      - Quat extract_rotation(const mat4& M);
-         *      - vec3 extract_scale(const mat4& M);
-         *      - vec3 extract_translation(const mat4& M);
+         * \note If the determinant of \p M is negative, all three scaling factors are returned negated and
+         *       \p rotation is improper, so that rotation * scale still reproduces the linear part of \p M.
          */
         void decompose(const mat4& M, vec3& scaling, mat3& rotation, vec3& translation);
 
@@ -74,9 +72,6 @@ namespace easy3d {
          * \param rotation The output rotation.
          * \param translation The output translation for the x, y, z axes
          * \note This function cannot handle scaling, skew, and perspective transformation. See the overloaded function with scaling, skew, and perspective.
-         * \todo Add functions that extract single components, i.e.,
-         *      - Quat  extract_rotation(const mat4& M);
-         *      - vec3  extract_translation(const mat4& M);
          */
         void decompose(const mat4& M, mat3& rotation, vec3& translation);
 
@@ -87,10 +82,11 @@ namespace easy3d {
          * \param scaling The output scaling for the x, y, z axes.
          * \param rotation The output rotation.
          * \param translation The output translation for the x, y, z axes.
-         * \param skew The output skew.
-         * \param perspective The output perspective.
+         * \param skew The output skew, i.e., the shears about the yz, xz and xy planes (in the x, y, z components).
+         * \param perspective The output perspective, i.e., the fourth row of \p M; (0, 0, 0, 1) when it is affine.
          * \return true if the decomposition is successful.
-         * \todo Not tested yet.
+         * \note The reconstruction is M = perspective * translation * rotation * scaling(skew), and the outputs
+         *       describe M normalized by M(3, 3).
          */
         bool decompose(const mat4& M, vec3& scaling, quat& rotation, vec3& translation, vec3& skew, vec4& perspective);
 

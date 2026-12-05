@@ -129,7 +129,6 @@ namespace easy3d {
                 PerspectiveMatrix(3, i) = static_cast<T>(0);
             PerspectiveMatrix(3, 3) = static_cast<T>(1);
 
-            /// TODO: Fixme!
             if(epsilon_equal(determinant(PerspectiveMatrix), static_cast<T>(0), epsilon<T>()))
                 return false;
 
@@ -148,11 +147,10 @@ namespace easy3d {
                 // Solve the equation by inverting PerspectiveMatrix and multiplying
                 // rightHandSide by the inverse.  (This is the easiest way, not
                 // necessarily the best.)
-                mat4 InversePerspectiveMatrix = inverse(PerspectiveMatrix);//   inverse(PerspectiveMatrix, inversePerspectiveMatrix);
-                mat4 TransposedInversePerspectiveMatrix = transpose(InversePerspectiveMatrix);//   transposeMatrix4(inversePerspectiveMatrix, transposedInversePerspectiveMatrix);
+                mat4 InversePerspectiveMatrix = inverse(PerspectiveMatrix);
+                mat4 TransposedInversePerspectiveMatrix = transpose(InversePerspectiveMatrix);
 
                 Perspective = TransposedInversePerspectiveMatrix * RightHandSide;
-                //  v4MulPointByMatrix(rightHandSide, transposedInversePerspectiveMatrix, perspectivePoint);
 
                 // Clear the perspective partition
                 LocalMatrix(3, 0) = LocalMatrix(3, 1) = LocalMatrix(3, 2) = static_cast<T>(0);
@@ -173,10 +171,11 @@ namespace easy3d {
 
             vec3 Row[3], Pdum3;
 
-            // Now get scale and shear.
+            // Now get scale and shear. The rows below hold the *columns* of the linear part, i.e., the
+            // images of the basis vectors (glm indexes its matrices by column, this one by (row, column)).
             for(int i = 0; i < 3; ++i)
                 for(int j = 0; j < 3; ++j)
-                    Row[i][j] = LocalMatrix(i, j);
+                    Row[i][j] = LocalMatrix(j, i);
 
             // Compute X scale factor and normalize first row.
             Scale.x = length(Row[0]);// v3Length(Row[0]);
@@ -217,57 +216,17 @@ namespace easy3d {
                 }
             }
 
-            // Now, get the rotations out, as described in the gem.
-            // FIXME - Add the ability to return either quaternions (which are
-            // easier to recompose with) or Euler angles (rx, ry, rz), which
-            // are easier for authors to deal with. The latter will only be useful
-            // when we fix https://bugs.webkit.org/show_bug.cgi?id=23799, so I
-            // will leave the Euler angle code here for now.
-            // ret.rotateY = std::asin(-Row[0][2]);
-            // if (std::cos(ret.rotateY) != 0) {
-            //     ret.rotateX = std::atan2(Row[1][2], Row[2][2]);
-            //     ret.rotateZ = std::atan2(Row[0][1], Row[0][0]);
-            // } else {
-            //     ret.rotateX = std::atan2(-Row[2][0], Row[1][1]);
-            //     ret.rotateZ = 0;
-            // }
-#if 0
-            // build the 3x3 rotation matrix
-            mat3 R(Row[0].x, Row[0].y, Row[0].z,
-                   Row[1].x, Row[1].y, Row[1].z,
-                   Row[2].x, Row[2].y, Row[2].z);
-            Orientation.set_from_rotation_matrix(R);
+            // Now, get the rotations out
+            // Row[i] holds the i-th column of the linear part, so the rotation matrix is assembled row by row
+            // (the nine-argument constructor takes its values row by row). The quaternion then comes from the
+            // library's own conversion, the inverse of what mat3(quat) does; extracting it by hand has to redo
+            // that sign matching and comes out transposed.
+            mat3 rotation_matrix(
+                Row[0].x, Row[1].x, Row[2].x,
+                Row[0].y, Row[1].y, Row[2].y,
+                Row[0].z, Row[1].z, Row[2].z);
+            Orientation.set_from_rotation_matrix(rotation_matrix);
 
-#else       // the result is the same as above
-
-            T root, trace = Row[0].x + Row[1].y + Row[2].z;
-            if(trace > static_cast<T>(0))
-            {
-                root = std::sqrt(trace + static_cast<T>(1.0));
-                Orientation[3] = static_cast<T>(0.5) * root;    // w
-                root = static_cast<T>(0.5) / root;
-                Orientation[0] = root * (Row[2].y - Row[1].z);  // x
-                Orientation[1] = root * (Row[0].z - Row[2].x);  // y
-                Orientation[2] = root * (Row[1].x - Row[0].y);  // z
-            } // End if > 0
-            else
-            {
-                static int Next[3] = {1, 2, 0};
-                int i = 0;
-                if(Row[1].y > Row[0].x) i = 1;
-                if(Row[2].z > Row[i][i]) i = 2;
-                int j = Next[i];
-                int k = Next[j];
-
-                root = std::sqrt(Row[i][i] - Row[j][j] - Row[k][k] + static_cast<T>(1.0));
-
-                Orientation[i] = static_cast<T>(0.5) * root;
-                root = static_cast<T>(0.5) / root;
-                Orientation[j] = root * (Row[i][j] + Row[j][i]);
-                Orientation[k] = root * (Row[i][k] + Row[k][i]);
-                Orientation[3] = root * (Row[j][k] - Row[k][j]);    // w
-            } // End if <= 0
-#endif
             return true;
         }
 

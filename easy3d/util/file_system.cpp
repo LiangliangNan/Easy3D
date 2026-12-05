@@ -85,6 +85,8 @@ namespace easy3d {
 
 
         bool is_directory(const std::string& path) {
+            if (path.empty()) // an empty path names nothing
+                return false;
             if (path == path_root(path)) // already the root of the path
                 return true;
             struct stat statbuf{};
@@ -99,14 +101,19 @@ namespace easy3d {
 
 
         bool create_directory(const std::string& dir) {
+            if (dir.empty()) {
+                LOG(WARNING) << "could not create directory: an empty path was given";
+                return false;
+            }
             if (is_directory(dir)) {
                 LOG(WARNING) << "directory already exists: " << dir;
                 return true;
             }
 
-            // make sure the parent directory exists
-            const std::string& parent_dir = parent_directory(dir);
-            if (!is_directory(parent_dir))
+            // make sure the parent directory exists. A single-name relative path (e.g., "a") has no
+            // parent to create, so the recursion stops there.
+            const std::string parent_dir = parent_directory(dir);
+            if (!parent_dir.empty() && parent_dir != dir && !is_directory(parent_dir))
                 create_directory(parent_dir);
 
     #ifdef WIN32
@@ -150,7 +157,8 @@ namespace easy3d {
                 return true; // no need to delete
 
             // delete contents first
-            delete_contents(path);
+            if (!delete_contents(path))
+                return false;
 
     #ifdef WIN32
             return (::_rmdir(path.c_str()) == 0);
@@ -595,6 +603,7 @@ namespace easy3d {
             const std::string& dir, std::vector<std::string>& result, bool recursive
         )
         {
+            result.clear();
             get_directory_entries(dir, result);
             if (recursive) {
                 for (unsigned int i = 0; i < result.size(); i++) {
@@ -612,6 +621,7 @@ namespace easy3d {
         }
 
         void get_files(const std::string& dir, std::vector<std::string>& result, bool recursive) {
+            result.clear();
             std::vector<std::string> entries;
             get_directory_entries(dir, entries, recursive);
             for (const auto& e : entries) {
@@ -622,13 +632,13 @@ namespace easy3d {
         }
 
         void get_sub_directories(const std::string& dir, std::vector<std::string>& result, bool recursive) {
+            result.clear();
             std::vector<std::string> entries;
             get_directory_entries(dir, entries, recursive);
             for (const auto& e : entries) {
                 const std::string name = dir + "/" + e;
-                if (is_directory(name)) {
-                    result.push_back(name);
-                }
+                if (is_directory(name))
+                    result.push_back(e); // simple name, like get_files()
             }
         }
 
