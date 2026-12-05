@@ -67,14 +67,15 @@ if (APPLE)
     target_sources(${name} PRIVATE icons/Mapple.icns ${MAPPLE_ICONS})
     set_source_files_properties(icons/Mapple.icns PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
     set_source_files_properties(${MAPPLE_ICONS} PROPERTIES MACOSX_PACKAGE_LOCATION "Resources/icons")
+    set(MAPPLE_VERSION "${Easy3D_VERSION_MAJOR}.${Easy3D_VERSION_MINOR}.${Easy3D_VERSION_PATCH}")
     set_target_properties(${name} PROPERTIES
             MACOSX_BUNDLE TRUE
             MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in"
             MACOSX_BUNDLE_ICON_FILE "Mapple.icns"
             MACOSX_BUNDLE_BUNDLE_NAME ${name}
-            MACOSX_BUNDLE_GUI_IDENTIFIER ${name}
-            MACOSX_BUNDLE_SHORT_VERSION_STRING "${Easy3D_VERSION_MAJOR}.${Easy3D_VERSION_MINOR}.${Easy3D_VERSION_PATCH}"
-            MACOSX_BUNDLE_BUNDLE_VERSION "${Easy3D_VERSION_MAJOR}.${Easy3D_VERSION_MINOR}.${Easy3D_VERSION_PATCH}"
+            MACOSX_BUNDLE_GUI_IDENTIFIER "org.easy3d.${name}"
+            MACOSX_BUNDLE_SHORT_VERSION_STRING "${MAPPLE_VERSION}"
+            MACOSX_BUNDLE_BUNDLE_VERSION "${MAPPLE_VERSION}"
             )
 else ()
     # No bundle elsewhere: put the PNGs next to the executable, the layout

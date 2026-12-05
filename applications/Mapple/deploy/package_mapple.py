@@ -13,12 +13,12 @@ Layouts:
 
   macOS (.app bundle, plus a .dmg when --dmg is given):
     <output>.app/          (or <output>/ when --output already ends with .app)
-      Contents/
-        Info.plist
-        Resources/
-          Mapple.icns       (window icon; Windows gets the same one from the .exe)
-          icons/            (toolbar and menu PNGs drawn by the overlay)
-        MacOS/
+              Contents/
+          Info.plist          (taken from the CMake-built bundle)
+          Resources/          (taken from the CMake-built bundle)
+            Mapple.icns       (window icon; Windows gets the same one from the .exe)
+            icons/            (toolbar and menu PNGs drawn by the overlay)
+          MacOS/
           Mapple
           lib/             (Easy3D + bundled third-party libraries)
           resources/       (fonts/colormaps/textures; shaders for OpenGL)
@@ -42,8 +42,6 @@ from __future__ import annotations
 import argparse
 import os
 import platform
-import plistlib
-import re
 import shutil
 import struct
 import subprocess
@@ -88,6 +86,9 @@ Notes:
   * --extra-dll-dir may be repeated; on Windows the build output directory is
     always searched first, so the Easy3D DLLs are found without it.
   * --exe packages an already-built Mapple and overrides --build-dir.
+  * On macOS the build produces a complete .app (Info.plist, Resources/), so pass
+    bin/Mapple.app/Contents/MacOS/Mapple to --exe (or let --build-dir find it) and
+    those two are copied as they are.
 """
 
 # The module docstring and ``--help`` share one copy of the examples.
@@ -470,48 +471,6 @@ def windows_bundle(exe: Path, output_dir: Path, search_dirs: list[Path], own_dll
     )
 
 
-def easy3d_version(repo_root: Path) -> str:
-    """Read Easy3D version from CMakeLists.txt (single source of truth)."""
-    cmake = repo_root / "CMakeLists.txt"
-    if cmake.is_file():
-        text = cmake.read_text(encoding="utf-8", errors="ignore")
-        major = re.search(r"set\(Easy3D_VERSION_MAJOR\s+(\d+)\)", text)
-        minor = re.search(r"set\(Easy3D_VERSION_MINOR\s+(\d+)\)", text)
-        patch = re.search(r"set\(Easy3D_VERSION_PATCH\s+(\d+)\)", text)
-        if major and minor and patch:
-            return f"{major.group(1)}.{minor.group(1)}.{patch.group(1)}"
-    # Fallback to version.h if the CMakeLists layout changes.
-    version_h = repo_root / "easy3d" / "util" / "version.h"
-    if version_h.is_file():
-        m = re.search(
-            r"EASY3D_VERSION_NR\s+(\d+)",
-            version_h.read_text(encoding="utf-8", errors="ignore"),
-        )
-        if m:
-            nr = int(m.group(1))  # 10MMmmPP
-            return f"{(nr // 100000) % 100}.{(nr // 1000) % 100}.{nr % 1000}"
-    return "0.0.0"
-
-
-def write_macos_info_plist(path: Path, *, app_name: str, executable: str, version: str) -> None:
-    plist = {
-        "CFBundleDevelopmentRegion": "en",
-        "CFBundleDisplayName": app_name,
-        "CFBundleExecutable": executable,
-        "CFBundleIconFile": "Mapple.icns",
-        "CFBundleIdentifier": f"org.easy3d.{app_name.lower().replace('-', '').replace('_', '')}",
-        "CFBundleInfoDictionaryVersion": "6.0",
-        "CFBundleName": app_name,
-        "CFBundlePackageType": "APPL",
-        "CFBundleShortVersionString": version,
-        "CFBundleVersion": version,
-        "LSMinimumSystemVersion": "13.0",
-        "NSHighResolutionCapable": True,
-    }
-    with path.open("wb") as f:
-        plistlib.dump(plist, f)
-
-
 def create_dmg(app: Path, dmg_path: Path) -> None:
     """Create a compressed .dmg holding *app* and a link to /Applications.
 
@@ -590,16 +549,17 @@ def stage(args: argparse.Namespace) -> Path:
     copy_file(exe_src, exe_dst)
     exe_dst.chmod(exe_dst.stat().st_mode | 0o755)
     if system == "Darwin":
-        write_macos_info_plist(
-            contents / "Info.plist",
-            app_name=output.stem,
-            executable=exe_src.name,
-            version=easy3d_version(app_dir.parent.parent),
-        )
-        icon = app_dir / "icons" / "Mapple.icns"
-        if not icon.is_file():
-            raise SystemExit(f"application icon missing: {icon}")
-        copy_file(icon, contents / "Resources" / icon.name)
+        # The CMake build already gave the bundle its identity (Info.plist) and its
+        # Resources (Mapple.icns, icons/); copy both instead of generating them again.
+        build_contents = exe_src.parent.parent      # Contents/MacOS/Mapple -> Contents
+        build_resources = build_contents / "Resources"
+        if not (build_contents / "Info.plist").is_file() or not (build_resources / "icons").is_dir():
+            raise SystemExit(
+                f"no Info.plist or Resources/icons in {build_contents}: package the CMake-built .app "
+                "(bin/Mapple.app/Contents/MacOS/Mapple), which supplies both"
+            )
+        copy_file(build_contents / "Info.plist", contents / "Info.plist")
+        copy_tree(build_resources, contents / "Resources")
 
     # Resources required by easy3d::resource::initialize()/directory().
     for name in ("fonts", "colormaps", "textures"):
@@ -613,14 +573,14 @@ def stage(args: argparse.Namespace) -> Path:
             raise SystemExit(f"OpenGL backend requires shaders: {shaders}")
         copy_tree(shaders, resources_dst / "shaders")
 
-    # Mapple's own icon set: a bundle keeps it in Contents/Resources (the second place
-    # ImGuiLayer looks), elsewhere next to the executable (the first place).
-    icon_files = sorted((app_dir / "icons").glob("*.png"))
-    if not icon_files:
-        raise SystemExit(f"application icons missing: {app_dir / 'icons'}")
-    icons_dst = output / "Contents" / "Resources" / "icons" if system == "Darwin" else exe_dst.parent / "icons"
-    for icon_file in icon_files:
-        copy_file(icon_file, icons_dst / icon_file.name)
+    if system != "Darwin":
+        # Mapple's own icon set goes next to the executable, where ImGuiLayer looks first
+        # (a macOS bundle keeps it in Contents/Resources, copied from the build above).
+        icon_files = sorted((app_dir / "icons").glob("*.png"))
+        if not icon_files:
+            raise SystemExit(f"application icons missing: {app_dir / 'icons'}")
+        for icon_file in icon_files:
+            copy_file(icon_file, exe_dst.parent / "icons" / icon_file.name)
 
     if args.easy3d_lib_dir:
         lib_search_dirs = [Path(args.easy3d_lib_dir).resolve()]
