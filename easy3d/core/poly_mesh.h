@@ -2047,6 +2047,9 @@ namespace easy3d {
 
         /**
          * Extracts the boundary surface and returns its faces.
+         * Each boundary face (i.e., a face incident to exactly one cell) is returned once, with
+         * its vertices ordered such that the face normal points out of the mesh. A mesh without
+         * cells is a surface mesh, whose faces are all returned as stored.
          * \param faces A reference to a vector of vertex sequences, each defining a boundary face.
          */
         void extract_boundary(std::vector< std::vector<Vertex> >& faces) const;

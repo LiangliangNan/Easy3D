@@ -1579,6 +1579,10 @@ void MappleViewer::run_process_algorithm(Model *model) {
             if (poly) {
                 std::vector<std::vector<PolyMesh::Vertex>> faces;
                 poly->extract_boundary(faces);
+                if (faces.empty()) {
+                    LOG(ERROR) << "extract boundary failed: the polyhedral mesh has no boundary face";
+                    break;
+                }
 
                 auto boundary = std::make_shared<SurfaceMesh>();
                 boundary->set_name(file_system::name_less_extension(poly->name()) + "_boundary.ply");

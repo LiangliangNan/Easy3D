@@ -677,10 +677,18 @@ namespace easy3d {
 
     void PolyMesh::extract_boundary(std::vector<std::vector<Vertex> > &faces) const {
         faces.clear();
-        for (auto h : halffaces()) {
-            if (!is_border(h))
+        for (auto f : this->faces()) {
+            // A boundary face has exactly one cell. Its vertices are ordered such that the
+            // normal points out of that cell, i.e., out of the mesh, whereas the twin
+            // (cell-less) halfface is ordered the other way around.
+            const HalfFace h0 = halfface(f, 0);
+            const HalfFace h1 = halfface(f, 1);
+            const bool c0 = cell(h0).is_valid();
+            const bool c1 = cell(h1).is_valid();
+            if (c0 && c1) // an interior face
                 continue;
-            faces.push_back(vertices(h));
+            // A mesh without cells is a polyhedral surface: keep each face as stored.
+            faces.push_back(vertices(c0 ? h0 : (c1 ? h1 : h0))); // outward; face order when no cell
         }
     }
 
