@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <easy3d/viewer/viewer.h>
 #include <tests/viewer/test_window.h>   // window_options()
-#include <applications/FigureMaker/viewer.h>
 #include <easy3d/renderer/render_settings.h>
 #include <easy3d/renderer/camera.h>
 #include <easy3d/renderer/manipulated_camera_frame.h>
@@ -24,6 +23,35 @@
 using namespace easy3d;
 namespace {
 void require(bool ok,const char* message) {if(!ok) throw std::runtime_error(message);}
+// The former FigureMaker application's layout overrides, kept as the test fixture that
+// exercises them: adding a model appends a column, deleting one re-flows the remaining cells.
+struct FigureGrid : MultiViewer {
+    FigureGrid(int rows, int cols, const std::string &title) : MultiViewer(rows, cols, title) {}
+protected:
+    Model* add_model(const std::string& file_name, bool create_drawables = true, bool fit_scene = true) override {
+        auto model = Viewer::add_model(file_name, create_drawables, fit_scene);
+        if (model) {
+            if (views_[0][0].models.empty())
+                assign(0, 0, model);
+            else {
+                set_layout(num_rows_, num_cols_ + 1);
+                assign(num_rows_ - 1, num_cols_ - 1, model);
+            }
+        }
+        return model;
+    }
+    bool delete_model(Model* model) override {
+        const auto deleted = MultiViewer::delete_model(model);
+        if (deleted) {
+            views_.clear();
+            set_layout(num_rows_, std::max(num_cols_ - 1, 1));
+            // always assign the remaining models to the last row
+            for (std::size_t i = 0; i < models_.size(); ++i)
+                assign(num_rows_ - 1, static_cast<int>(i), models_[i].get());
+        }
+        return deleted;
+    }
+};
 struct Grid : MultiViewer {
     using MultiViewer::MultiViewer;
     using MultiViewer::mouse_press_event;
@@ -466,22 +494,23 @@ int main(int argc,char**) {
 #ifdef EASY3D_HAS_VULKAN
         require(grid.device().validation_errors()==0,"multi-view Vulkan validation error");
 #endif
-        // Exercise FigureMaker's original file-loading/layout overrides without changing the application.
+        // Exercise the figure-layout overrides (formerly the FigureMaker application): adding a
+        // model grows the grid, deleting one shrinks and re-flows the remaining cells.
         for(const char* file:{"figure-a.off","figure-b.off"}) {
             std::ofstream out(file);out<<"OFF\n3 1 0\n0 -1 -1\n0 1 -1\n0 0 1\n3 0 1 2\n";
-            require(bool(out),"cannot write FigureMaker fixture");
+            require(bool(out),"cannot write figure fixture");
         }
         {
-            FigureMaker app(1,1,"FigureMaker migration test");app.hide();app.set_background_color(vec4(1));app.set_division_visible(false);
+            FigureGrid app(1,1,"figure layout test");app.hide();app.set_background_color(vec4(1));app.set_division_visible(false);
             Viewer& editor=app;auto* a=editor.add_model("figure-a.off");auto* b=editor.add_model("figure-b.off");
-            require(a && b && app.columns()==2 && app.models().size()==2,"FigureMaker did not grow/assign its grid");
+            require(a && b && app.columns()==2 && app.models().size()==2,"figure layout did not grow/assign its grid");
             material(a,vec4(1,0,0,1));material(b,vec4(0,0,1,1));app.fit_screen();
-            require(app.run_frames(2)==0 && app.snapshot("figure-grid.png",1,4,0),"FigureMaker grid snapshot failed");
-            std::vector<unsigned char> pixels;int w,h,c;require(ImageIO::load("figure-grid.png",pixels,w,h,c,4,false),"FigureMaker snapshot unreadable");
+            require(app.run_frames(2)==0 && app.snapshot("figure-grid.png",1,4,0),"figure grid snapshot failed");
+            std::vector<unsigned char> pixels;int w,h,c;require(ImageIO::load("figure-grid.png",pixels,w,h,c,4,false),"figure snapshot unreadable");
             color_at(pixels,w,w/4,h/2,vec4(1,0,0,1));color_at(pixels,w,3*w/4,h/2,vec4(0,0,1,1));
-            require(editor.delete_model(a) && app.columns()==1 && app.models().size()==1,"FigureMaker did not shrink/reassign its grid");
-            app.fit_screen();require(app.run_frames(1)==0 && app.snapshot("figure-shrunk.png",1,1,0),"FigureMaker snapshot failed after removal");
-            require(ImageIO::load("figure-shrunk.png",pixels,w,h,c,4,false),"FigureMaker shrunk snapshot unreadable");color_at(pixels,w,w/2,h/2,vec4(0,0,1,1));
+            require(editor.delete_model(a) && app.columns()==1 && app.models().size()==1,"figure layout did not shrink/reassign its grid");
+            app.fit_screen();require(app.run_frames(1)==0 && app.snapshot("figure-shrunk.png",1,1,0),"figure snapshot failed after removal");
+            require(ImageIO::load("figure-shrunk.png",pixels,w,h,c,4,false),"figure shrunk snapshot unreadable");color_at(pixels,w,w/2,h/2,vec4(0,0,1,1));
         }
         frame(grid); // Destroying a second viewer must leave the original device/context alive.
         std::cout<<"PASS: shared multi-view layout, source ownership, assignment, cell queries, MSAA, impostors, dividers, resize, interaction and snapshots\n";

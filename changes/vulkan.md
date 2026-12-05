@@ -1300,12 +1300,18 @@ and Apple M4 Pro. On Windows hardware both backends pass their full local suite 
 The window host is part of every Vulkan build. In a fresh build directory:
 
 ```sh
-cmake -S . -B build-vulkan -DEasy3D_ENABLE_VULKAN=ON
+cmake -S . -B build-vulkan -DEasy3D_ENABLE_VULKAN=ON -DEasy3D_BUILD_TUTORIALS=ON
 cmake --build build-vulkan --parallel 4
-./build-vulkan/bin/VulkanViewer
-# Or load your own model:
-./build-vulkan/bin/VulkanViewer path/to/model.ply
+./build-vulkan/bin/Tutorial_201_Viewer_default
+# Or open your own models (Mapple accepts one or more model files):
+./build-vulkan/bin/Mapple path/to/model.ply
 ```
+
+The former `applications/VulkanViewer` demo is now the bounded `vulkan.demo`
+regression in `tests/viewer/demo_test.cpp`: it builds its scene from
+`resource::bunny_vertices`, so it needs no data files, and it checks the presented
+frame and the validation result. Configure with `-DEasy3D_BUILD_TESTS=ON` and run
+`ctest --test-dir build-vulkan -R '^vulkan\.demo$'`.
 
 Use a separate build/install directory and rebuild consumers: these interfaces
 remain experimental, with source compatibility for the documented subset.
@@ -1316,10 +1322,11 @@ never creates an OpenGL context.
 Controls: left drag rotates, right drag pans, middle drag/the wheel zoom, **F** fits
 all models, **P** toggles perspective/orthographic, **F2** pauses/resumes an
 available animation, and **Escape** closes. Shift-left
-click sets the camera pivot to a depth-picked surface point. You can also drop a
-model file on the window. `--frames N` bounds demo execution; `--validation`
-requires the Khronos and synchronization validation layers. Use `--samples 4`
-to request four-sample color antialiasing (the device must support it).
+ click sets the camera pivot to a depth-picked surface point. You can also drop a
+model file on the window. `Viewer::run_frames(N)` bounds execution from code;
+`DeviceOptions::validation` (with `sync_validation`) requires the Khronos and
+synchronization validation layers, and `WindowOptions::samples = 4` requests
+four-sample color antialiasing (the device must support it).
 
 For C++ consumers, link `easy3d::viewer` and use the same code as for OpenGL:
 

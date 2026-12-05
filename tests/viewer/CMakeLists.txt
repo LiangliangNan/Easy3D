@@ -27,7 +27,7 @@ foreach(tutorial IN ITEMS Tutorial_601_Tessellator Tutorial_602_ConvexPartition 
         COMPILE_DEFINITIONS "main=easy3d_test_${tutorial}_main;EXAMPLE_TITLE=\"${tutorial}\"")
 endforeach()
 
-    add_executable(easy3d_multi_viewer_test multi_viewer_test.cpp ../../applications/FigureMaker/viewer.cpp)
+    add_executable(easy3d_multi_viewer_test multi_viewer_test.cpp)
     target_link_libraries(easy3d_multi_viewer_test PRIVATE easy3d::viewer 3rd_glfw)
     if(Easy3D_ENABLE_VULKAN)
         add_test(NAME vulkan.multiview COMMAND easy3d_multi_viewer_test --validation)
@@ -282,6 +282,12 @@ if(Easy3D_ENABLE_VULKAN)
         target_link_libraries(easy3d_vulkan_window_test PRIVATE easy3d::viewer)
         add_test(NAME vulkan.window COMMAND easy3d_vulkan_window_test ${validation_args})
         set_tests_properties(vulkan.window PROPERTIES TIMEOUT 120 LABELS "desktop")
+        # The former applications/VulkanViewer demo: windowed presentation of a scene that
+        # needs no data files.
+        add_executable(easy3d_vulkan_demo_test demo_test.cpp)
+        target_link_libraries(easy3d_vulkan_demo_test PRIVATE easy3d::viewer)
+        add_test(NAME vulkan.demo COMMAND easy3d_vulkan_demo_test --frames 2 --samples 4 --validation)
+        set_tests_properties(vulkan.demo PROPERTIES LABELS desktop TIMEOUT 120)
         add_executable(easy3d_vulkan_text_viewer_test text_viewer_test.cpp
                     ../../tutorials/Tutorial_309_TextRendering/viewer.cpp)
         target_link_libraries(easy3d_vulkan_text_viewer_test PRIVATE easy3d::viewer)
