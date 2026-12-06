@@ -202,28 +202,29 @@ namespace easy3d {
         unsigned int prev_num_faces = mesh.n_faces();
 
         // in each duplication set, we keep only one of the duplicate faces
-        auto deleted = mesh.face_property<bool>("f:deleted", false);
+        std::vector<char> deleted(mesh.faces_size(), 0);
 
-#if 1
-        // for each duplication set, keep one face and delete all its duplications
-        for (const auto& entry : duplicate_faces) {
-            if (deleted[entry.first]) // this duplication set has been processed
-                continue;
-            // delete the duplicated one
+        // for each duplication set, keep one face and delete all its duplications. A face can appear
+        // in several pairs (e.g., three faces at the same location), so a face deleted as the second
+        // element of one pair must never be deleted again or kept as the first element of another one.
+        auto delete_duplicate = [&mesh, &deleted](const std::pair<SurfaceMesh::Face, SurfaceMesh::Face> &entry) {
+            const auto dup = static_cast<std::size_t>(entry.second.idx());
+            if (deleted[static_cast<std::size_t>(entry.first.idx())] || deleted[dup])
+                return; // this duplication set has been processed
             mesh.delete_face(entry.second);
-        }
+            deleted[dup] = 1;
+        };
 
-        for (const auto& entry : folding_faces) {
-            if (deleted[entry.first]) // this duplication set has been processed
-                continue;
-            // delete the duplicated one
-            mesh.delete_face(entry.second);
-        }
+        for (const auto& entry : duplicate_faces)
+            delete_duplicate(entry);
+
+        for (const auto& entry : folding_faces)
+            delete_duplicate(entry);
 
         LOG(INFO) << duplicate_faces.size() << " pairs of duplicate faces, " << folding_faces.size()
                   << " pairs of folding faces";
 
-#else   // just for debugging: visualizing the folding faces
+#if 0   // just for debugging: visualizing the folding faces
 
         auto to_delete = mesh->add_face_property<bool>("f:remain", true);
         for (const auto &entry : folding_faces) {
@@ -249,14 +250,19 @@ namespace easy3d {
         for (auto v : mesh.vertices())
             builder.add_vertex(points[v]);
 
+        std::size_t num_failed = 0;
         for (auto f : mesh.faces()) {
             std::vector<SurfaceMesh::Vertex> vts;
             for (auto v : mesh.vertices(f))
                 vts.push_back(v);
-            builder.add_face(vts);
+            if (!builder.add_face(vts).is_valid()) // the builder rejects non-manifold faces
+                ++num_failed;
         }
 
         builder.end_surface(false);
+
+        if (num_failed != 0)
+            LOG(WARNING) << num_failed << " faces could not be added to the repaired mesh";
 
         return prev_num_faces - input->n_faces();
     }

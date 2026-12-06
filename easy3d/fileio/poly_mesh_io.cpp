@@ -78,12 +78,9 @@ namespace easy3d {
             return false;
         }
 
-        std::ofstream output(file_name.c_str());
-        if (output.fail()) {
-            LOG(ERROR) << "could not open file: " << file_name;
-            return false;
-        }
-
+        // Note: no file is opened here. Each save_xxx() below opens its own (only the format-specific
+        // writers know where to write), and opening one here would truncate a file even when the
+        // extension is not supported.
         StopWatch w;
         bool success = false;
 

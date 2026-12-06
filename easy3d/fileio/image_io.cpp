@@ -91,6 +91,20 @@ namespace easy3d {
             return false;
         }
 
+        // This function promises to reject unsupported dimensions/channel counts and insufficient data.
+        // Without these checks stb reads past the end of the buffer (or computes a negative stride).
+        if (width <= 0 || height <= 0 || channels < 1 || channels > 4) {
+            LOG(ERROR) << "unsupported image dimensions (" << width << "x" << height
+                       << ") or channel count (" << channels << ")";
+            return false;
+        }
+        const std::size_t count = std::size_t(width) * std::size_t(height) * std::size_t(channels);
+        if (data.size() < count) {
+            LOG(ERROR) << "the image data (" << data.size() << " bytes) is insufficient for " << width << "x"
+                       << height << " pixels with " << channels << " channels (" << count << " bytes)";
+            return false;
+        }
+
         // flag is non-zero to flip data vertically
         stbi_flip_vertically_on_write(flip_vertically);
 
@@ -191,9 +205,19 @@ namespace easy3d {
             bmpinfo.biClrUsed = 0;
             bmpinfo.biClrImportant = 0;
 
+            const std::size_t num_bytes = std::size_t(width) * std::size_t(height) * 4;
+            if (bits.size() < num_bytes) {
+                LOG(ERROR) << "the image data is insufficient for " << width << "x" << height << " BGRA pixels";
+                return false;
+            }
+
             FILE* bmpfile = fopen(file_name.c_str(), "wb");
+            if (!bmpfile) {
+                LOG(ERROR) << "could not open file: " << file_name;
+                return false;
+            }
             fwrite(&bmpinfo, sizeof(bmpinfo), 1, bmpfile);
-            fwrite(bits.data(), sizeof(char), width * height * 4 * sizeof(unsigned char), bmpfile);
+            fwrite(bits.data(), sizeof(char), num_bytes, bmpfile);
             fclose(bmpfile);
 
             return true;

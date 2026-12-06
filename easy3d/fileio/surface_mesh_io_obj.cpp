@@ -292,7 +292,7 @@ namespace easy3d {
 				for (std::size_t v = 0; v < attrib.vertices.size(); v += 3)
 					builder.add_vertex(vec3(attrib.vertices.data() + v));
 			}
-			else if (Translator::instance()->status() == Translator::TRANSLATE_USE_FIRST_POINT) {
+			else if (Translator::instance()->status() == Translator::TRANSLATE_USE_FIRST_POINT && attrib.vertices.size() >= 3) {
 				// the first point
                 const dvec3 origin = dvec3(attrib.vertices.data());
                 builder.add_vertex(vec3(0, 0, 0));
@@ -320,7 +320,8 @@ namespace easy3d {
 
             // has per vertex color 
             if (attrib.colors.size() == attrib.vertices.size()) {
-                auto colors = mesh->vertex_property<vec3>("v:color");
+                // vertex_property() would return an invalid property if it did not exist yet
+                auto colors = mesh->add_vertex_property<vec3>("v:color");
                 for (unsigned int v = 0; v < mesh->n_vertices(); ++v) {
                     colors[SurfaceMesh::Vertex(v)] = vec3(attrib.colors.data() + v * 3);
                 }
@@ -366,14 +367,20 @@ namespace easy3d {
                     SurfaceMesh::Face face = builder.add_face(vertices);
                     // invalid face will also be added, to ensure correct face indices
                     faces.push_back(face);
-                    if (prop_texcoords && face.is_valid()) {
+                    // a face without texture indices has texcoord_index == -1 for its vertices, and a
+                    // malformed file can carry any index: both would read outside 'texcoords'
+                    if (prop_texcoords && face.is_valid() && texcoord_ids.size() == vertices.size()) {
                         auto begin = find_face_halfedge(mesh, face, builder.face_vertices()[0]);
-                        auto cur = begin;
-                        int idx = 0;
-                        do {
-                            prop_texcoords[cur] = texcoords[texcoord_ids[idx++]];
-                            cur = mesh->next(cur);
-                        } while (cur != begin);
+                        if (begin.is_valid()) {
+                            auto cur = begin;
+                            std::size_t idx = 0;
+                            do {
+                                const int tid = texcoord_ids[idx++];
+                                if (tid >= 0 && static_cast<std::size_t>(tid) < texcoords.size())
+                                    prop_texcoords[cur] = texcoords[tid];
+                                cur = mesh->next(cur);
+                            } while (cur != begin);
+                        }
                     }
 
                     //int smoothing_group_id = shapes[i].mesh.smoothing_group_ids[f];
@@ -391,12 +398,14 @@ namespace easy3d {
                     for (std::size_t f = 0; f < shapes[i].mesh.num_face_vertices.size(); f++) {
                         auto face = faces[face_idx];
                         if (face.is_valid()) {
-                            // the material id of this face
+                            // material_ids[] is -1 when a face has no material (e.g., no 'usemtl' was
+                            // given), and it can be out of range on a malformed file
                             const int material_id = shapes[i].mesh.material_ids[f];
-                            const tinyobj::material_t &mat = materials[material_id];
-                            // ambient = vec3(mat.ambient);
-                            // specular = vec3(mat.specular);
-                            face_color[face] = vec3(mat.diffuse);
+                            if (material_id >= 0 && static_cast<std::size_t>(material_id) < materials.size()) {
+                                // ambient = vec3(materials[material_id].ambient);
+                                // specular = vec3(materials[material_id].specular);
+                                face_color[face] = vec3(materials[material_id].diffuse);
+                            }
                         }
                         ++face_idx;
                     }
@@ -861,6 +870,13 @@ namespace easy3d {
                 return false;
             }
 
+            // the indices written below are element handles: the faces of a mesh with uncollected
+            // garbage would refer to vertices that are not written
+            if (mesh->has_garbage()) {
+                LOG(ERROR) << "the mesh has uncollected garbage (call collect_garbage() before saving)";
+                return false;
+            }
+
             std::ofstream out(file_name.c_str());
             if (out.fail()) {
                 LOG(ERROR) << "could not open file: " << file_name;
@@ -920,14 +936,19 @@ namespace easy3d {
                 auto fvit = mesh->vertices(*fit), fvend = fvit;
                 auto fhit = mesh->halfedges(*fit);
                 do {
-                    if (with_tex_coord) {
-                        // write vertex index, tex_coord index and normal index
-                        out << (*fvit).idx() + 1 << "/" << (*fhit).idx() + 1 << "/" << (*fvit).idx() + 1 << " ";
+                    // Only the indices that were actually written may appear: a "v/vt" form without
+                    // any "vt" line, or a normal index without any "vn" line, is invalid (and this
+                    // reader resolves the second component as a texture coordinate).
+                    out << (*fvit).idx() + 1;
+                    if (with_tex_coord)
+                        out << "/" << (*fhit).idx() + 1;
+                    else if (normals)
+                        out << "/"; // no texture coordinate, but a normal index follows
+                    if (normals)
+                        out << "/" << (*fvit).idx() + 1; // one normal per vertex, written in vertex order
+                    if (with_tex_coord)
                         ++fhit;
-                    } else {
-                        // write vertex index and normal index
-                        out << (*fvit).idx() + 1 << "/" << (*fvit).idx() + 1 << " ";
-                    }
+                    out << " ";
                 } while (++fvit != fvend);
                 out << "\n";
             }

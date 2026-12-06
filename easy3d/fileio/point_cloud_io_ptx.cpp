@@ -92,7 +92,13 @@ namespace easy3d {
 					return nullptr;
 				}
 
-				num = width * height;
+				// both factors are unsigned int: the product can wrap (e.g., 70000 x 70000)
+				const unsigned long long total = static_cast<unsigned long long>(width) * height;
+                if (total == 0ull || total > 0xFFFFFFFFull) {
+                    LOG_N_TIMES(3, ERROR) << "invalid number of points in the file header. " << COUNTER;
+                    return nullptr;
+                }
+				num = static_cast<unsigned int>(total);
                 const std::string simple_name = file_system::simple_name(file_name_) + "-#" + std::to_string(cloud_index_);
                 LOG(INFO) << "loading sub scan " << simple_name  << " with " << num << " points...";
 
@@ -145,7 +151,12 @@ namespace easy3d {
 				if (!in.fail()) { // has color
 					colors = cloud->add_vertex_property<vec3>("v:color");
 					colors[v] = c / 255.0f;
-				}
+				} else {
+                    // columns are either 4 (xyz + intensity) or 7 (xyz + intensity + rgb): any other
+                    // count means the rest of the file cannot be parsed consistently
+                    LOG_N_TIMES(3, ERROR) << "the first point has an unexpected number of columns. " << COUNTER;
+                    return nullptr;
+                }
 			}
 
 			ProgressLogger progress(num, true, false);

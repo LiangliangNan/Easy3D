@@ -47,16 +47,32 @@ namespace easy3d {
 			}
 
             int num = 0;
-            input.read((char*)(&num), sizeof(int));
+            if (!input.read((char*)(&num), sizeof(int))) {
+                LOG(ERROR) << "failed reading the point number: " << file_name;
+                return false;
+            }
             if (num <= 0) {
 				LOG(ERROR) << "no point exists in file: " << file_name;
 				return false;
 			}
+            // the count comes from the file: reject it if the points block cannot possibly fit
+            input.seekg(0, input.end);
+            const std::streamoff file_size = input.tellg();
+            input.seekg(sizeof(int), input.beg);
+            const std::streamoff block_size = file_size - static_cast<std::streamoff>(sizeof(int));
+            if (file_size < 0 || block_size < 0 ||
+                static_cast<std::uintmax_t>(num) * sizeof(vec3) > static_cast<std::uintmax_t>(block_size)) {
+                LOG(ERROR) << "the file is too short for " << num << " points: " << file_name;
+                return false;
+            }
             cloud->resize(num);
 
 			// read the points block
 			auto points = cloud->vertex_property<vec3>("v:point");
-            input.read((char*)points.data(), static_cast<long>(num * sizeof(vec3)));
+            if (!input.read((char*)points.data(), static_cast<long>(num * sizeof(vec3)))) {
+                LOG(ERROR) << "failed reading the points: " << file_name;
+                return false;
+            }
 
             if (Translator::instance()->status() == Translator::TRANSLATE_USE_FIRST_POINT) {
                 auto& positions = points.vector();
@@ -88,23 +104,39 @@ namespace easy3d {
                           << "), stored as ModelProperty<dvec3>(\"translation\")";
             }
 
-            // read the colors block if exists
-            input.read((char*)(&num), sizeof(int));
-            if (num > 0) {
-				PointCloud::VertexProperty<vec3> colors = cloud->vertex_property<vec3>("v:color");
-                input.read((char*)colors.data(), static_cast<long>(num * sizeof(vec3)));
-			}
+            // read the colors block if it exists (the file may end after the points)
+            if (input.read((char*)(&num), sizeof(int)) && num != 0) {
+                // a second, independent count: reading num colors into the point-sized array
+                // overflows it when it is larger
+                if (num != static_cast<int>(cloud->n_vertices())) {
+                    LOG(ERROR) << "the number of colors (" << num << ") does not match the number of points ("
+                               << cloud->n_vertices() << "): " << file_name;
+                    return false;
+                }
+                auto colors = cloud->add_vertex_property<vec3>("v:color");
+                if (!input.read((char*)colors.data(), static_cast<long>(num * sizeof(vec3)))) {
+                    LOG(ERROR) << "failed reading the colors: " << file_name;
+                    return false;
+                }
+            }
 
-            // read the normals block if exists
-            input.read((char*)(&num), sizeof(int));
-            if (num > 0) {
-				PointCloud::VertexProperty<vec3> normals = cloud->vertex_property<vec3>("v:normal");
-                input.read((char*)normals.data(), static_cast<long>(num * sizeof(vec3)));
+            // read the normals block if it exists
+            if (input.read((char*)(&num), sizeof(int)) && num != 0) {
+                if (num != static_cast<int>(cloud->n_vertices())) {
+                    LOG(ERROR) << "the number of normals (" << num << ") does not match the number of points ("
+                               << cloud->n_vertices() << "): " << file_name;
+                    return false;
+                }
+                auto normals = cloud->add_vertex_property<vec3>("v:normal");
+                if (!input.read((char*)normals.data(), static_cast<long>(num * sizeof(vec3)))) {
+                    LOG(ERROR) << "failed reading the normals: " << file_name;
+                    return false;
+                }
                 // check if the normals are normalized
                 const float len = length(normals[PointCloud::Vertex(0)]);
                 LOG_IF(std::abs(1.0 - len) > epsilon<float>(), WARNING)
                                 << "normals not normalized (length of the first normal vector is " << len << ")";
-			}
+            }
 
 			return cloud->n_vertices() > 0;
 		}
@@ -135,13 +167,18 @@ namespace easy3d {
                     }
                 }
             }
-            else
-			    output.write((char*)points.data(), static_cast<long>(num * sizeof(vec3)));
+            else { // no translation: write the live vertices (the arrays also hold deleted ones)
+                for (auto v : cloud->vertices()) {
+                    const vec3& p = points[v];
+                    output.write((char *)p.data(), sizeof(vec3));
+                }
+            }
 
 			auto colors = cloud->get_vertex_property<vec3>("v:color");
             if (colors) {
                 output.write((char *) &num, sizeof(int));
-                output.write((char *) colors.data(), static_cast<long>(num * sizeof(vec3)));
+                for (auto v : cloud->vertices())
+                    output.write((char *)colors[v].data(), sizeof(vec3));
             } else {
                 int num_colors = 0;
                 output.write((char *) &num_colors, sizeof(int));
@@ -150,10 +187,17 @@ namespace easy3d {
 			auto normals = cloud->get_vertex_property<vec3>("v:normal");
             if (normals) {
                 output.write((char *) &num, sizeof(int));
-                output.write((char *) normals.data(), static_cast<long>(num * sizeof(vec3)));
+                for (auto v : cloud->vertices())
+                    output.write((char *)normals[v].data(), sizeof(vec3));
             } else {
                 int num_normals = 0;
                 output.write((char *) &num_normals, sizeof(int));
+            }
+
+            output.flush();
+            if (output.fail()) {
+                LOG(ERROR) << "failed writing the file: " << file_name;
+                return false;
             }
 
 			return true;

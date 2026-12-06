@@ -28,6 +28,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <cstdint>
 #include <map>
 #include <fstream>
 #include <cfloat>
@@ -45,10 +46,9 @@ namespace easy3d {
 	namespace io {
 
 		// helper function
-		template <typename T> void read(FILE* in, T& t)
+		template <typename T> bool read(FILE* in, T& t)
 		{
-			auto n_items = fread((char*)&t, 1, sizeof(t), in);
-			assert(n_items > 0);
+			return fread((char*)&t, 1, sizeof(t), in) == sizeof(t);
 		}
 
 
@@ -131,19 +131,28 @@ namespace easy3d {
 				}
 
 				// read number of triangles
-				std::int32_t nTriangles = 0;
+				std::uint32_t nTriangles = 0;
 				input.read((char*)&nTriangles, 4);
+				if (!input) {
+					LOG(ERROR) << "failed reading the number of triangles";
+					return false;
+				}
 
-				// compute file size from nTriangles
-				size_t needed_size = 84 + nTriangles * 50; // 50 bytes per triangle face (4*12+2 bytes)
+				// compute file size from nTriangles. The count comes from the file, so the
+				// multiplication must not overflow (done in 64 bits).
+				const std::uint64_t needed_size = 84ull + static_cast<std::uint64_t>(nTriangles) * 50ull; // 50 bytes per triangle face (4*12+2 bytes)
 
 				// get actual file size
 				input.seekg(0, std::fstream::beg);
-				size_t begin_pos = input.tellg();
+				const std::streamoff begin_pos = input.tellg();
 				input.seekg(0, std::fstream::end);
-				size_t end_pos = input.tellg();
-				size_t file_size = end_pos - begin_pos;
+				const std::streamoff end_pos = input.tellg();
 				input.close();
+				if (begin_pos < 0 || end_pos < begin_pos) {
+					LOG(ERROR) << "failed determining the file size";
+					return false;
+				}
+				const std::uint64_t file_size = static_cast<std::uint64_t>(end_pos - begin_pos);
 
 				// if sizes match, it is indeed binary format
 				if (needed_size == file_size)
@@ -172,20 +181,36 @@ namespace easy3d {
 				// skip dummy header
 				auto n_items = fread(line, 1, 80, in);
 				assert(n_items > 0);
+				if (n_items != 80) {
+					LOG(ERROR) << "failed reading the file header: " << file_name;
+					fclose(in);
+					return false;
+				}
 
 				// read number of triangles
-				read(in, nT);
+				if (!read(in, nT)) {
+					LOG(ERROR) << "failed reading the number of triangles: " << file_name;
+					fclose(in);
+					return false;
+				}
 
 				// read triangles
 				while (nT)
 				{
 					// skip triangle normal
-					n_items = fread(line, 1, 12, in);
-					assert(n_items > 0);
+					if (fread(line, 1, 12, in) != 12) {
+						LOG(ERROR) << "unexpected end of file (truncated STL): " << file_name;
+						break;
+					}
 					// triangle's vertices
+					bool facet_ok = true;
 					for (i = 0; i < 3; ++i)
 					{
-						read(in, p);
+						if (!read(in, p)) {
+							LOG(ERROR) << "unexpected end of file (truncated STL): " << file_name;
+							facet_ok = false;
+							break;
+						}
 
 						// has vector been referenced before?
 						if ((vMapIt = vMap.find(p)) == vMap.end())
@@ -202,14 +227,20 @@ namespace easy3d {
 						}
 					}
 
+					if (!facet_ok)
+						break;
+
 					// Add face only if it is not degenerated
 					if ((vertices[0] != vertices[1]) &&
 						(vertices[0] != vertices[2]) &&
 						(vertices[1] != vertices[2]))
 						builder.add_face(vertices);
 
-					n_items = fread(line, 1, 2, in);
-					assert(n_items > 0);
+					// skip attribute byte count
+					if (fread(line, 1, 2, in) != 2) {
+						LOG(ERROR) << "unexpected end of file (truncated STL): " << file_name;
+						break;
+					}
 					--nT;
 				}
 			}
@@ -228,18 +259,27 @@ namespace easy3d {
 					if ((strncmp(c, "outer", 5) == 0) ||
 						(strncmp(c, "OUTER", 5) == 0))
 					{
+						bool facet_ok = true;
 						// read three vertices
 						for (i = 0; i < 3; ++i)
 						{
 							// read line
-							c = fgets(line, 100, in);
-							assert(c != nullptr);
+							if (!fgets(line, 100, in)) {
+								LOG(ERROR) << "unexpected end of file (truncated STL): " << file_name;
+								facet_ok = false;
+								break;
+							}
 
 							// skip white-space
-							for (c = line; isspace(*c) && *c != '\0'; ++c) {}
+							for (c = line; *c != '\0' && isspace(static_cast<unsigned char>(*c)); ++c) {}
 
 							// read x, y, z
-							sscanf(c + 6, "%f %f %f", &p[0], &p[1], &p[2]);
+							if (strncmp(c, "vertex", 6) != 0 ||
+								sscanf(c + 6, "%f %f %f", &p[0], &p[1], &p[2]) != 3) {
+								LOG_N_TIMES(3, ERROR) << "failed reading a vertex of a facet (" << line << "). " << COUNTER;
+								facet_ok = false;
+								break;
+							}
 
 							// has vector been referenced before?
 							if ((vMapIt = vMap.find(p)) == vMap.end())
@@ -255,6 +295,9 @@ namespace easy3d {
 								vertices[i] = vMapIt->second;
 							}
 						}
+
+						if (!facet_ok)
+							break;
 
 						// Add face only if it is not degenerated
 						if ((vertices[0] != vertices[1]) &&
@@ -288,13 +331,9 @@ namespace easy3d {
 				return false;
 			}
 
+			// note: the mesh is const, so missing normals are computed on the fly instead of being
+			// added to (and thereby modifying) the caller's model
 			auto fnormals = mesh->get_face_property<vec3>("f:normal");
-			if (!fnormals)
-			{
-				fnormals = const_cast<SurfaceMesh*>(mesh)->add_face_property<vec3>("f:normal");
-				for (auto f : mesh->faces())
-					fnormals[f] = mesh->compute_face_normal(f);
-			}
 
 			std::ofstream ofs(file_name.c_str());
             if (ofs.fail()) {
@@ -310,7 +349,7 @@ namespace easy3d {
 
 			for (auto f : mesh->faces())
 			{
-				n = fnormals[f];
+				n = fnormals ? fnormals[f] : mesh->compute_face_normal(f);
 				ofs << "  facet normal ";
 				ofs << n[0] << " " << n[1] << " " << n[2] << std::endl;
 				ofs << "    outer loop" << std::endl;

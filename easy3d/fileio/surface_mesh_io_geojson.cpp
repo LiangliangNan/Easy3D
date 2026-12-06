@@ -48,8 +48,8 @@ namespace easy3d {
                 for (auto it = it_coordinates->begin(); it != it_coordinates->end(); ++it) {
                     if (it->is_array())
                         extract_polygon(it, coordinates);
-                    else if (it->is_number_float())
-                        coordinates.push_back(*it);
+                    else if (it->is_number()) // coordinates are often written as integers (e.g. 0, 1)
+                        coordinates.push_back(it->get<double>());
                 }
 
                 // remove very close points
@@ -72,8 +72,6 @@ namespace easy3d {
                             cur_y = y;
                             results.push_back(cur_x);
                             results.push_back(cur_y);
-                        } else {
-                            std::cout << "duplicated points: (" << x << ", " << y << ")" << std::endl;
                         }
                     }
                 }
@@ -144,6 +142,11 @@ namespace easy3d {
                     //      The first and last positions are equivalent, and they MUST contain
                     //      identical values; their representation SHOULD also be identical.
                     // Thus the "-2", see https://www.rfc-editor.org/rfc/rfc7946.html#section-3.1.6
+                    // An empty or single-point ring would underflow "size() - 2" below.
+                    if (coordinates.size() < 4) {
+                        LOG(WARNING) << "polygon with " << coordinates.size() / 2 << " positions ignored";
+                        continue;
+                    }
                     for (std::size_t j = 0; j < coordinates.size() - 2; j += 2) {
                         face.push_back(dvec3(coordinates[j], coordinates[j + 1], 0.0));
                     }

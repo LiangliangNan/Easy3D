@@ -138,7 +138,11 @@ namespace easy3d {
                 for (auto p: coordinates)
                     graph->add_vertex(p);
             } else if (Translator::instance()->status() == Translator::TRANSLATE_USE_FIRST_POINT) {
-                // the first point
+                // the first point (a file with no vertex element has none)
+                if (coordinates.empty()) {
+                    LOG(ERROR) << "the file contains no vertex: " << file_name;
+                    return false;
+                }
                 const vec3 &p0 = coordinates[0];
                 const dvec3 origin(p0.data());
                 Translator::instance()->set_translation(origin);

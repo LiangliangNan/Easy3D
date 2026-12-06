@@ -52,7 +52,15 @@ namespace easy3d {
 
             std::string dummy;
             int num_vertices(0), num_cells(0);
-            input >> dummy >> num_vertices >> dummy >> num_cells;
+            if (!(input >> dummy >> num_vertices >> dummy >> num_cells)) {
+                LOG(ERROR) << "failed reading the file header (truncated file): " << file_name;
+                return false;
+            }
+            // the counts come from the file: a negative one must not become a huge loop bound
+            if (num_vertices < 0 || num_cells < 0) {
+                LOG(ERROR) << "invalid element counts in the file header";
+                return false;
+            }
 
             ProgressLogger progress(num_vertices + num_cells, true, false);
 
@@ -60,6 +68,10 @@ namespace easy3d {
                 vec3 p;
                 for (std::size_t v = 0; v < num_vertices; ++v) {
                     input >> p;
+                    if (input.fail()) {
+                        LOG(ERROR) << "failed reading a vertex: " << file_name;
+                        return false;
+                    }
                     mesh->add_vertex(p);
                     progress.next();
                 }
@@ -67,6 +79,10 @@ namespace easy3d {
                 dvec3 p, origin;
                 for (std::size_t v = 0; v < num_vertices; ++v) {
                     input >> p;
+                    if (input.fail()) {
+                        LOG(ERROR) << "failed reading a vertex: " << file_name;
+                        return false;
+                    }
                     if (v == 0) { // the first point
                         origin = p;
                         Translator::instance()->set_translation(origin);
@@ -83,6 +99,10 @@ namespace easy3d {
                 dvec3 p;
                 for (std::size_t v = 0; v < num_vertices; ++v) {
                     input >> p;
+                    if (input.fail()) {
+                        LOG(ERROR) << "failed reading a vertex: " << file_name;
+                        return false;
+                    }
                     mesh->add_vertex(vec3(static_cast<float>(p.x - origin.x), static_cast<float>(p.y - origin.y), static_cast<float>(p.z - origin.z)));
                     progress.next();
                 }
@@ -95,15 +115,33 @@ namespace easy3d {
             int num_halffaces(0), num_valence(0), idx(0);
             for (std::size_t c = 0; c < num_cells; ++c) {
                 input >> num_halffaces;
-                std::vector<PolyMesh::HalfFace> halffaces(num_halffaces);
-                for (std::size_t hf = 0; hf < num_halffaces; ++hf) {
+                if (input.fail() || num_halffaces < 0) {
+                    LOG(ERROR) << "failed reading the number of half-faces of cell " << c << ": " << file_name;
+                    return false;
+                }
+                std::vector<PolyMesh::HalfFace> halffaces(static_cast<std::size_t>(num_halffaces));
+                for (std::size_t hf = 0; hf < halffaces.size(); ++hf) {
                     input >> num_valence;
-                    std::vector<PolyMesh::Vertex> vts(num_valence);
-                    for (std::size_t v = 0; v < num_valence; ++v) {
+                    // a face needs at least 3 vertices; a negative count would become a huge allocation
+                    if (input.fail() || num_valence < 3) {
+                        LOG(ERROR) << "invalid number of vertices of a half-face in cell " << c << ": " << file_name;
+                        return false;
+                    }
+                    std::vector<PolyMesh::Vertex> vts(static_cast<std::size_t>(num_valence));
+                    for (std::size_t v = 0; v < vts.size(); ++v) {
                         input >> idx;
+                        // the indices come from the file and are used as element handles
+                        if (input.fail() || idx < 0 || idx >= static_cast<int>(mesh->n_vertices())) {
+                            LOG(ERROR) << "invalid vertex index " << idx << " in cell " << c << ": " << file_name;
+                            return false;
+                        }
                         vts[v] = PolyMesh::Vertex(idx);
                     }
                     halffaces[hf] = mesh->add_face(vts);
+                    if (!halffaces[hf].is_valid()) {
+                        LOG(ERROR) << "failed creating a face in cell " << c << ": " << file_name;
+                        return false;
+                    }
                 }
                 mesh->add_cell(halffaces);
                 progress.next();

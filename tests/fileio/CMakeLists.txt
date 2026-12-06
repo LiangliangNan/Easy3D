@@ -1,0 +1,5 @@
+add_executable(easy3d_fileio_test file_io_test.cpp)
+target_link_libraries(easy3d_fileio_test PRIVATE easy3d::fileio)
+add_test(NAME fileio.roundtrip_and_malformed_inputs COMMAND easy3d_fileio_test)
+set_tests_properties(fileio.roundtrip_and_malformed_inputs PROPERTIES TIMEOUT 60)
+include(../properties.cmake)

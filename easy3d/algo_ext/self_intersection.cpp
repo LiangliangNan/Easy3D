@@ -338,10 +338,15 @@ namespace easy3d {
         triangle_faces_.clear();
         original_face.clear();
 
-        // degenerate faces will be removed. This remembers the original face
+        // degenerate faces will be removed. This remembers the original face. It must be built before
+        // the mesh is compacted: the handles of the copy equal those of the input only at this point.
         auto to_input_face = mesh_->add_face_property<SurfaceMesh::Face>("f:original_face");
         for (auto f : mesh_->faces())
             to_input_face[f] = f;
+
+        // the face indices used below are handles, which requires a compact mesh
+        if (mesh_->has_garbage())
+            mesh_->collect_garbage();
 
         Surfacer::remove_degenerate_faces(mesh_);
 

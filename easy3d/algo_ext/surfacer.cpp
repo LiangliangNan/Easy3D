@@ -63,12 +63,16 @@ namespace easy3d {
                 output.add_vertex(K::Point_3(p.x, p.y, p.z));
             }
 
+            std::size_t num_failed = 0;
             for (auto f : input->faces()) {
                 std::vector<CGALMesh::Vertex_index> vts;
                 for (auto v : input->vertices(f))
                     vts.emplace_back(CGALMesh::Vertex_index(v.idx()));
-                output.add_face(vts);
+                if (output.add_face(vts) == CGALMesh::null_face())
+                    ++num_failed;
             }
+            if (num_failed != 0)
+                LOG(WARNING) << num_failed << " faces could not be added (non-manifold or duplicate faces)";
         }
 
         /// The faces of every connected component of the mesh, as a face list each.
@@ -113,6 +117,7 @@ namespace easy3d {
             // Only the vertices the faces use, so that the part handed to corefinement is just that
             // part and nothing else.
             std::vector<CGALMesh::Vertex_index> map(input->n_vertices());
+            std::size_t num_failed = 0;
             for (auto f : faces) {
                 std::vector<CGALMesh::Vertex_index> vts;
                 for (auto v : input->vertices(f)) {
@@ -122,8 +127,11 @@ namespace easy3d {
                     }
                     vts.emplace_back(map[v.idx()]);
                 }
-                output.add_face(vts);
+                if (output.add_face(vts) == CGALMesh::null_face())
+                    ++num_failed;
             }
+            if (num_failed != 0)
+                LOG(WARNING) << num_failed << " faces could not be added (non-manifold or duplicate faces)";
         }
 
         void to_easy3d(CGALMesh &input, SurfaceMesh *output) {
@@ -138,13 +146,17 @@ namespace easy3d {
                                     static_cast<float>(CGAL::to_double(p.z()))});
             }
 
+            std::size_t num_failed = 0;
             for (auto f : input.faces()) {
                 std::vector<SurfaceMesh::Vertex> vts;
                 auto h = input.halfedge(f);
                 for (auto v : input.vertices_around_face(h))
                     vts.emplace_back(SurfaceMesh::Vertex(static_cast<int>(v.idx())));
-                output->add_face(vts);
+                if (!output->add_face(vts).is_valid())
+                    ++num_failed;
             }
+            if (num_failed != 0)
+                LOG(WARNING) << num_failed << " faces could not be added (non-manifold or duplicate faces)";
         }
 
 
@@ -213,7 +225,15 @@ namespace easy3d {
         /// Distance from the plane, positive on the side its normal points to.
         float distance_to(const Plane3 &plane, const vec3 &p) {
             const float norm = vec3(plane.a(), plane.b(), plane.c()).length();
+            if (norm <= 0.0f) // a zero normal would give a NaN distance
+                return 0.0f;
             return (plane.a() * p.x + plane.b() * p.y + plane.c() * p.z + plane.d()) / norm;
+        }
+
+
+        /// Whether the plane is usable, i.e., its normal is not zero.
+        bool is_valid_plane(const Plane3 &plane) {
+            return vec3(plane.a(), plane.b(), plane.c()).length() > 0.0f;
         }
 
 
@@ -221,8 +241,10 @@ namespace easy3d {
         /// earlier plane operation cut already has border vertices on the plane, and writing them
         /// out as floats leaves an error of this order rather than an exact zero.
         float plane_slack(const SurfaceMesh *mesh) {
-            const vec3 extent =
-                    mesh->bounding_box().max_point() - mesh->bounding_box().min_point();
+            const auto box = mesh->bounding_box();
+            if (!box.is_valid()) // an empty mesh has no bounds
+                return 0.0f;
+            const vec3 extent = box.max_point() - box.min_point();
             return 1e-6f * extent.length();
         }
 
@@ -339,8 +361,16 @@ namespace easy3d {
                 }
             }
             for (std::size_t i = 0; i < input_polygons.size(); ++i) {
-                for (auto id : input_polygons[i])
-                    polygons[i].push_back(index_map[id]);
+                for (auto id : input_polygons[i]) {
+                    // note: operator[] would silently map an unknown index to vertex 0
+                    const auto it = index_map.find(id);
+                    if (it == index_map.end()) {
+                        LOG(WARNING) << "polygon " << i << " references an invalid vertex index (" << id << ")";
+                        polygons[i].clear();
+                        break;
+                    }
+                    polygons[i].push_back(it->second);
+                }
             }
         }
 
@@ -349,6 +379,10 @@ namespace easy3d {
                              std::vector<Surfacer::Polygon> &polygons) {
             if (!mesh)
                 return;
+
+            // the polygons are indexed by face handle, which requires a compact mesh
+            if (mesh->has_garbage())
+                mesh->collect_garbage();
 
             points = mesh->points();
             polygons.resize(mesh->n_faces());
@@ -540,6 +574,17 @@ namespace easy3d {
             return false;
         }
 
+        if (!internal::is_valid_plane(input_plane)) {
+            LOG(WARNING) << "invalid plane: the normal must not be zero";
+            return false;
+        }
+
+        // volume clipping can only be applied to a closed mesh
+        if (clip_volume && !input_mesh->is_closed()) {
+            LOG(WARNING) << "volume clipping requires a closed mesh";
+            return false;
+        }
+
         // A plane that no triangle crosses cannot cut anything: it only runs along geometry the mesh
         // already has, which corefinement refuses. Clipping then reduces to the selection between the
         // parts that are already separated, and since no cut is made the result is as manifold as the
@@ -565,7 +610,6 @@ namespace easy3d {
 
         const Plane_3 plane(input_plane.a(), input_plane.b(), input_plane.c(), input_plane.d());
         CGALMesh cut;
-        bool status = true;
         std::size_t dropped = 0;
         // One component at a time, because corefinement cannot take them together: an earlier cut
         // left the two sides of its opening at the same locations, and a plane crossing that opening
@@ -577,11 +621,17 @@ namespace easy3d {
             internal::to_cgal(input_mesh, component, part);
             dropped += internal::drop_degenerate_faces(&part);
             try {
-                status = status && CGAL::Polygon_mesh_processing::clip(
+                const bool clipped = CGAL::Polygon_mesh_processing::clip(
                         part,
                         plane,
                         CGAL::Polygon_mesh_processing::parameters::clip_volume(clip_volume)
                 );
+                // on failure the mesh is only refined by the intersection, i.e., geometry on the
+                // positive side would survive: write nothing back rather than a mix of both
+                if (!clipped) {
+                    LOG(WARNING) << "clipping failed: the result is not a manifold mesh";
+                    return false;
+                }
             } catch (const std::exception &e) {
                 // CGAL raises both its assertion failures and the corefinement errors as exceptions,
                 // and none of them leaves a usable result behind. Nothing has been written back yet,
@@ -600,13 +650,18 @@ namespace easy3d {
         if (const std::size_t removed = internal::drop_degenerate_faces(input_mesh))
             LOG(INFO) << removed << " degenerate faces removed by clipping";
 
-        return status;
+        return true;
     }
 
 
     void Surfacer::split(SurfaceMesh *input_mesh, const Plane3 &input_plane) {
         if (!input_mesh->is_triangle_mesh()) {
             LOG(WARNING) << "only triangle meshes can be split";
+            return;
+        }
+
+        if (!internal::is_valid_plane(input_plane)) {
+            LOG(WARNING) << "invalid plane: the normal must not be zero";
             return;
         }
 
@@ -651,6 +706,9 @@ namespace easy3d {
     std::vector<Surfacer::Polyline> Surfacer::slice(SurfaceMesh *input_mesh, const Plane3 &input_plane) {
         std::vector<Plane3> planes(1, input_plane);
         const std::vector< std::vector<Surfacer::Polyline> >& result = slice(input_mesh, planes);
+        // nothing is returned for an invalid input mesh
+        if (result.empty())
+            return std::vector<Surfacer::Polyline>();
         return result[0];
     }
 
@@ -658,7 +716,7 @@ namespace easy3d {
     std::vector< std::vector<Surfacer::Polyline> > Surfacer::slice(SurfaceMesh *input_mesh, const std::vector<Plane3> &input_planes) {
         std::vector< std::vector<Surfacer::Polyline> > result;
         if (!input_mesh->is_triangle_mesh()) {
-            LOG(WARNING) << "only triangle meshes can be clipped";
+            LOG(WARNING) << "only triangle meshes can be sliced";
             return result;
         }
 
@@ -686,7 +744,6 @@ namespace easy3d {
         // Slicer constructor from the mesh
         CGAL::Polygon_mesh_slicer<CGALMesh , K> slicer(mesh);
 
-        std::vector< std::vector<CGALPolyline> > CGALResult(input_planes.size());
         for (const auto &input_plane : input_planes) {
             Plane_3 plane(input_plane.a(), input_plane.b(), input_plane.c(), input_plane.d());
 

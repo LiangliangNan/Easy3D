@@ -211,13 +211,17 @@ namespace easy3d {
                     const auto& face_texcoords = face_halfedge_texcoords[i];
                     if (face_texcoords.size() == vts.size() * 2) { // 2 coordinates per vertex
                         auto begin = find_face_halfedge(mesh, face, builder.face_vertices()[0]);
-                        auto cur = begin;
-                        unsigned int texcord_idx = 0;
-                        do {
-                            prop_texcoords[cur] = vec2(face_texcoords[texcord_idx], face_texcoords[texcord_idx + 1]);
-                            texcord_idx += 2;
-                            cur = mesh->next(cur);
-                        } while (cur != begin);
+                        // find_face_halfedge() returns an invalid handle if it fails; writing through
+                        // it would index the halfedge property out of bounds
+                        if (begin.is_valid()) {
+                            auto cur = begin;
+                            unsigned int texcord_idx = 0;
+                            do {
+                                prop_texcoords[cur] = vec2(face_texcoords[texcord_idx], face_texcoords[texcord_idx + 1]);
+                                texcord_idx += 2;
+                                cur = mesh->next(cur);
+                            } while (cur != begin);
+                        }
                     }
                 }
 			}
@@ -337,6 +341,13 @@ namespace easy3d {
 		bool save_ply(const std::string& file_name, const SurfaceMesh* mesh, bool binary) {
 			if (!mesh || mesh->n_vertices() == 0 || mesh->n_faces() == 0) {
 				LOG(ERROR) << "empty mesh data";
+				return false;
+			}
+
+			// the property arrays and the vertex handles still contain the deleted elements, while the
+			// element counts written below are those of the live elements: the file would be corrupt
+			if (mesh->has_garbage()) {
+				LOG(ERROR) << "the mesh has uncollected garbage (call collect_garbage() before saving)";
 				return false;
 			}
 

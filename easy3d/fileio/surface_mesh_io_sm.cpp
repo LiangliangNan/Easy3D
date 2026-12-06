@@ -28,6 +28,7 @@
 
 #include <iostream>
 #include <fstream>
+#include <limits>
 
 #include <easy3d/core/surface_mesh.h>
 
@@ -54,6 +55,15 @@ namespace easy3d {
 
         /// TODO: Translator not implemented
 
+        /// Reads 'bytes' bytes into 'data'; false if the file is too short.
+        static bool read_array(std::ifstream &in, const void *data, std::size_t bytes) {
+            if (bytes == 0)
+                return true;
+            in.read(const_cast<char*>(static_cast<const char*>(data)), static_cast<std::streamsize>(bytes));
+            return static_cast<bool>(in);
+        }
+
+
         bool load_sm(const std::string& file_name, SurfaceMesh* mesh)
         {
             if (!mesh) {
@@ -68,12 +78,22 @@ namespace easy3d {
                 return false;
             }
 
-            // how many elements?
-            unsigned int nv, ne, nh, nf;
-            input.read((char*)&nv, sizeof(unsigned int));
-            input.read((char*)&ne, sizeof(unsigned int));
-            input.read((char*)&nf, sizeof(unsigned int));
-            nh = 2*ne;
+            // how many elements? The counts are uninitialized if the read fails, so they must be
+            // validated before they are used to resize the mesh.
+            unsigned int nv(0), ne(0), nf(0);
+            if (!input.read((char*)&nv, sizeof(unsigned int)) ||
+                !input.read((char*)&ne, sizeof(unsigned int)) ||
+                !input.read((char*)&nf, sizeof(unsigned int))) {
+                LOG(ERROR) << "failed reading the file header (truncated file): " << file_name;
+                return false;
+            }
+
+            // 2 halfedges per edge; a count that would wrap is not a valid mesh
+            if (ne > std::numeric_limits<unsigned int>::max() / 2) {
+                LOG(ERROR) << "invalid number of edges: " << ne;
+                return false;
+            }
+            const unsigned int nh = 2 * ne;
 
             // resize containers
             mesh->resize(nv, ne, nf);
@@ -85,16 +105,26 @@ namespace easy3d {
 			auto point = mesh->vertex_property<vec3>("v:point");
 
             // read properties from file
-            input.read((char*)vconn.data(), static_cast<long>(nv * sizeof(SurfaceMesh::VertexConnectivity)  ));
-            input.read((char*)hconn.data(), static_cast<long>(nh * sizeof(SurfaceMesh::HalfedgeConnectivity)));
-            input.read((char*)fconn.data(), static_cast<long>(nf * sizeof(SurfaceMesh::FaceConnectivity)    ));
-            input.read((char*)point.data(), static_cast<long>(nv * sizeof(vec3)                             ));
+            if (!read_array(input, vconn.data(), std::size_t(nv) * sizeof(SurfaceMesh::VertexConnectivity)) ||
+                !read_array(input, hconn.data(), std::size_t(nh) * sizeof(SurfaceMesh::HalfedgeConnectivity)) ||
+                !read_array(input, fconn.data(), std::size_t(nf) * sizeof(SurfaceMesh::FaceConnectivity)) ||
+                !read_array(input, point.data(), std::size_t(nv) * sizeof(vec3))) {
+                LOG(ERROR) << "failed reading the mesh data (truncated file): " << file_name;
+                return false;
+            }
 
             bool has_colors = false;
-            input.read((char*)&has_colors, sizeof(bool));
+            if (!input.read((char*)&has_colors, sizeof(bool))) {
+                LOG(ERROR) << "failed reading the color flag (truncated file): " << file_name;
+                return false;
+            }
             if (has_colors) {
+                // vertex_property() creates the property if the file has colors
                 SurfaceMesh::VertexProperty<vec3> color = mesh->vertex_property<vec3>("v:color");
-                input.read((char*)color.data(), static_cast<long>(nv * sizeof(vec3)));
+                if (!color || !read_array(input, color.data(), std::size_t(nv) * sizeof(vec3))) {
+                    LOG(ERROR) << "failed reading the vertex colors (truncated file): " << file_name;
+                    return false;
+                }
             }
 
             return mesh->n_faces() > 0;
@@ -115,6 +145,13 @@ namespace easy3d {
             std::ofstream output(file_name.c_str(), std::fstream::binary);
             if (output.fail()) {
                 LOG(ERROR) << "could not open file: " << file_name;
+                return false;
+            }
+
+            // the connectivity arrays and the vertex handles include the deleted elements, so a mesh
+            // with uncollected garbage would be written with the wrong counts and offsets
+            if (mesh->has_garbage()) {
+                LOG(ERROR) << "the mesh has uncollected garbage (call collect_garbage() before saving)";
                 return false;
             }
 
@@ -147,6 +184,12 @@ namespace easy3d {
             output.write((char*)&has_colors, sizeof(bool));
             if (has_colors)
                 output.write((char*)color.data(), static_cast<long>(nv * sizeof(vec3)));
+
+            output.flush();
+            if (output.fail()) {
+                LOG(ERROR) << "failed writing the file: " << file_name;
+                return false;
+            }
 
             return true;
         }

@@ -160,10 +160,10 @@ namespace easy3d {
             };
 
 
-            static void read_ascii_group(std::istream& input, VertexGroup& g);
+            static bool read_ascii_group(std::istream& input, VertexGroup& g, std::size_t num_vertices);
             static void write_ascii_group(std::ostream& output, const VertexGroup& g);
 
-            static void read_binary_group(std::istream& input, VertexGroup& g);
+            static bool read_binary_group(std::istream& input, VertexGroup& g, std::size_t num_vertices);
             static void write_binary_group(std::ostream& output, const VertexGroup& g);
 
             static int num_group_parameters(int type);

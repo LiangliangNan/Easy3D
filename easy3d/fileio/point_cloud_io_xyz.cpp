@@ -53,6 +53,10 @@ namespace easy3d {
             input.seekg(0, input.end);
             std::streamoff length = input.tellg();
             input.seekg(0, input.beg);
+            if (length < 0 || input.fail()) { // e.g., a pipe: no length known, progress disabled
+                length = 0;
+                input.clear();
+            }
             ProgressLogger progress(length, true, false);
 
 			dvec3 v;
@@ -72,6 +76,11 @@ namespace easy3d {
 					}
 				}
 			}
+
+            if (points.empty()) {
+                LOG(ERROR) << "no point exists in file: " << file_name;
+                return false;
+            }
 
             if (Translator::instance()->status() == Translator::DISABLED) {
                 for (const auto& p : points)
@@ -108,8 +117,6 @@ namespace easy3d {
                 LOG(ERROR) << "could not open file: " << file_name;
 				return false;
 			}
-			output.precision(16);
-
 			auto points = cloud->get_vertex_property<vec3>("v:point");
             auto trans = cloud->get_model_property<dvec3>("translation");
 
@@ -136,6 +143,12 @@ namespace easy3d {
                     output << points[v] << std::endl;
                     progress.next();
                 }
+            }
+
+            output.flush();
+            if (output.fail()) {
+                LOG(ERROR) << "failed writing the file: " << file_name;
+                return false;
             }
 
 			return true;
@@ -225,8 +238,16 @@ namespace easy3d {
                     }
                 }
             }
-            else
-                output.write((char*)points.data(), static_cast<long>(cloud->n_vertices() * sizeof(vec3)));
+            else { // no translation: write the live vertices (the array also holds deleted ones)
+                for (auto v : cloud->vertices())
+                    output.write((char*)points[v].data(), sizeof(vec3));
+            }
+
+            output.flush();
+            if (output.fail()) {
+                LOG(ERROR) << "failed writing the file: " << file_name;
+                return false;
+            }
 			return true;
 		}
 

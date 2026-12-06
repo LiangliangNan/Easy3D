@@ -207,6 +207,16 @@ namespace easy3d {
                             fclose(mesh_file);
                             return false;
                         }
+                        // the indices come from the file: 0 or a value beyond the vertex list would
+                        // index outside 'vertices'
+                        bool valid = true;
+                        for (int k = 0; k < 4; ++k)
+                            valid = valid && indices[k] >= 1 && static_cast<std::size_t>(indices[k]) <= vertices.size();
+                        if (!valid) {
+                            LOG(ERROR) << "tetrahedron with out-of-range vertex indices";
+                            fclose(mesh_file);
+                            return false;
+                        }
                         mesh->add_tetra(
                                 vertices[indices[0] - 1],
                                 vertices[indices[1] - 1],
@@ -236,6 +246,16 @@ namespace easy3d {
                                         &indices[4], &indices[5], &indices[6], &indices[7], &extra))
                         {
                             LOG(ERROR) << "expecting hexahedra indices...";
+                            fclose(mesh_file);
+                            return false;
+                        }
+                        // the indices come from the file: 0 or a value beyond the vertex list would
+                        // index outside 'vertices'
+                        bool valid = true;
+                        for (int k = 0; k < 8; ++k)
+                            valid = valid && indices[k] >= 1 && static_cast<std::size_t>(indices[k]) <= vertices.size();
+                        if (!valid) {
+                            LOG(ERROR) << "hexahedron with out-of-range vertex indices";
                             fclose(mesh_file);
                             return false;
                         }

@@ -27,6 +27,7 @@
 #include <easy3d/fileio/point_cloud_io_vg.h>
 
 #include <fstream>
+#include <limits>
 #include <unordered_map>
 
 #include <easy3d/fileio/translator.h>
@@ -192,8 +193,8 @@ namespace easy3d {
                 LOG(ERROR) << "failed reading point number";
                 return false;
             }
-            if (num <= 0) {
-                LOG(ERROR) << "invalid point number (must be positive): " << num;
+            if (num == 0 || num > std::numeric_limits<unsigned int>::max()) { // the count is unsigned
+                LOG(ERROR) << "invalid point number (must be positive and fit in an unsigned int): " << num;
                 return false;
             }
 
@@ -213,6 +214,11 @@ namespace easy3d {
                 // the first point
                 double x0, y0, z0;
                 input >> x0 >> y0 >> z0;
+                // the translation must not be taken from a failed read: it is global state
+                if (input.fail()) {
+                    LOG(ERROR) << "failed reading the first point: " << file_name;
+                    return false;
+                }
                 points[0] = vec3(0, 0, 0);
 
                 const dvec3 origin(x0, y0, z0);
@@ -254,7 +260,14 @@ namespace easy3d {
                 LOG(ERROR) << "failed reading color number";
                 return false;
             }
-            if (num == points.size()) {
+            // the number of colors can be 0, otherwise it must be that of the points: any other value
+            // leaves the block's data in the stream and every following block is then misparsed
+            if (num != 0 && num != points.size()) {
+                LOG(ERROR) << "the number of colors (" << num << ") does not match the number of points ("
+                           << points.size() << "): " << file_name;
+                return false;
+            }
+            if (num != 0) {
                 auto cls = cloud->add_vertex_property<vec3>("v:color");
                 std::vector<vec3>& colors = cls.vector();
                 for (std::size_t i = 0; i < num; ++i) {
@@ -274,7 +287,12 @@ namespace easy3d {
                 LOG(ERROR) << "failed reading normal number";
                 return false;
             }
-            if (num == points.size()) {
+            if (num != 0 && num != points.size()) {
+                LOG(ERROR) << "the number of normals (" << num << ") does not match the number of points ("
+                           << points.size() << "): " << file_name;
+                return false;
+            }
+            if (num != 0) {
                 auto nms = cloud->add_vertex_property<vec3>("v:normal");
                 std::vector<vec3>& normals = nms.vector();
                 for (std::size_t i = 0; i < num; ++i) {
@@ -301,13 +319,20 @@ namespace easy3d {
 
             for (std::size_t i = 0; i<num_groups; ++i) {
                 VertexGroup g;
-                read_ascii_group(input, g);
+                if (!read_ascii_group(input, g, cloud->n_vertices()))
+                    return false;
                 g.primitive_index_ = static_cast<int>(i);
 
                 if (!g.empty()) {
                     auto prim_type = cloud->vertex_property<int>("v:primitive_type", VertexGroup::UNKNOWN);
                     auto prim_index = cloud->vertex_property<int>("v:primitive_index", -1);
                     for (auto v : g) {
+                        // the indices come from the file: an invalid one would index outside the
+                        // point properties (a negative value as a huge size_t)
+                        if (v < 0 || v >= static_cast<int>(cloud->n_vertices())) {
+                            LOG_N_TIMES(3, WARNING) << "invalid point index " << v << " in a vertex group. " << COUNTER;
+                            continue;
+                        }
                         prim_type[PointCloud::Vertex(v)] = g.primitive_type_;
                         prim_index[PointCloud::Vertex(v)] = g.primitive_index_;
                     }
@@ -321,7 +346,8 @@ namespace easy3d {
                 }
                 for (std::size_t j = 0; j<num_children; ++j) {
                     VertexGroup child;
-                    read_ascii_group(input, child);
+                    if (!read_ascii_group(input, child, cloud->n_vertices()))
+                        return false;
                     if (!child.empty()) {
                         g.children_.push_back(child);
                     }
@@ -332,7 +358,7 @@ namespace easy3d {
         }
 
 
-        void PointCloudIO_vg::read_ascii_group(std::istream& input, VertexGroup& group) {
+        bool PointCloudIO_vg::read_ascii_group(std::istream& input, VertexGroup& group, std::size_t num_vertices) {
             group.clear();
 
             std::string dummy;
@@ -340,11 +366,22 @@ namespace easy3d {
             input >> dummy >> type;
             if (input.fail()) {
                 LOG_N_TIMES(3, ERROR) << "failed reading vertex group type. " << COUNTER;
+                return false;
             }
 
-            std::size_t num;
-            input >> dummy >> num;
-            LOG_IF(num != num_group_parameters(type), ERROR) << "sizes don't match";
+            // the count comes from the file: extracting a negative value into a size_t wraps around, so
+            // it would allocate (almost) SIZE_MAX floats
+            long num_long = 0;
+            input >> dummy >> num_long;
+            if (input.fail() || num_long < 0 || num_long > 64) {
+                LOG_N_TIMES(3, ERROR) << "invalid number of vertex group parameters. " << COUNTER;
+                return false;
+            }
+            const std::size_t num = static_cast<std::size_t>(num_long);
+            if (num != static_cast<std::size_t>(num_group_parameters(type))) { // the parameters must match
+                LOG_N_TIMES(3, ERROR) << "the number of vertex group parameters does not match its type. " << COUNTER;
+                return false;
+            }
             std::vector<float> para(num);
             input >> dummy;
             float v;
@@ -368,19 +405,29 @@ namespace easy3d {
             if (color.x > 1.0f || color.y > 1.0f || color.z > 1.0f)
                 color /= 255.0f;
 
-            std::size_t num_points;
+            long num_points = 0;
             input >> dummy >> num_points;
+            if (input.fail() || num_points < 0 || static_cast<std::size_t>(num_points) > num_vertices) {
+                LOG_N_TIMES(3, ERROR) << "invalid number of points in a vertex group. " << COUNTER;
+                return false;
+            }
 
             group.primitive_type_ = type;
             assign_group_parameters(group, para);
 
-            group.resize(num_points);
-            for (std::size_t i = 0; i < num_points; ++i) {
+            const std::size_t count = static_cast<std::size_t>(num_points);
+            group.resize(count);
+            for (std::size_t i = 0; i < count; ++i) {
                 input >> group[i];
+                if (input.fail()) {
+                    LOG_N_TIMES(3, ERROR) << "failed reading the points in a vertex group. " << COUNTER;
+                    return false;
+                }
             }
 
             group.label_ = label;
             group.color_ = color;
+            return true;
         }
 
 
@@ -391,18 +438,34 @@ namespace easy3d {
                 return false;
             }
 
-            int num;
-            input.read((char*)(&num), sizeof(int));
+            int num = 0;
+            if (!input.read((char*)(&num), sizeof(int))) {
+                LOG(ERROR) << "failed reading the point number: " << file_name;
+                return false;
+            }
             if (num <= 0) {
                 LOG(ERROR) << "no point exists in file'" << file_name << "'";
                 return false;
             }
 
+            // the count comes from the file: reject it if the points block cannot possibly fit
+            input.seekg(0, input.end);
+            const std::streamoff file_size = input.tellg();
+            input.seekg(static_cast<std::streamoff>(sizeof(int)), input.beg);
+            if (file_size < static_cast<std::streamoff>(sizeof(int)) ||
+                static_cast<std::uintmax_t>(num) * sizeof(vec3) >
+                    static_cast<std::uintmax_t>(file_size - static_cast<std::streamoff>(sizeof(int)))) {
+                LOG(ERROR) << "the file is too short for " << num << " points: " << file_name;
+                return false;
+            }
             cloud->resize(num);
 
             // read the points block
             auto points = cloud->get_vertex_property<vec3>("v:point");
-            input.read((char*)points.data(), static_cast<long>(num * sizeof(vec3)));
+            if (!input.read((char*)points.data(), static_cast<long>(num * sizeof(vec3)))) {
+                LOG(ERROR) << "failed reading the points: " << file_name;
+                return false;
+            }
 
             if (Translator::instance()->status() == Translator::TRANSLATE_USE_FIRST_POINT) {
                 auto& positions = points.vector();
@@ -434,43 +497,71 @@ namespace easy3d {
                           << "), stored as ModelProperty<dvec3>(\"translation\")";
             }
 
-            // read the colors block if exists
-            input.read((char*)(&num), sizeof(int));
-            if (num == cloud->n_vertices()) {
+            // read the colors block if it exists (the file may end after the points)
+            if (input.read((char*)(&num), sizeof(int)) && num != 0) {
+                if (num != static_cast<int>(cloud->n_vertices())) {
+                    LOG(ERROR) << "the number of colors (" << num << ") does not match the number of points ("
+                               << cloud->n_vertices() << "): " << file_name;
+                    return false;
+                }
                 auto colors = cloud->add_vertex_property<vec3>("v:color");
-                input.read((char*)colors.data(), static_cast<long>(num * sizeof(vec3)));
+                if (!input.read((char*)colors.data(), static_cast<long>(num * sizeof(vec3)))) {
+                    LOG(ERROR) << "failed reading the colors: " << file_name;
+                    return false;
+                }
             }
 
-            // read the normals block if exists
-            input.read((char*)(&num), sizeof(int));
-            if (num == cloud->n_vertices()) {
+            // read the normals block if it exists
+            if (input.read((char*)(&num), sizeof(int)) && num != 0) {
+                if (num != static_cast<int>(cloud->n_vertices())) {
+                    LOG(ERROR) << "the number of normals (" << num << ") does not match the number of points ("
+                               << cloud->n_vertices() << "): " << file_name;
+                    return false;
+                }
                 auto normals = cloud->add_vertex_property<vec3>("v:normal");
-                input.read((char*)normals.data(), static_cast<long>(num * sizeof(vec3)));
+                if (!input.read((char*)normals.data(), static_cast<long>(num * sizeof(vec3)))) {
+                    LOG(ERROR) << "failed reading the normals: " << file_name;
+                    return false;
+                }
             }
 
             //////////////////////////////////////////////////////////////////////////
 
             int num_groups = 0;
-            input.read((char*)&num_groups, sizeof(int));
+            if (!input.read((char*)&num_groups, sizeof(int)) || num_groups < 0) {
+                LOG(ERROR) << "failed reading the vertex group number: " << file_name;
+                return false;
+            }
             for (int i = 0; i<num_groups; ++i) {
                 VertexGroup g;
-                read_binary_group(input, g);
+                if (!read_binary_group(input, g, cloud->n_vertices()))
+                    return false;
                 g.primitive_index_ = i;
 
                 if (!g.empty()) {
                     auto prim_type = cloud->vertex_property<int>("v:primitive_type", VertexGroup::UNKNOWN);
                     auto prim_index = cloud->vertex_property<int>("v:primitive_index", -1);
                     for (auto v : g) {
+                        // the indices come from the file: an invalid one would index outside the
+                        // point properties (a negative value as a huge size_t)
+                        if (v < 0 || v >= static_cast<int>(cloud->n_vertices())) {
+                            LOG_N_TIMES(3, WARNING) << "invalid point index " << v << " in a vertex group. " << COUNTER;
+                            continue;
+                        }
                         prim_type[PointCloud::Vertex(v)] = g.primitive_type_;
                         prim_index[PointCloud::Vertex(v)] = g.primitive_index_;
                     }
                 }
 
                 int num_children = 0;
-                input.read((char*)&num_children, sizeof(int));
+                if (!input.read((char*)&num_children, sizeof(int)) || num_children < 0) {
+                    LOG(ERROR) << "failed reading the children number: " << file_name;
+                    return false;
+                }
                 for (int j = 0; j<num_children; ++j) {
                     VertexGroup child;
-                    read_binary_group(input, child);
+                    if (!read_binary_group(input, child, cloud->n_vertices()))
+                        return false;
                     if (!child.empty()) {
                         g.children_.push_back(child);
                     }
@@ -493,27 +584,36 @@ namespace easy3d {
             auto cls = cloud->get_vertex_property<vec3>("v:color");
             auto nms = cloud->get_vertex_property<vec3>("v:normal");
 
-            // write the points block
-            std::size_t num = points.size();
+            // write the points block. The counts are stored as int, and the blocks below are written
+            // through the live vertices (the property arrays also hold deleted elements).
+            if (points.size() > static_cast<std::size_t>(std::numeric_limits<int>::max())) {
+                LOG(ERROR) << "too many points to store in a binary file: " << points.size();
+                return false;
+            }
+            const int num = static_cast<int>(points.size());
             output.write((char*)&num, sizeof(int));
 
             auto trans = cloud->get_model_property<dvec3>("translation");
             if (trans) { // has translation
                 const dvec3& origin = trans[0];
-                for (const auto& p : points) {
+                for (auto v : cloud->vertices()) {
+                    const vec3& p = points[v.idx()];
                     for (unsigned short i=0; i<3; ++i) {
                         auto value = static_cast<float>(p[i] + origin[i]);
                         output.write((char *)&value, sizeof(float));
                     }
                 }
             }
-            else
-                output.write((char*)points.data(), static_cast<long>(num * sizeof(vec3)));
+            else {
+                for (auto v : cloud->vertices())
+                    output.write((char *)points[v.idx()].data(), sizeof(vec3));
+            }
 
             if (cls) {
                 const std::vector<vec3>& colors = cls.vector();
                 output.write((char*)&num, sizeof(int));
-                output.write((char*)colors.data(), static_cast<long>(num * sizeof(vec3)));
+                for (auto v : cloud->vertices())
+                    output.write((char *)colors[v.idx()].data(), sizeof(vec3));
             }
             else {
                 int dummy = 0;
@@ -523,7 +623,8 @@ namespace easy3d {
             if (nms) {
                 const std::vector<vec3>& normals = nms.vector();
                 output.write((char*)&num, sizeof(int));
-                output.write((char*)normals.data(), static_cast<long>(num * sizeof(vec3)));
+                for (auto v : cloud->vertices())
+                    output.write((char *)normals[v.idx()].data(), sizeof(vec3));
             }
             else {
                 int dummy = 0;
@@ -534,58 +635,94 @@ namespace easy3d {
 
             std::vector<VertexGroup> groups;
             collect_groups(cloud, groups);
-            std::size_t num_groups = groups.size();
+            const int num_groups = static_cast<int>(groups.size());
             output.write((char*)&num_groups, sizeof(int));
 
-            for (std::size_t i = 0; i < num_groups; ++i) {
-                const VertexGroup& g = groups[i];
+            for (int i = 0; i < num_groups; ++i) {
+                const VertexGroup& g = groups[static_cast<std::size_t>(i)];
                 write_binary_group(output, g);
 
                 // children
                 const std::vector<VertexGroup>& children = g.children_;
-                std::size_t chld_num = children.size();
+                const int chld_num = static_cast<int>(children.size());
                 output.write((char*)&chld_num, sizeof(int));
-                for (std::size_t j = 0; j < chld_num; ++j)
-                    write_binary_group(output, children[j]);
+                for (int j = 0; j < chld_num; ++j)
+                    write_binary_group(output, children[static_cast<std::size_t>(j)]);
             }
 
+            output.flush();
+            if (output.fail()) {
+                LOG(ERROR) << "failed writing the file: " << file_name;
+                return false;
+            }
             return true;
         }
 
 
         // for binary file format, no string stuff except labels. we add size info before each label
-        void PointCloudIO_vg::read_binary_group(std::istream& input, VertexGroup& group) {
+        bool PointCloudIO_vg::read_binary_group(std::istream& input, VertexGroup& group, std::size_t num_vertices) {
             group.clear();
 
-            int type;
-            input.read((char*)&type, sizeof(int));
+            int type = VertexGroup::UNKNOWN;
+            if (!input.read((char*)&type, sizeof(int))) {
+                LOG_N_TIMES(3, ERROR) << "failed reading vertex group type. " << COUNTER;
+                return false;
+            }
 
-            int num;
-            input.read((char*)&num, sizeof(int));
-            LOG_IF(num != num_group_parameters(type), ERROR) << "sizes don't match";
+            // every count below comes from the file and is used to allocate memory: a negative value
+            // would become a huge size_t
+            int num = 0;
+            if (!input.read((char*)&num, sizeof(int)) || num < 0 || num > 64) {
+                LOG_N_TIMES(3, ERROR) << "invalid number of vertex group parameters. " << COUNTER;
+                return false;
+            }
+            if (num != num_group_parameters(type)) { // the parameters must match the group type
+                LOG_N_TIMES(3, ERROR) << "the number of vertex group parameters does not match its type. " << COUNTER;
+                return false;
+            }
 
-            std::vector<float> para(num);
-            input.read((char*)para.data(), static_cast<long>(num * sizeof(float)));
+            std::vector<float> para(static_cast<std::size_t>(num));
+            if (!para.empty() && !input.read((char*)para.data(), static_cast<long>(num * sizeof(float)))) {
+                LOG_N_TIMES(3, ERROR) << "failed reading vertex group parameters. " << COUNTER;
+                return false;
+            }
 
             group.primitive_type_ = type;
             assign_group_parameters(group, para);
 
             //////////////////////////////////////////////////////////////////////////
             int label_size = 0;
-            input.read((char*)&label_size, sizeof(int));
-            std::vector<char> label(label_size);
-            input.read(label.data(), label_size);
+            if (!input.read((char*)&label_size, sizeof(int)) || label_size < 0 || label_size > (1 << 20)) {
+                LOG_N_TIMES(3, ERROR) << "invalid vertex group label size. " << COUNTER;
+                return false;
+            }
+            std::vector<char> label(static_cast<std::size_t>(label_size));
+            if (!label.empty() && !input.read(label.data(), static_cast<std::streamsize>(label_size))) {
+                LOG_N_TIMES(3, ERROR) << "failed reading vertex group label. " << COUNTER;
+                return false;
+            }
             group.label_ = std::string(label.begin(), label.end());
             //////////////////////////////////////////////////////////////////////////
 
             vec3 color;
-            input.read((char*)color.data(), 3 * sizeof(float));
+            if (!input.read((char*)color.data(), 3 * sizeof(float))) {
+                LOG_N_TIMES(3, ERROR) << "failed reading vertex group color. " << COUNTER;
+                return false;
+            }
             group.color_ = color;
 
             int num_points = 0;
-            input.read((char*)&num_points, sizeof(int));
-            group.resize(num_points);
-            input.read((char*)group.data(), static_cast<long>(num_points * sizeof(int)));
+            if (!input.read((char*)&num_points, sizeof(int)) || num_points < 0 ||
+                static_cast<std::size_t>(num_points) > num_vertices) {
+                LOG_N_TIMES(3, ERROR) << "invalid number of points in a vertex group. " << COUNTER;
+                return false;
+            }
+            group.resize(static_cast<std::size_t>(num_points));
+            if (num_points > 0 && !input.read((char*)group.data(), static_cast<long>(num_points * sizeof(int)))) {
+                LOG_N_TIMES(3, ERROR) << "failed reading the points in a vertex group. " << COUNTER;
+                return false;
+            }
+            return true;
         }
 
 
@@ -610,7 +747,7 @@ namespace easy3d {
             const vec3& c = g.color_;
             output.write((char*)c.data(), sizeof(float) * 3);
 
-            std::size_t num_point = g.size();
+            const int num_point = static_cast<int>(g.size());
             output.write((char*)&num_point, sizeof(int));
             output.write((char*)g.data(), static_cast<long>(num_point * sizeof(int)));
         }
@@ -711,6 +848,13 @@ namespace easy3d {
         void PointCloudIO_vg::collect_groups(const PointCloud* cloud, std::vector<VertexGroup>& groups) {
             auto primitive_type = cloud->get_vertex_property<int>("v:primitive_type");
             auto primitive_index = cloud->get_vertex_property<int>("v:primitive_index");
+
+            // get_vertex_property() returns an invalid property if it does not exist, and indexing an
+            // invalid property dereferences a null pointer: a cloud without segmentation has no groups
+            if (!primitive_type || !primitive_index) {
+                groups.clear();
+                return;
+            }
 
             // each type has a number of groups; primitive type may not be continuous, e.g., 1, 2, 5, 6
             std::unordered_map<int, std::unordered_map<int, VertexGroup> > temp_groups;    // groups[primitive type][primitive index]

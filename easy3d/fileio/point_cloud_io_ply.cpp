@@ -85,9 +85,12 @@ namespace easy3d {
 			}
 
             if (Translator::instance()->status() == Translator::TRANSLATE_USE_FIRST_POINT) {
-                auto& points = cloud->get_vertex_property<vec3>("v:point").vector();
-
-                // the first point
+                                auto& points = cloud->get_vertex_property<vec3>("v:point").vector();
+                // the first point (a file without a vertex element has none)
+                if (points.empty()) {
+                    LOG(ERROR) << "the file contains no vertex: " << file_name;
+                    return false;
+                }
                 const vec3 p0 = points[0];
                 const dvec3 origin(p0.data());
                 Translator::instance()->set_translation(origin);

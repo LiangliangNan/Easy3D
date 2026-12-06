@@ -46,7 +46,7 @@ namespace easy3d {
                 in.get_line() ;
                 const char* p =  in.current_line().c_str();
                 while (!in.eof() && (
-                        (strlen(p) == 0 || !isprint(*p)) || // empty line
+                        (strlen(p) == 0 || !isprint(static_cast<unsigned char>(*p))) || // empty line
                         (strlen(p) > 0 && p[0] == '#')
                 )) {
                     in.get_line() ;
@@ -67,11 +67,6 @@ namespace easy3d {
 				LOG(ERROR) << "Could not open file: " << file_name;
                 return false ;
             }
-
-            mesh->clear();
-
-            SurfaceMeshBuilder builder(mesh);
-            builder.begin_surface();
 
             // Vertex index starts by 0 in off format.
 
@@ -97,6 +92,17 @@ namespace easy3d {
 				LOG(ERROR) << "An error in the file header: " << input.current_line();
                 return false;
             }
+
+            if (nb_vertices < 0 || nb_facets < 0 || nb_edges < 0) {
+                LOG(ERROR) << "invalid element counts in the file header: " << input.current_line();
+                return false;
+            }
+
+            // the mesh is only cleared once the header has been validated
+            mesh->clear();
+
+            SurfaceMeshBuilder builder(mesh);
+            builder.begin_surface();
 
             ProgressLogger progress(nb_vertices + nb_facets, true, false);
 
@@ -184,12 +190,20 @@ namespace easy3d {
 		//-----------------------------------------------------------------------------
 
 
-		bool save_off(const std::string& file_name, const SurfaceMesh* mesh)
-		{
-			if (!mesh) {
-				LOG(ERROR) << "null mesh pointer";
-				return false;
-			}
+	    bool save_off(const std::string& file_name, const SurfaceMesh* mesh)
+        {
+            if (!mesh) {
+                LOG(ERROR) << "null mesh pointer";
+                return false;
+            }
+
+            // faces are written with their vertex handles, which exceed the written vertex count on a
+            // mesh with uncollected garbage
+            if (mesh->has_garbage()) {
+                LOG(ERROR) << "the mesh has uncollected garbage (call collect_garbage() before saving)";
+                return false;
+            }
+
 
             std::ofstream out(file_name.c_str()) ;
             if(out.fail()) {

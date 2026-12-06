@@ -123,11 +123,18 @@ namespace easy3d {
 
 
     bool io::load_trilist(const std::string &file_name, SurfaceMesh *mesh) {
+        if (!mesh) {
+            LOG(ERROR) << "null mesh pointer";
+            return false;
+        }
+
         std::ifstream input(file_name.c_str());
         if (input.fail()) {
             LOG(ERROR) << "could not open file: " << file_name;
             return false;
         }
+
+        mesh->clear();
 
         vec3 a, b, c;
         while (!input.eof()) {

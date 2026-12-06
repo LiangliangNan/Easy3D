@@ -28,6 +28,7 @@
 
 #include <iostream>
 #include <fstream>
+#include <limits>
 #include <set>
 
 #include <easy3d/core/poly_mesh.h>
@@ -54,13 +55,21 @@ namespace easy3d {
                 return false;
             }
 
-            // how many elements?
-            unsigned int nv, ne, nh, nf, nc;
-            input.read((char*)&nv, sizeof(unsigned int));
-            input.read((char*)&ne, sizeof(unsigned int));
-            input.read((char*)&nf, sizeof(unsigned int));
-            input.read((char*)&nc, sizeof(unsigned int));
-            nh = nf * 2;
+            // how many elements? The values are uninitialized if a read fails, and a count that would
+            // overflow is not a valid mesh, so both must be rejected before the containers are resized.
+            unsigned int nv(0), ne(0), nf(0), nc(0);
+            if (!input.read((char*)&nv, sizeof(unsigned int)) ||
+                !input.read((char*)&ne, sizeof(unsigned int)) ||
+                !input.read((char*)&nf, sizeof(unsigned int)) ||
+                !input.read((char*)&nc, sizeof(unsigned int))) {
+                LOG(ERROR) << "failed reading the file header (truncated file): " << file_name;
+                return false;
+            }
+            if (nf > std::numeric_limits<unsigned int>::max() / 2) {
+                LOG(ERROR) << "invalid number of faces: " << nf;
+                return false;
+            }
+            const unsigned int nh = nf * 2;
 
             // resize containers
             mesh->resize(nv, ne, nf, nc);
@@ -97,6 +106,11 @@ namespace easy3d {
 
             input.read((char*)point.data(), static_cast<long>(nv * sizeof(vec3)));
             progress.next();
+
+            if (input.fail()) {
+                LOG(ERROR) << "failed reading the mesh data (truncated file): " << file_name;
+                return false;
+            }
 
             return (mesh->n_vertices() > 0 && mesh->n_faces() > 0 && mesh->n_cells() > 0);
         }

@@ -107,7 +107,6 @@ namespace easy3d {
             max_rgb = std::max(max_rgb, r);
             max_rgb = std::max(max_rgb, g);
             max_rgb = std::max(max_rgb, b);
-
             auto colors = cloud->add_vertex_property<vec3>("v:color");
             auto classification = cloud->add_vertex_property<int>("v:classification");
             auto v = cloud->add_vertex(vec3(float(x0 - origin_x), float(y0 - origin_y), float(z0 - origin_z)));
@@ -131,6 +130,9 @@ namespace easy3d {
 
                 colors[v] = vec3(r, g, b);
                 classification[v] = p.classification;
+
+                // the divisor below must reflect the largest value in the file, not the first point
+                max_rgb = std::max(max_rgb, std::max(r, std::max(g, b)));
             }
 
             // now bring the colors into the right range
@@ -140,7 +142,8 @@ namespace easy3d {
 
             if (translate) {
                 auto trans = cloud->add_model_property<dvec3>("translation", dvec3(0, 0, 0));
-                trans[0] = dvec3(x0, y0, z0);
+                // the coordinates were shifted by the origin, not by the first point
+                trans[0] = dvec3(origin_x, origin_y, origin_z);
 
                 if (Translator::instance()->status() == Translator::TRANSLATE_USE_FIRST_POINT)
                     LOG(INFO) << "model translated w.r.t. the first vertex (" << trans[0]
@@ -259,6 +262,7 @@ namespace easy3d {
             } else {
                 // if the model doesn't have color, I store the height values as the intensity
                 const float ht = box.range(2);
+                const bool has_height = ht > 0.0f; // a planar cloud has no height range
                 for (auto v : cloud->vertices()) {
                     const vec3 &p = points[v];
                     laspoint.coordinates[0] = p[0] + x0;
@@ -267,7 +271,7 @@ namespace easy3d {
 
                     // populate the point
                     laspoint.compute_XYZ();
-                    laspoint.set_intensity(static_cast<unsigned short>((p[2] - box.min_coord(2)) / ht * 255));
+                    laspoint.set_intensity(has_height ? static_cast<unsigned short>((p[2] - box.min_coord(2)) / ht * 255) : 0);
                     laspoint.set_gps_time(0.0006 * v.idx());
 
                     // write the point
@@ -284,9 +288,10 @@ namespace easy3d {
             // close the writer
             I64 total_bytes = laswriter->close();
             LOG(INFO) << total_bytes << " bytes for " << laswriter->npoints << " points";
+            const I64 num_points = laswriter->npoints; // must be read before the object is deleted
             delete laswriter;
 
-            return laswriter->npoints > 0;
+            return num_points > 0;
         }
 
     }

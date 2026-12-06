@@ -119,7 +119,7 @@ namespace easy3d {
             // Liangliang: For most scenarios, the num of vertices in a face is small (i.e., in [0, 255]), and PLY_UCHAR
             // is enough. In case you want to store faces that have more than 256 vertices, you should choose PLY_UINT.
             e_ply_type length_type = PLY_UCHAR;
-#ifndef NDEBUG
+            bool length_type_warned = false;
             // warn the user if the number of vertices in a face is greater than 255
             for (const auto& e : elements) {
                 if (e.name == FACE) {
@@ -128,9 +128,12 @@ namespace easy3d {
                             for (const auto& p : property) {
                                 if (p.size() > 255) {
                                     length_type = PLY_UINT;
-                                    LOG(WARNING) << "face has " << p.size()
-                                                 << " vertices, thus the length field of the list property 'vertex_indices'"
-                                                    " is set to PLY_UINT (this might not be recognized by other software)";
+                                    if (!length_type_warned) {
+                                        LOG(WARNING) << "a face has " << p.size()
+                                                     << " vertices, thus the length field of the list property 'vertex_indices'"
+                                                        " is set to PLY_UINT (this might not be recognized by other software)";
+                                        length_type_warned = true;
+                                    }
                                 }
                             }
                             break;
@@ -139,7 +142,6 @@ namespace easy3d {
                     break;
                 }
             }
-#endif
 
             for (const auto& e : elements) {
                 const std::string &element_name = e.name;
@@ -266,8 +268,20 @@ namespace easy3d {
             }
 
             // write output header
-            if (!ply_write_header(ply))
+            if (!ply_write_header(ply)) {
+                LOG(ERROR) << "failed to write the ply header: " << file_name;
+                ply_close(ply); // the other error paths close the file as well
                 return false;
+            }
+
+            // ply_write() returns 0 if the value cannot be represented by the property's type (the
+            // property cursor then does not advance, so the data no longer matches the header) or if
+            // writing fails. Such an error must fail the save instead of producing a corrupt file.
+            bool write_ok = true;
+            auto put = [&ply, &write_ok](double value) {
+                if (!ply_write(ply, value))
+                    write_ok = false;
+            };
 
             for (const auto& e : elements) {
                 const std::size_t num = e.num_instances;
@@ -275,48 +289,59 @@ namespace easy3d {
                 for (std::size_t j = 0; j < num; ++j) {
                     for (const auto& property : e.int_list_properties) {
                         const std::vector<int> &values = property[j];
-                        ply_write(ply, static_cast<double>(values.size()));
+                        put(static_cast<double>(values.size()));
                         for (const auto& value : values)
-                            ply_write(ply, value);
+                            put(value);
                     }
 
                     for (const auto& property : e.float_list_properties) {
                         const std::vector<float> &values = property[j];
-                        ply_write(ply, static_cast<double>(values.size()));
+                        put(static_cast<double>(values.size()));
                         for (const auto& value : values)
-                            ply_write(ply, static_cast<double>(value));
+                            put(static_cast<double>(value));
                     }
 
                     for (const auto& property : e.vec3_properties) {
                         const vec3 &v = property[j];
                         const std::string &name = property.name;
                         if (name == "color") {
-                            // save colors in unsigned char format
-                            ply_write(ply, static_cast<unsigned char>(v.x * 255));
-                            ply_write(ply, static_cast<unsigned char>(v.y * 255));
-                            ply_write(ply, static_cast<unsigned char>(v.z * 255));
+                            // save colors in unsigned char format. Colors outside [0, 1] (HDR colors, or
+                            // values already scaled to 0..255) must be clamped: a value a uchar cannot
+                            // hold makes ply_write() fail, and it would truncate the rest of the file.
+                            auto to_byte = [](float c) {
+                                return static_cast<double>(static_cast<unsigned char>(c <= 0.0f ? 0.0f : (c >= 1.0f ? 255.0f : c * 255.0f)));
+                            };
+                            put(to_byte(v.x));
+                            put(to_byte(v.y));
+                            put(to_byte(v.z));
                         }
                         else {
-                            ply_write(ply, static_cast<double>(v.x));
-                            ply_write(ply, static_cast<double>(v.y));
-                            ply_write(ply, static_cast<double>(v.z));
+                            put(static_cast<double>(v.x));
+                            put(static_cast<double>(v.y));
+                            put(static_cast<double>(v.z));
                         }
                     }
 
                     for (const auto& property : e.vec2_properties) {
                         const vec2 &v = property[j];
-                        ply_write(ply, static_cast<double>(v.x));
-                        ply_write(ply, static_cast<double>(v.y));
+                        put(static_cast<double>(v.x));
+                        put(static_cast<double>(v.y));
                     }
 
                     for (const auto& property : e.float_properties) {
-                        ply_write(ply, static_cast<double>(property[j]));
+                        put(static_cast<double>(property[j]));
                     }
 
                     for (const auto& property : e.int_properties) {
-                        ply_write(ply, static_cast<double>(property[j]));
+                        put(static_cast<double>(property[j]));
                     }
                 }
+            }
+
+            if (!write_ok) {
+                LOG(ERROR) << "failed to write the ply data: " << file_name;
+                ply_close(ply);
+                return false;
             }
 
             // close up, we are done
@@ -340,6 +365,13 @@ namespace easy3d {
 
 
         bool PlyReader::read(const std::string &file_name, std::vector<Element> &elements) {
+            // a failed earlier call must not leave properties behind: they belong to another file and
+            // would be published as part of this one (this object can serve several calls)
+            for (auto prop : list_properties_) delete prop;
+            list_properties_.clear();
+            for (auto prop : value_properties_) delete prop;
+            value_properties_.clear();
+
             p_ply ply = ply_open(file_name.c_str(), nullptr, 0, nullptr);
             if (!ply) {
                 LOG(ERROR) << "failed to open ply file: " << file_name;
@@ -426,6 +458,13 @@ namespace easy3d {
                         if (!ply_set_read_cb(ply, element_name, property_name, callback_list_property, prop, 0)) {
                             LOG(ERROR) << "failed to set callback for list property '" << property_name
                                        << "' for element '" << element_name << "'";
+                            delete prop;
+                            list_properties_.pop_back();
+                            ply_close(ply);
+                            for (auto p : list_properties_) delete p;
+                            list_properties_.clear();
+                            for (auto p : value_properties_) delete p;
+                            value_properties_.clear();
                             return false;
                         }
                     } else {
@@ -436,6 +475,13 @@ namespace easy3d {
                         if (!ply_set_read_cb(ply, element_name, property_name, callback_value_property, prop, 0)) {
                             LOG(ERROR) << "failed to set callback for property '" << property_name << "' for element '"
                                        << element_name << "'";
+                            delete prop;
+                            value_properties_.pop_back();
+                            ply_close(ply);
+                            for (auto p : list_properties_) delete p;
+                            list_properties_.clear();
+                            for (auto p : value_properties_) delete p;
+                            value_properties_.clear();
                             return false;
                         }
                     }
@@ -460,7 +506,13 @@ namespace easy3d {
             for (auto prop : value_properties_) delete prop;
             value_properties_.clear();
 
-            return (!elements.empty() && elements[0].num_instances > 0);
+            // 'elements' is built from a hash map, so elements[0] is an arbitrary element (often
+            // 'face'): success depends on the vertex element, which every supported file has
+            for (const auto &e : elements) {
+                if (e.name == VERTEX)
+                    return e.num_instances > 0;
+            }
+            return !elements.empty();
         }
 
 
