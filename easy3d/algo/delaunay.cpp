@@ -51,6 +51,10 @@ namespace easy3d {
     void Delaunay::set_vertices(unsigned int nb_vertices, const float *vertices) {
         nb_vertices_ = nb_vertices;
         vertices_ = vertices;
+        // a new vertex set invalidates the connectivity of the previous triangulation (rebuilt in set_arrays())
+        v_to_cell_.clear();
+        cicl_.clear();
+        neighbors_.clear();
         if (nb_vertices_ < dimension() + 1) {
             LOG(WARNING) << "only " << nb_vertices << " vertices? not enough for Delaunay triangulation";
         }
@@ -89,11 +93,14 @@ namespace easy3d {
 
     void Delaunay::get_neighbors(unsigned int v, std::vector<unsigned int> &neighbors) const {
         assert(v < nb_vertices());
-        // neighbors_ is only cached when it was requested (see set_arrays()); otherwise compute them
-        if (neighbors_.size() == nb_vertices())
+        // the neighbors come from the cells of the current triangulation; neighbors_ caches them for
+        // dimension() >= 6 (see update_neighbors())
+        if (v < neighbors_.size())
             neighbors = neighbors_[v];
-        else
+        else if (v < v_to_cell_.size())
             get_neighbors_internal(v, neighbors);
+        else
+            neighbors.clear();      // no cells, so no neighbors
     }
 
     void Delaunay::update_neighbors() {

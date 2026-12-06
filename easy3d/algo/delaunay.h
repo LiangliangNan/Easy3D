@@ -53,7 +53,8 @@ namespace easy3d {
          * \brief Sets the vertices for the triangulation.
          * \param nb_vertices The number of vertices.
          * \param vertices A pointer to the array of vertex coordinates.
-         * \note The vertices array must have a size of `nb_vertices * dimension()`.
+         * \note The vertices array must have a size of `nb_vertices * dimension()`. It may be null when
+         *       \p nb_vertices is 0, in which case no triangulation is computed.
          */
         virtual void set_vertices(unsigned int nb_vertices, const float *vertices);
 
@@ -187,6 +188,8 @@ namespace easy3d {
          * \brief Retrieves the one-ring neighbors of vertex `v`.
          * \param v The index of the vertex.
          * \param neighbors A vector to store the indices of the neighboring vertices.
+         * \note The neighbors are derived from the cells of the current triangulation, so they are empty when
+         *      no triangulation has been set.
          */
         virtual void get_neighbors(unsigned int v, std::vector<unsigned int> &neighbors) const;
 
@@ -201,6 +204,8 @@ namespace easy3d {
 
         void get_neighbors_internal(unsigned int v, std::vector<unsigned int> &neighbors) const;
 
+        /// \brief Sets the cells, and rebuilds the connectivity when cell adjacency is given.
+        /// \note Call it after set_vertices(), which invalidates the connectivity of the previous triangulation.
         virtual void set_arrays(unsigned int nb_cells, const int *cell_to_v, const int *cell_to_cell);
 
         void update_v_to_cell();

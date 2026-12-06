@@ -49,8 +49,10 @@ namespace easy3d {
          * \param vertices A vector of 2D points.
          */
         void set_vertices(const std::vector<vec2> &vertices) {
+            // the elements are contiguous, so the buffer is an array of floats; an empty vector counts 0
+            // vertices, so the pointer it yields is never dereferenced
             set_vertices(static_cast<unsigned int>(vertices.size()),
-                         vertices.empty() ? nullptr : vertices[0].data());
+                         reinterpret_cast<const float *>(vertices.data()));
         }
 
         /**
