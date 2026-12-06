@@ -9,13 +9,16 @@
 #include <easy3d/algo/surface_mesh_factory.h>
 #include <easy3d/algo/surface_mesh_sampler.h>
 #include <easy3d/algo/surface_mesh_triangulation.h>
+#include <easy3d/algo/tessellator.h>
 #include <easy3d/algo/triangle_mesh_kdtree.h>
+#include <easy3d/util/line_stream.h>
 #include <easy3d/core/box.h>
 #include <easy3d/core/point_cloud.h>
 #include <easy3d/core/surface_mesh.h>
 #include <easy3d/core/types.h>
 
 #include <cmath>
+#include <sstream>
 
 using namespace easy3d;
 
@@ -216,6 +219,77 @@ void triangulation_of_quad() {
     test::require(quad.is_triangle_mesh(), "the result must be a triangle mesh");
 }
 
+// csg::intersection_of() must not depend on the winding of its inputs: WINDING_ABS_GEQ_TWO counts the
+// contours covering a point, so a clockwise contour cancels the counter-clockwise one.
+void intersection_of_opposite_orientation() {
+    auto square = [](float x, float y, float s) {
+        Polygon2 poly;
+        poly.emplace_back(vec2(x, y));
+        poly.emplace_back(vec2(x + s, y));
+        poly.emplace_back(vec2(x + s, y + s));
+        poly.emplace_back(vec2(x, y + s));
+        return poly;
+    };
+    auto area = [](const std::vector<Polygon2> &polygons) {
+        double sum = 0.0;
+        for (const auto &poly : polygons) {
+            for (std::size_t i = 0; i < poly.size(); ++i) {
+                const vec2 &a = poly[i];
+                const vec2 &b = poly[(i + 1) % poly.size()];
+                sum += static_cast<double>(a.x) * b.y - static_cast<double>(b.x) * a.y;
+            }
+        }
+        return std::abs(sum) * 0.5;
+    };
+
+    const Polygon2 a = square(0.0f, 0.0f, 1.0f);
+    Polygon2 b = square(0.5f, 0.5f, 1.0f);
+    Polygon2 b_reversed = b;
+    if (!b_reversed.is_clockwise())
+        b_reversed.reverse_orientation();
+
+    std::vector<Polygon2> result;
+    csg::intersection_of(a, b, result);
+    test::require(!result.empty(), "the intersection of two overlapping squares must not be empty");
+    test::require(std::abs(area(result) - 0.25) < 1e-5, "the intersection must be the overlapping area");
+
+    std::vector<Polygon2> reversed;
+    csg::intersection_of(a, b_reversed, reversed);
+    test::require(!reversed.empty(), "the intersection must not depend on the winding of an input");
+    test::require(std::abs(area(reversed) - 0.25) < 1e-5,
+                  "reversing an input must give the same intersection");
+}
+
+// SurfaceMeshCurvature creates 'curv:cotan' as a temporary: a property of that name owned by the
+// caller must survive the analysis.
+void curvature_keeps_caller_property() {
+    SurfaceMesh mesh;
+    const auto v0 = mesh.add_vertex(vec3(0, 0, 0));
+    const auto v1 = mesh.add_vertex(vec3(1, 0, 0));
+    const auto v2 = mesh.add_vertex(vec3(0, 1, 0));
+    const auto v3 = mesh.add_vertex(vec3(0, 0, 1));
+    mesh.add_triangle(v0, v2, v1);
+    mesh.add_triangle(v0, v1, v3);
+    mesh.add_triangle(v1, v2, v3);
+    mesh.add_triangle(v2, v0, v3);
+
+    auto cotan = mesh.add_edge_property<double>("curv:cotan", 0.0);
+    test::require(static_cast<bool>(cotan), "creating the edge property failed");
+
+    SurfaceMeshCurvature curvature(&mesh);
+    curvature.analyze(0);
+    test::require(static_cast<bool>(mesh.get_edge_property<double>("curv:cotan")),
+                  "curvature analysis must not remove a 'curv:cotan' property it did not create");
+}
+
+void line_stream_before_first_line() {
+    std::istringstream input("1 2 3\n");
+    io::LineInputStream in(input);
+    test::require(!in.fail(), "fail() must not dereference the line stream before the first line");
+    in.get_line();
+    test::require(!in.fail(), "reading a valid line must not fail");
+}
+
 } // namespace
 
 int main() {
@@ -230,5 +304,8 @@ int main() {
         curvature_of_degenerate_mesh();
         simplification_of_garbage_cloud();
         triangulation_of_quad();
+        intersection_of_opposite_orientation();
+        curvature_keeps_caller_property();
+        line_stream_before_first_line();
     });
 }

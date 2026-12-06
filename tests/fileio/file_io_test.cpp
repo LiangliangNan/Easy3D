@@ -4,6 +4,7 @@
 #include <easy3d/core/point_cloud.h>
 #include <easy3d/core/surface_mesh.h>
 #include <easy3d/fileio/image_io.h>
+#include <easy3d/fileio/ply_reader_writer.h>
 #include <easy3d/fileio/point_cloud_io.h>
 #include <easy3d/fileio/surface_mesh_io.h>
 #include <easy3d/util/file_system.h>
@@ -256,6 +257,33 @@ void image_size_validation() {
                   "saving an image with zero width must fail");
 }
 
+// A MultiPolygon is a list of polygons: every one of them is a separate face (flattening the rings
+// would concatenate them into a single polygon).
+void geojson_multipolygon() {
+    write_text("multi.geojson",
+               "{\"type\":\"FeatureCollection\",\"features\":[{\"type\":\"Feature\",\"geometry\":"
+               "{\"type\":\"MultiPolygon\",\"coordinates\":["
+               "[[[0,0],[1,0],[1,1],[0,1],[0,0]]],"
+               "[[[2,0],[3,0],[3,1],[2,1],[2,0]]]"
+               "]}}]}");
+    const auto loaded = SurfaceMeshIO::load(path("multi.geojson"));
+    test::require(loaded != nullptr, "a GeoJSON MultiPolygon must load");
+    test::require(loaded->n_faces() == 2, "every polygon of a MultiPolygon must be a separate face");
+    test::require(loaded->n_vertices() == 8, "the polygons of a MultiPolygon must not be concatenated");
+}
+
+// PlyReader must report the elements in the order of the file header.
+void ply_element_order() {
+    const SurfaceMesh mesh = tetrahedron();
+    test::require(SurfaceMeshIO::save(path("order.ply"), &mesh), "saving a ply failed");
+
+    std::vector<io::Element> elements;
+    io::PlyReader reader;
+    test::require(reader.read(path("order.ply"), elements), "reading the ply header failed");
+    test::require(!elements.empty() && elements[0].name == "vertex",
+                  "the elements must be reported in header order (vertex first)");
+}
+
 } // namespace
 
 int main() {
@@ -273,6 +301,8 @@ int main() {
         malformed_point_cloud_blocks();
         invalid_vertex_group_index();
         image_size_validation();
+        geojson_multipolygon();
+        ply_element_order();
 
         test::require(file_system::delete_directory(root), "removing the test directory failed");
     });

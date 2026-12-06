@@ -433,8 +433,18 @@ namespace easy3d {
 
         void intersection_of(const Polygon2& polygon_a, const Polygon2& polygon_b, std::vector<Polygon2> &result) {
             result.clear();
+
+            // WINDING_ABS_GEQ_TWO counts the contours covering a point, so a contour wound in the
+            // opposite direction cancels the other one and the intersection comes out empty. Both
+            // contours are therefore made counter-clockwise (as difference_of() already does).
             result.push_back(polygon_a);
+            if (polygon_a.is_clockwise())
+                result.back().reverse_orientation();
+
             result.push_back(polygon_b);
+            if (polygon_b.is_clockwise())
+                result.back().reverse_orientation();
+
             tessellate(result, Tessellator::WINDING_ABS_GEQ_TWO);
         }
 

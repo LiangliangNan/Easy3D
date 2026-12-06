@@ -41,4 +41,16 @@ int main() { return test::run("property arrays, vertex deletion and model bounds
     model.add_vertex(vec3(5,5,5));
     test::require(model.bounding_box().is_valid(),"adding geometry after an empty recompute must produce bounds");
     test::require(model.bounding_box().max_point().x==5,"the recomputed bounds must include the new vertex");
+
+    // --- copy_properties() must not add a second property with a name that already exists, even when
+    //     the source array of that name has another type (get_property(name) could only return one)
+    {
+        PropertyContainer a, b;
+        a.arrays().push_back(new PropertyArray<float>("p:x"));
+        b.arrays().push_back(new PropertyArray<vec3>("p:x"));
+        test::require(a.arrays().size() == 1, "the container must have exactly one property");
+        a.copy_properties(b);
+        test::require(a.arrays().size() == 1,
+                      "copy_properties must not create a second property with an existing name");
+    }
 }); }

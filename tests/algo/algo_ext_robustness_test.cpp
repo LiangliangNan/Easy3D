@@ -81,6 +81,47 @@ void repair_with_garbage() {
     test::require(!mesh.has_garbage(), "the repaired mesh must not have garbage");
 }
 
+// Vertices of a polygon soup used to be welded with an epsilon of FLT_MIN, i.e. only bit-identical
+// points were merged. The tolerance must be relative to the size of the model instead.
+void surfacer_welds_near_duplicates() {
+    // two triangles that share an edge, but whose shared corners are 1e-9 apart
+    std::vector<vec3> points = {
+        vec3(0, 0, 0), vec3(1, 0, 0), vec3(1, 1, 0),
+        vec3(1e-9f, 0, 0), vec3(1, 1e-9f, 0), vec3(0, 1, 0)
+    };
+    std::vector<Surfacer::Polygon> polygons = {Surfacer::Polygon{0, 1, 2}, Surfacer::Polygon{3, 4, 5}};
+    test::require(Surfacer::orient_and_stitch_polygon_soup(points, polygons),
+                  "two triangles sharing an edge must form a valid polygon mesh");
+    test::require(points.size() == 4, "the near-duplicate vertices must be welded (four corners remain)");
+    test::require(polygons.size() == 2, "both faces must survive the welding");
+    for (const auto &polygon : polygons) {
+        for (int index : polygon)
+            test::require(index >= 0 && static_cast<std::size_t>(index) < points.size(),
+                          "a welded polygon must reference an existing vertex");
+    }
+
+    // vertices that are clearly apart (1e-3 in a unit-size model) must not be merged
+    std::vector<vec3> apart = {
+        vec3(0, 0, 0), vec3(1, 0, 0), vec3(1, 1, 0),
+        vec3(1e-3f, 0, 0), vec3(1, 0, 1), vec3(1e-3f, 1e-3f, 1)
+    };
+    std::vector<Surfacer::Polygon> apart_faces = {Surfacer::Polygon{0, 1, 2}, Surfacer::Polygon{3, 4, 5}};
+    test::require(Surfacer::orient_and_stitch_polygon_soup(apart, apart_faces),
+                  "two well separated triangles must form a valid polygon mesh");
+    test::require(apart.size() == 6, "distinct vertices must not be welded");
+
+    // a polygon referencing a vertex that does not exist must be dropped, not remapped into another one
+    std::vector<vec3> broken_points = {vec3(0, 0, 0), vec3(1, 0, 0), vec3(0, 1, 0)};
+    std::vector<Surfacer::Polygon> broken = {Surfacer::Polygon{0, 1, 2}, Surfacer::Polygon{0, 1, 99}};
+    Surfacer::orient_and_stitch_polygon_soup(broken_points, broken);
+    test::require(broken.size() == 1, "a polygon with an invalid vertex index must be dropped");
+    for (const auto &polygon : broken) {
+        for (int index : polygon)
+            test::require(index >= 0 && static_cast<std::size_t>(index) < broken_points.size(),
+                          "the remaining polygon must reference existing vertices");
+    }
+}
+
 } // namespace
 
 int main() {
@@ -88,5 +129,6 @@ int main() {
         duplicate_faces();
         surfacer_inputs();
         repair_with_garbage();
+        surfacer_welds_near_duplicates();
     });
 }

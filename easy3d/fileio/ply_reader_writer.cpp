@@ -25,6 +25,7 @@
  \endcond */
 
 #include <easy3d/fileio/ply_reader_writer.h>
+#include <easy3d/util/file_system.h>
 #include <easy3d/util/logging.h>
 
 #include <cstring>
@@ -371,6 +372,7 @@ namespace easy3d {
             list_properties_.clear();
             for (auto prop : value_properties_) delete prop;
             value_properties_.clear();
+            element_order_.clear();
 
             p_ply ply = ply_open(file_name.c_str(), nullptr, 0, nullptr);
             if (!ply) {
@@ -420,6 +422,8 @@ namespace easy3d {
                 return 1; // returns 1 if should continue processing file, 0 if should abort.
             };
 
+            const std::ifstream::pos_type file_size = file_system::file_size(file_name);
+
             p_ply_element element = nullptr;
             /* iterate over all elements in input file */
             while ((element = ply_get_next_element(ply, element))) {
@@ -428,6 +432,22 @@ namespace easy3d {
                 ply_get_element_info(element, &element_name, &num_instances);
                 if (num_instances <= 0)
                     continue;
+
+                // the counts come from the header and are used to allocate: an instance occupies at
+                // least one byte, so a count larger than the file cannot be valid
+                if (file_size > 0 && static_cast<std::uintmax_t>(num_instances) > static_cast<std::uintmax_t>(file_size)) {
+                    LOG(ERROR) << "element '" << element_name << "' declares " << num_instances
+                               << " instances, which cannot fit in the file: " << file_name;
+                    ply_close(ply);
+                    for (auto p : list_properties_) delete p;
+                    list_properties_.clear();
+                    for (auto p : value_properties_) delete p;
+                    value_properties_.clear();
+                    return false;
+                }
+
+                // remember the element order of the header
+                element_order_.emplace_back(element_name, static_cast<std::size_t>(num_instances));
 
 //                if (strcmp(element_name, VERTEX) && strcmp(element_name, FACE) && strcmp(element_name, EDGE)) {
 //                    LOG(ERROR) << "unknown element: " << element_name << " (ignored)";
@@ -635,20 +655,28 @@ namespace easy3d {
         void PlyReader::collect_elements(std::vector<Element> &elements) const {
             elements.clear();
 
-            // collect all element names and num of instances
-            std::unordered_map<std::string, std::size_t> element_sizes;
+            // create all the elements in the order they had in the header (read() records it; an
+            // unordered map would make the element order arbitrary)
+            for (const auto& element : element_order_)
+                elements.emplace_back(Element(element.first, element.second));
+
+            // elements the recorded order does not know (e.g., when this is called without read()) are
+            // appended in the order the properties were read
+            auto has_element = [&elements](const std::string &name) {
+                for (const auto &e : elements) {
+                    if (e.name == name)
+                        return true;
+                }
+                return false;
+            };
             for (auto prop : list_properties_) {
-                if (element_sizes.find(prop->element_name) == element_sizes.end())
-                    element_sizes[prop->element_name] = prop->size();
+                if (!has_element(prop->element_name))
+                    elements.emplace_back(Element(prop->element_name, prop->size()));
             }
             for (auto prop : value_properties_) {
-                if (element_sizes.find(prop->element_name) == element_sizes.end())
-                    element_sizes[prop->element_name] = prop->size();
+                if (!has_element(prop->element_name))
+                    elements.emplace_back(Element(prop->element_name, prop->size()));
             }
-
-            // create all the elements
-            for (const auto& element : element_sizes)
-                elements.emplace_back(Element(element.first, element.second));
 
             // a mapping from element name to its pointer
             std::unordered_map<std::string, Element*> name_to_element;

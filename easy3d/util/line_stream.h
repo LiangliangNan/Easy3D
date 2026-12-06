@@ -72,7 +72,7 @@ namespace easy3d {
              * \brief Check if the stream has failed.
              * \return True if the stream has failed, false otherwise.
              */
-            bool fail() const { return in_.fail() || line_in_->fail(); }
+            bool fail() const { return in_.fail() || (line_in_ != nullptr && line_in_->fail()); }
             /**
              * \brief Read the next line from the input stream.
              */

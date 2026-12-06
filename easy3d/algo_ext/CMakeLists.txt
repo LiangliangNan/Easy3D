@@ -15,7 +15,9 @@ set(${module}_sources
         )
 
 add_module(${module} "${${module}_headers}" "${${module}_sources}" "${private_dependencies}" "${public_dependencies}")
-target_link_libraries(easy3d_${module} PRIVATE ${CGAL_LIBRARIES} ${CGAL_3RD_PARTY_LIBRARIES})
+# overlapping_faces.h includes CGAL headers, so CGAL's usage requirements (its include directories and
+# the C++ standard it needs) must reach the consumers of this module as well: link it PUBLIC.
+target_link_libraries(easy3d_${module} PUBLIC ${CGAL_LIBRARIES} ${CGAL_3RD_PARTY_LIBRARIES})
 target_compile_definitions(easy3d_${module} PUBLIC HAS_CGAL)
 if (MINGW)
 #     set(CMAKE_CXX_FLAGS ${CMAKE_CXX_FLAGS} "-O3") # solves "file too big" and "too many sections (81167)" with MinGW

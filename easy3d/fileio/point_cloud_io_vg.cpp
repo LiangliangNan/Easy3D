@@ -101,32 +101,36 @@ namespace easy3d {
 
             std::vector<VertexGroup> groups;
             collect_groups(cloud, groups);
-            output << "num_points: " << points.size() << std::endl;
+            // Only the live vertices are written: the property arrays also hold deleted elements, and
+            // the file would then contain points that are no longer part of the cloud.
+            output << "num_points: " << cloud->n_vertices() << std::endl;
 
             auto trans = cloud->get_model_property<dvec3>("translation");
             if (trans) { // has translation
-                for (const auto& p : points)
+                for (auto v : cloud->vertices()) {
+                    const vec3 &p = points[v.idx()];
                     output << p.x + trans[0].x << " " << p.y + trans[0].y << " " << p.z + trans[0].z << " ";
+                }
             }
             else { // no translation
-                for (const auto& p : points)
-                    output << p << " ";
+                for (auto v : cloud->vertices())
+                    output << points[v.idx()] << " ";
             }
             output << std::endl;
 
-            output << "num_colors: " << (cls ? points.size() : 0) << std::endl;
+            output << "num_colors: " << (cls ? cloud->n_vertices() : 0) << std::endl;
             if (cls) {
                 const std::vector<vec3>& colors = cls.vector();
-                for (const auto& c : colors)
-                    output << c << " ";
+                for (auto v : cloud->vertices())
+                    output << colors[v.idx()] << " ";
                 output << std::endl;
             }
 
-            output << "num_normals: " << (nms ? points.size() : 0) << std::endl;
+            output << "num_normals: " << (nms ? cloud->n_vertices() : 0) << std::endl;
             if (nms) {
                 const std::vector<vec3>& normals = nms.vector();
-                for (const auto& n : normals)
-                    output << n << " ";
+                for (auto v : cloud->vertices())
+                    output << normals[v.idx()] << " ";
                 output << std::endl;
             }
 

@@ -511,8 +511,16 @@ namespace easy3d {
         if (!new_vertices)
             return;
 
-        // convert non-locked into selection
-        auto vsel = mesh_->vertex_property<bool>("v:selected");
+        // convert non-locked into selection. The property may belong to the caller (the viewer stores
+        // the user's selection there), so both its values and its existence have to be preserved.
+        auto borrowed = mesh_->get_vertex_property<bool>("v:selected");
+        std::vector<char> saved;
+        if (borrowed) {
+            saved.reserve(mesh_->n_vertices());
+            for (auto v : mesh_->vertices())
+                saved.push_back(borrowed[v] ? 1 : 0);
+        }
+        auto vsel = borrowed ? borrowed : mesh_->add_vertex_property<bool>("v:selected", false);
         for (auto v : mesh_->vertices())
             vsel[v] = !vlocked_[v];
 
@@ -520,8 +528,13 @@ namespace easy3d {
         SurfaceMeshFairing fairing(mesh_);
         fairing.minimize_curvature();
 
-        // clean up
-        mesh_->remove_vertex_property(vsel);
+        // clean up: restore the caller's selection, or remove the property created above
+        if (borrowed) {
+            std::size_t i = 0;
+            for (auto v : mesh_->vertices())
+                borrowed[v] = (saved[i++] != 0);
+        } else
+            mesh_->remove_vertex_property(vsel);
     }
 
 }

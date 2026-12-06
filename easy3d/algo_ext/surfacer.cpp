@@ -30,6 +30,10 @@
 #include <easy3d/util/logging.h>
 #include <easy3d/core/surface_mesh_builder.h>
 
+#include <algorithm>
+#include <cmath>
+#include <unordered_map>
+
 #include <CGAL/Exact_predicates_inexact_constructions_kernel.h>
 
 #include <CGAL/Surface_mesh.h>
@@ -157,6 +161,15 @@ namespace easy3d {
             }
             if (num_failed != 0)
                 LOG(WARNING) << num_failed << " faces could not be added (non-manifold or duplicate faces)";
+
+            // A round trip can change the mesh beyond the rejected faces (e.g., vertices left without
+            // faces): report the mismatch instead of returning an apparently valid result.
+            if (static_cast<std::size_t>(output->n_vertices()) != input.number_of_vertices() ||
+                static_cast<std::size_t>(output->n_faces()) != input.number_of_faces()) {
+                LOG(WARNING) << "the round trip changed the mesh topology (#vertices: "
+                             << input.number_of_vertices() << " -> " << output->n_vertices()
+                             << ", #faces: " << input.number_of_faces() << " -> " << output->n_faces() << ")";
+            }
         }
 
 
@@ -315,64 +328,104 @@ namespace easy3d {
 
         void remove_duplicate_vertices(std::vector<vec3> &points,
                                        std::vector<Surfacer::Polygon> &polygons) {
-            // helper class for identifying coincident vertices
-            class CompareVec {
-            public:
-                explicit CompareVec(float _eps = FLT_MIN) : eps_(_eps) {}
+            // Points closer than a tolerance relative to the bounding box are welded (an absolute
+            // tolerance is either too small for a large model or merges a small one).
+            Box3 box;
+            for (const auto &p : points)
+                box.grow(p);
+            const float eps = box.is_valid() ? 1e-6f * box.diagonal_length() : 0.0f;
+            const float eps2 = eps * eps;
 
-                bool operator()(const vec3 &v0, const vec3 &v1) const {
-                    if (fabs(v0[0] - v1[0]) <= eps_) {
-                        if (fabs(v0[1] - v1[1]) <= eps_)
-                            return (v0[2] < v1[2] - eps_);
-                        else
-                            return (v0[1] < v1[1] - eps_);
-                    } else
-                        return (v0[0] < v1[0] - eps_);
+            // The points are hashed on a grid of cell size 'eps', and each one is compared only with
+            // the representatives of its own and the 26 neighbouring cells. This is order independent
+            // and linear. (A std::map with an epsilon comparator cannot be used: |a - b| <= eps is not
+            // transitive, so the comparator is not a strict weak ordering.)
+            struct Cell {
+                int x, y, z;
+                bool operator==(const Cell &other) const {
+                    return x == other.x && y == other.y && z == other.z;
                 }
-
-            private:
-                float eps_;
+            };
+            struct CellHash {
+                std::size_t operator()(const Cell &c) const {
+                    std::size_t h = static_cast<std::size_t>(c.x) * 73856093u;
+                    h ^= static_cast<std::size_t>(c.y) * 19349663u;
+                    h ^= static_cast<std::size_t>(c.z) * 83492791u;
+                    return h;
+                }
+            };
+            const float inv_eps = eps > 0.0f ? 1.0f / eps : 0.0f;
+            auto cell_of = [inv_eps](const vec3 &p) {
+                return Cell{static_cast<int>(std::floor(p.x * inv_eps)),
+                            static_cast<int>(std::floor(p.y * inv_eps)),
+                            static_cast<int>(std::floor(p.z * inv_eps))};
             };
 
-            CompareVec comp(FLT_MIN);
-            std::map<vec3, int, CompareVec> vMap(comp);
-            std::map<vec3, int, CompareVec>::iterator vMapIt;
-            std::map<int, int> index_map;
-
-            std::vector<vec3> result_points = points;
-            std::vector<Surfacer::Polygon> input_polygons = polygons;
-            points.clear();
-            for (auto &plg : polygons)
-                plg.clear();
-
-            for (std::size_t i = 0; i < result_points.size(); ++i) {
-                const vec3 &p = result_points[i];
-
-                // has the point been referenced before?
-                vMapIt = vMap.find(p);
-                if (vMapIt == vMap.end()) {
-                    // No : add vertex and remember idx/vector mapping
-                    vMap[p] = static_cast<int>(points.size());
-                    index_map[static_cast<int>(i)] = static_cast<int>(points.size());
-                    points.emplace_back(vec3(p.x, p.y, p.z));
-                } else {
-                    // Yes : get index from map
-                    index_map[static_cast<int>(i)] = static_cast<int>(vMapIt->second);
+            std::unordered_map<Cell, std::vector<int>, CellHash> grid;
+            std::vector<std::size_t> remap(points.size(), 0);
+            std::vector<vec3> unique_points;
+            for (std::size_t i = 0; i < points.size(); ++i) {
+                const vec3 &p = points[i];
+                const Cell cell = cell_of(p);
+                int found = -1;
+                for (int dx = -1; dx <= 1 && found < 0; ++dx) {
+                    for (int dy = -1; dy <= 1 && found < 0; ++dy) {
+                        for (int dz = -1; dz <= 1 && found < 0; ++dz) {
+                            const auto it = grid.find(Cell{cell.x + dx, cell.y + dy, cell.z + dz});
+                            if (it == grid.end())
+                                continue;
+                            for (auto index : it->second) {
+                                const vec3 d = p - unique_points[static_cast<std::size_t>(index)];
+                                if (dot(d, d) <= eps2) {
+                                    found = index;
+                                    break;
+                                }
+                            }
+                        }
+                    }
                 }
+                if (found < 0) {
+                    found = static_cast<int>(unique_points.size());
+                    unique_points.push_back(p);
+                    grid[cell].push_back(found);
+                }
+                remap[i] = static_cast<std::size_t>(found);
             }
-            for (std::size_t i = 0; i < input_polygons.size(); ++i) {
-                for (auto id : input_polygons[i]) {
-                    // note: operator[] would silently map an unknown index to vertex 0
-                    const auto it = index_map.find(id);
-                    if (it == index_map.end()) {
+
+            // the polygons are remapped, and a polygon that cannot be remapped is dropped (leaving an
+            // empty polygon in the soup would later be reported as an invalid polygon soup)
+            std::vector<Surfacer::Polygon> remapped_polygons;
+            remapped_polygons.reserve(polygons.size());
+            for (std::size_t i = 0; i < polygons.size(); ++i) {
+                const auto &plg = polygons[i];
+                Surfacer::Polygon mapped;
+                mapped.reserve(plg.size());
+                bool valid = true;
+                for (auto id : plg) {
+                    if (id < 0 || static_cast<std::size_t>(id) >= remap.size()) {
                         LOG(WARNING) << "polygon " << i << " references an invalid vertex index (" << id << ")";
-                        polygons[i].clear();
+                        valid = false;
                         break;
                     }
-                    polygons[i].push_back(it->second);
+                    mapped.push_back(static_cast<int>(remap[static_cast<std::size_t>(id)]));
                 }
+                if (!valid)
+                    continue;
+                // welding the corners may have collapsed the polygon onto fewer than three vertices
+                std::vector<int> distinct(mapped);
+                std::sort(distinct.begin(), distinct.end());
+                distinct.erase(std::unique(distinct.begin(), distinct.end()), distinct.end());
+                if (distinct.size() < 3) {
+                    LOG(WARNING) << "polygon " << i << " is degenerate after welding its vertices";
+                    continue;
+                }
+                remapped_polygons.push_back(std::move(mapped));
             }
+            polygons.swap(remapped_polygons);
+
+            points.swap(unique_points);
         }
+
 
 
         void to_polygon_soup(SurfaceMesh *mesh, std::vector<vec3> &points,

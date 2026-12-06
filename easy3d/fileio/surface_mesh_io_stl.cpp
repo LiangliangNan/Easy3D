@@ -60,23 +60,18 @@ namespace easy3d {
 		{
 		public:
 
-			explicit CompareVec(float _eps = FLT_MIN) : eps_(_eps) {}
+			explicit CompareVec(float /*_eps*/ = FLT_MIN) {}
 
 			bool operator()(const vec3& v0, const vec3& v1) const
 			{
-				if (fabs(v0[0] - v1[0]) <= eps_)
-				{
-					if (fabs(v0[1] - v1[1]) <= eps_)
-					{
-						return (v0[2] < v1[2] - eps_);
-					}
-					else return (v0[1] < v1[1] - eps_);
-				}
-				else return (v0[0] < v1[0] - eps_);
+				// Exact lexicographic order. An epsilon band is not a strict weak ordering (|a - b| <= eps
+				// is not transitive), and with FLT_MIN it only merged bit-identical points anyway.
+				if (v0[0] != v1[0]) return v0[0] < v1[0];
+				if (v0[1] != v1[1]) return v0[1] < v1[1];
+				return v0[2] < v1[2];
 			}
 
 		private:
-			float eps_;
 		};
 
 
@@ -96,7 +91,7 @@ namespace easy3d {
             SurfaceMesh::Vertex v;
             std::vector<SurfaceMesh::Vertex> vertices(3);
 
-            CompareVec comp(FLT_MIN);
+            CompareVec comp;
 			std::map<vec3, SurfaceMesh::Vertex, CompareVec>            vMap(comp);
 			std::map<vec3, SurfaceMesh::Vertex, CompareVec>::iterator  vMapIt;
 

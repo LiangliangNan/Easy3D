@@ -39,7 +39,10 @@ namespace easy3d {
 
     /**
      * \brief Load and save polyhedral meshes using extension-selected formats.
-     * \details The convenience interface currently supports the ASCII \c .plm format.
+     * \details The convenience interface selects the format from the file extension:
+     *      - \c .plm: ASCII polyhedral mesh (vertices, cells, and their half-faces);
+     *      - \c .pm: binary polyhedral mesh with the connectivity arrays;
+     *      - \c .mesh: the ASCII format of the MESH/Medit tools (tetrahedra and hexahedra).
      * \class PolyMeshIO easy3d/fileio/poly_mesh_io.h
      */
 	class PolyMeshIO
@@ -48,14 +51,14 @@ namespace easy3d {
 
         /**
          * \brief Reads a polyhedral mesh from a file.
-         * \param file_name Input \c .plm path.
+         * \param file_name Path of a \c .plm, \c .pm, or \c .mesh file.
          * \return Newly allocated mesh with shared ownership, or nullptr if loading fails.
          */
 		static std::shared_ptr<PolyMesh> load(const std::string& file_name);
 
         /**
          * \brief Saves a polyhedral mesh to a file.
-         * \param file_name Output \c .plm path.
+         * \param file_name Output path (\c .plm, \c .pm, or \c .mesh; \c .plm if there is no extension).
          * \param mesh Polyhedral mesh to write.
          * \return True on success; false for an unsupported extension or I/O/format failure.
          */

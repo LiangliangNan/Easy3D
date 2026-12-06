@@ -174,7 +174,10 @@ namespace easy3d {
 
         int advanceWidth, leftSideBearing;
         stbtt_GetCodepointHMetrics(get_font(font_), codepoint, &advanceWidth, &leftSideBearing);
-        x += static_cast<float>(advanceWidth - leftSideBearing) * scale;
+        // The pen advances by the font's advance width. Subtracting the left side bearing (which only
+        // places the glyph relative to the pen) tightens the spacing below the font's own metrics.
+        (void) leftSideBearing;
+        x += static_cast<float>(advanceWidth) * scale;
 
 //        int ascent, descent, line_gap;
 //        stbtt_GetFontVMetrics(get_font(font_), &ascent, &descent, &line_gap);

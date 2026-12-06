@@ -171,8 +171,17 @@ namespace easy3d {
             }
 
             for (const auto& e : edge_vertex_indices) {
-                if (e.size() == 2)
+                if (e.size() == 2) {
+                    // the indices come from the file: an out-of-range pair must fail the load instead
+                    // of being dropped silently
+                    if (e[0] < 0 || e[1] < 0 ||
+                        e[0] >= static_cast<int>(coordinates.size()) || e[1] >= static_cast<int>(coordinates.size())) {
+                        LOG(ERROR) << "edge with out-of-range vertex indices (" << e[0] << ", " << e[1]
+                                   << "): " << file_name;
+                        return false;
+                    }
                     graph->add_edge(Graph::Vertex(e[0]), Graph::Vertex(e[1]));
+                }
                 else {
                     LOG(ERROR) << "The size of edge property \'vertex_indices\' is not 2";
                     continue;

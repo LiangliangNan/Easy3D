@@ -34,7 +34,9 @@ namespace easy3d {
         vec3 p0, p1, p2, laplace;
 
         // cotan weight per edge
-        auto cotan = mesh_->add_edge_property<double>("curv:cotan");
+        // cotan weight per edge. This is a temporary property with its own name, so that a caller's
+        // 'curv:cotan' is neither overwritten nor deleted.
+        auto cotan = mesh_->edge_property<double>("e:curv-cotan-tmp");
         for (auto e : mesh_->edges())
             cotan[e] = geom::cotan_weight(mesh_, e);
 
@@ -119,6 +121,7 @@ namespace easy3d {
         }
 
         // clean-up properties
+        // the temporary property is always removed again
         mesh_->remove_edge_property(cotan);
 
         // smooth curvature values
@@ -280,7 +283,9 @@ namespace easy3d {
 
         // properties
         auto vfeature = mesh_->get_vertex_property<bool>("v:feature");
-        auto cotan = mesh_->add_edge_property<double>("curv:cotan");
+        // cotan weight per edge. This is a temporary property with its own name, so that a caller's
+        // 'curv:cotan' is neither overwritten nor deleted.
+        auto cotan = mesh_->edge_property<double>("e:curv-cotan-tmp");
 
         // cotan weight per edge
         for (auto e : mesh_->edges()) {
@@ -316,6 +321,7 @@ namespace easy3d {
         }
 
         // remove property
+        // the temporary property is always removed again
         mesh_->remove_edge_property(cotan);
     }
 

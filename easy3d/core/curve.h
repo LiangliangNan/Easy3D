@@ -115,8 +115,10 @@ namespace easy3d {
                 curve.push_back((1.0 - t) * U + t * V);
             }
 
-            if (include_end)
-                curve.push_back(C);
+            // The sampling above already includes t = 1, i.e. the exact endpoint C: appending it again
+            // would duplicate the last point. include_end only guarantees the exact endpoint.
+            if (include_end && !curve.empty())
+                curve.back() = C;
         }
 
         /**
@@ -185,8 +187,10 @@ namespace easy3d {
                 const Point_t Q = (1.0 - t) * V + t * W;
                 curve.push_back((1.0 - t) * P + t * Q);
             }
-            if (include_end)
-                curve.push_back(D);
+            // The sampling above already includes t = 1, i.e. the exact endpoint D: appending it again
+            // would duplicate the last point. include_end only guarantees the exact endpoint.
+            if (include_end && !curve.empty())
+                curve.back() = D;
         }
 
     }

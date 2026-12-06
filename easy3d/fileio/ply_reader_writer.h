@@ -159,6 +159,8 @@ namespace easy3d {
 
 			std::vector< ListProperty* >	list_properties_;
 			std::vector< ValueProperty* >	value_properties_;
+			// the elements in the order they appear in the file header (an unordered map would lose it)
+			std::vector< std::pair<std::string, std::size_t> > element_order_;
 		};
 
 

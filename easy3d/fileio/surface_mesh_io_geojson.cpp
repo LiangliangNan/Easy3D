@@ -116,6 +116,34 @@ namespace easy3d {
 
             typedef std::vector<dvec3> Face;
             std::vector<Face> faces;
+
+            // A ring is a closed polyline: its first and last positions are equivalent
+            // (https://www.rfc-editor.org/rfc/rfc7946.html#section-3.1.6), so the last one is dropped.
+            auto add_ring = [&faces](const json::const_iterator &it_ring, bool is_hole) {
+                if (!it_ring->is_array())
+                    return;
+                if (is_hole) {
+                    LOG(WARNING) << "hole rings are not supported and are ignored";
+                    return;
+                }
+                std::vector<double> coordinates;
+                internal::extract_polygon(it_ring, coordinates);
+
+                // an empty or single-point ring would underflow "size() - 2" below
+                if (coordinates.size() < 4) {
+                    LOG(WARNING) << "polygon with " << coordinates.size() / 2 << " positions ignored";
+                    return;
+                }
+
+                Face face;
+                for (std::size_t j = 0; j < coordinates.size() - 2; j += 2)
+                    face.push_back(dvec3(coordinates[j], coordinates[j + 1], 0.0));
+
+                if (face.size() > 2)
+                    faces.push_back(face);
+                else
+                    LOG(WARNING) << "face has " << face.size() << " vertices";
+            };
             for (std::size_t i = 0; i < it_features->size(); ++i) {
                 const json &ei = it_features->at(i);
                 if (!ei.is_object() || ei["type"] != "Feature")
@@ -133,28 +161,28 @@ namespace easy3d {
                 if (it_type == it_geometry->end() || !it_type.value().is_string())
                     continue;
 
-                if (it_type.value() == "MultiPolygon" || it_type.value() == "Polygon") {
-                    std::vector<double> coordinates;
-                    internal::extract_polygon(it_coordinates, coordinates);
-
-                    Face face;
-                    // The GeoJSON specification says:
-                    //      The first and last positions are equivalent, and they MUST contain
-                    //      identical values; their representation SHOULD also be identical.
-                    // Thus the "-2", see https://www.rfc-editor.org/rfc/rfc7946.html#section-3.1.6
-                    // An empty or single-point ring would underflow "size() - 2" below.
-                    if (coordinates.size() < 4) {
-                        LOG(WARNING) << "polygon with " << coordinates.size() / 2 << " positions ignored";
-                        continue;
+                if (it_type.value() == "Polygon" || it_type.value() == "MultiPolygon") {
+                    if (it_type.value() == "Polygon") {
+                        // coordinates: [outer ring, hole, hole, ...]
+                        bool first = true;
+                        for (auto it_ring = it_coordinates->begin(); it_ring != it_coordinates->end(); ++it_ring) {
+                            add_ring(it_ring, !first);
+                            first = false;
+                        }
+                    } else {
+                        // coordinates: [ [outer ring, hole, ...], ... ]: every polygon of a MultiPolygon
+                        // is a separate face (flattening them would concatenate the rings into one
+                        // polygon)
+                        for (auto it_polygon = it_coordinates->begin(); it_polygon != it_coordinates->end(); ++it_polygon) {
+                            if (!it_polygon->is_array())
+                                continue;
+                            bool first = true;
+                            for (auto it_ring = it_polygon->begin(); it_ring != it_polygon->end(); ++it_ring) {
+                                add_ring(it_ring, !first);
+                                first = false;
+                            }
+                        }
                     }
-                    for (std::size_t j = 0; j < coordinates.size() - 2; j += 2) {
-                        face.push_back(dvec3(coordinates[j], coordinates[j + 1], 0.0));
-                    }
-
-                    if (face.size() > 2)
-                        faces.push_back(face);
-                    else
-                        LOG(WARNING) << "face has " << face.size() << " vertices";
                 }
             }
 

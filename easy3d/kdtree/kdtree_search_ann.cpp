@@ -101,7 +101,8 @@ namespace easy3d {
 #endif
 
         delete get_tree(tree_);
-        annClose();
+        // Note: annClose() is deliberately not called here. It frees ANN's global state and would
+        // invalidate every other ANN tree that is still alive in the application.
     }
 
 

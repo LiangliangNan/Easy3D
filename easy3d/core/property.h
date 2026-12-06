@@ -528,9 +528,11 @@ namespace easy3d {
         {
             for (auto rpa : _rhs.parrays_)
             {
+                // Compare the names only. Comparing name and type would add a second property with a
+                // name that already exists, and get_property(name) can only return one of them.
                 bool property_already_exists = false;
                 for(auto pa : parrays_)
-                    if (rpa->is_same(*pa))
+                    if (rpa->name() == pa->name())
                     {
                         property_already_exists = true;
                         break;

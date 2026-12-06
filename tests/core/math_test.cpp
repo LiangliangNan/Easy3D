@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <tests/test.h>
+#include <easy3d/core/curve.h>
 #include <easy3d/core/mat.h>
 #include <easy3d/core/matrix.h>
 #include <easy3d/core/matrix_algo.h>
@@ -97,4 +98,17 @@ int main() { return test::run("mat/matrix arithmetic, factorisation and singular
 
     // --- the inverse of a non-square matrix is reported as an empty matrix
     test::require(inverse(MATRIX(2,3)).rows()==0,"the inverse of a non-square matrix must be empty");
+
+    // --- curve sampling with include_end must not duplicate the endpoint (t = 1 is already sampled)
+    {
+        std::vector<vec2> points;
+        curve::quadratic(vec2(0,0), vec2(0.5f,1), vec2(1,0), points, 4, true);
+        test::require(points.size() == 5, "include_end must not append a duplicate endpoint (quadratic)");
+        test::require(points.back() == vec2(1,0), "include_end must end exactly at the endpoint (quadratic)");
+
+        std::vector<vec3> points3;
+        curve::cubic(vec3(0,0,0), vec3(0,1,0), vec3(1,1,0), vec3(1,0,0), points3, 4, true);
+        test::require(points3.size() == 5, "include_end must not append a duplicate endpoint (cubic)");
+        test::require(points3.back() == vec3(1,0,0), "include_end must end exactly at the endpoint (cubic)");
+    }
 }); }

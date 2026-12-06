@@ -217,15 +217,28 @@ namespace easy3d {
                     vec3 &target = normals[static_cast<std::size_t>(c)];
                     const vec3 &source = normals[static_cast<std::size_t>(p)];
 
-                    float normal_dot = dot(source, target);
-                    if (normal_dot < 0)
+                    const float normal_dot = dot(source, target);
+                    const bool trusted = oriented[static_cast<std::size_t>(p)] &&
+                        std::abs(normal_dot) >= std::cos(angle_max);
+
+                    // Only propagate the orientation across an edge the two normals agree on: flipping
+                    // a child through an uncertain edge would reorient a whole sub-tree on a guess.
+                    if (trusted && normal_dot < 0)
                         target = -target;
 
-                    oriented[static_cast<std::size_t>(c)] = oriented[static_cast<std::size_t>(p)] &&
-                        std::abs(normal_dot) >= std::cos(angle_max);
+                    oriented[static_cast<std::size_t>(c)] = trusted ? 1 : 0;
                     pending.push_back(c);
                 }
             }
+
+            // 'oriented' records which vertices inherited a trusted orientation through the tree
+            std::size_t num_unoriented = 0;
+            for (auto o : oriented) {
+                if (!o)
+                    ++num_unoriented;
+            }
+            LOG_IF(num_unoriented > 0, WARNING) << num_unoriented
+                << " normals could not be oriented reliably (propagation crossed an uncertain edge)";
         }
     }
 

@@ -47,6 +47,12 @@ namespace easy3d {
      *          It allows (re)orientation, detecting and resolving topological issues (e.g., duplicate vertices/faces,
      *          self-intersection), and clipping/splitting/slicing of a surface mesh.
      *
+     * \attention The functions that rebuild a mesh (the mesh-based overloads of repair_polygon_soup(),
+     *      orient_and_stitch_polygon_soup(), remesh(), clip(), split(), and slice()) hand the mesh to CGAL and
+     *      rebuild it from the result: the input mesh is replaced, so all custom properties (colors, normals,
+     *      texture coordinates, selections, etc.) are lost. Faces that CGAL or the mesh builder rejects
+     *      (non-manifold, duplicate, degenerate) are dropped, and a warning is issued.
+     *
      * \see OverlappingFaces and SelfIntersection.
      */
     class Surfacer {

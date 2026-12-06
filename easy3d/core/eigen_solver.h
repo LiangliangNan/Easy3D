@@ -15,6 +15,8 @@
 #include <cmath>
 #include <cassert>
 
+#include <easy3d/util/logging.h>
+
 
 namespace easy3d
 {
@@ -58,7 +60,7 @@ namespace easy3d
          * \param mat The input matrix.
          * \param sm The sorting method for the eigenvalues and eigenvectors (default is NO_SORTING).
          */
-        void solve(const MAT& mat, SortingMethod sm = NO_SORTING);
+        bool solve(const MAT& mat, SortingMethod sm = NO_SORTING);
 
         /**
          * \brief Retrieves the eigenvalue at the specified index.
@@ -620,7 +622,7 @@ namespace easy3d
 
 
     template <class MAT, typename T>
-    void EigenSolver<MAT, T>::solve(const MAT& mat, SortingMethod sm /* = NO_SORTING*/)
+    bool EigenSolver<MAT, T>::solve(const MAT& mat, SortingMethod sm /* = NO_SORTING*/)
     {
         matrix_ = mat;
 
@@ -640,7 +642,12 @@ namespace easy3d
             break;
         }
 
-        ql_algorithm(size_, diag_, subd_, matrix_);
+        // A non-converged QL iteration leaves approximate eigenvalues/eigenvectors behind: report it
+        // instead of returning them as if they were exact.
+        if (!ql_algorithm(size_, diag_, subd_, matrix_)) {
+            LOG(WARNING) << "the QL algorithm did not converge (the eigenvalues/eigenvectors may be inaccurate)";
+            return false;
+        }
 
         switch (sm)
         {
@@ -653,6 +660,8 @@ namespace easy3d
         default:
             break;
         }
+
+        return true;
     }
 }
 
