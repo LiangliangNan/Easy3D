@@ -131,6 +131,75 @@ namespace easy3d {
         bool add_keyframe(const Frame& frame, float time);
 
         /**
+         * \brief Appends a new keyframe that looks at \p target, at the given \p time (in seconds).
+         * \details Same as add_keyframe(const Frame&, float), but the point the camera looks at is
+         *      recorded alongside the pose.
+         *
+         *      **What the target is for.** Between two keyframes the orientation is blended from
+         *      the complete keyframe orientations, and such a blend has no notion of a subject:
+         *      the aim leaves the subject in the middle of a segment and comes back onto it at the
+         *      next keyframe, so an orbit's subject drifts sideways and back on every segment. The
+         *      look-at points are interpolated over the same parameter as the positions instead,
+         *      and each blended orientation is turned the shortest way onto them: the subject stays
+         *      still, a pan keeps passing over it, and the roll each keyframe orientation carries
+         *      is kept (the turn is about an axis perpendicular to the view direction, so it never
+         *      twists the image). Positions, timing and the speed profiles are not changed.
+         *
+         *      **How to obtain one.** The target is a point in world space, and its *distance*
+         *      matters as much as its direction, because the point itself is interpolated: it
+         *      should sit where the subject is, not at an arbitrary depth down the same ray. With
+         *      a Viewer at hand:
+         *      - The point a user just clicked: Viewer::pick(x, y) returns a PickResult whose
+         *        \c position is the world-space surface point under the pixel, and whose \c model
+         *        tells which object it belongs to. Take it at the moment the keyframe is
+         *        recorded, once, and store it with the keyframe.
+         *      - A stable point of the subject when the surface is animated, thin or noisy (a
+         *        point cloud that flickers, a billboard, a mesh whose surface moves): the
+         *        model's bounding_box().center(), or camera()->pivot_point() when the user set
+         *        one, or camera()->scene_center().
+         *      - The point the animation is authored around, when the path comes from a script
+         *        rather than from interaction: a joint position, a face centroid, the centre of
+         *        the sphere the camera orbits.
+         *      Do not take the depth at the screen centre as the target: the depth there is
+         *      whatever happens to be nearest along that ray, it differs from keyframe to
+         *      keyframe, and a leaf or a snowflake crossing the centre would move the target.
+         *      If only a direction is available, give every keyframe one and the same distance
+         *      (the subject's distance) rather than a per-keyframe depth.
+         *
+         *      **When it is worth setting.** Whenever the poses alone do not say what the path is
+         *      meant to look at:
+         *      - the orientations were not recorded by turning a camera around a subject
+         *        (hand-authored frames, frames copied from elsewhere, a path whose orientations
+         *        look the same way throughout but that is meant to travel over a subject);
+         *      - the subject is not where all the view rays nearly meet: it moves during the shot,
+         *        or the camera dollies past it while orbiting;
+         *      - the subject should be an exact point even though the orientations look slightly
+         *        beside it, e.g. to keep a model precisely centred, or to re-aim a loosely recorded
+         *        path.
+         *      A target set here replaces the derived one for that keyframe only: keyframes left
+         *      without one still get theirs derived from their own position and view direction, so
+         *      a path may mix both.
+         *
+         *      **When it can be ignored.** Plenty of paths need no target at all, because one is
+         *      derived from the poses themselves (see keyframe_target()): the point the keyframe
+         *      view rays nearly meet (within 1 degree) when there is one, which is the subject an
+         *      orbit turns around; otherwise each keyframe's own view ray at the median distance
+         *      to that point (a subject that moves), and for parallel view rays (a pan) at the
+         *      path's keyframe spacing, where the aim is already on the ray and nothing changes.
+         *      The derivation reads only the keyframes, never the scene, so nothing that crosses
+         *      the screen can bias it. Two-keyframe paths slerp and need nothing either, a camera
+         *      sitting on its own target is left to the blend, and interpolation_method() FITTING
+         *      ignores targets entirely, since it fits the positions and keeps the blend.
+         * \param frame The frame to be added as a keyframe.
+         * \param target The point the keyframe looks at, in world space.
+         * \param time The time associated with the keyframe.
+         * \return \c true if the keyframe has been successfully added.
+         * \attention The keyframe_time() has to be monotonically increasing over keyframes.
+         * \sa set_keyframe_target(), keyframe_target(), interpolation_method()
+         */
+        bool add_keyframe(const Frame& frame, const vec3& target, float time);
+
+        /**
          * \brief Removes the lastly added keyframe from the path.
          * \details This is the reverse operation of add_keyframe(const Frame&) and add_keyframe(const Frame&, float).
          */
@@ -141,10 +210,14 @@ namespace easy3d {
          * \details Unlike repeated add_keyframe() calls, this preserves loaded-style paths
          *      with coincident poses or nonmonotone times. A size mismatch leaves the path
          *      unchanged and returns false. Periodic endpoint policy is preserved.
+         * \note The replacement poses carry no look-at target: after this call every keyframe uses
+         *      the target derived from its own position and view direction. Record the targets
+         *      again with set_keyframe_target() if the path had them.
          * \param frames The replacement poses.
          * \param times One timestamp per pose, in seconds.
          * \param dwells Optional dwell seconds per pose; omitted entries default to zero.
          * \return \c true when the path was replaced.
+         * \sa set_keyframe_target()
          */
         bool replace_keyframes(const std::vector<Frame>& frames,
                                const std::vector<float>& times,
@@ -172,11 +245,45 @@ namespace easy3d {
         /**
          * \brief Sets the orientation of the \p index-th keyframe.
          * \details The \p index has to be in the range [0, number_of_keyframes()-1].
+         * \note A look-at target recorded for this keyframe stays as it is, and the new orientation
+         *      is turned onto it where the path is sampled: the stored orientation is the one set
+         *      here, the sampled one is aimed at the subject (see set_keyframe_target()).
          * \param index The index of the keyframe.
          * \param q The orientation to be set for the keyframe.
-         * \sa keyframe_time()
+         * \sa keyframe_time(), set_keyframe_target()
          */
         void set_keyframe_orientation(std::size_t index, const quat& q);
+
+        /**
+         * \brief Sets the point the \p index-th keyframe looks at.
+         * \details Use it to aim a keyframe's recorded orientation at a subject it does not look at
+         *      exactly, to move the subject an orbit turns around, or to fill in the one keyframe of
+         *      a recorded path that misses its subject.
+         *
+         *      Where the point comes from is the same question as for
+         *      add_keyframe(const Frame&, const vec3&, float), which also says when a target is
+         *      worth setting and when the derived one is enough: a picked surface point
+         *      (Viewer::pick() -> PickResult::position), a stable point of the subject such as
+         *      model->bounding_box().center() or camera()->pivot_point(), or the point the
+         *      animation is authored around. Its distance matters as much as its direction, since
+         *      the target is interpolated rather than used as a ray.
+         *
+         *      Neither the stored position nor the stored orientation is changed:
+         *      set_keyframe_position() and set_keyframe_orientation() are what edit them. The
+         *      target is applied while the path is sampled: a keyframe whose orientation looks
+         *      beside its target is turned onto it (by that difference, small if the camera was
+         *      recorded with the subject in view), and a pause at that keyframe holds that turned
+         *      orientation instead of the recorded one. The path is marked for resampling, so this
+         *      may be called before or after interpolate()/start_interpolation(), but the new aim
+         *      is only seen once the path is sampled again.
+         *
+         *      Setting a target cannot be undone: a keyframe that came without one keeps its
+         *      derived target, and to go back to that, delete and re-add the keyframe.
+         * \param index The index of the keyframe, in [0, number_of_keyframes()-1].
+         * \param target The look-at point, in world space.
+         * \sa keyframe_target(), add_keyframe(const Frame&, const vec3&, float)
+         */
+        void set_keyframe_target(std::size_t index, const vec3& target);
 
         /**
          * \brief Removes all keyframes from the path.
@@ -251,6 +358,17 @@ namespace easy3d {
          * \sa set_keyframe_orientation()
          */
         const quat& keyframe_orientation(std::size_t index) const;
+
+        /**
+         * \brief Returns the point the \p index-th keyframe looks at.
+         * \details This is the target set with set_keyframe_target() or
+         *      add_keyframe(const Frame&, const vec3&, float), or, for a keyframe that has no
+         *      recorded target, the point along its view ray at the path's focus distance.
+         * \param index The index of the keyframe.
+         * \return The look-at point.
+         * \sa set_keyframe_target()
+         */
+        vec3 keyframe_target(std::size_t index) const;
 
         /**
          * \brief Returns the duration of the KeyframeInterpolator path, expressed in seconds.
@@ -473,6 +591,10 @@ namespace easy3d {
         // is the position spline's own parameter, and the pose must be read with it.
         std::vector<float> length_fraction() const;
 
+        // The point every keyframe looks at: the recorded target where there is one, and
+        // otherwise the point along the keyframe's view ray at the path's focus distance.
+        std::vector<vec3> resolved_targets() const;
+
         // Cinematic speed profile within one travel segment: fraction of the segment's length
         // covered at time fraction w (in [0,1]). stop_start/stop_end say whether the camera is
         // at rest at the segment's ends. Every run of travel cruises at the same speed and the
@@ -577,14 +699,23 @@ namespace easy3d {
     public:
         /**
          * \brief Writes the camera path's keyframes to a stream.
+         * \details Each keyframe writes its position, orientation and time, its dwell when it has
+         *      one, and its look-at target when one was recorded (a \c target: line). A keyframe
+         *      without a recorded target writes no target line, so paths that never recorded one
+         *      save exactly as before.
          * \param output The stream that receives the keyframes.
          * \return \c true if the keyframes were successfully written.
+         * \sa keyframe_target()
          */
         bool save_keyframes(std::ostream& output) const;
         /**
          * \brief Reads the camera path's keyframes from a stream.
+         * \details The optional \c target: line of a keyframe is read back when present; a file
+         *      written without targets (which includes every file written by an earlier version)
+         *      reads back as a path whose targets are derived from the keyframes themselves.
          * \param input The stream that supplies the keyframes.
          * \return \c true if the keyframes were successfully read.
+         * \sa keyframe_target()
          */
         bool load_keyframes(std::istream& input);
         //@}
@@ -628,12 +759,39 @@ namespace easy3d {
              * \sa dwell_time()
              */
             void set_dwell_time(float seconds) { dwell_time_ = seconds; }
+            /**
+             * \brief Returns whether a look-at point was recorded with this keyframe.
+             * \details \c false for a keyframe added from a pose alone: the point it looks at is
+             *      then derived from that pose's position and view direction when the path is
+             *      sampled (see KeyframeInterpolator::keyframe_target()).
+             * \return \c true if target() is a recorded point.
+             * \sa target(), set_target()
+             */
+            bool has_target() const { return has_target_; }
+            /**
+             * \brief Returns the point recorded as the one this keyframe looks at.
+             * \details Only meaningful when has_target(); otherwise the zero vector, and the
+             *      point used is the one derived from this keyframe's position and view direction.
+             * \return The recorded look-at point, in world space.
+             * \sa has_target(), set_target()
+             */
+            const vec3& target() const { return target_; }
+            /**
+             * \brief Records the point this keyframe looks at.
+             * \details After this call has_target() is \c true, and the point replaces the one
+             *      derived from this keyframe's position and view direction.
+             * \param t The look-at point, in world space.
+             * \sa has_target(), target()
+             */
+            void set_target(const vec3& t) { target_ = t; has_target_ = true; }
             void flip_if_needed(const quat& prev); // flip its orientation if needed
         private:
             vec3 p_;
             quat q_;
             float time_;
             float dwell_time_ = 0.0f; //!< Seconds to pause at this keyframe (0 = no pause).
+            vec3 target_ = vec3(0);   //!< The point the camera looks at, when one was recorded.
+            bool has_target_ = false; //!< Whether target_ was recorded (otherwise it is derived).
         };
 
         // Appends the keyframe cameras as glyph triangles to the given buffers: the glyph

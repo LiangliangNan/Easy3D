@@ -928,3 +928,56 @@ co-circular. `KeyframeInterpolator_NEW` keeps its arc, which is where the refere
 reproduces has one.
 - Tests: the 4-keyframe orbit radius check and the dolly check go with the rule; the
 periodic-seam precondition still asserts that the open path stops at its duplicated pose.
+
+### 2026-12-06 — Orbits and pans stay on their subject
+
+- **The path now knows what it is looking at.** Blending whole orientations between keyframes
+  has no notion of the subject, so the aim left it mid-segment and came back onto it at the
+  next keyframe: an orbit's subject slid sideways and back on every segment, which reads as
+  the model drifting left-right/up-down during playback. The interpolator now also interpolates
+  the point each keyframe looks at — the same natural cubic (or periodic) spline, over the same
+  `length_at` parameter as the positions — and turns each blended sample the shortest way onto
+  that point. Positions, timing, the speed profiles and the two-keyframe slerp are untouched,
+  so the path keeps its shape and C2 continuity; the roll the blend carries is kept too, because
+  at a keyframe the turn is the identity and the recorded pose is still reproduced exactly.
+- Measured as the angle between where a frame looks and its subject, before → after: a
+  6-keyframe orbit at radius 10 `1.72° → 0.081°`, with the roll it carries deviating by `0.000°`
+  both ways; orbits at radius 5 with 120° / 90° / 60° / 30° between keyframes `21.6° → 0.052°`,
+  `6.9° → 0.020°`, `1.72° → 0.077°`, `0.197° → 0.074°`; `bug.kf` `1.31° → 0.056°`, its subject's
+  image now moving `-0.06 .. 0.04°` instead of `-1.07 .. 0.93°`; a captured orbit+pan+dolly rig
+  (Free mode, where pan and orbit are combined) `1.47° → 0.16°`; an orbit over a subject that
+  moves with its keyframes `1.28° → 0.67°`. A pan with parallel view rays stays at `0.000°`, and
+  an 8-keyframe periodic orbit `0.015° → 0.021°` — an orbit that tight was already on its subject,
+  and the seam is crossed with the same continuity as before. The roll on `bug.kf` is unchanged
+  (`1.67 .. 50.52°` against `1.69 .. 50.57°`, jitter `0.0655 → 0.0664`), and the position path is
+  bit-identical (turn median `1.3714°` per frame before and after).
+- **Where the targets come from.** A keyframe that records only a pose (every existing file, and
+  every tutorial) gets its own: the point its view ray passes through at the subject's distance.
+  That distance is the point the keyframe rays nearly meet, when they do (an orbit around one
+  subject: residuals under `1°`, solved in the least squares sense, and the solve rejects itself
+  when the rays are parallel — the one case where its matrix is singular); otherwise it is the
+  median distance to that point, and for parallel rays (a pan) the path's own keyframe spacing. New API for a path that knows: `add_keyframe(frame, target, time)`,
+  `set_keyframe_target(index, point)` and `keyframe_target(index)`, plus an optional `target:`
+  line in the `.kf` file — written only when a target was recorded, so older files load unchanged.
+- **No step at a keyframe.** The sample that reaches a keyframe snapped its position onto the
+  keyframe up to a millisecond early while its orientation stayed the eased fraction behind. With
+  the aim
+  built from that position, the camera turned `0.12°` in one millisecond at every keyframe — a
+  shake at the keyframes, not a drift. The snap now happens only on arrival: `0.120° → 0.011°` per
+  millisecond, against the blend's own `0.006°` on the same path. A pause at a keyframe now holds
+  the aimed pose, the pose the travel into it ends in, instead of dropping back to the recorded
+  one; and a keyframe whose pose looks `1.7°` off the target it was given holds still at the target
+  rather than turning on arrival and turning back on departure.
+- Degenerate cases keep the old behaviour: two keyframes still slerp, `FITTING` still fits, and a
+  camera sitting on its own target (no aim to read) is left to the blend.
+- Tests: `keyframe_interpolator_test` gained the aim checks — six rolls on a 6-keyframe orbit
+  (aim and roll, plus each recorded pose still hit), an 8-keyframe periodic orbit across its
+  seam, a pan with parallel view rays, an orbit over a subject that moves (the Free case: at most
+  `1.15°` of drift, against `1.28°` from the blend), the explicit-target API with a save and load
+  round trip, the distance derived for a pose-only keyframe (`10.0` on a radius-10 orbit), the
+  turn rate either side of a keyframe (within `0.03°` per millisecond, sampled at 1000 fps), a
+  pause at a keyframe whose pose was given a target it does not look at, and a zero-length aim
+  that must stay finite. The turn-rate sample and the pause fail on the code before the two fixes
+  above (`0.120°` per millisecond, and the pause back in the recorded pose).
+
+- Validation: OpenGL **139/139** CTest (Vulkan not built in this tree).

@@ -4,6 +4,7 @@
 #include <limits>
 #include <cstdio>
 #include <string>
+#include <sstream>
 #include <stdexcept>
 #include <vector>
 
@@ -30,6 +31,43 @@ bool close_to(const vec3 &a, const vec3 &b, float tolerance = kTolerance) {
 
 float angle_between(const quat &a, const quat &b) {
     return 2.0f * std::acos(std::min(1.0f, std::abs(quat::dot(a, b))));
+}
+
+// An orbit pose: on a circle of `radius` around `centre`, turning around it, rolled by
+// `roll` radians about its own view direction.
+Frame orbit_frame(float angle, float radius, float roll, const vec3 &centre = vec3(0.0f)) {
+    const vec3 position = centre + vec3(radius * std::cos(angle), radius * std::sin(angle), 0.0f);
+    const vec3 forward = normalize(centre - position);
+    const vec3 right = normalize(cross(forward, vec3(0.0f, 0.0f, 1.0f)));
+    const vec3 up = cross(right, forward);
+    Mat3<float> basis;
+    basis(0, 0) = right.x; basis(1, 0) = right.y; basis(2, 0) = right.z;
+    basis(0, 1) = up.x;    basis(1, 1) = up.y;    basis(2, 1) = up.z;
+    basis(0, 2) = -forward.x; basis(1, 2) = -forward.y; basis(2, 2) = -forward.z;
+    quat orientation(basis);
+    if (roll != 0.0f)
+        orientation = quat(forward, roll) * orientation;
+    return Frame(position, orientation);
+}
+
+// The angle between where a frame looks and `target`: the subject's drift across the image.
+float aim_error(const Frame &frame, const vec3 &target) {
+    const vec3 forward = normalize(frame.orientation().rotate(vec3(0.0f, 0.0f, -1.0f)));
+    const vec3 to_target = target - frame.position();
+    if (length(to_target) < 1e-6f)
+        return 0.0f;
+    const vec3 unit = normalize(to_target);
+    // atan2 rather than acos: the sine half of the pair survives the rounding that swamps a
+    // dot product of two nearly equal directions.
+    return std::atan2(length(cross(forward, unit)), dot(forward, unit));
+}
+
+// How far a frame is rolled about its own view direction, against `world_up` being up.
+float roll_of(const Frame &frame, const vec3 &world_up) {
+    const vec3 forward = normalize(frame.orientation().rotate(vec3(0.0f, 0.0f, -1.0f)));
+    const vec3 up = normalize(frame.orientation().rotate(vec3(0.0f, 1.0f, 0.0f)));
+    const vec3 reference = normalize(world_up - forward * dot(world_up, forward));
+    return std::atan2(dot(cross(reference, up), forward), dot(reference, up));
 }
 
 // A path along +x with one keyframe per second, all poses keeping the identity
@@ -645,6 +683,244 @@ int main() {
                 "replace_keyframes() accepted a non-finite timestamp");
         require(kfi.replace_keyframes(replacement, {0.0f, 1.0f}, no_dwells),
                 "replace_keyframes() rejected valid timestamps");
+
+        // --- looking at a subject -------------------------------------------
+        // The path interpolates the points the keyframes look at, and the camera's up, and
+        // builds each pose from them. An orbit then keeps its subject still instead of turning
+        // away from it between keyframes and back onto it at the next one.
+        {
+            kfi.delete_path();
+            kfi.set_frame_rate(100);
+            const float pi = 3.14159265358979323846f;
+            const std::vector<float> failures = {0.5f, 0.75f, 1.0f, 1.5f, 2.0f, 3.0f};
+            float worst = 0.0f;
+            for (float roll : failures) {   // rolls that used to make the drift worse, then better
+                kfi.delete_path();
+                const int count = 6;
+                for (int i = 0; i < count; ++i) {
+                    const float angle = 2.0f * pi * static_cast<float>(i) / static_cast<float>(count);
+                    require(kfi.add_keyframe(orbit_frame(angle, 10.0f, roll), static_cast<float>(i)),
+                            "an orbit keyframe was rejected");
+                }
+                const std::vector<Frame> &frames = kfi.interpolate();
+                float dt = kfi.interpolation_speed() * static_cast<float>(kfi.interpolation_period()) / 1000.0f;
+                worst = 0.0f;
+                float wobble = 0.0f;
+                for (const Frame &frame : frames) {
+                    worst = std::max(worst, aim_error(frame, vec3(0.0f)));
+                    wobble = std::max(wobble, std::abs(roll_of(frame, vec3(0.0f, 0.0f, 1.0f)) - roll));
+                }
+                if (worst > 2e-3f)
+                    throw std::runtime_error("an orbit turns off its subject between keyframes (worst " +
+                                             std::to_string(worst * 57.2957795f) + " degrees)");
+                // The roll recorded on the keyframes is the roll between them, without wobble.
+                if (wobble > 2e-3f)
+                    throw std::runtime_error("the roll wobbles between keyframes (by " +
+                                             std::to_string(wobble * 57.2957795f) + " degrees)");
+                // The recorded poses are still hit exactly: only the space between them changed.
+                for (int i = 0; i < count; ++i) {
+                    const std::size_t index = static_cast<std::size_t>(std::lround(static_cast<float>(i) / dt));
+                    const Frame recorded = kfi.keyframe(static_cast<std::size_t>(i));
+                    if (!close_to(frames.at(index).position(), recorded.position(), 1e-4f) ||
+                        angle_between(frames.at(index).orientation(), recorded.orientation()) > 2e-3f)
+                        throw std::runtime_error("the interpolation left the pose recorded at keyframe " +
+                                                 std::to_string(i));
+                }
+            }
+
+            // A closed loop too: the seam must not turn away from the subject either.
+            kfi.delete_path();
+            const int count = 8;
+            for (int i = 0; i < count; ++i) {
+                const float angle = 2.0f * pi * static_cast<float>(i) / static_cast<float>(count);
+                require(kfi.add_keyframe(orbit_frame(angle, 10.0f, 0.0f), static_cast<float>(i)),
+                        "a periodic orbit keyframe was rejected");
+            }
+            require(kfi.add_keyframe(orbit_frame(0.0f, 10.0f, 0.0f), static_cast<float>(count)),
+                    "the periodic orbit's closing keyframe was rejected");
+            kfi.set_path_periodic(true);
+            const std::vector<Frame> &loop = kfi.interpolate();
+            worst = 0.0f;
+            for (const Frame &frame : loop)
+                worst = std::max(worst, aim_error(frame, vec3(0.0f)));
+            if (worst > 2e-3f)
+                throw std::runtime_error("a periodic orbit turns off its subject between keyframes (worst " +
+                                         std::to_string(worst * 57.2957795f) + " degrees)");
+            kfi.set_path_periodic(false);
+
+            // A pan: every keyframe looks the same way, so the rays are parallel and there is no
+            // point to derive. The aim must stay exactly on them whichever way that is solved.
+            kfi.delete_path();
+            const quat pan_orientation = quat(vec3(1.0f, 0.0f, 0.0f), 0.3f) *
+                                         quat(vec3(0.0f, 1.0f, 0.0f), -1.2f);
+            for (int i = 0; i < 5; ++i) {
+                Frame frame(vec3(2.0f * static_cast<float>(i), 0.0f, 1.0f), pan_orientation);
+                require(kfi.add_keyframe(frame, static_cast<float>(i)), "a pan keyframe was rejected");
+            }
+            const std::vector<Frame> &pan = kfi.interpolate();
+            for (const Frame &frame : pan) {
+                if (angle_between(frame.orientation(), pan_orientation) > 2e-3f)
+                    throw std::runtime_error("a pan turned between its keyframes (" +
+                                             std::to_string(angle_between(frame.orientation(), pan_orientation)) +
+                                             " rad)");
+            }
+            kfi.delete_path();
+
+            // Orbit and pan together over a subject that moves: the keyframes look at different
+            // points, so the target of each is kept at its own keyframe, at the subject's
+            // distance. The subject must stay where it was in the image, up to what a target
+            // spline over a moving point can hold.
+            const int mixed = 7;
+            for (int i = 0; i < mixed; ++i) {
+                const vec3 subject(-3.0f + static_cast<float>(i), 0.0f, 0.0f);
+                const float angle = 0.9f * static_cast<float>(i);
+                const float radius = 8.0f - 0.4f * static_cast<float>(i);
+                const vec3 position = subject + vec3(radius * std::cos(angle), radius * std::sin(angle), 2.0f);
+                const vec3 forward = normalize(subject - position);
+                const vec3 right = normalize(cross(forward, vec3(0.0f, 0.0f, 1.0f)));
+                const vec3 up = cross(right, forward);
+                Mat3<float> basis;
+                basis(0, 0) = right.x; basis(1, 0) = right.y; basis(2, 0) = right.z;
+                basis(0, 1) = up.x;    basis(1, 1) = up.y;    basis(2, 1) = up.z;
+                basis(0, 2) = -forward.x; basis(1, 2) = -forward.y; basis(2, 2) = -forward.z;
+                require(kfi.add_keyframe(Frame(position, quat(basis)), subject, static_cast<float>(i)),
+                        "a mixed orbit keyframe was rejected");
+                require(close_to(kfi.keyframe_target(static_cast<std::size_t>(i)), subject, 1e-4f),
+                        "a recorded target was not kept");
+            }
+            const std::vector<Frame> &tracked = kfi.interpolate();
+            float dt = kfi.interpolation_speed() * static_cast<float>(kfi.interpolation_period()) / 1000.0f;
+            float drift = 0.0f;
+            for (std::size_t i = 0; i < tracked.size(); ++i) {
+                const float t = static_cast<float>(i) * dt;
+                drift = std::max(drift, aim_error(tracked[i], vec3(-3.0f + t, 0.0f, 0.0f)));
+            }
+            if (drift > 2.0e-2f)
+                throw std::runtime_error("a pan over a moving subject drifts off it (worst " +
+                                         std::to_string(drift * 57.2957795f) + " degrees)");
+
+            // An explicit target aims the pose at it, is reported back, and survives a file.
+            kfi.delete_path();
+            const vec3 subject(-1.0f, 3.0f, 0.5f);
+            for (int i = 0; i < 4; ++i) {
+                const float angle = 0.5f * pi * static_cast<float>(i);
+                Frame frame = orbit_frame(angle, 6.0f, 0.0f, subject);
+                require(kfi.add_keyframe(frame, subject, float(i)), "a keyframe was rejected");
+            }
+            std::stringstream saved;
+            require(kfi.save_keyframes(saved), "the path with targets could not be saved");
+            require(saved.str().find("target:") != std::string::npos,
+                    "a target was not written to the file");
+            kfi.set_keyframe_target(2, vec3(4.0f, 0.0f, 0.0f));
+            require(close_to(kfi.keyframe_target(2), vec3(4.0f, 0.0f, 0.0f), 1e-4f),
+                    "set_keyframe_target() was ignored");
+            std::stringstream reloaded;
+            require(kfi.save_keyframes(reloaded), "the path with an edited target could not be saved");
+            kfi.delete_path();
+            require(kfi.load_keyframes(reloaded), "the path with targets could not be read back");
+            require(close_to(kfi.keyframe_target(2), vec3(4.0f, 0.0f, 0.0f), 1e-4f),
+                    "a target was lost in a save and load round trip");
+            // The aim passes through the point each keyframe looks at, edited ones included.
+            const std::vector<Frame> &aimed = kfi.interpolate();
+            const float aim_dt = kfi.interpolation_speed() * static_cast<float>(kfi.interpolation_period()) / 1000.0f;
+            for (std::size_t i = 0; i < kfi.number_of_keyframes(); ++i) {
+                const std::size_t index =
+                        static_cast<std::size_t>(std::lround(static_cast<float>(i) / aim_dt));
+                const std::size_t sample = std::min(index, aimed.size() - 1);
+                if (aim_error(aimed[sample], kfi.keyframe_target(i)) > 2e-3f)
+                    throw std::runtime_error("the interpolation does not aim at the target of keyframe " +
+                                             std::to_string(i));
+            }
+
+            // A keyframe that only recorded a pose still gets a target on its own view ray,
+            // which is what makes an orbit recorded the plain way stay on its subject.
+            kfi.delete_path();
+            make_circle_path(kfi, 6, false);
+            const float reach = distance(kfi.keyframe_target(0), kfi.keyframe_position(0));
+            if (!(reach > 1e-3f && std::abs(reach - 10.0f) < 0.5f))
+                throw std::runtime_error("a recorded pose did not get a target at the subject's distance (" +
+                                         std::to_string(reach) + ")");
+
+            // Sampling finely, the camera must turn at the same rate either side of a keyframe: a
+            // pose that steps there is what a viewer sees as a shake, and a playback's own sample
+            // grid would land anywhere, so the fine grid is what makes the step show.
+            kfi.delete_path();
+            kfi.set_frame_rate(1000);
+            for (int i = 0; i < 6; ++i) {
+                const float angle = 2.0f * pi * static_cast<float>(i) / 6.0f;
+                require(kfi.add_keyframe(orbit_frame(angle, 10.0f, 0.5f), static_cast<float>(i)),
+                        "an orbit keyframe was rejected");
+            }
+            {
+                const std::vector<Frame> &dense = kfi.interpolate();
+                float previous = -1.0f;
+                float worst_step = 0.0f;
+                for (std::size_t i = 0; i + 1 < dense.size(); ++i) {
+                    const vec3 a = normalize(dense[i].orientation().rotate(vec3(0.0f, 0.0f, -1.0f)));
+                    const vec3 b = normalize(dense[i + 1].orientation().rotate(vec3(0.0f, 0.0f, -1.0f)));
+                    // From its sine and cosine: a dot product alone cannot resolve the angle
+                    // between two directions a millisecond apart.
+                    const float turn = std::atan2(length(cross(a, b)), dot(a, b));
+                    if (previous >= 0.0f)
+                        worst_step = std::max(worst_step, std::abs(turn - previous));
+                    previous = turn;
+                }
+                if (worst_step > 5e-4f)   // 0.03 degrees per millisecond
+                    throw std::runtime_error("the camera's turn rate steps at a keyframe (by " +
+                                             std::to_string(worst_step * 57.2957795f) +
+                                             " degrees per millisecond)");
+            }
+
+            // A pose that does not look at the target it was given is turned onto it, and a pause
+            // at that keyframe pauses in the aimed pose: it must not drop back to the recorded
+            // pose and turn again when the travel resumes.
+            kfi.delete_path();
+            kfi.set_frame_rate(30);
+            const vec3 off_axis(0.5f, -0.25f, 0.0f);
+            for (int i = 0; i < 4; ++i) {
+                const Frame orbit = orbit_frame(0.5f * pi * static_cast<float>(i), 6.0f, 0.0f, off_axis);
+                const vec3 forward = normalize(off_axis - orbit.position());
+                // every pose looks 1.7 degrees away from the subject it is given
+                const quat tilted = quat(normalize(cross(vec3(0.0f, 0.0f, 1.0f), forward)), 0.03f) *
+                                    orbit.orientation();
+                require(kfi.add_keyframe(Frame(orbit.position(), tilted), off_axis, static_cast<float>(i)),
+                        "a keyframe aimed off its subject was rejected");
+            }
+            kfi.set_keyframe_dwell(1, 0.3f);
+            {
+                const std::vector<Frame> &held = kfi.interpolate();
+                const float held_dt = kfi.interpolation_speed() *
+                                      static_cast<float>(kfi.interpolation_period()) / 1000.0f;
+                int paused = 0;
+                for (std::size_t i = 0; i < held.size(); ++i) {
+                    const float t = static_cast<float>(i) * held_dt;
+                    if (t < 1.0f || t > 1.3f)
+                        continue;
+                    ++paused;
+                    if (aim_error(held[i], off_axis) > 2e-3f)
+                        throw std::runtime_error("the pause at a keyframe dropped back to the recorded pose");
+                }
+                if (paused < 3)
+                    throw std::runtime_error("the pause at a keyframe was not sampled");
+            }
+
+            // A camera sitting on its own target has no aim to read: the pose must stay finite.
+            kfi.delete_path();
+            for (int i = 0; i < 3; ++i) {
+                Frame frame(vec3(static_cast<float>(i), 0.0f, 0.0f), quat());
+                require(kfi.add_keyframe(frame, frame.position(), static_cast<float>(i)),
+                        "a keyframe aimed at its own position was rejected");
+            }
+            for (const Frame &frame : kfi.interpolate()) {
+                const quat &q = frame.orientation();
+                const float norm = std::sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+                if (!std::isfinite(norm) || std::abs(norm - 1.0f) > 1e-3f)
+                    throw std::runtime_error("an aim of zero produced a bad orientation");
+            }
+
+            kfi.delete_path();
+            kfi.set_frame_rate(30);
+        }
 
         // --- the ply-visualizer scheme --------------------------------------
         // KeyframeInterpolator_NEW replaces only the sampling: the keyframes, dwell, timeline

@@ -40,6 +40,7 @@
 #include <easy3d/renderer/drawable_triangles.h>
 #include <easy3d/renderer/shape.h>
 #include <easy3d/renderer/camera.h>   // for drawing the camera path drawables
+#include <easy3d/core/mat.h>
 #include <easy3d/core/spline_curve_fitting.h>
 #include <easy3d/core/spline_curve_interpolation.h>
 #include <easy3d/util/string.h>  // for formatting time string
@@ -134,6 +135,10 @@ namespace easy3d {
             std::vector<vec3> second_;
         };
 
+
+        // The focus heuristics below are stated in degrees, the numbers people juggle.
+        const float kDegToRad = 0.017453292519943295f;
+
     }
 
 
@@ -191,6 +196,14 @@ namespace easy3d {
             stop_interpolation();
             return true;
         }
+    }
+
+
+    bool KeyframeInterpolator::add_keyframe(const Frame &frame, const vec3 &target, float time) {
+        if (!add_keyframe(frame, time))
+            return false;
+        keyframes_.back().set_target(target);
+        return true;
     }
 
 
@@ -257,6 +270,13 @@ namespace easy3d {
     }
 
 
+    void KeyframeInterpolator::set_keyframe_target(std::size_t index, const vec3& target) {
+        stop_interpolation();
+        keyframes_.at(index).set_target(target);
+        pathIsValid_ = false;
+    }
+
+
     void KeyframeInterpolator::set_keyframe_dwell(std::size_t index, float seconds) {
         stop_interpolation();
         keyframes_.at(index).set_dwell_time(seconds);
@@ -297,6 +317,14 @@ namespace easy3d {
 
     const quat& KeyframeInterpolator::keyframe_orientation(std::size_t index) const {
         return keyframes_.at(index).orientation();
+    }
+
+
+    vec3 KeyframeInterpolator::keyframe_target(std::size_t index) const {
+        const Keyframe &kf = keyframes_.at(index);
+        if (kf.has_target())
+            return kf.target();
+        return resolved_targets()[index];
     }
 
 
@@ -591,6 +619,10 @@ namespace easy3d {
             // file written by an older version) reads back as before.
             if (kf.dwell_time() > 0.0f)
                 output << "\t\tdwell: " << kf.dwell_time() << std::endl;
+            // As with the dwell, a target is written only when the path has one, so files
+            // without targets (and every file written by an older version) read back as before.
+            if (kf.has_target())
+                output << "\t\ttarget: " << kf.target() << std::endl;
         }
 
         return !keyframes_.empty() && !output.fail();
@@ -641,6 +673,10 @@ namespace easy3d {
             } else if (key == "dwell:") {
                 if (stream >> dwell && !loaded.empty())
                     loaded.back().set_dwell_time(dwell);
+            } else if (key == "target:") {
+                vec3 target;
+                if (stream >> target && !loaded.empty())
+                    loaded.back().set_target(target);
             }
         }
 
@@ -860,6 +896,44 @@ float KeyframeInterpolator::segment_fraction(float w, bool stop_start, bool stop
             pos_fit_fitter.set_ctrl_points(positions);
         }
 
+        // The look-at curve, over the same parameter as the positions: the point every keyframe
+        // looks at, interpolated smoothly, so a sample can be aimed at it instead of at whatever
+        // a blend of whole orientations happens to point at. (The two-keyframe path returned
+        // above, and a spline needs three samples whose parameters increase.)
+        bool parameters_increase = n >= 3;
+        for (std::size_t i = 1; parameters_increase && i < n; ++i)
+            parameters_increase = length_at[i] > length_at[i - 1];
+        const bool aims_at_targets = interpolation_method_ == INTERPOLATION && parameters_increase;
+
+        PosInterpFitter target_interp_fitter;
+        PeriodicSplineCurveInterpolation periodic_target_interp_fitter;
+        if (aims_at_targets) {
+            const std::vector<vec3> targets = resolved_targets();
+            if (periodic)
+                periodic_target_interp_fitter.set_data(length_at, targets);
+            else {
+                target_interp_fitter.set_boundary(PosInterpFitter::second_deriv, 0,
+                                                  PosInterpFitter::second_deriv, 0);
+                target_interp_fitter.set_points(length_at, targets);
+            }
+        }
+
+        // Turn the blended orientation the shortest way onto the interpolated look-at point.
+        // Blending whole orientations has no notion of that point, so the aim leaves the subject
+        // (and comes back to it) at every keyframe; aiming it keeps the subject still. Turning the
+        // shortest way, rather than rebuilding the orientation from the aim and an up vector,
+        // keeps the roll the blend carries, and the turn is the identity at a keyframe, so the
+        // orientation recorded there is reproduced. The position is passed in because the aim is
+        // measured from it; only the orientation of the sample is changed.
+        const auto aim_at_target = [&](const vec3 &position, quat &orientation, float u) {
+            if (!aims_at_targets)
+                return;
+            const vec3 aim = (periodic ? periodic_target_interp_fitter.eval(u)
+                                       : target_interp_fitter.eval_f(u)) - position;
+            if (length(aim) > 1e-6f)
+                orientation = quat(orientation.rotate(vec3(0.0f, 0.0f, -1.0f)), aim) * orientation;
+        };
+
         // Walk the timeline: dwell at keyframe i, then travel to keyframe i+1.
         // Each travel segment has its own speed profile: the camera accelerates from
         // rest at the path's start or after a dwell, cruises at constant speed through
@@ -886,8 +960,10 @@ float KeyframeInterpolator::segment_fraction(float w, bool stop_start, bool stop
             }
 
             if (seg >= n) {
-                // t_k == total: end on the last keyframe.
-                samples.emplace_back(keyframes_[n - 1].position(), keyframes_[n - 1].orientation());
+                // t_k == total: end on the last keyframe, in the same pose as the last pause.
+                quat orientation = keyframes_[n - 1].orientation();
+                aim_at_target(keyframes_[n - 1].position(), orientation, 1.0f);
+                samples.emplace_back(keyframes_[n - 1].position(), orientation.normalized());
                 continue;
             }
 
@@ -895,8 +971,10 @@ float KeyframeInterpolator::segment_fraction(float w, bool stop_start, bool stop
             const float dwell_end = seg_start + dwell_dur;
 
             if (t_k <= dwell_end) {
-                // Pause at keyframe seg.
-                samples.emplace_back(keyframes_[seg].position(), keyframes_[seg].orientation());
+                // Pause at keyframe seg, in the pose the travel into it ends in.
+                quat orientation = keyframes_[seg].orientation();
+                aim_at_target(keyframes_[seg].position(), orientation, length_at[seg]);
+                samples.emplace_back(keyframes_[seg].position(), orientation.normalized());
             } else if (seg + 1 < n) {
                 // Travel from keyframe seg to keyframe seg+1.
                 const float travel_dur = keyframes_[seg + 1].time() - keyframes_[seg].time();
@@ -917,11 +995,11 @@ float KeyframeInterpolator::segment_fraction(float w, bool stop_start, bool stop
                 // parameter the position spline is built on), never of its time: the
                 // two differ when the keyframes are not evenly spaced.
                 float u = length_at[seg] + eased * (length_at[seg + 1] - length_at[seg]);
-                // Snap to the keyframe we reach, so float rounding never leaves us short.
-                if (w >= 1.0f || (1.0f - w < 1e-3f))
+                // Land exactly on the keyframe we reach, so float rounding never leaves us short.
+                // (Snapping any earlier would move the sample while its orientation stayed a hair
+                // behind it, and the aim below is built from this position: that turns the camera.)
+                if (w >= 1.0f)
                     u = length_at[seg + 1];
-                if (k + 1 == num_frames)
-                    u = 1.0f;
 
                 vec3 pos;
                 if (interpolation_method_ == INTERPOLATION) {
@@ -931,17 +1009,20 @@ float KeyframeInterpolator::segment_fraction(float w, bool stop_start, bool stop
                 }
 
                 // The orientation follows the same eased fraction as the position.
-                const quat orient = quat::squad(
+                quat orient = quat::squad(
                     keyframes_[seg].orientation(),
                     tangents[seg],
                     tangents[seg + 1],
                     keyframes_[seg + 1].orientation(),
                     eased);
+                aim_at_target(pos, orient, u);
 
                 samples.emplace_back(pos, orient.normalized());
             } else {
                 // Last keyframe: only dwell remains (handled by the dwell branch above).
-                samples.emplace_back(keyframes_[seg].position(), keyframes_[seg].orientation());
+                quat orientation = keyframes_[seg].orientation();
+                aim_at_target(keyframes_[seg].position(), orientation, length_at[seg]);
+                samples.emplace_back(keyframes_[seg].position(), orientation.normalized());
             }
         }
 
@@ -969,6 +1050,92 @@ float KeyframeInterpolator::segment_fraction(float w, bool stop_start, bool stop
             for (auto& v : fraction)
                 v /= covered;
         return fraction;
+    }
+
+
+    std::vector<vec3> KeyframeInterpolator::resolved_targets() const {
+        const std::size_t n = keyframes_.size();
+        std::vector<vec3> targets(n, vec3());
+        bool every_keyframe_has_one = true;
+        for (std::size_t i = 0; i < n; ++i) {
+            if (keyframes_[i].has_target())
+                targets[i] = keyframes_[i].target();
+            else
+                every_keyframe_has_one = false;
+        }
+        if (every_keyframe_has_one)
+            return targets;
+
+        // The direction each keyframe camera looks in.
+        std::vector<vec3> forward(n);
+        for (std::size_t i = 0; i < n; ++i)
+            forward[i] = normalize(keyframes_[i].orientation().rotate(vec3(0.0f, 0.0f, -1.0f)));
+
+        // Where those view rays meet, by least squares:
+        //     sum_i (I - f_i f_i^T) x = sum_i (I - f_i f_i^T) p_i .
+        // Rays that are all parallel (a pan) are exactly where that matrix is singular, so the
+        // scale of its determinant says whether there is a point to solve for at all.
+        Mat3<double> a(0.0);
+        Vec<3, double> b(0.0);
+        for (std::size_t i = 0; i < n; ++i) {
+            const vec3 &f = forward[i];
+            const vec3 &p = keyframes_[i].position();
+            for (int r = 0; r < 3; ++r) {
+                for (int c = 0; c < 3; ++c) {
+                    const double m = (r == c ? 1.0 : 0.0) - static_cast<double>(f[r]) * static_cast<double>(f[c]);
+                    a(r, c) += m;
+                    b[r] += m * static_cast<double>(p[c]);
+                }
+            }
+        }
+        const double scale = (a(0, 0) + a(1, 1) + a(2, 2)) / 3.0;
+        const bool solvable = scale != 0.0 &&
+                              std::abs(determinant(a)) > 1e-6 * std::abs(scale) * std::abs(scale) * std::abs(scale);
+
+        // How far in front of the camera that point sits, when it is one point every keyframe
+        // looks at: the subject an orbit turns around. A subject that moves (a pan over a runner)
+        // leaves each keyframe its own look-at point, at the subject's distance; parallel rays
+        // leave no point at all, and then the look-at points sit at the depth the camera moves at.
+        float reach = 0.0f;
+        if (solvable) {
+            const Vec<3, double> point = inverse(a) * b;
+            const vec3 focus(point[0], point[1], point[2]);
+            std::vector<float> reaches(n);
+            float worst = 0.0f;
+            bool converged = true;
+            for (std::size_t i = 0; i < n && converged; ++i) {
+                const vec3 to_focus = focus - keyframes_[i].position();
+                reaches[i] = length(to_focus);
+                // A keyframe sitting on the point, or looking past it, says the rays only seem
+                // to meet.
+                const float cosine = (reaches[i] > 1e-6f) ? dot(to_focus / reaches[i], forward[i]) : -1.0f;
+                converged = cosine > 0.0f;
+                if (converged)
+                    worst = std::max(worst, std::acos(std::min(1.0f, cosine)));
+            }
+            if (converged && worst <= 1.0f * kDegToRad) {
+                for (std::size_t i = 0; i < n; ++i)
+                    if (!keyframes_[i].has_target())
+                        targets[i] = focus;
+                return targets;
+            }
+            if (converged) {
+                std::vector<float> sorted = reaches;
+                std::nth_element(sorted.begin(), sorted.begin() + sorted.size() / 2, sorted.end());
+                reach = sorted[sorted.size() / 2];
+            }
+        }
+        if (!(reach > 0.0f)) {
+            float covered = 0.0f;
+            for (std::size_t i = 1; i < n; ++i)
+                covered += distance(keyframes_[i].position(), keyframes_[i - 1].position());
+            reach = (n > 1 && covered > 0.0f) ? covered / static_cast<float>(n - 1) : 1.0f;
+        }
+
+        for (std::size_t i = 0; i < n; ++i)
+            if (!keyframes_[i].has_target())
+                targets[i] = keyframes_[i].position() + forward[i] * reach;
+        return targets;
     }
 
 
