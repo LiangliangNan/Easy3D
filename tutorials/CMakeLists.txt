@@ -33,7 +33,7 @@ add_subdirectory(Tutorial_115_PolyMesh_IO)
 # ui, viewer, and camera
 add_subdirectory(Tutorial_201_Viewer_default)
 add_subdirectory(Tutorial_202_Viewer_imgui)
-add_subdirectory(Tutorial_203_MultiView)
+add_subdirectory(Tutorial_203_GridView)
 add_subdirectory(Tutorial_204_Offscreen)
 add_subdirectory(Tutorial_205_RealCamera)
 add_subdirectory(Tutorial_206_CameraInterpolation)

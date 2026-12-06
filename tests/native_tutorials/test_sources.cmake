@@ -28,7 +28,7 @@ file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/native_tutorials")
 set(tutorial_scenes
         Tutorial_201_Viewer_default
         Tutorial_202_Viewer_imgui
-        Tutorial_203_MultiView
+        Tutorial_203_GridView
         Tutorial_205_RealCamera
         Tutorial_206_CameraInterpolation
         Tutorial_301_Drawables

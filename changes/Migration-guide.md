@@ -12,7 +12,7 @@ For current test coverage and limitations, see the
 ## Start with the portable API
 
 Choose the backend at configure time (`Easy3D_ENABLE_VULKAN=ON` or `OFF`), not
-in application code. Use `easy3d::Viewer`, `OffScreen`, `MultiViewer`,
+in application code. Use `easy3d::Viewer`, `OffScreen`, `GridViewer`,
 `graphics::RenderDevice`, `graphics::DrawCommand`, and `RenderSettings`. Their
 public signatures do not require backend selection macros. `viewer.h` uses one
 opaque `Impl`, so `Viewer` has the same public class layout in either backend.
@@ -74,9 +74,9 @@ old declaration, forwarding header, or Python callable is retained.
 |---|---|---|
 | `Viewer(title, WindowOptions, VulkanOptions/OpenGLOptions)` | `Viewer(title, WindowOptions, easy3d::DeviceOptions)` | Old type names, overloads, and `DeviceOptionsTag` removed; parameter order/defaults retained. |
 | `OffScreen(width, height, VulkanOptions/OpenGLOptions)` | `OffScreen(width, height, easy3d::DeviceOptions)` | No separate wrapper. |
-| `MultiViewer(rows, cols, title, WindowOptions, VulkanOptions/OpenGLOptions)` | `MultiViewer(rows, cols, title, WindowOptions, easy3d::DeviceOptions)` | No separate wrapper. |
+| `MultiViewer(rows, cols, title, WindowOptions, VulkanOptions/OpenGLOptions)` | `GridViewer(rows, cols, title, WindowOptions, easy3d::DeviceOptions)` | No separate wrapper; `MultiViewer` is a deprecated alias of `GridViewer` (see [Renamed, not removed](#renamed-not-removed)). |
 | Positional `RenderDevice::render(w, h, commands, background, samples, transparency, peel_layers, readback)` | `render(w, h, commands, graphics::RenderOptions)` | Positional overload removed; options overload is the primary virtual. |
-| `RenderDevice::present(...)` | Host presentation through `Viewer`/`MultiViewer`; headless code uses `render()` | Public method removed; presentation is private. |
+| `RenderDevice::present(...)` | Host presentation through `Viewer`/`GridViewer`; headless code uses `render()` | Public method removed; presentation is private. |
 | `create_opengl_device()` / `create_vulkan_device(...)` | `graphics::create_device(graphics::DeviceOptions)` | Old factories removed. |
 | Public `OpenGLDevice` | `graphics::RenderDevice` from `create_device()` | Class and installed header removed. |
 | `graphics::VulkanSurface`, `create_vulkan_window_device(...)` | `graphics::backends::vulkan::VulkanSurface` and factory in [surface.h](../easy3d/renderer/backends/vulkan/surface.h) | Old facade removed; explicit advanced interop remains, requires native Vulkan headers, and the caller owns the window. |
@@ -108,6 +108,23 @@ member are unchanged; only the name and its default window title
 |---|---|---|
 | `easy3d::MultiViewer` (`easy3d/viewer/multi_viewer.h`) | `easy3d::GridViewer` (`easy3d/viewer/grid_viewer.h`) | `using MultiViewer = GridViewer;` is retained as a deprecated alias, so existing code compiles with a deprecation warning. The old header remains as a forwarding header. |
 | `easy3d.MultiViewer` | `easy3d.GridViewer` | Bound to the same class object, so existing scripts and subclasses keep working. |
+
+The tutorial that demonstrates the layout follows the class name. It was
+`Tutorial_205_MultiView` before the 2.7 renumbering, became
+`Tutorial_203_MultiView`, and is now `tutorials/Tutorial_203_GridView`: the
+scene is unchanged, while the directory, the example target and binary, the
+window title (`EXAMPLE_TITLE`) and the generated smoke-test target
+(`Tutorial_203_GridView_test`) all carry the new name. The CTest entry keeps its
+number-based name (`opengl.tutorial203` or `vulkan.tutorial203`). No forwarding
+directory is kept, so a stale tutorial path in a build script must be updated.
+
+| Old name | Replacement | Compatibility status |
+|---|---|---|
+| `tutorials/Tutorial_203_MultiView` (formerly `Tutorial_205_MultiView`) | `tutorials/Tutorial_203_GridView` | Directory and example target renamed; no forwarding directory is retained. |
+
+The earlier names still appear in the historical records — the
+[2.7.0 release notes](20261123_release_2.7.0.md), `ToDo-history.md` and
+`vulkan.md` — which describe the state of those releases and are not rewritten.
 
 ### Low-level rendering
 

@@ -34,7 +34,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_203_MultiView
+ * \example Tutorial_203_GridView
  *
  * Showing several models (or several drawables of one model) side by side in a grid of views.
  *
@@ -73,7 +73,7 @@
  * its camera independently of the others. The top-left shows the graph, top-right the shaded
  * sphere, bottom-left its wireframe, and bottom-right its vertices.
  *
- * \include{lineno} Tutorial_203_MultiView/main.cpp
+ * \include{lineno} Tutorial_203_GridView/main.cpp
  *
  * \see GridViewer, Renderer, LinesDrawable, PointsDrawable, Tutorial_201_Viewer_default
  */
