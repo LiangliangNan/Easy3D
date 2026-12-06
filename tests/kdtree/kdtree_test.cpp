@@ -57,9 +57,11 @@ namespace {
     template<class Tree>
     void deleted_vertices() {
         PointCloud cloud;
+        // windef.h defines `near` and `far` as empty macros, so those two names cannot be used
+        // as identifiers in a test that MSVC compiles.
         const auto dead = cloud.add_vertex(vec3(0, 0, 0));
-        const auto near = cloud.add_vertex(vec3(10, 0, 0));
-        const auto far = cloud.add_vertex(vec3(30, 0, 0));
+        const auto nearest_live = cloud.add_vertex(vec3(10, 0, 0));
+        const auto farthest_live = cloud.add_vertex(vec3(30, 0, 0));
         const auto last = cloud.add_vertex(vec3(50, 0, 0));
         cloud.delete_vertex(dead);
         test::require(cloud.n_vertices() == 3 && cloud.has_garbage(), "the fixture must hold one deleted vertex");
@@ -67,7 +69,7 @@ namespace {
         Tree tree(&cloud);
 
         float squared = -1;
-        test::require(tree.find_closest_point(vec3(0), squared) == int(near.idx()),
+        test::require(tree.find_closest_point(vec3(0), squared) == int(nearest_live.idx()),
                       "a deleted vertex was returned as the nearest neighbor");
         test::require(std::abs(squared - 100.0f) < 1e-3f, "distance to the nearest live vertex differs");
         test::require(tree.find_closest_point(vec3(50, 0, 0)) == int(last.idx()),
@@ -87,7 +89,7 @@ namespace {
         test::require(ids.size() == 3, "the radius query did not return the live vertices");
         test::require(std::find(ids.begin(), ids.end(), int(dead.idx())) == ids.end(),
                       "the radius query returned a deleted vertex");
-        test::require(std::find(ids.begin(), ids.end(), int(far.idx())) != ids.end(),
+        test::require(std::find(ids.begin(), ids.end(), int(farthest_live.idx())) != ids.end(),
                       "the radius query lost a live vertex");
         test::require(squared_distances.size() == ids.size(), "radius distances differ in size");
     }
