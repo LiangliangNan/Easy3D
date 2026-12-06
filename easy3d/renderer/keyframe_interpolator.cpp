@@ -643,6 +643,56 @@ namespace easy3d {
     }
 
 
+    namespace {
+        // The world-space direction a camera with this orientation looks in.
+        vec3 look_direction(const quat &orientation) {
+            return orientation.rotate(vec3(0.0f, 0.0f, -1.0f));
+        }
+
+        // A pure orbit: two keyframes that look at the same point from the same distance. Cut
+        // straight or splined, the path between them runs inside the circle (a 90-degree step
+        // of a four-keyframe orbit loses 14% of its radius), which reads as the camera breathing
+        // in and out of the scene. When the two poses are an orbit, this fills `position` with
+        // the pose at fraction t of the arc: the offset from the shared point swung by t, the
+        // radius kept. It returns false for anything else (a dolly, a pan, a cut) and the caller
+        // keeps its own position then.
+        bool orbit_position(const vec3 &from, const quat &orientation_from,
+                            const vec3 &to, const quat &orientation_to,
+                            float t, vec3 &position) {
+            const vec3 chord = to - from;
+            const vec3 view_from = look_direction(orientation_from);
+            const vec3 view_to = look_direction(orientation_to);
+            const float cosine = dot(view_from, view_to);
+            const float parallel = 1.0f - cosine * cosine;
+            if (parallel < 1e-4f)   // (nearly) parallel views: a pan or a dolly
+                return false;
+            // Where the two view rays come closest to each other: the point both cameras look at.
+            const float reach_from = (dot(chord, view_from) - cosine * dot(chord, view_to)) / parallel;
+            const float reach_to = (cosine * dot(chord, view_from) - dot(chord, view_to)) / parallel;
+            if (reach_from <= 0.0f || reach_to <= 0.0f)   // no shared point ahead of both
+                return false;
+            const vec3 center_from = from + reach_from * view_from;
+            const vec3 center_to = to + reach_to * view_to;
+            const float radius = 0.5f * (reach_from + reach_to);
+            // Both cameras must look at one point, from the same distance: a pure rotation.
+            if (distance(center_from, center_to) > 1e-3f * radius ||
+                std::abs(reach_from - reach_to) > 1e-3f * radius)
+                return false;
+            // Swing the offset direction from one pose to the other, keeping the radius.
+            const vec3 offset_from = (from - center_from) / reach_from;
+            const vec3 offset_to = (to - center_to) / reach_to;
+            const vec3 axis = cross(offset_from, offset_to);
+            const float sine = length(axis);
+            if (sine < 1e-6f)   // both cameras at the same place: nothing to swing
+                return false;
+            const quat swing(axis / sine, std::atan2(sine, dot(offset_from, offset_to)) * t);
+            position = (1.0f - t) * center_from + t * center_to +
+                       swing.rotate(offset_from) * (reach_from + (reach_to - reach_from) * t);
+            return true;
+        }
+    } // namespace
+
+
 // Cinematic speed profile within one travel segment.
 //
 // A segment starts at rest if it begins at an open path's first keyframe or at one that
@@ -650,72 +700,49 @@ namespace easy3d {
 // holds a dwell. A periodic path crosses its duplicated closing pose without stopping.
 // Between those stops it cruises at constant speed.
 //
-// The profile is a trapezoid: accelerate over the first kRamp of the segment's travel
-// time, cruise in the middle, decelerate over the last kRamp. The speed curve in each ramp
-// is 1.5 * (1 - u^2) with u in [-1, 1], integrated over the ramp, and the cruise carries the
-// middle, so the whole segment is covered in exactly its travel time. The returned fraction is
-// the portion of the segment's length covered at time fraction w (clamped to [0,1]).
+// The speed curve is a ramp up from rest, a cruise, and a ramp down to rest. A ramp's speed
+// follows 3t^2 - 2t^3 across it, which is zero and flat at both of its ends, so the speed is
+// continuous where a ramp meets the cruise: no velocity step and, just as important, no
+// distance jump. (The earlier trapezoid spent the same length on its deceleration ramp as on
+// its acceleration ramp, although the cruise left 2.7% more of the segment to cover, so the
+// camera kicked forward once on every arrival into a dwell or the path's end.)
+//
+// A ramp averages half the cruise speed, and every run of travel cruises at the same speed so
+// one pace carries the whole video. With this shape a segment's length adds up to
+// cruise * (1 - stops * kRamp / 2), where stops is how many of its ends stop, so the cruise is
+// 1 / (1 - kRamp/2) segment lengths per unit travel time; a segment that stops at both ends
+// gives its two ramps kRamp of the travel time between them (kRamp/2 each).
+//
+// The returned fraction is the portion of the segment's length covered at time fraction w
+// (clamped to [0,1]).
 float KeyframeInterpolator::segment_fraction(float w, bool stop_start, bool stop_end) {
-    // Fraction of the segment's length covered at time fraction w (clamped to [0,1]).
-    // The camera accelerates from rest at the segment's start (if stop_start) and
-    // decelerates to rest at its end (if stop_end), cruising at constant speed between.
-    // The ramp shape is 1.5*(1-u^2) with u in [-1,1], integrated over the ramp.
-    constexpr float kRamp = 0.18f;   // fraction of the segment's travel time spent ramping at each end that stops
+    constexpr float kRamp = 0.18f;   // travel time spent ramping, at one stopping end
 
     w = std::min(1.0f, std::max(0.0f, w));
     if (w <= 0.0f)
         return 0.0f;
     if (w >= 1.0f)
         return 1.0f;
-    if (!stop_start && !stop_end)
+    const int stops = (stop_start ? 1 : 0) + (stop_end ? 1 : 0);
+    if (stops == 0)
         return w;   // passes at constant speed
 
-    // Ramp parameters. kRamp is the fraction of the segment's travel time spent ramping at each end that
-    // stops; mean is the ramp's average speed relative to the cruise; ramp_area is the integral of
-    // the ramp's speed curve, in segment-length units; with the cruise in the middle, the
-    // ramp and the cruise cover the segment's travel time exactly.
-    const float mean = 1.0f - 2.0f * kRamp * 0.25f; // = 0.91 for kRamp=0.18
-    const float ramp_area = kRamp * 0.75f;   // area under one ramp's speed curve
+    const float cruise = 1.0f / (1.0f - 0.5f * kRamp);   // shared by every run of travel
+    const float ramp = kRamp / static_cast<float>(stops);   // one ramp's share of the travel time
+    const float ramp_len = 0.5f * cruise * ramp;   // the distance one ramp covers
 
-    // The segment's distance at fraction x of its time, x in [0,1].
-    auto seg_at = [&](float x) -> float {
-        if (x <= 0.0f)
-            return 0.0f;
-        if (x >= 1.0f)
-            return 1.0f;
-        if (x < kRamp) {
-            // Up the ramp: integral of 1.5*(1-(2t/kRamp-1)^2) over [0, x].
-            const float t = x / kRamp;
-            return ramp_area * (1.5f * t * t - 2.0f * t * t * t + t * t * t * t) / 0.5f;
-        }
-        if (x <= 1.0f - kRamp)
-            return ramp_area + (x - kRamp) / mean;
-        // Down the ramp: the segment's length less the area still to come.
-        const float t = (1.0f - x) / kRamp;
-        return 1.0f - ramp_area * (1.5f * t * t - 2.0f * t * t * t + t * t * t * t) / 0.5f;
+    // The distance covered after fraction t of a ramp: the integral of 3t^2 - 2t^3, scaled.
+    const auto ramp_distance = [&](float t) {
+        return ramp_len * (t * t * t - 0.5f * t * t * t * t) / 0.5f;
     };
 
-    if (stop_start && stop_end)
-        return seg_at(w);                        // full trapezoid
-
-    if (stop_start) {
-        // Accelerate over the first ramp, then cruise to the end of this segment.
-        const float seg_len = ramp_area + (1.0f - kRamp) / mean;
-        if (w < kRamp) {
-            const float t = w / kRamp;
-            return ramp_area * (1.5f * t * t - 2.0f * t * t * t + t * t * t * t) / 0.5f / seg_len;
-        }
-        return (ramp_area + (w - kRamp) / mean) / seg_len;
-    }
-
-    // stop_end only: cruise at the start, decelerate into the end keyframe.
-    // The value is already in [0,1] (cruise covers w/mean, decel covers the rest),
-    // so no normalization by seg_len is needed.
-    if (w <= 1.0f - kRamp)
-        return w / mean;
-    const float t = (1.0f - w) / kRamp;
-    const float foot = (1.0f - kRamp) / mean;
-    return foot + (1.0f - foot) * (1.0f - t * t);
+    if (stop_start && w < ramp)
+        return ramp_distance(w / ramp);
+    if (stop_end && w > 1.0f - ramp)
+        return 1.0f - ramp_distance((1.0f - w) / ramp);
+    const float covered = stop_start ? ramp_len : 0.0f;
+    const float begin = stop_start ? ramp : 0.0f;
+    return covered + (w - begin) * cruise;
 }
 
 
@@ -766,6 +793,11 @@ float KeyframeInterpolator::segment_fraction(float w, bool stop_start, bool stop
                     const float w = std::min(1.0f, (t_k - seg0_end) / travel);
                     const float eased = segment_fraction(w, true, true);
                     pos = (1.0f - eased) * keyframes_[0].position() + eased * keyframes_[1].position();
+                    // A pure orbit keeps the radius it was captured at.
+                    vec3 arc;
+                    if (orbit_position(keyframes_[0].position(), keyframes_[0].orientation(),
+                                       keyframes_[1].position(), keyframes_[1].orientation(), eased, arc))
+                        pos = arc;
                     orient = quat::slerp(keyframes_[0].orientation(), keyframes_[1].orientation(), eased);
                 } else {
                     pos = keyframes_[1].position();
@@ -916,6 +948,15 @@ float KeyframeInterpolator::segment_fraction(float w, bool stop_start, bool stop
                 vec3 pos;
                 if (interpolation_method_ == INTERPOLATION) {
                     pos = periodic ? periodic_pos_interp_fitter.eval(u) : pos_interp_fitter.eval_f(u);
+                    // A pure orbit keeps the radius it was captured at: the spline cuts inside
+                    // the circle, the arc does not. Read at the same fraction of the segment,
+                    // and at exactly 1 when the sample lands on its keyframe.
+                    vec3 arc;
+                    const float swing = (w >= 1.0f || 1.0f - w < 1e-3f || k + 1 == num_frames) ? 1.0f : eased;
+                    if (orbit_position(keyframes_[seg].position(), keyframes_[seg].orientation(),
+                                       keyframes_[seg + 1].position(), keyframes_[seg + 1].orientation(),
+                                       swing, arc))
+                        pos = arc;
                 } else {
                     pos = pos_fit_fitter.eval_f(u * static_cast<float>(n - 1));
                 }

@@ -210,7 +210,7 @@ int main() {
                                              std::to_string(step_at(steps, t)) + " against " +
                                              std::to_string(cruise) + ")");
             // Into the dwell: the frames shorten, frame by frame, to (almost) nothing.
-            for (int i = 85; i < 100; ++i) {
+            for (int i = 75; i < 100; ++i) {
                 const float before = step_at(steps, static_cast<float>(i - 1) / 100.0f);
                 const float after = step_at(steps, static_cast<float>(i) / 100.0f);
                 if (after > before + 1e-4f)
@@ -222,6 +222,27 @@ int main() {
                 throw std::runtime_error("the path does not come to rest at the dwell (last frame " +
                                          std::to_string(step_at(steps, 0.99f)) + " against " +
                                          std::to_string(cruise) + ")");
+            // Arriving at the dwell: no frame of the run may cover much more than the run's own
+            // pace. A ramp that covers a different distance than the cruise left over shows up
+            // here as one long frame - the camera kicks forward on the way into the dwell - even
+            // when every neighbouring frame is shorter than the one before it.
+            {
+                float travelled = 0.0f, worst = 0.0f;
+                std::size_t moving = 0;
+                for (float step : steps) {
+                    if (step < 1e-4f)   // the dwell itself: the camera holds
+                        continue;
+                    travelled += step;
+                    worst = std::max(worst, step);
+                    ++moving;
+                }
+                const float pace = travelled / static_cast<float>(moving);
+                if (worst > 1.3f * pace)
+                    throw std::runtime_error("a frame covers " + std::to_string(worst / pace) +
+                                             " times the pace of the travel (worst step " +
+                                             std::to_string(worst) + " against " +
+                                             std::to_string(pace) + "): the speed profile jumps");
+            }
             // The dwell is a full stop of exactly its own length.
             for (float t = 1.0f; t <= 2.0f; t += 0.25f) {
                 if (distance(position_at(positions, interval, t), vec3(1.0f, 0.0f, 0.0f)) > 1e-4f)
@@ -411,6 +432,61 @@ int main() {
             }
         }
 
+        // --- a pure orbit keeps its radius -----------------------------------
+        // Four keyframes 90 degrees apart on a circle of radius 5, each looking at its centre:
+        // a pure orbit, the shot the reference implementation holds exactly (its test asserts the
+        // radius to 1e-8). Interpolated between two of them, a straight cut or a spatial spline
+        // dives inside the circle - 4.30 of 5 before the arc rule - which reads as the camera
+        // breathing in and out of the scene.
+        kfi.delete_path();
+        {
+            const float pi = 3.14159265358979323846f;
+            const float radius = 5.0f;
+            const vec3 center(0.0f, 0.0f, 0.0f);
+            for (int i = 0; i < 4; ++i) {
+                const float angle = 0.5f * pi * static_cast<float>(i);
+                Camera orbit;
+                orbit.set_position(center + vec3(radius * std::cos(angle), radius * std::sin(angle), 0.0f));
+                orbit.set_up_vector(vec3(0.0f, 0.0f, 1.0f));
+                orbit.look_at(center);
+                require(kfi.add_keyframe(*orbit.frame(), static_cast<float>(i)),
+                        "an orbit keyframe was rejected");
+            }
+            positions = sample_positions(kfi, interval);
+            float nearest = 1e9f, farthest = 0.0f;
+            for (const vec3 &position : positions) {
+                nearest = std::min(nearest, distance(position, center));
+                farthest = std::max(farthest, distance(position, center));
+            }
+            if (nearest < radius - 1e-3f || farthest > radius + 1e-3f)
+                throw std::runtime_error("a pure orbit does not hold its radius (distance " +
+                                         std::to_string(nearest) + " .. " + std::to_string(farthest) +
+                                         " against " + std::to_string(radius) + ")");
+        }
+
+        // A dolly is not an orbit: keyframes that move towards the point they both look at keep
+        // their straight approach. The arc rule must not hold the camera out at its distance.
+        kfi.delete_path();
+        {
+            Camera far_view;
+            far_view.set_position(vec3(5.0f, 0.0f, 0.0f));
+            far_view.set_up_vector(vec3(0.0f, 0.0f, 1.0f));
+            far_view.look_at(vec3(0.0f));
+            Camera near_view;
+            near_view.set_position(vec3(2.0f, 0.0f, 0.0f));
+            near_view.set_up_vector(vec3(0.0f, 0.0f, 1.0f));
+            near_view.look_at(vec3(0.0f));
+            require(kfi.add_keyframe(*far_view.frame(), 0.0f), "a dolly keyframe was rejected");
+            require(kfi.add_keyframe(*near_view.frame(), 1.0f), "a dolly keyframe was rejected");
+            positions = sample_positions(kfi, interval);
+            const float middle = length(position_at(positions, interval, 0.5f));
+            if (!(middle < 3.6f))
+                throw std::runtime_error("a dolly towards the target was turned into an orbit (distance " +
+                                         std::to_string(middle) + " at the middle)");
+            require(close_to(positions.back(), vec3(2.0f, 0.0f, 0.0f)),
+                    "the dolly does not end on its keyframe");
+        }
+
         // --- periodic Orbit closure ------------------------------------------
         // The duplicated endpoint stays in the stored path, but the cubic spline treats the
         // unique poses cyclically: the incoming and outgoing tangents at the seam must agree.
@@ -418,11 +494,19 @@ int main() {
         kfi.set_frame_rate(50);
         make_circle_path(kfi, 12, true);
         positions = sample_positions(kfi, interval);
-        const vec3 open_incoming = normalize(positions.back() - positions[positions.size() - 2]);
-        const vec3 open_outgoing = normalize(positions[1] - positions.front());
-        if (dot(open_incoming, open_outgoing) >= 0.97f)
-            throw std::runtime_error("the open control path does not expose the endpoint tangent mismatch (dot " +
-                                     std::to_string(dot(open_incoming, open_outgoing)) + ")");
+        // The open path stops at its duplicated endpoint: the camera decelerates to rest there and
+        // accelerates away again, the pause a loop must not have. (The positions themselves are
+        // tangent-smooth at the seam - an orbit segment between two poses that look at one point
+        // follows the arc - so what a loop removes here is the stop, not a kink.)
+        {
+            const float pace = distance(positions[positions.size() / 2 + 1],
+                                        positions[positions.size() / 2]);
+            const float seam = distance(positions.front(), positions[1]);
+            if (!(seam < 0.5f * pace))
+                throw std::runtime_error("the open control path does not stop at its duplicated endpoint "
+                                         "(first step " + std::to_string(seam) + " against the path's pace " +
+                                         std::to_string(pace) + ")");
+        }
 
         const float orientation_closure = std::abs(quat::dot(kfi.keyframe_orientation(0),
                                                             kfi.keyframe_orientation(kfi.number_of_keyframes() - 1)));

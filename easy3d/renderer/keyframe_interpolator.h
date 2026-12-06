@@ -452,7 +452,8 @@ namespace easy3d {
 
         // Cinematic speed profile within one travel segment: fraction of the segment's length
         // covered at time fraction w (in [0,1]). stop_start/stop_end say whether the camera is
-        // at rest at the segment's ends.
+        // at rest at the segment's ends. Every run of travel cruises at the same speed and the
+        // ramp joins it with the same speed, so neither the speed nor the distance jumps.
         static float segment_fraction(float w, bool stop_start, bool stop_end);
 
     public:

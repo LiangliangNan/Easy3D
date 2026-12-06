@@ -67,11 +67,35 @@ The pose is always read at a fraction of the path's **length** (the spline's own
 never of its time, so the spline cannot overshoot a keyframe. The orientation follows the
 same eased fraction as the position. The last sample is forced onto the path's end.
 
+**The ramp.** A ramp's speed follows `3t² − 2t³` across it, which is zero and flat at both of
+its ends, so the speed where a ramp meets the cruise is the cruise speed itself: neither the
+speed nor the covered distance jumps there. One ramp averages half the cruise speed, so with
+`kRamp = 0.18` of a segment's travel time spent ramping at one stopping end, the segment's
+length adds up to `cruise · (1 − stops · kRamp/2)`: every run of travel cruises at
+`1 / (1 − kRamp/2)` segment lengths per unit travel time, and a segment that stops at both
+ends splits its `kRamp` between its two ramps. (The earlier trapezoid integrated a bump —
+speed rising and falling again inside the ramp — and gave the deceleration ramp the same
+distance as the acceleration ramp although the cruise had left 2.7 % more of the segment to
+cover, so the camera kicked forward once on every arrival into a dwell or the path's end.)
+
 This gives:
 - `CONSTANT`-like behavior: one even pace between dwells, full stop inside a dwell.
 - `EASE_IN_OUT`-like behavior: smooth acceleration/deceleration at the path's ends and at
   dwell boundaries.
 - `CINEMATIC`-like behavior: every stretch between two stops eased in and out.
+
+### A pure orbit keeps its radius
+
+Position interpolation is a natural cubic spline through the keyframes, which cuts inside a
+circle: a 4-keyframe orbit 90° apart at radius 5 dips to 4.30 at the segment midpoints, and 10
+keyframes to 4.90, which reads as the camera breathing in and out of the scene. When the two
+keyframes of a travel segment look at the same point from the same distance — their view rays
+meet, the two centres agree within 1e-3 of the radius, and so do the two distances — that
+segment is a pure orbit, and its position is read from the arc instead: the offset from the
+shared point is swung by the eased fraction and the radius held, the rule
+kleinicke/ply-visualizer's `orbitPosition()` uses. A dolly (moving towards the point the
+camera looks at) and a pan (parallel views) fail that test and keep the spline, and the whole
+`FITTING` method is left alone.
 
 ### Timeline strip (`KeyframeTimeline`)
 
@@ -878,3 +902,27 @@ provide a roll reference.
   mode. Successful provenance validation continues to restore periodic interpolation only for a
   whole-path generated Orbit; Walk and Flight remain open.
 - Focused camera-path, interpolator, editor and I/O regressions pass in both backend builds.
+
+### 2026-12-06 — A velocity-continuous ramp, and orbits that keep their radius
+
+- **The speed profile no longer kicks.** `segment_fraction()` now integrates `3t² − 2t³` over
+each ramp, so the ramp ends at the cruise speed instead of 1.35× over it, and a segment that
+stops at both ends gives each ramp `kRamp/2` of its travel time, so the deceleration ramp
+covers what the cruise left (it covered 2.7 % less, and the missing distance appeared as a
+one-frame jump on every arrival into a dwell or the path's end). Every run of travel still
+cruises at one speed, `1/(1 − kRamp/2)`, unchanged. Measured on a 10-unit, 3 s segment at
+30 fps through `interpolate()`: cruise step `0.12088` before and after, worst step `0.40496`
+at sample 75 of 91 before, `0.12088` after.
+- **A pure orbit keeps its radius.** A travel segment whose two keyframes look at one point
+from one distance now reads its position from the arc about that point — the offset swung by
+the eased fraction, the radius held — as kleinicke/ply-visualizer's `orbitPosition()` does.
+An orbit at radius 5 built from 4 / 10 / 36 keyframes measured `4.3014 .. 5.0069` /
+`4.9007 .. 5.0162` / `4.9925 .. 5.0019` before the rule and `5.0000 .. 5.0000` after. Dollies
+and pans keep the spline, and so does `FITTING`.
+- Tests: `keyframe_interpolator_test` gained the arrival-side check that no frame of a travel
+run covers much more than the run's own pace (the old profile's arrival frame is 3.35× the
+cruise step), a 4-keyframe orbit radius check (old radius `4.30`), and a dolly check that the
+arc rule does not hold a dolly out at its distance. The periodic-seam precondition now asserts
+that the open path *stops* at its duplicated pose, because the seam is no longer tangent-broken
+(an orbit segment between two poses that look at one point follows the arc).
+- Validation: OpenGL **139/139**, Vulkan **167/167** CTest.

@@ -211,7 +211,7 @@ void MappleViewer::draw_animation_window() {
                 parameters_changed = true;
             }
             int keyframes_per_loop = camera_path_->keyframes_per_loop();
-            if (ImGui::DragInt("Keyframes", &keyframes_per_loop, 0.5f, 2, 99)) {
+            if (ImGui::DragInt("Keyframes", &keyframes_per_loop, 0.5f, 3, 50)) {
                 camera_path_->set_keyframes_per_loop(keyframes_per_loop);
                 parameters_changed = true;
             }
