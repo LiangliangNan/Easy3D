@@ -31,6 +31,8 @@
 #include <vector>
 #include <cassert>
 
+#include <easy3d/util/logging.h>
+
 
 namespace easy3d {
 
@@ -228,6 +230,10 @@ namespace easy3d {
 
     template <template <size_t, class> class Point, size_t N, typename T>
     void SplineCurveFitting<Point, N, T>::set_ctrl_points(const std::vector<Point<N, T>> &point) {
+        if (point.size() < static_cast<std::size_t>(_k)) {
+            LOG(WARNING) << "a spline of order " << _k << " needs at least " << _k << " control points";
+            return;
+        }
         _point = point;
         _vec.resize(_point.size() - 1);
         for (int i = 0; i < (int) _vec.size(); ++i)
@@ -277,6 +283,9 @@ namespace easy3d {
     template <template <size_t, class> class Point, size_t N, typename T>
     std::vector<T> SplineCurveFitting<Point, N, T>::get_equally_spaced_parameters(std::size_t steps) const {
         assert_splines();
+
+        if (steps < 2)  // fewer than two samples cannot describe a spacing
+            return std::vector<T>(steps, 0);
 
         std::vector<T> lengths(steps, 0);
         std::vector<T> parameters(steps, 0);

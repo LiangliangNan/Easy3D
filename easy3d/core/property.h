@@ -204,8 +204,12 @@ namespace easy3d {
         bool transfer(const BasePropertyArray& other) override
         {
             const auto pa = dynamic_cast<const PropertyArray*>(&other);
-            if(pa != nullptr){
-                std::copy((*pa).data_.begin(), (*pa).data_.end(), data_.end()-(*pa).data_.size());
+            if (pa != nullptr) {
+                // the destination must be able to hold the whole source array
+                if (data_.size() < pa->data_.size())
+                    return false;
+                std::copy(pa->data_.begin(), pa->data_.end(),
+                          data_.end() - static_cast<std::ptrdiff_t>(pa->data_.size()));
                 return true;
             }
             return false;
@@ -258,11 +262,11 @@ namespace easy3d {
     public:
         /**
          * \brief Gets a pointer to the array (does not work for T == bool).
-         * \return A pointer to the array.
+         * \return A pointer to the array, or nullptr if the array is empty.
          */
         const T* data() const
         {
-            return &data_[0];
+            return data_.empty() ? nullptr : data_.data();
         }
 
         /**
@@ -550,9 +554,10 @@ namespace easy3d {
          */
         bool transfer(const PropertyContainer& _rhs, std::size_t from, std::size_t to) const
         {
-            bool out = true;
-            for(std::size_t i=0; i<parrays_.size(); ++i)
-                if (!(parrays_[i]->transfer(* _rhs.parrays_[i], from, to)))
+            bool out = (parrays_.size() == _rhs.parrays_.size());
+            const std::size_t n = std::min(parrays_.size(), _rhs.parrays_.size());
+            for (std::size_t i = 0; i < n; ++i)
+                if (!(parrays_[i]->transfer(*_rhs.parrays_[i], from, to)))
                     out = false;
             return out;
         }

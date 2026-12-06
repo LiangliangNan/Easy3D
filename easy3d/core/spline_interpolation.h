@@ -224,16 +224,17 @@ namespace easy3d {
             LOG(ERROR) << "too few data (size of x: " << x.size() << ")";
             return;
         }
-        x_ = x;
-        y_ = y;
         const int n = static_cast<int>(x.size());
         // TODO: maybe sort x and y, rather than returning an error
+        // validate before storing: a rejected input must not replace the data the spline was built from
         for (std::size_t i = 0; i < n - 1; i++) {
-            if (x_[i] >= x_[i + 1]) {
-                LOG_N_TIMES(3, ERROR) << "x has to be monotonously increasing (x[" << i << "]=" << x_[i] << ", x[" << i + 1 << "]=" << x_[i + 1] << "). " << COUNTER;
+            if (x[i] >= x[i + 1]) {
+                LOG_N_TIMES(3, ERROR) << "x has to be monotonously increasing (x[" << i << "]=" << x[i] << ", x[" << i + 1 << "]=" << x[i + 1] << "). " << COUNTER;
                 return;
             }
         }
+        x_ = x;
+        y_ = y;
 
         if (cubic_spline) { // cubic spline interpolation
             // setting up the matrix and right-hand side of the equation system
@@ -315,6 +316,8 @@ namespace easy3d {
 
     template<typename FT>
     FT SplineInterpolation<FT>::operator()(FT x) const {
+        if (x_.empty())  // no data has been set (or the last set_data() was rejected)
+            return FT(0);
         size_t n = x_.size();
         // find the closest point x_[idx] < x, idx=0 even if x<x_[0]
         typename std::vector<FT>::const_iterator it;
@@ -340,6 +343,8 @@ namespace easy3d {
     FT SplineInterpolation<FT>::derivative(int order, FT x) const {
         assert(order > 0);
 
+        if (x_.empty())  // no data has been set (or the last set_data() was rejected)
+            return FT(0);
         size_t n = x_.size();
         // find the closest point x_[idx] < x, idx=0 even if x<x_[0]
         typename std::vector<FT>::const_iterator it;

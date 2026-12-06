@@ -85,11 +85,13 @@ namespace easy3d {
          * \return True if the box is valid, false otherwise.
          */
         bool is_valid() const {
+            // a box is valid only if every axis has a non-empty extent: a single empty axis means
+            // the box is empty (e.g. the result of intersecting disjoint boxes, or a cleared box)
             for (int i = 0; i < DIM; ++i) {
-                if (max_[i] >= min_[i] - std::numeric_limits<FT>::epsilon())
-                    return true;
+                if (max_[i] < min_[i] - std::numeric_limits<FT>::epsilon())
+                    return false;
             }
-            return false;
+            return true;
         }
 
         /**
@@ -397,12 +399,18 @@ namespace easy3d {
          * \tparam FT The floating point type.
          * \param a The first box.
          * \param b The second box.
-         * \return The resulting intersection box.
+         * \return The resulting intersection box, which is invalid (see GenericBox::is_valid()) when the two
+         *      boxes do not overlap.
          */
         template<int DIM, typename FT>
         GenericBox<DIM, FT> box_intersection(GenericBox<DIM, FT> const& a, GenericBox<DIM, FT> const& b)
         {
-            return GenericBox<DIM, FT>(comp_max(a.min_point(), b.min_point()), comp_min(a.max_point(), b.max_point()));
+            // the corners must not be re-ordered here: an empty intersection is expressed by a minimum
+            // corner that is larger than the maximum corner along at least one axis
+            GenericBox<DIM, FT> result;
+            result.min_point() = comp_max(a.min_point(), b.min_point());
+            result.max_point() = comp_min(a.max_point(), b.max_point());
+            return result;
         }
 
     }

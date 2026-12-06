@@ -145,7 +145,8 @@ namespace easy3d {
          * \brief Deletes the first entry in the heap.
          */
         void pop_front() {
-            assert(!empty());
+            if (empty())  // must not index an empty heap when asserts are compiled out
+                return;
             interface_.set_heap_position(entry(0), -1);
             if (size() > 1) {
                 entry(0, entry(size() - 1));
@@ -163,8 +164,8 @@ namespace easy3d {
             const int pos = interface_.get_heap_position(h);
             interface_.set_heap_position(h, -1);
 
-            assert(pos != -1);
-            assert(static_cast<unsigned int>(pos) < size());
+            if (pos < 0 || static_cast<unsigned int>(pos) >= size())  // not (or no longer) in the heap
+                return;
 
             // last item ?
             if (static_cast<unsigned int>(pos) == size() - 1)
@@ -185,8 +186,8 @@ namespace easy3d {
          */
         void update(HeapEntry h) {
             const int pos = interface_.get_heap_position(h);
-            assert(pos != -1);
-            assert(static_cast<unsigned int>(pos) < size());
+            if (pos < 0 || static_cast<unsigned int>(pos) >= size())  // not (or no longer) in the heap
+                return;
             downheap(pos);
             upheap(pos);
         }

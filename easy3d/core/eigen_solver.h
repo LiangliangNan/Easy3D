@@ -49,6 +49,9 @@ namespace easy3d
          * \brief Destructor.
          */
         ~EigenSolver();
+        // the eigen arrays are owned raw pointers: copying would free them twice
+        EigenSolver(const EigenSolver &) = delete;
+        EigenSolver &operator=(const EigenSolver &) = delete;
 
         /**
          * \brief Computes the eigenvalues and eigenvectors of the specified input matrix.

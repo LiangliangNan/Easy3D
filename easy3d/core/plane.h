@@ -277,7 +277,9 @@ namespace easy3d {
         operator FT *() { return coeff_; }
 
     private:
-        FT coeff_[4]; // representing the a, b, c, and d, respectively
+        // representing the a, b, c, and d, respectively (default-initialized so that a
+        // default-constructed plane is deterministic: it is the invalid plane 0x+0y+0z+0=0)
+        FT coeff_[4] = {FT(0), FT(0), FT(0), FT(0)};
     };
 
 

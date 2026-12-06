@@ -144,7 +144,14 @@ namespace easy3d {
 
     template<int DIM, typename FT> inline
     bool GenericSegment<DIM, FT>::projected_inside(const Point& p) const {
-        return (dot(s_ - p, t_ - p) < 0);
+        // the projection lies on the segment iff 0 <= dot(p-s, t-s) <= |t-s|^2; testing the angle at
+        // p instead (dot(s-p, t-p) < 0) also rejects points off the line whose projection is inside
+        const Vector d = t_ - s_;
+        const FT length2 = dot(d, d);
+        if (length2 <= FT(0))  // degenerate segment: there is no direction to project onto
+            return false;
+        const FT t = dot(p - s_, d);
+        return (t >= FT(0)) && (t <= length2);
     }
 
 

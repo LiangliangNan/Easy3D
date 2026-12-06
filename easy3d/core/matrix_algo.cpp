@@ -75,9 +75,11 @@ namespace easy3d {
         const int n = A.cols();
         if (m != n) {
             LOG(ERROR) << "could not compute inverse (not a square matrix)";
+            return MATRIX();  // an empty matrix reports the failure
         }
         MATRIX invA(m, n);
-        inverse(A, invA);
+        if (!inverse(A, invA))
+            return MATRIX();  // an empty matrix reports the failure
         return invA;
     }
 
@@ -95,6 +97,11 @@ namespace easy3d {
         const Eigen::MatrixXd &eU = svd.matrixU();
         const Eigen::MatrixXd &eV = svd.matrixV();
         const auto &eS = svd.singularValues();
+
+        // the outputs carry the result: U is m x m, S is m x n, and V is n x n
+        U.resize(m, m);
+        V.resize(n, n);
+        S.resize(m, n);
 
         for (int i = 0; i < m; ++i) {
             for (int j = 0; j < m; ++j)

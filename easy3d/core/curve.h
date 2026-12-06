@@ -28,6 +28,7 @@
 #define EASY3D_CORE_CURVE_H
 
 
+#include <algorithm>
 #include <vector>
 
 
@@ -252,10 +253,13 @@ namespace easy3d {
          */
         std::vector<Point_t> generate(const std::vector<Point_t> &control_points, size_t num_samples) const override {
             std::vector<Point_t> curve;
-            curve.reserve(num_samples + 1); // Reserve space to avoid reallocations
+            if (control_points.empty())  // there is no curve to sample
+                return curve;
+            const size_t samples = std::max<size_t>(1, num_samples);  // do not divide by zero
+            curve.reserve(samples + 1); // Reserve space to avoid reallocations
 
-            for (size_t i = 0; i <= num_samples; ++i) {
-                T t = static_cast<T>(i) / num_samples;
+            for (size_t i = 0; i <= samples; ++i) {
+                T t = static_cast<T>(i) / samples;
                 curve.push_back(interpolate(control_points, t));
             }
             return curve;
@@ -312,11 +316,12 @@ namespace easy3d {
             if (n < 4)
                 return curve;
 
-            curve.reserve(num_samples + 1); // Reserve space to avoid reallocations
+            const size_t samples = std::max<size_t>(1, num_samples);  // do not divide by zero
+            curve.reserve(samples + 1); // Reserve space to avoid reallocations
 
             // Sample the curve
-            for (size_t i = 0; i <= num_samples; ++i) {
-                T t = static_cast<T>(i) / num_samples * (n - 3);
+            for (size_t i = 0; i <= samples; ++i) {
+                T t = static_cast<T>(i) / samples * (n - 3);
                 size_t k = static_cast<size_t>(t);
                 t -= k;
 

@@ -48,9 +48,11 @@ namespace easy3d {
             for (const auto &p: points())
                 box.grow(p);
 
-            if (box.is_valid())
-                const_cast<Model *>(this)->bbox_known_ = true;
-            else
+            // the bounds are only known if the recompute produced a valid box (a model can
+            // lose its geometry after a successful recompute)
+            const bool valid = box.is_valid();
+            const_cast<Model *>(this)->bbox_known_ = valid;
+            if (!valid)
                 LOG(WARNING) << "model has no valid geometry";
         }
         return bbox_;

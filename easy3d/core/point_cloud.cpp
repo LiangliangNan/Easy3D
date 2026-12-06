@@ -179,7 +179,7 @@ namespace easy3d {
 
     void PointCloud::delete_vertex(Vertex v)
     {
-        if (vdeleted_[v])  return;
+        if (!is_valid(v) || vdeleted_[v])  return;
 
         // mark v as deleted
         vdeleted_[v] = true;

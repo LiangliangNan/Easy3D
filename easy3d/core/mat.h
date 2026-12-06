@@ -1152,7 +1152,8 @@ namespace easy3d {
         Mat<N, N, T> tmp;
         Vec<N, T> rowp;
         T result;
-        lu_decomposition(m, &tmp, &rowp, &result);
+        if (!lu_decomposition(m, &tmp, &rowp, &result))
+            return T(0);  // a singular matrix has a zero determinant
         for (size_t i = 0; i < N; ++i)
             result *= tmp(i, i);
         return result;
@@ -1217,7 +1218,7 @@ namespace easy3d {
 
         for (size_t i = 0; i < N; ++i) { // for each column
             T max = T(0);
-            size_t maxc, maxr;
+            size_t maxc = 0, maxr = 0;
             for (size_t j = 0; j < N; ++j) { // search for pivot
                 if (ipiv[j] != 1) {
                     for (size_t k = 0; k < N; ++k) { // for each column
@@ -1379,7 +1380,7 @@ namespace easy3d {
 
         for (size_t i = 0; i < N; ++i) { // for each column
             T max = T(0);
-            size_t maxc, maxr;
+            size_t maxc = 0, maxr = 0;
             for (size_t j = 0; j < N; ++j) { // search for pivot
                 if (ipiv[j] != 1) {
                     for (size_t k = 0; k < N; ++k) { // for each column
@@ -2120,9 +2121,9 @@ namespace easy3d {
     /*----------------------------------------------------------------------------*/
     template <typename T>
     Mat3<T>::Mat3(const Mat<2, 2, T> &rhs) {
-        (*this)(0, 0) = rhs(0, 1);	(*this)(0, 0) = rhs(0, 1);	(*this)(0, 2) = T(0);
-        (*this)(1, 0) = rhs(1, 1);	(*this)(1, 0) = rhs(1, 1);	(*this)(1, 2) = T(0);
-        (*this)(2, 0) = T(0);		(*this)(2, 0) = T(0);		(*this)(2, 2) = T(1);
+        (*this)(0, 0) = rhs(0, 0);  (*this)(0, 1) = rhs(0, 1);  (*this)(0, 2) = T(0);
+        (*this)(1, 0) = rhs(1, 0);  (*this)(1, 1) = rhs(1, 1);  (*this)(1, 2) = T(0);
+        (*this)(2, 0) = T(0);       (*this)(2, 1) = T(0);       (*this)(2, 2) = T(1);
     }
 
     /*----------------------------------------------------------------------------*/
@@ -2198,6 +2199,8 @@ namespace easy3d {
     template <typename T>
     Mat3<T> Mat3<T>::rotation(const Vec<3, T> &axis_angle) {
         const T len = axis_angle.length();
+        if (len < epsilon<T>())  // a zero rotation vector means no rotation
+            return Mat3<T>::identity();
         return rotation(axis_angle/len, len);
     }
     
@@ -2605,6 +2608,8 @@ namespace easy3d {
     template <typename T>
     Mat4<T> Mat4<T>::rotation(const Vec<3, T> &axis_angle) {
         const T len = axis_angle.length();
+        if (len < epsilon<T>())  // a zero rotation vector means no rotation
+            return Mat4<T>::identity();
         return Mat4<T>(Mat3<T>::rotation(axis_angle/len, len));
     }
 

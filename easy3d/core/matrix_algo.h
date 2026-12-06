@@ -56,7 +56,7 @@ namespace easy3d {
     /**
      * Compute the inverse of a square matrix. This is a wrapper around Eigen's inverse function.
      * \param A The input matrix.
-     * \return The inverse of A.
+     * \return The inverse of A, or an empty matrix (rows() == 0) if A is not square or cannot be inverted.
      */
     MATRIX inverse(const MATRIX &A);
 

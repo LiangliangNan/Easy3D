@@ -168,6 +168,14 @@ namespace easy3d {
         const auto diff = input_points.size() - points.size();
         LOG_IF(diff > 0, WARNING) << diff << " data points discarded because the input has to be monotonously increasing";
 
+        if (points.size() < 3) {  // the underlying splines need at least 3 samples
+            LOG(ERROR) << "too few (monotone) samples for a spline: " << points.size();
+            dim_ = 0;
+            interpolators_.clear();
+            largest_t_ = T(0);
+            return;
+        }
+
         dim_ = points[0].dimension();
         largest_t_ = parameters.back();
 

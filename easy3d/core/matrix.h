@@ -1364,8 +1364,12 @@ namespace easy3d {
      */
     template<typename FT>
     inline Matrix<FT> elem_mult(const Matrix<FT> &A1, const Matrix<FT> &A2) {
+        assert(A1.rows() == A2.rows() && A1.cols() == A2.cols());
         Matrix<FT> tmp(A1);
-        return tmp *= A2;
+        for (int i = 0; i < tmp.rows(); ++i)
+            for (int j = 0; j < tmp.cols(); ++j)
+                tmp(i, j) *= A2(i, j);
+        return tmp;
     }
 
     /**
@@ -1376,7 +1380,11 @@ namespace easy3d {
      */
     template<typename FT>
     inline Matrix<FT> &elem_mult_eq(Matrix<FT> &A1, const Matrix<FT> &A2) {
-        return A1 *= A2;
+        assert(A1.rows() == A2.rows() && A1.cols() == A2.cols());
+        for (int i = 0; i < A1.rows(); ++i)
+            for (int j = 0; j < A1.cols(); ++j)
+                A1(i, j) *= A2(i, j);
+        return A1;
     }
 
 
@@ -1388,8 +1396,12 @@ namespace easy3d {
      */
     template<typename FT>
     inline Matrix<FT> elem_divd(const Matrix<FT> &A1, const Matrix<FT> &A2) {
+        assert(A1.rows() == A2.rows() && A1.cols() == A2.cols());
         Matrix<FT> tmp(A1);
-        return tmp /= A2;
+        for (int i = 0; i < tmp.rows(); ++i)
+            for (int j = 0; j < tmp.cols(); ++j)
+                tmp(i, j) /= A2(i, j);
+        return tmp;
     }
 
     /**
@@ -1400,7 +1412,11 @@ namespace easy3d {
      */
     template<typename FT>
     inline Matrix<FT> &elem_divd_eq(Matrix<FT> &A1, const Matrix<FT> &A2) {
-        return A1 /= A2;
+        assert(A1.rows() == A2.rows() && A1.cols() == A2.cols());
+        for (int i = 0; i < A1.rows(); ++i)
+            for (int j = 0; j < A1.cols(); ++j)
+                A1(i, j) /= A2(i, j);
+        return A1;
     }
 
 
@@ -1855,8 +1871,11 @@ namespace easy3d {
     /// \return The input stream.
     template<typename FT>
     std::istream &operator>>(std::istream &in, std::vector<FT> &A) {
-        int size;
-        in >> size;
+        int size = 0;
+        if (!(in >> size) || size < 0) {  // a failed or negative size must not reach resize()
+            in.setstate(std::ios::failbit);
+            return in;
+        }
         A.resize(size);
         for (int i = 0; i < size; ++i)
             in >> A[i];

@@ -254,6 +254,13 @@ namespace easy3d {
             return false;
         }
 
+        // the arrays of a mesh with uncollected garbage interleave deleted and live elements, so
+        // writing the first n_vertices()/n_edges()/n_faces() entries would drop live elements
+        if (has_garbage()) {
+            LOG(ERROR) << "the mesh has uncollected garbage and cannot be written (call collect_garbage() first)";
+            return false;
+        }
+
         // open file (in binary mode)
         std::ofstream output(file_name.c_str(), std::fstream::binary);
         if (output.fail()) {
@@ -1824,11 +1831,12 @@ namespace easy3d {
         set_out_halfedge(vo, Halfedge());
 
 
-        // delete stuff
+        // delete stuff (counting only elements that are not deleted yet keeps the deletion
+        // counters consistent with the element counts when a stale handle is used twice)
         if (!vdeleted_) vdeleted_ = vertex_property<bool>("v:deleted", false);
         if (!edeleted_) edeleted_ = edge_property<bool>("e:deleted", false);
-        vdeleted_[vo]      = true; ++deleted_vertices_;
-        edeleted_[edge(h)] = true; ++deleted_edges_;
+        if (!vdeleted_[vo])      { vdeleted_[vo] = true;      ++deleted_vertices_; }
+        if (!edeleted_[edge(h)]) { edeleted_[edge(h)] = true; ++deleted_edges_; }
         garbage_ = true;
     }
 
@@ -2206,21 +2214,21 @@ namespace easy3d {
         h = next(h);
         vec3 p2 = vpoint_[target(h)];
 
+        // a corner is degenerate if one of its edges has no length, or if its edges are collinear
+        // (a straight angle); testing the sine of the angle catches both 0 and 180 degrees without
+        // depending on the scale of the face
+        constexpr float eps = std::numeric_limits<float>::epsilon();
+        auto degenerate_corner = [](const vec3 &a, const vec3 &b, const vec3 &c) {
+            const vec3 d1 = c - b, d2 = a - b;
+            const float len1 = d1.length(), len2 = d2.length();
+            if (len1 < eps || len2 < eps)
+                return true;
+            return cross(d1, d2).length() < eps * len1 * len2;
+        };
+
         if (next(h) == hend) // face is a triangle
         {
-            auto d1 = p2-p1; auto len1 = d1.length();
-            if (len1 < std::numeric_limits<float>::min())
-                return true;
-            auto d2 = p0-p1; auto len2 = d2.length();
-            if (len2 < std::numeric_limits<float>::min())
-                return true;
-
-            auto angle = geom::angle(d1, d2);
-            angle = geom::to_degrees(std::abs(angle));
-            if (std::abs(angle) < std::numeric_limits<float>::min())
-                return true;
-
-            return false;
+            return degenerate_corner(p0, p1, p2);
         }
 
         else // face is a general polygon
@@ -2229,22 +2237,7 @@ namespace easy3d {
             hend = h;
             do
             {
-                auto d1 = p2-p1; auto len1 = d1.length();
-                if (len1 < std::numeric_limits<float>::min()) {
-                    h  = next(h);
-                    p0 = p1; p1 = p2; p2 = vpoint_[target(h)];
-                    continue;
-                }
-                auto d2 = p0-p1; auto len2 = d2.length();
-                if (len2 < std::numeric_limits<float>::min()) {
-                    h  = next(h);
-                    p0 = p1; p1 = p2; p2 = vpoint_[target(h)];
-                    continue;
-                }
-
-                auto angle = geom::angle(d1, d2);
-                angle = geom::to_degrees(std::abs(angle));
-                if (std::abs(angle) < std::numeric_limits<float>::min()) {
+                if (degenerate_corner(p0, p1, p2)) {
                     h  = next(h);
                     p0 = p1; p1 = p2; p2 = vpoint_[target(h)];
                     continue;

@@ -26,6 +26,7 @@
 
 #include <easy3d/core/poly_mesh.h>
 
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 
@@ -198,15 +199,17 @@ namespace easy3d {
 
             // copy properties from other mesh
             vconn_.array()     = rhs.vconn_.array();
-            cconn_.array()     = rhs.cconn_.array();
+            econn_.array()     = rhs.econn_.array();
             hconn_.array()     = rhs.hconn_.array();
+            cconn_.array()     = rhs.cconn_.array();
             vpoint_.array()    = rhs.vpoint_.array();
 
             // resize (needed by property containers)
             vprops_.resize(rhs.n_vertices());
-            cprops_.resize(rhs.n_cells());
             eprops_.resize(rhs.n_edges());
+            hprops_.resize(rhs.n_halffaces());
             fprops_.resize(rhs.n_faces());
+            cprops_.resize(rhs.n_cells());
             mprops_.resize(1);
         }
 
@@ -331,7 +334,7 @@ namespace easy3d {
         vprops_.resize_property_array(2);   // "v:connectivity", "v:point"
         eprops_.resize_property_array(1);   // "e:connectivity"
         hprops_.resize_property_array(1);   // "h:connectivity"
-        cprops_.resize_property_array(2);   // "c:connectivity", "t:indices"
+        cprops_.resize_property_array(1);   // "c:connectivity"
         mprops_.clear();
         mprops_.resize(1);
     }
@@ -440,6 +443,25 @@ namespace easy3d {
 
 
     PolyMesh::HalfFace PolyMesh::add_face(const std::vector<Vertex>& vertices) {
+        // A face needs at least three distinct, valid vertices: face creation, find_half_face(),
+        // is_degenerate() and the normal computations all assume this.
+        if (vertices.size() < 3) {
+            LOG(WARNING) << "a face needs at least 3 vertices";
+            return HalfFace();
+        }
+        for (auto v : vertices) {
+            if (!is_valid(v)) {
+                LOG(WARNING) << "a face cannot be created from an invalid vertex";
+                return HalfFace();
+            }
+        }
+        auto sorted = vertices;
+        std::sort(sorted.begin(), sorted.end());
+        if (std::adjacent_find(sorted.begin(), sorted.end()) != sorted.end()) {
+            LOG(WARNING) << "a face cannot be created from duplicate vertices";
+            return HalfFace();
+        }
+
         auto h = find_half_face(vertices);
         if (!h.is_valid()) {
             h = new_face();
@@ -638,18 +660,19 @@ namespace easy3d {
         const vec3& p1 = vpoint_[vts[1]];
         const vec3& p2 = vpoint_[vts[2]];
 
+        constexpr float eps = std::numeric_limits<float>::epsilon();
         auto d1 = p2 - p1;
         auto len1 = d1.length();
-        if (len1 < std::numeric_limits<float>::min())
+        if (len1 < eps)
             return true;
         auto d2 = p0 - p1;
         auto len2 = d2.length();
-        if (len2 < std::numeric_limits<float>::min())
+        if (len2 < eps)
             return true;
 
-        auto angle = geom::angle(d1, d2);
-        angle = geom::to_degrees(std::abs(angle));
-        if (std::abs(angle) < std::numeric_limits<float>::min())
+        // collinear vertices make a straight angle (0 or 180 degrees); testing the sine of the
+        // angle catches both without being sensitive to the scale of the face
+        if (cross(d1, d2).length() < eps * len1 * len2)
             return true;
 
         return false;
