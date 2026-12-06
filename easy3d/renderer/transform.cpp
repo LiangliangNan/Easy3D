@@ -249,6 +249,11 @@ namespace easy3d {
         mat3 normal_matrix(const mat4& mat) {
             // use the 3x3 sub-matrix to extract the rotation matrix (note: the translation has to be excluded) 
             mat3 submv(mat); 
+            const float det = determinant(submv);
+            // a singular sub-matrix (a zero scale on some axis) has no inverse and would turn
+            // every normal into inf/NaN: the linear part is the closest usable answer
+            if (!std::isfinite(det) || (det < 1e-12f && det > -1e-12f))
+                return submv;
             return transpose(inverse(submv));
         }
 

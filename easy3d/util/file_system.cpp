@@ -222,10 +222,13 @@ namespace easy3d {
         std::string current_working_directory() {
             char path[PATH_MAX] = { 0 };
 #ifdef WIN32
-            return std::string(::_getcwd(path, PATH_MAX));
+            if (!::_getcwd(path, PATH_MAX))
+                return std::string();
 #else
-            return std::string(::getcwd(path, PATH_MAX));
+            if (!::getcwd(path, PATH_MAX))
+                return std::string();
 #endif
+            return std::string(path);
         }
 
 
@@ -252,7 +255,10 @@ namespace easy3d {
             struct passwd* user_info = ::getpwuid(user_id);
             if (user_info == nullptr || user_info->pw_dir == nullptr)
 				LOG(WARNING) << "could not determine home directory";
-            std::strncpy(path, user_info->pw_dir, PATH_MAX);
+            // the entry point above only warns when no home directory is known: do not dereference it here
+            if (user_info != nullptr && user_info->pw_dir != nullptr)
+                std::strncpy(path, user_info->pw_dir, PATH_MAX - 1);
+            path[PATH_MAX - 1] = 0;
     #endif // _WIN32
 
             return path;
@@ -696,24 +702,28 @@ namespace easy3d {
 
         bool copy_file(const std::string& original, const std::string& copy) {
             // TODO: use read() and write() functions. See read_file_to_string() and write_string_to_file()
-            std::ifstream in(original.c_str());
+            std::ifstream in(original.c_str(), std::ios::binary);
             if (in.fail()) {
                 LOG(WARNING) << "could not open file: " << original;
                 return false;
             }
-            std::ofstream out(copy.c_str());
-            if (in.fail()) {
+            std::ofstream out(copy.c_str(), std::ios::binary);
+            if (out.fail()) {
                 LOG(WARNING) << "could not open file: " << copy;
                 return false;
             }
 
-            std::string line;
+            // a byte copy: the text-mode loop this replaces re-wrote every line and corrupted
+            // binary content (and stopped at the first embedded newline)
+            char buffer[8192];
             while (in.good()) {
-                getline(in, line);
-                out << line << std::endl;
+                in.read(buffer, sizeof(buffer));
+                const std::streamsize got = in.gcount();
+                if (got > 0)
+                    out.write(buffer, got);
             }
 
-            return true;
+            return out.good();
         }
 
         bool file_contains_string(const std::string& file_name, const std::string& x) {
@@ -736,9 +746,19 @@ namespace easy3d {
             }
 
             in.seekg(0, std::ios::end);
-            std::fstream::pos_type length = in.tellg();
+            const std::fstream::pos_type length = in.tellg();
+            if (length < std::fstream::pos_type(0)) {
+                // tellg() reports -1 when the size is unknown (a directory or a stream):
+                // resizing by it would ask for an impossible allocation
+                LOG(WARNING) << "could not determine the size of file: " << filename;
+                return;
+            }
             in.seekg(0, std::ios::beg);
-            data.resize(length);
+            if (length == std::fstream::pos_type(0)) {
+                data.clear();
+                return;
+            }
+            data.resize(std::size_t(length));
             in.read(&(data[0]), length);
             in.close();
         }

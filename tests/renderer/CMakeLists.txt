@@ -157,4 +157,15 @@ else()
     set_tests_properties(opengl.transparency PROPERTIES TIMEOUT 120 LABELS desktop)
 endif()
 
+# The frustum and the axis/plane constraint are CPU geometry and need no device.
+add_executable(easy3d_frustum_constraint_test frustum_constraint_test.cpp)
+target_link_libraries(easy3d_frustum_constraint_test PRIVATE easy3d::renderer)
+if(Easy3D_ENABLE_VULKAN)
+    add_test(NAME vulkan.frustumconstraint COMMAND easy3d_frustum_constraint_test)
+    set_tests_properties(vulkan.frustumconstraint PROPERTIES TIMEOUT 30)
+else()
+    add_test(NAME opengl.frustumconstraint COMMAND easy3d_frustum_constraint_test)
+    set_tests_properties(opengl.frustumconstraint PROPERTIES TIMEOUT 30)
+endif()
+
 include(../properties.cmake)

@@ -6,6 +6,8 @@
 #include <easy3d/renderer/drawable_triangles.h>
 #include <easy3d/renderer/manipulated_camera_frame.h>
 #include <easy3d/renderer/camera.h>
+#include "easy3d/core/model.h"
+#include "easy3d/renderer/renderer.h"
 #include <easy3d/util/initializer.h>
 #include <easy3d/util/resource.h>
 #include <cmath>
@@ -152,7 +154,9 @@ int main(int argc,char**) {
         options.samples=4;
         options.device.validation=options.device.sync_validation=argc>1;
         PathViewer v("Tutorial camera paths");set_size(v,options);require(v.has_usage(),"tutorial usage hint missing");
-        require(v.add_model(resource::directory()+"/data/sphere.obj"),"sphere load failed");
+        auto model = v.add_model(resource::directory()+"/data/sphere.obj");
+        require(model!=nullptr,"sphere load failed");
+        model->renderer()->get_triangles_drawable("faces")->set_coloring_method(State::UNIFORM_COLOR);
         scene_guides(v);
         tutorial_keys(v);
         require(v.device().validation_errors()==0,"camera path validation errors");

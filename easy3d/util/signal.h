@@ -184,7 +184,10 @@ namespace easy3d {
         /// Invoke all connected slots synchronously.
         /// \param p Arguments forwarded to each slot.
         void send(Args... p) {
-            for (auto const &it : slots_) {
+            // A slot may disconnect itself or another slot: iterating the live map would then
+            // use invalidated iterators, so the currently connected slots are invoked from a copy.
+            const auto slots = slots_;
+            for (auto const &it : slots) {
                 it.second(p...);
             }
         }
@@ -193,7 +196,9 @@ namespace easy3d {
         /// \param excludedConnectionID Connection identifier to skip.
         /// \param p Arguments forwarded to each invoked slot.
         void send_for_all_but_one(int excludedConnectionID, Args... p) {
-            for (auto const &it : slots_) {
+            // see send(): invocation must not iterate the live map
+            const auto slots = slots_;
+            for (auto const &it : slots) {
                 if (it.first != excludedConnectionID) {
                     it.second(p...);
                 }
@@ -204,9 +209,11 @@ namespace easy3d {
         /// \param connectionID Connection identifier to invoke.
         /// \param p Arguments forwarded to the slot.
         void emit_for(int connectionID, Args... p) {
-            auto const &it = slots_.find(connectionID);
+            const auto it = slots_.find(connectionID);
             if (it != slots_.end()) {
-                it->second(p...);
+                // the slot may disconnect itself while running: keep the callable alive
+                const std::function<void(Args...)> func = it->second;
+                func(p...);
             }
         }
 

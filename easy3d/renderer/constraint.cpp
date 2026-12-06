@@ -136,7 +136,7 @@ namespace easy3d {
 	 \attention An AxisPlaneConstraint::PLANE Type() is not meaningful for
 	 rotational constraints and will be ignored. */
 	void AxisPlaneConstraint::set_rotation_constraint_type(Type type) {
-		if (rotation_constraint_type() == AxisPlaneConstraint::PLANE) {
+		if (type == AxisPlaneConstraint::PLANE) {
 			LOG(ERROR) << "AxisPlaneConstraint::set_rotation_constraint_type: the PLANE type "
 				"cannot be used for a rotation constraints";
 			return;

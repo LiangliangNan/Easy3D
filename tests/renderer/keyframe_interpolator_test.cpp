@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <cstdio>
 #include <string>
 #include <stdexcept>
@@ -535,5 +536,23 @@ int main() {
 
         kfi.delete_path();
         require(!kfi.is_path_periodic(), "delete_path kept stale periodic state");
+
+        // Deleting from an empty path is a no-op: it must not pop a keyframe that is not there.
+        kfi.delete_last_keyframe();
+        Frame extra;
+        extra.set_position(vec3(2.0f, 0.0f, 0.0f));
+        require(kfi.add_keyframe(extra, 3.0f), "the path was unusable after deleting from an empty one");
+
+        // A replacement may carry times in any order (an edited or loaded path), but a
+        // non-finite time cannot be compared at all.
+        std::vector<Frame> replacement(2);
+        replacement[0].set_position(vec3(0.0f, 0.0f, 0.0f));
+        replacement[1].set_position(vec3(1.0f, 0.0f, 0.0f));
+        const std::vector<float> no_dwells;
+        require(!kfi.replace_keyframes(replacement,
+                                       {0.0f, std::numeric_limits<float>::quiet_NaN()}, no_dwells),
+                "replace_keyframes() accepted a non-finite timestamp");
+        require(kfi.replace_keyframes(replacement, {0.0f, 1.0f}, no_dwells),
+                "replace_keyframes() rejected valid timestamps");
     });
 }

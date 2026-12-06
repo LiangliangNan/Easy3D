@@ -82,13 +82,17 @@ namespace easy3d {
 
         std::string to_lowercase(const std::string &str) {
             std::string lowcase_str(str);
-            std::transform(str.begin(), str.end(), lowcase_str.begin(), tolower);
+            // tolower() is undefined for a negative argument: bytes above 0x7f must be
+            // passed through unsigned char (they are left unchanged by the C locale)
+            std::transform(str.begin(), str.end(), lowcase_str.begin(),
+                           [](char c) { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); });
             return lowcase_str;
         }
 
         std::string to_uppercase(const std::string &str) {
             std::string upcase_str(str);
-            std::transform(str.begin(), str.end(), upcase_str.begin(), toupper);
+            std::transform(str.begin(), str.end(), upcase_str.begin(),
+                           [](char c) { return static_cast<char>(std::toupper(static_cast<unsigned char>(c))); });
             return upcase_str;
         }
 
@@ -202,8 +206,15 @@ namespace easy3d {
         std::string current_time() {
             // Get the current time as a time_t object
             std::time_t now = std::time(nullptr);
-            // Convert the time_t to a tm structure
-            std::tm* localTime = std::localtime(&now);
+            // Convert the time_t to a tm structure (localtime() reports failure by returning null)
+            std::tm time_buffer;
+#ifdef _WIN32
+            const std::tm* localTime = (::localtime_s(&time_buffer, &now) == 0) ? &time_buffer : nullptr;
+#else
+            const std::tm* localTime = ::localtime_r(&now, &time_buffer);
+#endif
+            if (!localTime)
+                return std::string();
             // Use a stringstream to format the time
             std::stringstream ss;
             ss << std::put_time(localTime, "%a %b %d %H:%M:%S %Y");
@@ -215,9 +226,17 @@ namespace easy3d {
             const auto now = std::chrono::system_clock::now();
             const auto now_as_time_t = std::chrono::system_clock::to_time_t(now);
             const auto now_in_ms = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()) % 1000;
+            std::tm time_buffer;
+#ifdef _WIN32
+            const std::tm* local_time = (::localtime_s(&time_buffer, &now_as_time_t) == 0) ? &time_buffer : nullptr;
+#else
+            const std::tm* local_time = ::localtime_r(&now_as_time_t, &time_buffer);
+#endif
+            if (!local_time)
+                return std::string();
             // Use a stringstream to format the time
             std::stringstream ss;
-            ss << std::put_time(std::localtime(&now_as_time_t), "%Y-%m-%d-%H-%M-%S") // format like "2024-10-24-17-41-16-753"
+            ss << std::put_time(local_time, "%Y-%m-%d-%H-%M-%S") // format like "2024-10-24-17-41-16-753"
                << '-' << std::setfill('0') << std::setw(3)
                << now_in_ms.count(); // add milliseconds
             return ss.str();

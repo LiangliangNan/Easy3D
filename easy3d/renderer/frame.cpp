@@ -196,7 +196,8 @@ namespace easy3d {
 		// This test is done for efficiency reasons (creates lots of temp objects otherwise).
 		if (reference_frame())
 		{
-			static Frame fr;
+			// a local: a static frame would be shared by concurrent callers of this const method
+			Frame fr;
 			fr.set_translation(position());
 			fr.set_rotation(orientation());
 			return fr.matrix();

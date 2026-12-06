@@ -132,6 +132,26 @@ int main() { return test::run("file_system deletion and directory queries",[] {
     }
 #endif
 
+    // A failed read must leave the destination untouched: tellg() reports -1 for a path whose
+    // size is unknown, and resizing by it used to ask for an impossible allocation.
+    std::string content = "unchanged";
+    read_file_to_string(root + "/does-not-exist.txt", content);
+    test::require(content == "unchanged","read_file_to_string() modified its output for a missing file");
+    write_file(root + "/empty.txt", "");
+    read_file_to_string(root + "/empty.txt", content);
+    test::require(content.empty(),"read_file_to_string() did not clear its output for an empty file");
+
+    // copy_file() reports an unusable destination, and copies bytes instead of re-writing lines
+    write_file(root + "/source.bin", std::string("a\0b\nc", 5));
+    test::require(!copy_file(root + "/source.bin", root + "/missing-dir/copy.bin"),
+                  "copy_file() reported success for a destination in a missing directory");
+    test::require(copy_file(root + "/source.bin", root + "/copy.bin"),"copy_file() failed on a writable destination");
+    std::string copied;
+    read_file_to_string(root + "/copy.bin", copied);
+    test::require(copied == std::string("a\0b\nc", 5),"copy_file() did not copy the bytes verbatim");
+
+    test::require(!current_working_directory().empty(),"current_working_directory() returned nothing");
+
     // delete_directory() removes the whole subtree
     test::require(delete_directory(root + "/missing"),"delete_directory() on a missing path should report success");
     test::require(delete_directory(root + "/"),"deleting the nested tree failed");

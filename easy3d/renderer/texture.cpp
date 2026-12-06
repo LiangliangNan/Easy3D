@@ -66,7 +66,8 @@ std::shared_ptr<Texture> Texture::create(const std::string& file, WrapMode wrap,
     return texture;
 }
     void discretize_image(std::vector<unsigned char> &data, int width, int height, int channels, int num_stripes) {
-        if (num_stripes >= width)
+        // no stripes (or no image) leaves nothing to do: stride below would divide by zero
+        if (num_stripes <= 0 || width <= 0 || num_stripes >= width)
             return;
 
         const int stride = width / num_stripes;

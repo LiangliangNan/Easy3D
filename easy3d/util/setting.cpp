@@ -357,9 +357,19 @@ namespace easy3d {
 
         // Load the rendering parameters from a stream.
         bool load(std::istream &input) {
-            // read a JSON file
+            // read a JSON file; a malformed stream must report a failed load, not throw
             nlohmann::json settings;
-            input >> settings;
+            try {
+                input >> settings;
+            }
+            catch (const std::exception &e) {
+                LOG(ERROR) << "could not parse the settings: " << e.what();
+                return false;
+            }
+            if (!settings.is_object()) {
+                LOG(ERROR) << "the settings must be a JSON object";
+                return false;
+            }
 
             // background color of the viewer
             DECODE("global", background_color)

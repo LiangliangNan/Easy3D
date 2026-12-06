@@ -111,6 +111,10 @@ namespace easy3d {
 
 
     std::shared_ptr<Texture> TextureManager::request(int num_stripes, int stride, Texture::WrapMode wrap, Texture::FilterMode filter) {
+        if (num_stripes <= 0 || stride <= 0) {
+            LOG(ERROR) << "color table texture: invalid geometry (" << num_stripes << " stripes of " << stride << " texels)";
+            return nullptr;
+        }
         std::lock_guard<std::mutex> lock(mutex_);
         const std::string texture_name = "color_table|" + std::to_string(num_stripes) + "|" + std::to_string(stride) + "|" + std::to_string(int(wrap)) + "|" + std::to_string(int(filter));
         auto pos = textures_.find(texture_name);

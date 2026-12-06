@@ -1301,8 +1301,9 @@ namespace easy3d {
 		const vec3 right = right_vector();
 		const float pos_view_dir = dot(pos, view_dir);
 
-		static vec3 normal[6];
-		static float dist[6];
+		// locals: static arrays would be shared by concurrent cameras and their const methods
+		vec3 normal[6];
+		float dist[6];
 
 		switch (type())
 		{

@@ -30,6 +30,7 @@
 #include <thread>
 #include <chrono>
 #include <functional>
+#include <atomic>
 
 namespace easy3d {
 
@@ -217,8 +218,11 @@ namespace easy3d {
         void resume() { if (!stopped_ && paused_) paused_ = false; }
 
     private:
-        bool stopped_;
-        bool paused_;
+        // Written by the const scheduling methods and read by their detached workers: the flags
+        // have to be mutable and atomic (the const_cast that used to write them was undefined
+        // behavior, and the plain bool was a data race with the worker).
+        mutable std::atomic<bool> stopped_{false};
+        mutable std::atomic<bool> paused_{false};
     };
 
 
@@ -260,7 +264,7 @@ namespace easy3d {
 
     template<class... Args>
     void Timer<Args...>::set_timeout(int delay, std::function<void(Args...)> const &func, Args... args) const {
-        const_cast<Timer<Args...>*>(this)->stopped_ = false;
+        stopped_ = false;
         std::thread t([=]() {
             if (stopped_) return;
             std::this_thread::sleep_for(std::chrono::milliseconds(delay));
@@ -274,7 +278,7 @@ namespace easy3d {
     template<class... Args>
     template<class Class>
     void Timer<Args...>::set_timeout(int delay, Class *inst, void (Class::*func)(Args...), Args... args) const {
-        const_cast<Timer<Args...>*>(this)->stopped_ = false;
+        stopped_ = false;
         std::thread t([=]() {
             if (stopped_) return;
             std::this_thread::sleep_for(std::chrono::milliseconds(delay));
@@ -288,7 +292,7 @@ namespace easy3d {
     template<class... Args>
     template<class Class>
     void Timer<Args...>::set_timeout(int delay, Class const *inst, void (Class::*func)(Args...) const, Args... args) const {
-        const_cast<Timer<Args...>*>(this)->stopped_ = false;
+        stopped_ = false;
         std::thread t([=]() {
             if (stopped_) return;
             std::this_thread::sleep_for(std::chrono::milliseconds(delay));
@@ -301,7 +305,7 @@ namespace easy3d {
 
     template<class... Args>
     void Timer<Args...>::set_interval(int interval, std::function<void(Args...)> const &func, Args... args) const {
-        const_cast<Timer<Args...>*>(this)->stopped_ = false;
+        stopped_ = false;
         std::thread t([=]() {
             while (true) {
                 if (stopped_) return;
@@ -318,7 +322,7 @@ namespace easy3d {
     template<class... Args>
     template<class Class>
     void Timer<Args...>::set_interval(int interval, Class *inst, void (Class::*func)(Args...), Args... args) const {
-        const_cast<Timer<Args...>*>(this)->stopped_ = false;
+        stopped_ = false;
         std::thread t([=]() {
             while (true) {
                 if (stopped_) return;
@@ -334,7 +338,7 @@ namespace easy3d {
     template<class... Args>
     template<class Class>
     void Timer<Args...>::set_interval(int interval, Class const *inst, void (Class::*func)(Args...) const, Args... args) const {
-        const_cast<Timer<Args...>*>(this)->stopped_ = false;
+        stopped_ = false;
         std::thread t([=]() {
             while (true) {
                 if (stopped_) return;

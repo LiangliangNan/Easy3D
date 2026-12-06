@@ -174,7 +174,7 @@ namespace internal {
          * This would be different if one used av_write_frame(). */
         if (ret < 0) {
             LOG(ERROR) << "error while writing output packet: " + av_error_string(ret);
-            return 0;
+            return ret; // a negative value: callers report it as a failed write
         }
 
         return ret;
@@ -265,7 +265,7 @@ namespace internal {
                         OutputFormat f;
                         f.shortName = format->name;
                         f.longName = format->long_name;
-                        f.extensions = format->extensions;
+                        f.extensions = format->extensions ? format->extensions : "";
                         formats.push_back(f);
                     }
                 }
@@ -289,6 +289,11 @@ namespace internal {
 
         if (!is_size_valid()) {
             LOG(ERROR) << "invalid video size";
+            return false;
+        }
+
+        if (m_fps <= 0) {
+            LOG(ERROR) << "invalid frame rate: " << m_fps;
             return false;
         }
 
@@ -672,6 +677,9 @@ namespace easy3d {
                 channels = 4;
                 pix_fmt = AV_PIX_FMT_BGRA;
                 break;
+            default:
+                LOG(ERROR) << "unsupported pixel format: " << int(pixel_format);
+                return false;
         }
         return encoder_->encode(image_data, width, height, channels, pix_fmt);
     }

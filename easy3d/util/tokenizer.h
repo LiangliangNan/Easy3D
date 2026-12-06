@@ -228,6 +228,13 @@ namespace easy3d {
 					break;
 				}
 
+				// mTokBuf holds NV_MAX_TOKEN_LEN bytes including the terminator: stop one short
+				// of that instead of writing past the end of a long token
+				if (mTokLen + 1 >= NV_MAX_TOKEN_LEN) {
+					++mSrcBuf; // consume the character so reading can continue after it
+					continue;
+				}
+
 				mTokBuf[mTokLen] = *mSrcBuf; // copy char
 				mTokLen++; // inc length
 				mSrcBuf++; // inc buffer
@@ -333,6 +340,8 @@ namespace easy3d {
 		 */
 		bool getTokenString(char out[], const uint32_t outmax)
 		{
+			if (outmax == 0)
+				return false; // no room even for the terminator
 			if (!readToken()) {
 				out[0] = 0;
 				return false;

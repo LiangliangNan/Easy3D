@@ -302,7 +302,7 @@ namespace easy3d {
                 const vec3 background_center = light_frustum.far_center() + normal * offset;
                 const vec3 up = light_frustum.up_vector();
                 const vec3 dx = normalize(cross(up, normal)) * light_frustum.far_width();
-                const vec3 dy = normalize(up) * light_frustum.far_width();
+                const vec3 dy = normalize(up) * light_frustum.far_height();
                 data.background_corners = {background_center - dx - dy, background_center + dx - dy,
                                            background_center + dx + dy, background_center - dx + dy};
             } else
@@ -1190,6 +1190,11 @@ namespace easy3d {
     bool Viewer::draw_frame() {
         if (!window_)
             return false;
+        // The pivot marker retires by itself; the loop wakes at least every 50 ms, so clearing
+        // it here removes it on the next frame (this used to be a detached timer whose callback
+        // captured the viewer and could run after its destruction).
+        if (show_pivot_point_ && std::chrono::steady_clock::now() >= impl_->pivot_expires)
+            show_pivot_point_ = false;
         if (callback_error_)
             std::rethrow_exception(callback_error_);
         if (should_close() || glfwGetWindowAttrib(window_, GLFW_ICONIFIED))
@@ -1351,7 +1356,10 @@ namespace easy3d {
         // Shortcuts carry a borrowed model pointer: drop them before the model can be destroyed.
         unbind_shortcut(model);
         values.erase(found);
-        model_idx_ = int(models_.size()) - 1;
+        // Deleting a model must not switch the active model: only a removed last model, or the
+        // removed model itself with no successor, moves the index back into range.
+        if (model_idx_ >= int(models_.size()))
+            model_idx_ = int(models_.size()) - 1;
         impl_->clear_drawables();
         return true;
     }
@@ -1610,11 +1618,9 @@ namespace easy3d {
                 show_pivot_point_ = found;
                 if (found) {
                     impl_->pivot_pixel = vec2(float(x), float(y));
+                    // The marker retires on its own: update_interaction_overlays() draws it only
+                    // until pivot_expires. A detached timer capturing `this` could outlive the viewer.
                     impl_->pivot_expires = std::chrono::steady_clock::now() + std::chrono::seconds(10);
-                    Timer<>::single_shot(10000, [&]() {
-                        show_pivot_point_ = false;
-                        update();
-                    });
                     if (input_.key == KEY_Z && modifiers == 0) {
 #if 1 // with animation  Do NOT delete!!!
                         camera()->interpolate_to_look_at(point);
@@ -1641,8 +1647,11 @@ namespace easy3d {
     }
 
     bool Viewer::mouse_release_event(int x, int y, int button, int modifiers) {
-        if (input_.button == button && button == BUTTON_LEFT && modifiers == MODIF_CTRL && x != input_.press_x &&
-            y != input_.press_y) {
+        // The gesture mode was latched at press (see mouse_drag_event), so a modifier released
+        // during the drag must not cancel the zoom; and a drag along a single axis is a region
+        // too (it used to need movement in both axes).
+        (void)modifiers; // the gesture mode is latched at press
+        if (zoom_region_ && button == BUTTON_LEFT && (x != input_.press_x || y != input_.press_y)) {
             const ivec2 origin = interaction_origin();
             camera()->fit_screen_region(std::min(x, input_.press_x) - origin.x,
                                       std::min(y, input_.press_y) - origin.y,
@@ -1779,7 +1788,8 @@ namespace easy3d {
             frame.set_translation(camera()->pivot_point());
             camera()->frame()->align_with_frame(&frame, true);
         } else if (key == KEY_M && modifiers == 0) {
-            if (auto *mesh = dynamic_cast<SurfaceMesh *>(current_model()))
+            auto *mesh = dynamic_cast<SurfaceMesh *>(current_model());
+            if (mesh && mesh->renderer())
                 for (const auto &d : mesh->renderer()->triangles_drawables())
                     d->set_smooth_shading(!d->smooth_shading());
         } else if (modifiers == 0 && (key == KEY_LEFT_BRACKET || key == KEY_RIGHT_BRACKET)) {
@@ -2449,9 +2459,12 @@ namespace easy3d {
 
             if (window.full_screen) {
                 GLFWmonitor *monitor = glfwGetPrimaryMonitor();
-                const GLFWvidmode *mode = glfwGetVideoMode(monitor);
-                width = mode->width;
-                height = mode->height;
+                const GLFWvidmode *mode = monitor ? glfwGetVideoMode(monitor) : nullptr;
+                if (mode) {
+                    width = mode->width;
+                    height = mode->height;
+                } else
+                    LOG(WARNING) << "could not query the video mode of the primary monitor";
                 glfw_window = glfwCreateWindow(width, height, title_str.c_str(), monitor, impl_->runtime->opengl_share_window());
             } else {
                 glfw_window = glfwCreateWindow(width, height, title_str.c_str(), nullptr, impl_->runtime->opengl_share_window());

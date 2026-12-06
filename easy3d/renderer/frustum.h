@@ -75,8 +75,8 @@ namespace easy3d {
         void set_perspective(float fovy, float aspect, float znear, float zfar);
         /**
          * \brief Sets the frustum parameters.
-         * \param frustum_width The width of the frustum.
-         * \param frustum_height The height of the frustum.
+         * \param frustum_width The full width of the frustum.
+         * \param frustum_height The full height of the frustum.
          * \param znear The near clipping plane.
          * \param zfar The far clipping plane.
          */
@@ -115,24 +115,24 @@ namespace easy3d {
         vec3  far_center() const;
 
         /**
-         * \brief Returns the width of the frustum at the near plane.
-         * \return The width of the near plane.
+         * \brief Returns the half width of the frustum at the near plane.
+         * \return The half width of the near plane.
          */
         float near_width() const;	// frustum width at near plane
         /**
-         * \brief Returns the height of the frustum at the near plane.
-         * \return The height of the near plane.
+         * \brief Returns the half height of the frustum at the near plane.
+         * \return The half height of the near plane.
          */
         float near_height() const;	// frustum height at near plane
 
         /**
-         * \brief Returns the width of the frustum at the far plane.
-         * \return The width of the far plane.
+         * \brief Returns the half width of the frustum at the far plane.
+         * \return The half width of the far plane.
          */
         float far_width() const;	// frustum width at far plane
         /**
-         * \brief Returns the height of the frustum at the far plane.
-         * \return The height of the far plane.
+         * \brief Returns the half height of the frustum at the far plane.
+         * \return The half height of the far plane.
          */
         float far_height() const;	// frustum height at far plane
 

@@ -194,6 +194,8 @@ namespace easy3d {
 
     void KeyframeInterpolator::delete_last_keyframe() {
         stop_interpolation();
+        if (keyframes_.empty())
+            return;
         keyframes_.pop_back();
         pathIsValid_ = false;
         last_stopped_index_ = 0;
@@ -206,6 +208,15 @@ namespace easy3d {
                                                  const std::vector<float> &dwells) {
         if (frames.size() != times.size() || dwells.size() > frames.size())
             return false;
+        // A replacement may arrive in any order (an edited or loaded path is re-ordered by the
+        // caller), but a non-finite time cannot be compared at all and would poison the
+        // arc-length table.
+        for (std::size_t i = 0; i < times.size(); ++i) {
+            if (!std::isfinite(times[i])) {
+                LOG(ERROR) << "keyframe time " << i << " is not a finite number";
+                return false;
+            }
+        }
         std::vector<Keyframe> replacement;
         replacement.reserve(frames.size());
         for (std::size_t i = 0; i < frames.size(); ++i) {

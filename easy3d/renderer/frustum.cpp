@@ -78,11 +78,14 @@ namespace easy3d {
 
 
     void Frustum::set_frustum(float frustum_width, float frustum_height, float znear, float zfar) {
-        ymax_ = frustum_width / 2.0f;
+        // frustum_width and frustum_height are the full extents of the frustum: the vertical
+        // half extent comes from the height (not from the width), the horizontal one from the
+        // aspect ratio.
+        ymax_ = frustum_height / 2.0f;
         ymin_ = -ymax_;
 
-        ar_ = frustum_width / frustum_height;
-        fovy_ = std::atan(ymax_ / znear) * 2.0f;
+        ar_ = frustum_height > 0.0f ? frustum_width / frustum_height : 1.0f;
+        fovy_ = znear > 0.0f ? std::atan(ymax_ / znear) * 2.0f : 0.0f;
 
         xmin_ = ymin_ * ar_;
         xmax_ = ymax_ * ar_;
@@ -130,15 +133,15 @@ namespace easy3d {
     vec3 Frustum::up_vector() const {
         vec3 view_dir = at_ - pos_;			view_dir = normalize(view_dir);
         vec3 right = cross(view_dir, up_);	right = normalize(right);
-        return right;
+        vec3 up = cross(right, view_dir);	up = normalize(up);
+        return up;
     }
 
 
     vec3 Frustum::right_vector() const {
         vec3 view_dir = at_ - pos_;			view_dir = normalize(view_dir);
         vec3 right = cross(view_dir, up_);	right = normalize(right);
-        vec3 up = cross(right, view_dir);	up = normalize(up);
-        return up;
+        return right;
     }
 
 
