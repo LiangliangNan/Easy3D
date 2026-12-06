@@ -40,7 +40,7 @@
  *
  * <b>Overview</b>
  *
- * MultiViewer splits a single window into a rows-by-columns grid of independent viewports, each
+ * GridViewer splits a single window into a rows-by-columns grid of independent viewports, each
  * with its own camera and its own list of models/drawables. This tutorial builds a 2 x 2 layout
  * that displays a graph, a shaded sphere surface, the sphere's wireframe, and the sphere's
  * vertices — a convenient way to compare representations of the same data at once.
@@ -60,7 +60,7 @@
  *
  * <b>Easy3D API</b>
  *
- * - MultiViewer: the grid viewer; construct it with (rows, cols) and use assign() per cell.
+ * - GridViewer: the grid viewer; construct it with (rows, cols) and use assign() per cell.
  * - Renderer: each model's renderer exposes named drawables via get_triangles_drawable(),
  *   get_lines_drawable(), and get_points_drawable().
  * - TrianglesDrawable / LinesDrawable / PointsDrawable: the surface, wireframe, and vertex
@@ -75,7 +75,7 @@
  *
  * \include{lineno} Tutorial_203_MultiView/main.cpp
  *
- * \see MultiViewer, Renderer, LinesDrawable, PointsDrawable, Tutorial_201_Viewer_default
+ * \see GridViewer, Renderer, LinesDrawable, PointsDrawable, Tutorial_201_Viewer_default
  */
 
 using namespace easy3d;
@@ -85,7 +85,7 @@ int main(int argc, char **argv) {
     initialize();
 
     // Create a 2 by 2 grid of independent views.
-    MultiViewer viewer(2, 2, EXAMPLE_TITLE);
+    GridViewer viewer(2, 2, EXAMPLE_TITLE);
 
     // ---------------------------------------------------------------------------
     // setup content for view(0, 0): the graph model (vertices and edges)

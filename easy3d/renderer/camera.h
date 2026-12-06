@@ -110,7 +110,7 @@ namespace easy3d {
      * - Use Viewer::width()/height() when working with UI, window events, or when you need the same logical size
      * - Use Viewer::framebuffer_width()/height() only for GPU operations that require physical pixel dimensions
      * - Camera screen dimensions are logical on both the OpenGL and Vulkan backends. For a single-view
-     *   Viewer they equal Viewer::width()/height(); a MultiViewer's camera instead describes one cell,
+     *   Viewer they equal Viewer::width()/height(); a GridViewer's camera instead describes one cell,
      *   so its screen dimensions are the cell's logical size rather than the whole window.
      *
      * When the Camera is used through a Viewer (the usual case) the viewer owns it, keeps its screen

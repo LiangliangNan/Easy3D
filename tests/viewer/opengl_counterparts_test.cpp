@@ -30,7 +30,7 @@ void check_file(const char* path,int width,int height) {
 }
 int main() {
     static_assert(std::is_base_of<ViewerBase,Viewer>::value,"Viewer must implement the shared contract");
-    static_assert(std::is_base_of<Viewer,MultiViewer>::value,"MultiViewer must derive from Viewer");
+    static_assert(std::is_base_of<Viewer,GridViewer>::value,"GridViewer must derive from Viewer");
     try {
         initialize(false,false,false);
         OffScreen surviving(103,79);auto mesh=triangle();surviving.add_model(mesh);red(mesh);
@@ -46,7 +46,7 @@ int main() {
         require(!surviving.render("invalid.png",1,3,0),"invalid MSAA accepted");
         bool rejected=false;try { OffScreen invalid(0,1); }catch(const std::invalid_argument&) { rejected=true; }
         require(rejected,"invalid dimensions accepted");
-        MultiViewer grid(1,2,"Concrete multi-view");grid.hide();grid.resize(202,102);
+        GridViewer grid(1,2,"Concrete multi-view");grid.hide();grid.resize(202,102);
         auto shared=triangle();grid.add_model(shared);red(shared);grid.assign(0,0,shared.get());grid.assign(0,1,shared.get());
         grid.set_division_visible(false);grid.fit_screen();require(grid.draw_frame(),"multi-view did not render");
         require(grid.rows()==1 && grid.columns()==2 && !grid.division_visible(),"multi-view layout API changed");

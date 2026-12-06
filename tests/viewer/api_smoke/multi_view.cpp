@@ -4,13 +4,13 @@
 #include <easy3d/core/surface_mesh.h>
 #include <easy3d/renderer/drawable_points.h>
 #include <easy3d/renderer/renderer.h>
-#include <easy3d/viewer/multi_viewer.h>
+#include <easy3d/viewer/grid_viewer.h>
 
 #include <memory>
 
-void smoke_multi_viewer() {
+void smoke_grid_viewer() {
     easy3d::WindowOptions window;
-    easy3d::MultiViewer viewer(2, 2, "API smoke", window);
+    easy3d::GridViewer viewer(2, 2, "API smoke", window);
     auto model = std::make_shared<easy3d::SurfaceMesh>();
     model->add_vertex(easy3d::vec3(0, 0, 0));
     viewer.add_model(model, true, false);

@@ -5,7 +5,7 @@
 This tutorial explains how to:
 
 - Simplify the surface mesh using the `SurfaceMeshSimplification` class.
-- Visualize the original and simplified meshes side-by-side using `MultiViewer`.
+- Visualize the original and simplified meshes side-by-side using `GridViewer`.
 
 Mesh simplification is a crucial process in computer graphics and geometry
 processing. It reduces the number of vertices and faces in a 3D mesh while
@@ -64,10 +64,10 @@ print(f"Number of vertices in the simplified mesh: {copied_mesh.n_vertices()}")
 # -----------------------------------------------------------------------------
 # Visualize Original and Simplified Meshes Side-by-Side
 # -----------------------------------------------------------------------------
-# Use the `MultiViewer` class to create a side-by-side comparison of the meshes.
+# Use the `GridViewer` class to create a side-by-side comparison of the meshes.
 
-# Create a MultiViewer instance with 1 row and 2 columns.
-viewer = easy3d.MultiViewer(1, 2, "Easy3D Viewer - Mesh simplification")
+# Create a GridViewer instance with 1 row and 2 columns.
+viewer = easy3d.GridViewer(1, 2, "Easy3D Viewer - Mesh simplification")
 
 # Add the original mesh to the viewer.
 viewer.add_model(mesh)

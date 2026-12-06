@@ -25,8 +25,8 @@ namespace {
 void require(bool ok,const char* message) {if(!ok) throw std::runtime_error(message);}
 // The former FigureMaker application's layout overrides, kept as the test fixture that
 // exercises them: adding a model appends a column, deleting one re-flows the remaining cells.
-struct FigureGrid : MultiViewer {
-    FigureGrid(int rows, int cols, const std::string &title) : MultiViewer(rows, cols, title) {}
+struct FigureGrid : GridViewer {
+    FigureGrid(int rows, int cols, const std::string &title) : GridViewer(rows, cols, title) {}
 protected:
     Model* add_model(const std::string& file_name, bool create_drawables = true, bool fit_scene = true) override {
         auto model = Viewer::add_model(file_name, create_drawables, fit_scene);
@@ -41,7 +41,7 @@ protected:
         return model;
     }
     bool delete_model(Model* model) override {
-        const auto deleted = MultiViewer::delete_model(model);
+        const auto deleted = GridViewer::delete_model(model);
         if (deleted) {
             views_.clear();
             set_layout(num_rows_, std::max(num_cols_ - 1, 1));
@@ -52,15 +52,15 @@ protected:
         return deleted;
     }
 };
-struct Grid : MultiViewer {
-    using MultiViewer::MultiViewer;
-    using MultiViewer::mouse_press_event;
+struct Grid : GridViewer {
+    using GridViewer::GridViewer;
+    using GridViewer::mouse_press_event;
     using Viewer::mouse_drag_event;
     using Viewer::mouse_release_event;
-    // The cell rects MultiViewer built, not a re-derivation of them: a change to
+    // The cell rects GridViewer built, not a re-derivation of them: a change to
     // update_division() has to show up here. Cell rects use top-left framebuffer
     // pixels on both backends, so the same convention feeds the pixel math below.
-    using MultiViewer::views_;
+    using GridViewer::views_;
     const ivec4& cell(int row,int col) const { return views_[row][col].viewport; }
     ivec4 bounds(int row,int col) const { return cell(row,col); }
     // The exact integer partition of the framebuffer that the cells must form. Stated
@@ -71,9 +71,9 @@ struct Grid : MultiViewer {
         const int x=col*w/columns(),y=row*h/rows();
         return ivec4(x,y,(col+1)*w/columns()-x,(row+1)*h/rows()-y);
     }
-    using MultiViewer::active_row_;
-    using MultiViewer::active_col_;
-    using MultiViewer::draw_commands;
+    using GridViewer::active_row_;
+    using GridViewer::active_col_;
+    using GridViewer::draw_commands;
     mutable int draw_calls = 0;
     int custom_draw_calls() const { return draw_calls; }
 protected:
@@ -82,7 +82,7 @@ protected:
 #ifdef EASY3D_HAS_VULKAN
         Viewer::draw();
 #else
-        MultiViewer::draw();
+        GridViewer::draw();
 #endif
     }
 public:
@@ -217,7 +217,7 @@ void snapshot(Grid& grid,const char* file,float scale) {
 }
 }
 int main(int argc,char**) {
-    static_assert(std::is_base_of<Viewer,MultiViewer>::value,"multi-view uses the same Viewer");
+    static_assert(std::is_base_of<Viewer,GridViewer>::value,"multi-view uses the same Viewer");
     try {
         initialize(false,false,false);
         ensure_test_glfw();
@@ -365,7 +365,7 @@ int main(int argc,char**) {
         color_at(visible,vw,5*vw/6,vh/4,vec4(1,1,0,1));
         bool fallback_found=false;
         grid.point_under_pixel(5*grid.width()/6,grid.height()/4,fallback_found);
-        require(fallback_found,"assigned custom drawable did not answer a MultiViewer depth query");
+        require(fallback_found,"assigned custom drawable did not answer a GridViewer depth query");
         const auto fallback_hit=grid.pick_cell(grid.bounds(0,2));
         require(fallback_hit.drawable.get()==fallback.get(),"custom drawable picking lost its source drawable");
         fallback->set_visible(false);

@@ -6,7 +6,7 @@ This tutorial demonstrates how to:
 
 - Use the Easy3D `SurfaceMeshSampler` class to sample points from a surface mesh.
 - Visualize the original surface mesh and the sampled point cloud side-by-side
-  using Easy3D's `MultiViewer`.
+  using Easy3D's `GridViewer`.
 
 The sampling process generates a near-uniform distribution of points over the
 surface of the mesh.
@@ -36,8 +36,8 @@ easy3d.initialize(False)
 # -----------------------------------------------------------------------------
 # See detailed explanations in "python/tutorials/tutorial_202_multiviewer.py"
 
-# Create a MultiViewer instance with 1 row and 2 columns.
-viewer = easy3d.MultiViewer(1, 2, "Easy3D Viewer - Mesh sampling")
+# Create a GridViewer instance with 1 row and 2 columns.
+viewer = easy3d.GridViewer(1, 2, "Easy3D Viewer - Mesh sampling")
 
 # -----------------------------------------------------------------------------
 # Loading the Surface Mesh

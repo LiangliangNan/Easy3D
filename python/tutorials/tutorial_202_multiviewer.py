@@ -2,7 +2,7 @@
 202: Multi-viewer
 =================
 
-This script demonstrates how to use the Easy3D `MultiViewer` class to:
+This script demonstrates how to use the Easy3D `GridViewer` class to:
 
 - Create a multi-view 3D viewer with a custom title.
 - Set up a 2x2 layout for visualizing multiple 3D models simultaneously.
@@ -35,19 +35,19 @@ import easy3d           # Easy3D library for 3D visualization and processing
 easy3d.initialize(False)
 
 # -------------------------------------------------------------------------------
-# Setting Up a Multi-View Layout with Easy3D MultiViewer
+# Setting Up a Multi-View Layout with Easy3D GridViewer
 # -------------------------------------------------------------------------------
 
-# Create a `MultiViewer` instance with a 2x2 grid layout and a custom window title.
-# The MultiViewer allows displaying multiple views in a single window.
-viewer = easy3d.MultiViewer(2, 2, "Easy3D Viewer - MultiViewer")
+# Create a `GridViewer` instance with a 2x2 grid layout and a custom window title.
+# The GridViewer allows displaying multiple views in a single window.
+viewer = easy3d.GridViewer(2, 2, "Easy3D Viewer - GridViewer")
 viewer.set_usage("") # Optional. Just to hide the lengthy manual in console window
 
 # -------------------------------------------------------------------------------
 # Loading Models for Each View in the 2x2 Layout
 # -------------------------------------------------------------------------------
 
-# Each model is loaded and assigned to a specific view in the MultiViewer grid.
+# Each model is loaded and assigned to a specific view in the GridViewer grid.
 # The grid layout uses (row, column) coordinates to specify each view's position.
 
 ## View (0, 0) - Bunny Model (SurfaceMesh)

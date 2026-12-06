@@ -12,7 +12,7 @@ In this tutorial, we will:
 - Apply different downsampling techniques, including grid and uniform
   simplifications, and measure their effects on the point cloud size.
 - Visualize the original point cloud and the sampled point cloud side-by-side
-  using Easy3D's `MultiViewer`.
+  using Easy3D's `GridViewer`.
 
 """
 
@@ -90,8 +90,8 @@ print(f"Final point cloud size after simplification: {copied_point_cloud.n_verti
 # -----------------------------------------------------------------------------
 # Visualize the input and downsampled point cloud side-by-side
 # -----------------------------------------------------------------------------
-# Create a MultiViewer instance with 1 row and 2 columns.
-viewer = easy3d.MultiViewer(1, 2, "Easy3D Viewer - Point Cloud Downsampling")
+# Create a GridViewer instance with 1 row and 2 columns.
+viewer = easy3d.GridViewer(1, 2, "Easy3D Viewer - Point Cloud Downsampling")
 
 # Add the input to the viewer and assign it to the left view (row=0, column=0).
 mesh = viewer.add_model(point_cloud)

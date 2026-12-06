@@ -72,7 +72,7 @@ int main(int argc,char**) {return test::run("shared annotations and image/text t
     require(dark>20,"foreground font atlas was not rendered");
     v.set_overlays({});frame(v);require(v.validation_errors()==0,"annotation validation errors");
     {
-        MultiViewer grid(1,2,"Shared grid annotations",window_options(201,151,4,false,false,true),options);
+        GridViewer grid(1,2,"Shared grid annotations",window_options(201,151,4,false,false,true),options);
         grid.set_usage("");grid.set_division_visible(false);
         for(bool foreground:{false,true}) {
             grid.set_overlays({d},foreground);frame(grid);

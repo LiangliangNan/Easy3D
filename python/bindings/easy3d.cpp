@@ -91,7 +91,7 @@ void bind_easy3d_util_string(pybind11::module_ &m);
 void bind_easy3d_util_version(pybind11::module_ &m);
 
 void bind_easy3d_viewer_viewer(pybind11::module_ &m);
-void bind_easy3d_viewer_multi_viewer(pybind11::module_ &m);
+void bind_easy3d_viewer_grid_viewer(pybind11::module_ &m);
 void bind_easy3d_viewer_offscreen(pybind11::module_ &m);
 
 //#ifdef HAS_FFMPEG
@@ -200,7 +200,7 @@ void bind_renderer(pybind11::module_ &m) {
 
 void bind_viewer(pybind11::module_ &m) {
     bind_easy3d_viewer_viewer(m);
-    bind_easy3d_viewer_multi_viewer(m);
+    bind_easy3d_viewer_grid_viewer(m);
     bind_easy3d_viewer_offscreen(m);
 }
 

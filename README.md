@@ -36,7 +36,7 @@ Few visualization libraries ship a native Vulkan renderer. Easy3D does, and keep
 * **A real Vulkan backend**, not a wrapper: shaders are compiled to SPIR-V at build time, and it runs on Windows, Linux,
   and macOS (via MoltenVK).
 * **One option picks the backend**: `Easy3D_ENABLE_VULKAN` (`ON` by default, `OFF` for OpenGL).
-* **One code base for both**: `Viewer`, `MultiViewer`, `OffScreen`, drawables, picking, effects, and snapshots
+* **One code base for both**: `Viewer`, `GridViewer`, `OffScreen`, drawables, picking, effects, and snapshots
   share one C++ application API. The tutorials, Python bindings, and Mapple build against either backend, and
   Python wraps the same hosts and rendering types (`RenderSettings`, `DrawCommand`, `RenderDevice`).
 * **Rendering feature parity**: point/line impostors, ambient occlusion (GTAO), shadow maps, soft shadows (PCSS),

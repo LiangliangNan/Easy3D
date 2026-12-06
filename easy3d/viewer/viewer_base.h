@@ -48,7 +48,7 @@ namespace easy3d {
     /**
      * \brief Common API for interactive and offscreen viewing hosts.
      *
-     * \details ViewerBase defines the operations shared by Viewer, MultiViewer, and
+     * \details ViewerBase defines the operations shared by Viewer, GridViewer, and
      * OffScreen. Construct one of those concrete classes directly; the selected
      * graphics backend is fixed when Easy3D is built. Each host manages its own
      * scene. Create, use, and destroy hosts on the UI/main thread.
@@ -78,7 +78,7 @@ namespace easy3d {
      * event loop. run() and run_frames() provide the concrete host's loop. Subclasses
      * customize interaction by overriding the event and drawing hooks below.
      *
-     * \see ViewerInput, Viewer, MultiViewer, OffScreen
+     * \see ViewerInput, Viewer, GridViewer, OffScreen
      */
     class ViewerBase : public ViewerInput {
         friend class detail::TestWindowAccess;

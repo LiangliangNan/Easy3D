@@ -4,7 +4,7 @@
 
 void smoke_interactive_viewer();
 void smoke_offscreen_viewer();
-void smoke_multi_viewer();
+void smoke_grid_viewer();
 void smoke_custom_drawable();
 void smoke_render_device();
 

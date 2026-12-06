@@ -97,6 +97,18 @@ old declaration, forwarding header, or Python callable is retained.
 | `opengl::OverlayRenderer` | `Viewer::set_overlays(std::vector<graphics::DrawCommand>, bool foreground)` | Public class removed; OpenGL overlay implementation is private. |
 | `opengl::shape` immediate-mode helpers | `graphics::shape::draw_triangles()`, `draw_quad_filled()`, `draw_quad_wire()`, `draw_quad_textured()`, `draw_lines_2d()`, `draw_lines_3d()`, `draw_box_wire()`, and depth/effect factories | Public immediate-mode helpers removed. |
 
+### Renamed, not removed
+
+The multi-view host was always a rows-by-columns grid, so it is now named for
+that layout. Constructor signatures, cell semantics and every other public
+member are unchanged; only the name and its default window title
+(`"Easy3D GridViewer"`) differ.
+
+| Old name | Replacement | Compatibility status |
+|---|---|---|
+| `easy3d::MultiViewer` (`easy3d/viewer/multi_viewer.h`) | `easy3d::GridViewer` (`easy3d/viewer/grid_viewer.h`) | `using MultiViewer = GridViewer;` is retained as a deprecated alias, so existing code compiles with a deprecation warning. The old header remains as a forwarding header. |
+| `easy3d.MultiViewer` | `easy3d.GridViewer` | Bound to the same class object, so existing scripts and subclasses keep working. |
+
 ### Low-level rendering
 
 Construct immutable CPU geometry once and submit commands through the same

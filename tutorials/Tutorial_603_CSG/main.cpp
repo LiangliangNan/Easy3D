@@ -42,7 +42,7 @@
  * <b>Overview</b>
  *
  * This tutorial computes the three classic 2D boolean operations on two overlapping squares using the
- * csg operators provided in easy3d/algo/tessellator.h. The result is shown in a 2 x 2 MultiViewer so the
+ * csg operators provided in easy3d/algo/tessellator.h. The result is shown in a 2 x 2 GridViewer so the
  * inputs and the three operations can be compared side by side:
  *      - top-left:     the two input polygons A (red) and B (blue);
  *      - top-right:    union (A | B);
@@ -69,7 +69,7 @@
  *   Polygon2 contours (a GenericPolygon of vec2). union_of() merges a whole vector in place.
  * - Tessellator: fills the resulting simple contours (CCW outer, CW holes) into triangles.
  * - SurfaceMesh, DrawableTriangles, LinesDrawable: store and display the filled result and its boundary.
- * - MultiViewer: a grid of synchronized views; assign(row, col, model) places a model in one cell.
+ * - GridViewer: a grid of synchronized views; assign(row, col, model) places a model in one cell.
  *
  * <b>Running it</b>
  *
@@ -79,7 +79,7 @@
  *
  * \include{lineno} Tutorial_603_CSG/main.cpp
  *
- * \see Tessellator, MultiViewer, SurfaceMesh, Tutorial_601_Tessellator, Tutorial_602_ConvexPartition
+ * \see Tessellator, GridViewer, SurfaceMesh, Tutorial_601_Tessellator, Tutorial_602_ConvexPartition
  */
 
 using namespace easy3d;
@@ -167,7 +167,7 @@ int main(int argc, char **argv) {
 
     // A 2 x 2 grid of views sharing one camera, so the inputs and the three boolean
     // results can be compared side by side under identical navigation.
-    MultiViewer viewer(2, 2, EXAMPLE_TITLE);
+    GridViewer viewer(2, 2, EXAMPLE_TITLE);
     // Look straight down onto the XY plane: y is up on screen, the camera looks along -z.
     viewer.camera()->set_up_vector(vec3(0, 1, 0));
     viewer.camera()->set_view_direction(vec3(0, 0, -1));

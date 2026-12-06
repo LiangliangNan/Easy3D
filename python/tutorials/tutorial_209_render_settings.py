@@ -3,7 +3,7 @@
 =============================
 
 Configure shadow, ambient occlusion, eye-dome lighting, transparency, and
-clipping through RenderSettings. These settings work with Viewer, MultiViewer,
+clipping through RenderSettings. These settings work with Viewer, GridViewer,
 and OffScreen on either backend; no backend-selection macro is needed.
 """
 

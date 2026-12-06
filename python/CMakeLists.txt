@@ -89,7 +89,7 @@ set(BINDING_SOURCES
         "bindings/easy3d/util/string.cpp"
         "bindings/easy3d/util/version.cpp"
 
-        "bindings/easy3d/viewer/multi_viewer.cpp"
+        "bindings/easy3d/viewer/grid_viewer.cpp"
         "bindings/easy3d/viewer/offscreen.cpp"
         "bindings/easy3d/viewer/viewer.cpp"
         )

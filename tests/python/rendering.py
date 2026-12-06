@@ -780,9 +780,9 @@ class Window(easy3d.Viewer):
         self.after += 1
 
 
-class Grid(easy3d.MultiViewer):
+class Grid(easy3d.GridViewer):
     def __init__(self):
-        super().__init__(1, 2, "Python MultiViewer", width=301, height=151, visible=False)
+        super().__init__(1, 2, "Python GridViewer", width=301, height=151, visible=False)
         self.snapshots = 0
 
     def snapshot(self, file, scale, samples, background, expand):
@@ -809,9 +809,9 @@ for constructor, arguments in (
     (easy3d.Viewer, dict(samples=-(2**31), visible=False)),
     (easy3d.OffScreen, dict(width=-1)),
     (easy3d.OffScreen, dict(height=0)),
-    (easy3d.MultiViewer, dict(rows=1, cols=2, width=-1, visible=False)),
-    (easy3d.MultiViewer, dict(rows=1, cols=2, samples=-1, visible=False)),
-    (easy3d.MultiViewer, dict(rows=-1, cols=2, width=31, height=23, visible=False)),
+    (easy3d.GridViewer, dict(rows=1, cols=2, width=-1, visible=False)),
+    (easy3d.GridViewer, dict(rows=1, cols=2, samples=-1, visible=False)),
+    (easy3d.GridViewer, dict(rows=-1, cols=2, width=31, height=23, visible=False)),
 ):
     try:
         constructor(**arguments)
@@ -903,4 +903,4 @@ with tempfile.TemporaryDirectory(prefix="easy3d-python-") as directory:
     assert override.run_frames(2) == 0 and override.draws == 2
     del model, shared, grid, viewer, override
     gc.collect()
-print("Packaged Python Viewer, MultiViewer and OffScreen passed")
+print("Packaged Python Viewer, GridViewer and OffScreen passed")

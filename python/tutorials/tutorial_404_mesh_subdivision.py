@@ -59,11 +59,11 @@ else:
     print("Subdivision failed.")
 
 # -----------------------------------------------------------------------------
-# Visualize the original mesh and the subdivision result side-by-side using the MultiViewer.
+# Visualize the original mesh and the subdivision result side-by-side using the GridViewer.
 # -----------------------------------------------------------------------------
 
-# Create a MultiViewer instance with 1 row and 2 columns.
-viewer = easy3d.MultiViewer(1, 2, "Easy3D Viewer - Mesh subdivision")
+# Create a GridViewer instance with 1 row and 2 columns.
+viewer = easy3d.GridViewer(1, 2, "Easy3D Viewer - Mesh subdivision")
 
 # Add the original mesh to the viewer and assign it to the first column.
 viewer.add_model(input)

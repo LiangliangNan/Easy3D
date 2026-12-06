@@ -24,7 +24,7 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  \endcond */
 
-#include <easy3d/viewer/multi_viewer.h>
+#include <easy3d/viewer/grid_viewer.h>
 #include <easy3d/core/model.h>
 #include <easy3d/renderer/camera.h>
 #include <easy3d/renderer/drawable.h>
@@ -85,15 +85,15 @@ void configure_cell(Camera &cell, const Camera &source, int width, int height) {
 }
 } // namespace
 
-MultiViewer::MultiViewer(int rows, int cols, const std::string &title,
+GridViewer::GridViewer(int rows, int cols, const std::string &title,
                          const WindowOptions &window, const DeviceOptions &options)
     : Viewer(title, window, options) {
     snapshot_hud_ = false;
     set_layout(rows, cols);
 }
-MultiViewer::~MultiViewer() = default;
+GridViewer::~GridViewer() = default;
 
-void MultiViewer::set_layout(int rows, int cols) {
+void GridViewer::set_layout(int rows, int cols) {
     if (rows <= 0 || cols <= 0)
         throw std::invalid_argument("multi-view layout must contain a positive, representable number of cells");
     num_rows_ = rows;
@@ -108,14 +108,14 @@ void MultiViewer::set_layout(int rows, int cols) {
     update_division();
 }
 
-void MultiViewer::assign(int row, int col, const Model *model) {
+void GridViewer::assign(int row, int col, const Model *model) {
     if (row < 0 || row >= num_rows_ || col < 0 || col >= num_cols_ || !model) {
         LOG(ERROR) << "invalid multi-view model assignment";
         return;
     }
     views_[row][col].models.push_back(model);
 }
-void MultiViewer::assign(int row, int col, const Drawable *drawable) {
+void GridViewer::assign(int row, int col, const Drawable *drawable) {
     if (row < 0 || row >= num_rows_ || col < 0 || col >= num_cols_ || !drawable) {
         LOG(ERROR) << "invalid multi-view drawable assignment";
         return;
@@ -124,22 +124,22 @@ void MultiViewer::assign(int row, int col, const Drawable *drawable) {
     views_[row][col].drawables.push_back(drawable);
 }
 
-void MultiViewer::set_division_visible(bool visible) {
+void GridViewer::set_division_visible(bool visible) {
     division_visible_ = visible;
     update();
 }
-bool MultiViewer::division_visible() const {
+bool GridViewer::division_visible() const {
     return division_visible_;
 }
 
-void MultiViewer::init() {
+void GridViewer::init() {
     Viewer::init();
     update_division();
 }
-void MultiViewer::post_resize(int, int) {
+void GridViewer::post_resize(int, int) {
     update_division();
 }
-void MultiViewer::update_division() {
+void GridViewer::update_division() {
     if (views_.empty())
         return;
     int w = 0, h = 0;
@@ -155,7 +155,7 @@ void MultiViewer::update_division() {
     division_commands_.clear();
 }
 
-bool MultiViewer::delete_model(Model *model) {
+bool GridViewer::delete_model(Model *model) {
     auto owned = std::find_if(models_.begin(), models_.end(), [&](const std::shared_ptr<Model> &m) {
         return m.get() == model;
     });
@@ -181,7 +181,7 @@ bool MultiViewer::delete_model(Model *model) {
         }
     return true;
 }
-bool MultiViewer::delete_drawable(Drawable *drawable) {
+bool GridViewer::delete_drawable(Drawable *drawable) {
     if (!Viewer::delete_drawable(drawable))
         return false;
     for (auto &row : views_)
@@ -190,7 +190,7 @@ bool MultiViewer::delete_drawable(Drawable *drawable) {
                                  view.drawables.end());
     return true;
 }
-void MultiViewer::clear_scene() {
+void GridViewer::clear_scene() {
     for (auto &row : views_)
         for (auto &view : row) {
             view.models.clear();
@@ -199,7 +199,7 @@ void MultiViewer::clear_scene() {
     Viewer::clear_scene();
 }
 
-vec3 MultiViewer::world_to_window(const vec3 &world) const {
+vec3 GridViewer::world_to_window(const vec3 &world) const {
     int w = 0, h = 0;
     viewer_size(w, h);
     const auto vp = cell_bounds(active_row_, active_col_, num_rows_, num_cols_, w, h);
@@ -209,7 +209,7 @@ vec3 MultiViewer::world_to_window(const vec3 &world) const {
     const int viewport[] = {vp.x, vp.y, vp.z, vp.w};
     return transform::project(world, cell.model_view_projection_matrix(), viewport, false);
 }
-vec3 MultiViewer::window_to_world(const vec3 &window) const {
+vec3 GridViewer::window_to_world(const vec3 &window) const {
     int w = 0, h = 0;
     viewer_size(w, h);
     if (!std::isfinite(window.x) || !std::isfinite(window.y) || !std::isfinite(window.z) ||
@@ -234,7 +234,7 @@ vec3 MultiViewer::window_to_world(const vec3 &window) const {
     return transform::unproject(window, cell.model_view_projection_matrix(), viewport, false);
 }
 
-bool MultiViewer::read_scene_depth(int x, int y, const Camera &snapshot, float &depth) const {
+bool GridViewer::read_scene_depth(int x, int y, const Camera &snapshot, float &depth) const {
     int width = 0, height = 0;
     framebuffer_size(width, height);
     if (x < 0 || y < 0 || x >= width || y >= height)
@@ -253,7 +253,7 @@ bool MultiViewer::read_scene_depth(int x, int y, const Camera &snapshot, float &
     return pixel.id.object != UINT32_MAX;
 }
 
-vec3 MultiViewer::point_under_pixel(int x, int y, bool &found) const {
+vec3 GridViewer::point_under_pixel(int x, int y, bool &found) const {
     found = false;
     int px = 0, py = 0;
     if (!window_pixel(x, y, px, py))
@@ -271,7 +271,7 @@ vec3 MultiViewer::point_under_pixel(int x, int y, bool &found) const {
     return window_to_world(window);
 }
 
-std::vector<graphics::DrawCommand> MultiViewer::draw_commands(const Camera &cam, int width, int height,
+std::vector<graphics::DrawCommand> GridViewer::draw_commands(const Camera &cam, int width, int height,
                                                               std::vector<DrawSource> *sources,
                                                               bool /*include_hidden_models*/) const {
     std::vector<graphics::DrawCommand> result;
@@ -349,7 +349,7 @@ std::vector<graphics::DrawCommand> MultiViewer::draw_commands(const Camera &cam,
     return result;
 }
 
-bool MultiViewer::mouse_press_event(int x, int y, int button, int modifiers) {
+bool GridViewer::mouse_press_event(int x, int y, int button, int modifiers) {
     int w = 0, h = 0;
     viewer_size(w, h);
     for (int r = 0; r < num_rows_; ++r)
@@ -366,7 +366,7 @@ bool MultiViewer::mouse_press_event(int x, int y, int button, int modifiers) {
     return false;
 }
 
-bool MultiViewer::snapshot() const {
+bool GridViewer::snapshot() const {
     std::string name = current_model() ? file_system::replace_extension(current_model()->name(), "png")
                                        : "untitled.png";
     const auto file = dialog::save("Please choose a file name", name,
@@ -375,7 +375,7 @@ bool MultiViewer::snapshot() const {
     return !file.empty() && snapshot(file, 1, samples(), 0);
 }
 
-bool MultiViewer::snapshot(const std::string &file, float scale, int count, int bg, bool expand) const {
+bool GridViewer::snapshot(const std::string &file, float scale, int count, int bg, bool expand) const {
     detail::QueryContext context_guard(window_);
     // Cell partitioning multiplies a target dimension by a row/column index, so the
     // target must stay inside int with the layout factor included.
@@ -390,7 +390,7 @@ bool MultiViewer::snapshot(const std::string &file, float scale, int count, int 
         return false;
     }
     try {
-        auto *self = const_cast<MultiViewer *>(this);
+        auto *self = const_cast<GridViewer *>(this);
         if (!initialized_) {
             self->init();
             self->initialized_ = true;
@@ -442,7 +442,7 @@ bool MultiViewer::snapshot(const std::string &file, float scale, int count, int 
         std::vector<unsigned char> rgba(size_t(w) * size_t(h) * 4, 0);
 
         struct SnapshotScope {
-            MultiViewer *viewer;
+            GridViewer *viewer;
             bool old_active;
             ivec4 old_tile;
             ~SnapshotScope() {

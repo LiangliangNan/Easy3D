@@ -90,7 +90,7 @@
 #ifdef EASY3D_HAS_VULKAN
 #include <easy3d/renderer/backends/vulkan/surface.h>
 #else
-#include <easy3d/viewer/multi_viewer.h>
+#include <easy3d/viewer/grid_viewer.h>
 // Backend-private GL helpers stay inside this implementation; the public
 // renderer/opengl*.h facades are gone.
 #include <easy3d/renderer/backends/opengl/opengl.h>
@@ -344,7 +344,7 @@ namespace easy3d {
             clip(1, 3) = offset_y;
             command.model_view_projection = clip * command.model_view_projection;
             command.projection = clip * command.projection;
-            // Settings effects are attached after MultiViewer cells are cropped, so
+            // Settings effects are attached after GridViewer cells are cropped, so
             // retain the tile-to-output transform for their later shadow matrix.
             command.shadow_matrix = command.shadow_matrix * inverse(clip);
             command.viewport = ivec4(left - tile.x, top - tile.y, width, height);
@@ -721,14 +721,14 @@ namespace easy3d {
             options.samples = samples;
             options.readback = readback;
             auto commands = owner.frame_commands(cam, width, height, nullptr, include_hud);
-            // MultiViewer::draw_commands() remaps IDs when sources are requested;
+            // GridViewer::draw_commands() remaps IDs when sources are requested;
             // capture() must keep the model/standalone IDs used by pick(). Recover
             // drawable colors from a parallel source-mapped command list without
             // changing the IDs in the captured command list.
             std::vector<DrawSource> sources;
             std::vector<graphics::DrawCommand> source_commands;
             if (owner.render_settings().transparency.enabled) {
-                if (const auto *multi = dynamic_cast<const MultiViewer *>(&owner))
+                if (const auto *multi = dynamic_cast<const GridViewer *>(&owner))
                     source_commands = multi->draw_commands(cam, width, height, &sources);
                 else
                     source_commands = owner.draw_commands(cam, width, height, &sources);
@@ -1893,7 +1893,7 @@ namespace easy3d {
         // not dpi_scaling(): it is the DPI scale only when the target is the window
         // framebuffer (live frames, picking, depth reads). A file snapshot captures
         // at output size while the camera keeps its logical size, so the ratio is
-        // output/logical and keeps plain sizes in proportion; a MultiViewer cell's
+        // output/logical and keeps plain sizes in proportion; a GridViewer cell's
         // integer cell_bounds make it target-cell/logical-cell, approximately the
         // DPI scale. Impostor radii are world-space and already carry the logical
         // sizing through world_pixel_ratio().
@@ -2749,8 +2749,8 @@ namespace easy3d {
         std::vector<DrawSource> sources;
         std::vector<graphics::DrawCommand> source_commands;
         if (render_settings().transparency.enabled) {
-            if (const auto *multi_viewer = dynamic_cast<const MultiViewer *>(this))
-                source_commands = multi_viewer->draw_commands(snapshot, w, h, &sources);
+            if (const auto *grid_viewer = dynamic_cast<const GridViewer *>(this))
+                source_commands = grid_viewer->draw_commands(snapshot, w, h, &sources);
             else
                 source_commands = draw_commands(snapshot, w, h, &sources);
         }

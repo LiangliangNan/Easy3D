@@ -10,7 +10,7 @@ Easy3D's drawables WITHOUT explicitly defining a 3D model. We'll cover:
 - Visualizing a set of edges/lines using `LinesDrawable`.
 - Visualizing a set of edges/lines in screen coordinates using `LinesDrawable2D`.
 - The use of the element buffer (also referred to as the index buffer) in rendering.
-- Running the Easy3D MultiViewer to display the visualizations.
+- Running the Easy3D GridViewer to display the visualizations.
 
 """
 
@@ -40,11 +40,11 @@ import numpy  # for its array
 easy3d.initialize(False)
 
 # -------------------------------------------------------------------------------
-# Setting Up a Multi-View Layout with Easy3D MultiViewer
+# Setting Up a Multi-View Layout with Easy3D GridViewer
 # -------------------------------------------------------------------------------
-# Create a `MultiViewer` instance with a 2x2 grid layout and a custom window title.
-# The MultiViewer allows displaying multiple views in a single window.
-viewer = easy3d.MultiViewer(2, 2, "Easy3D Viewer - Drawables")
+# Create a `GridViewer` instance with a 2x2 grid layout and a custom window title.
+# The GridViewer allows displaying multiple views in a single window.
+viewer = easy3d.GridViewer(2, 2, "Easy3D Viewer - Drawables")
 viewer.set_usage("") # Optional. Just to hide the lengthy manual in console window
 
 # -------------------------------------------------------------------------------

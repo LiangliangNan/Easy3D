@@ -134,12 +134,12 @@ namespace easy3d {
      * \details Viewer provides a windowed interactive 3D scene, camera controls,
      *		model and drawable management, event handling, picking, and image capture.
      *		The graphics backend is chosen at build time. See ViewerBase for coordinate,
-     *		callback, ownership, and frame-lifecycle conventions. Use MultiViewer for a
+     *		callback, ownership, and frame-lifecycle conventions. Use GridViewer for a
      *		grid of views or OffScreen for rendering without a displayed window.
      *      Subclasses may customize the protected drawing and event hooks. Backend
      *      resources must be created and released only while the appropriate graphics
      *      context/device is valid; see init() and cleanup().
-     * \see ViewerBase, ViewerInput, MultiViewer, OffScreen
+     * \see ViewerBase, ViewerInput, GridViewer, OffScreen
      */
     class Viewer : public ViewerBase {
     public:
@@ -1091,7 +1091,7 @@ namespace easy3d {
         void update_hud_text(std::vector<graphics::DrawCommand> &commands) const;
         //@}
 
-        // Capture HUD policy; OffScreen/MultiViewer are scene-only. File snapshots never
+        // Capture HUD policy; OffScreen/GridViewer are scene-only. File snapshots never
         // carry the Viewer HUD, on either backend.
         bool snapshot_hud_ = true;
         // Top-left render-target rectangle currently being rasterized. Nonzero only
@@ -1134,7 +1134,7 @@ namespace easy3d {
         /// \name Backend-neutral command assembly
         //@{
 
-        friend class MultiViewer;
+        friend class GridViewer;
 
         // Scene commands for one camera and output size, recording in sources which
         // model or standalone drawable produced each command. Point/line sizes are
@@ -1148,7 +1148,7 @@ namespace easy3d {
                                                          bool include_hidden_models = false) const;
 
         // Append the command overlays for settings-driven effects to one frame.
-        // Non-virtual so subclasses and MultiViewer cells use the same builder.
+        // Non-virtual so subclasses and GridViewer cells use the same builder.
         void append_settings_effects(std::vector<graphics::DrawCommand> &commands,
                                      const Camera &camera, int width, int height) const;
         // Validate current settings values before presentation/fallback selection.
@@ -1158,7 +1158,7 @@ namespace easy3d {
         // Resolve settings to what the current device can actually present, applying
         // capability-based fallbacks and warnings. Neither raw capture nor file
         // snapshots use this path: only windowed presentation and snapshot frames do.
-        // Non-virtual so MultiViewer cells use exactly the same fallback policy.
+        // Non-virtual so GridViewer cells use exactly the same fallback policy.
         RenderSettings presentation_render_settings() const;
         // Remove only the transparency flag introduced by RenderSettings from raw
         // capture commands; legacy transparency state remains untouched.
@@ -1177,7 +1177,7 @@ namespace easy3d {
                                                    unsigned samples) const;
         // Backend-neutral state access. Each backend stores its render settings and
         // clipping cache in Viewer::Impl; these accessors keep subclasses and
-        // MultiViewer cells independent of that private representation.
+        // GridViewer cells independent of that private representation.
         // Non-virtual so every host uses the same public accessors.
         const RenderSettings &backend_render_settings() const;
         const std::vector<vec4> &backend_clipping_planes() const;
@@ -1241,6 +1241,6 @@ namespace easy3d {
     };
 }
 
-#include <easy3d/viewer/multi_viewer.h>
+#include <easy3d/viewer/grid_viewer.h>
 #include <easy3d/viewer/offscreen.h>
 #endif // EASY3D_VIEWER_VIEWER_H

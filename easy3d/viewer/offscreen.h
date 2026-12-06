@@ -45,7 +45,7 @@ namespace easy3d {
      *      resize(). File rendering is performed by render(); this class does not
      *      provide an interactive run loop.
      *
-     * \see Viewer, ViewerBase, MultiViewer
+     * \see Viewer, ViewerBase, GridViewer
      */
     class OffScreen : protected Viewer {
     public:

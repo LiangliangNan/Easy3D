@@ -18,7 +18,7 @@ the source code. Here’s how:
 - Ensure you have [Python](https://www.python.org/downloads/) installed on your system.
 - In your CMake configuration, enable `Easy3D_BUILD_PYTHON_BINDINGS`.
   Select the backend with `Easy3D_ENABLE_VULKAN=ON` (Vulkan) or `OFF` (OpenGL).
-  Both builds expose `Viewer`, `MultiViewer` and `OffScreen` using the same names
+  Both builds expose `Viewer`, `GridViewer` and `OffScreen` using the same names
   and common constructor arguments. The Vulkan build requires a Vulkan SDK at
   build time and a working Vulkan implementation (MoltenVK on macOS) at runtime.
 - Run CMake to configure the project and then build Easy3D. 
@@ -89,7 +89,7 @@ You can verify the installation by running the following command:
 
 Viewer constructors follow the C++ argument order: `title`, `width`, `height`,
 `samples` (default 1), `full_screen`, `visible`, `resizable`, `options`.
-MultiViewer starts with `rows`, `cols`, then the same arguments. Use keywords
+GridViewer starts with `rows`, `cols`, then the same arguments. Use keywords
 for clarity and pass an `easy3d.DeviceOptions` instance through `options=` when
 overriding host defaults. The old positional OpenGL version/depth arguments are
 no longer supported. Constructor dimensions and counts use C++ `int`; nonpositive
