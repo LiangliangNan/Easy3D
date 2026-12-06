@@ -83,6 +83,8 @@ bool reconstruction(Viewer *viewer, Model *model) {
         return false;
 
     auto cloud = dynamic_cast<PointCloud *>(model);
+    if (!cloud)
+        return false;
     // Poisson reconstruction requires oriented normals; bail out with guidance if they are absent.
     auto normals = cloud->get_vertex_property<vec3>("v:normal");
     if (!normals) {
@@ -107,6 +109,9 @@ bool reconstruction(Viewer *viewer, Model *model) {
         faces->set_coloring_method(State::UNIFORM_COLOR);
         viewer->delete_model(cloud);
         viewer->update(); // request a redraw of the new scene
+    } else {
+        std::cerr << "Poisson surface reconstruction failed" << std::endl;
+        return false;
     }
 
     return true;

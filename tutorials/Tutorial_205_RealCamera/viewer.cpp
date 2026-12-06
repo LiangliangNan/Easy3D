@@ -154,13 +154,15 @@ void TutorialRealCamera::load_image() {
     if (image_view_ == current_view_)
         return; // already loaded this view's image
     image_.reset();
-    image_view_ = current_view_;
     int w = 0, h = 0, channels = 0;
     std::vector<unsigned char> rgba;
     if (file_system::is_file(image_file) && ImageIO::load(image_file, rgba, w, h, channels, 4, false)) {
         graphics::Sampler sampler;
         sampler.filter = graphics::TextureFilter::linear;
         image_ = std::make_shared<graphics::Image>(w, h, std::move(rgba), sampler);
+        // Record only a successful load: marking the view before trying meant a missing
+        // image was never retried and the overlay stayed empty for that view.
+        image_view_ = current_view_;
     }
     update();
 }

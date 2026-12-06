@@ -285,8 +285,15 @@ bool CloudViewer::key_press_event(int key, int modifiers) {
         return true;
     }
     if (modifiers == MODIF_CTRL && key == KEY_S) {
-        if (document_)
-            save_document(save_path_);
+        if (document_) {
+            // save_document() reports a failure by throwing: undo the gesture with a dialog
+            // instead of letting the exception escape run() and close the viewer.
+            try {
+                save_document(save_path_);
+            } catch (const std::exception& e) {
+                easy3d::dialog::notify("Cannot save point cloud", e.what(), easy3d::dialog::Type::error);
+            }
+        }
         return true;
     }
     if (modifiers == MODIF_CTRL && key == KEY_E) {

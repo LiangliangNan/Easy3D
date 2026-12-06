@@ -91,7 +91,11 @@ int main(int argc, char **argv) {
     // In this example, let's save the model into a file with a special format. In each line we store the
     // x, y, z coordinates, followed by the normal (nx, ny, nz) and color (r, g, b) if they exist.
     std::ofstream output("./bunny-copy.txt");
-    if (output.is_open()) { // if the file has been successfully created
+    if (!output.is_open()) { // report the failure instead of exiting quietly
+        std::cerr << "failed to create './bunny-copy.txt'" << std::endl;
+        return EXIT_FAILURE;
+    }
+    { // if the file has been successfully created
         // The point coordinates. "v:point" always exists for a loaded cloud.
         PointCloud::VertexProperty<vec3> points = cloud->get_vertex_property<vec3>("v:point");
         // The point normals. Optional: the handle is invalid (null) if the file stored none.

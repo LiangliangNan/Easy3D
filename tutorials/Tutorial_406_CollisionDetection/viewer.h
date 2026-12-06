@@ -67,7 +67,6 @@ private:
     std::weak_ptr<easy3d::SurfaceMesh> collision_models_[2];
     std::weak_ptr<easy3d::SurfaceMesh> drag_model_;
     std::chrono::steady_clock::time_point next_tick_;
-    float angle_ = 0;
 
     easy3d::vec3 model0_color_;
     easy3d::vec3 model1_color_;

@@ -138,8 +138,10 @@ int main(int argc, char **argv) {
         // Finalize the connectivity. The 'false' argument suppresses the log of any non-manifold
         // issues the builder had to repair (there are none for this clean tetrahedron).
         builder.end_surface(false);
-    } else
+    } else {
         std::cerr << "option must be 1 or 2" << std::endl;
+        return EXIT_FAILURE;
+    }
 
     // Report the topology: a tetrahedron has 4 faces, 4 vertices and 6 edges (V - E + F = 2).
     std::cout << "#face:   " << mesh.n_faces() << std::endl;

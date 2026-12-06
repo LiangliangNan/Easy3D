@@ -70,7 +70,9 @@ bool TutorialPointSelection::mouse_press_event(int x, int y, int button, int mod
                                                 float(y) * fh / camera()->screen_height()));
                 break;
             }
-        return true;
+        // Only a gesture that started on a point cloud consumes the press; otherwise the
+        // base viewer gets it, so Shift + drag keeps its usual meaning on other models.
+        return active_;
     }
     return Viewer::mouse_press_event(x, y, button, modifiers);
 }

@@ -100,7 +100,6 @@ void TutorialCollisionDetection::initialize_collision() {
     collider_.reset(new Collider(first.get(), second.get()));
     collision_models_[0] = first;
     collision_models_[1] = second;
-    angle_ = 0;
     detect();
     next_tick_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(50);
     set_animation(true);
@@ -138,9 +137,10 @@ void TutorialCollisionDetection::advance() {
         return;
     next_tick_ = now + std::chrono::milliseconds(50); // no catch-up burst after a pause/minimize
     const auto mesh = collision_models_[0].lock();
-    angle_ += .0001f;
-    const auto pose = mat4::rotation(vec3(0, 0, 1), angle_) * mesh->manipulator()->frame()->matrix();
-    mesh->manipulator()->frame()->set_from_matrix(pose);
+    // Rotate by a fixed increment. Pre-multiplying the pose by a running angle (as this used
+    // to) stacks every past rotation onto the previous ones, so the spin kept accelerating.
+    const auto spin = mat4::rotation(vec3(0, 0, 1), .0001f);
+    mesh->manipulator()->frame()->set_from_matrix(spin * mesh->manipulator()->frame()->matrix());
     detect();
 }
 void TutorialCollisionDetection::detect() {

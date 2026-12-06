@@ -66,6 +66,9 @@ bool TutorialModelPicker::mouse_press_event(int x, int y, int button, int modifi
 // every model according to its (possibly updated) selection state.
 void TutorialModelPicker::mark(easy3d::Model *model) {
     for (auto m : models()) {
+        // A model added without drawables has no renderer: there is nothing to mark on it.
+        if (!m->renderer())
+            continue;
         // Only the clicked model changes state: selected becomes unselected and vice versa.
         if (m.get() == model)
             m->renderer()->set_selected(!m->renderer()->is_selected());

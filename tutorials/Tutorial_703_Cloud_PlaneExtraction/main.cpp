@@ -83,6 +83,8 @@ bool extract_plane(Viewer *viewer, Model *model) {
         return false;
 
     auto cloud = dynamic_cast<PointCloud *>(model);
+    if (!cloud)
+        return false;
     // Efficient RANSAC uses normals to reject incompatible candidates, so they are required.
     auto normals = cloud->get_vertex_property<vec3>("v:normal");
     if (!normals) {

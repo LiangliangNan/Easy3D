@@ -379,8 +379,11 @@ private:
             for (unsigned axis = 0; axis < 3; ++axis) {
                 if (compressed_) {
                     const auto* encoded = bytes.data() + position_column + std::uint64_t(i) * 16;
-                    quantized[axis] = morton_position(little_endian<std::uint64_t>(encoded),
-                                                      little_endian<std::uint64_t>(encoded + 8), axis);
+                    // Potree's decoder (DecoderWorker_brotli.js) reads the word at +0 as the
+                    // upper 16 bits of each coordinate and the word at +8 as the lower 16;
+                    // morton_position(low, high, axis) takes them in the opposite order.
+                    quantized[axis] = morton_position(little_endian<std::uint64_t>(encoded + 8),
+                                                      little_endian<std::uint64_t>(encoded), axis);
                 } else {
                     const auto* encoded = bytes.data() + std::uint64_t(i) * stride_ + position->offset + axis * 4;
                     quantized[axis] = static_cast<std::int32_t>(little_endian<std::uint32_t>(encoded));

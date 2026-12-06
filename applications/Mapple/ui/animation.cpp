@@ -411,8 +411,12 @@ void MappleViewer::draw_animation_window() {
 void MappleViewer::add_camera_keyframe() {
     const int index = static_cast<int>(kfi_->number_of_keyframes());
     snapshot_camera_path();
-    if (!kfi_->add_keyframe(*camera()->frame()))
+    if (!kfi_->add_keyframe(*camera()->frame())) {
+        // The library refused the keyframe (the pose repeats the previous one), so there is
+        // no edit for the snapshot to undo.
+        camera_path_snapshot_.valid = false;
         return;
+    }
     generated_path_keyframe_inserted(index);
     keyframe_editor_->set_selected(static_cast<int>(kfi_->number_of_keyframes()) - 1);
     if (show_camera_path_)
@@ -436,6 +440,7 @@ void MappleViewer::remove_last_camera_keyframe() {
 void MappleViewer::clear_camera_path() {
     if (kfi_->number_of_keyframes() == 0)
         return;
+    snapshot_camera_path(); // clearing is an edit like any other: Ctrl+Z must restore it
     kfi_->delete_path();
     clear_generated_paths();
     keyframe_editor_->set_selected(-1);

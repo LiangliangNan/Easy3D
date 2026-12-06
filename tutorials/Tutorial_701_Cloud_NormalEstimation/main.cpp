@@ -86,6 +86,8 @@ bool estimate(Viewer *viewer, Model *model) {
 
     // The bound model is a PointCloud; downcast from the generic Model handle.
     auto cloud = dynamic_cast<PointCloud *>(model);
+    if (!cloud)
+        return false;
     // estimate() writes the per-point normals into the "v:normal" vertex property.
     if (PointCloudNormals::estimate(cloud)) {
         auto normals = cloud->get_vertex_property<vec3>("v:normal");
@@ -104,6 +106,8 @@ bool reorient(Viewer *viewer, Model *model) {
         return false;
 
     auto cloud = dynamic_cast<PointCloud *>(model);
+    if (!cloud)
+        return false;
     auto normals = cloud->get_vertex_property<vec3>("v:normal");
     // Reorientation needs existing normals; tell the user to estimate them first.
     if (!normals) {

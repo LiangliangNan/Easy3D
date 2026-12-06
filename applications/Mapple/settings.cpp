@@ -193,6 +193,11 @@ bool AppSettings::load() {
     if (!data_directory.empty() && !file_system::is_directory(data_directory))
         data_directory.clear();
 
+    // The window size goes straight to Viewer::resize(), which rejects non-positive
+    // dimensions: a truncated or hand-edited settings file must not stop Mapple from starting.
+    viewer_width = std::max(160, std::min(8192, viewer_width));
+    viewer_height = std::max(160, std::min(8192, viewer_height));
+
     LOG(INFO) << "settings loaded from " << path;
     return true;
 }

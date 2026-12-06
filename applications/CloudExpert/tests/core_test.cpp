@@ -622,8 +622,9 @@ PotreeFixture write_potree_fixture(const std::string& directory, bool compressed
 
         std::vector<unsigned char> payload;
         if (compressed) {
-            append_u64(payload, morton_word(quantized, 0));
+            // word 0 carries the lower 16 bits of each coordinate; Potree writes it second
             append_u64(payload, morton_word(quantized, 1));
+            append_u64(payload, morton_word(quantized, 0));
             append_u64(payload, morton_color(color));
         } else {
             for (const auto value : quantized)

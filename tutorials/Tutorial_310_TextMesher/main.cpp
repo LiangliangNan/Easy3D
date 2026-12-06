@@ -162,6 +162,9 @@ int main(int argc, char **argv) {
     // The mesher appended geometry after attaching the model; refresh its portable geometry snapshot and fit both strings.
     if (auto *model = viewer.current_model())
         model->renderer()->update();
+    // The second string lies outside the bounds the camera was fitted to when the model was
+    // added, so fit the geometry it appended as well.
+    viewer.fit_screen();
 
     return viewer.run();
 }

@@ -1546,6 +1546,10 @@ void MappleViewer::forget_model(Model *model) {
         counted_model_ = nullptr;
         selection_count_dirty_ = true;
     }
+    // The properties window remembers which model it shows; that pointer must not survive
+    // the model it names.
+    if (properties_model_ == model)
+        properties_model_ = nullptr;
 }
 
 //------------------------------------------------------------------------

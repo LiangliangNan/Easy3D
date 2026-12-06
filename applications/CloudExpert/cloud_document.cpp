@@ -350,29 +350,36 @@ void CloudDocument::edit_points(const std::vector<std::uint64_t>* ids, std::uint
                                 bool change_classification, bool change_intensity) {
     if (ids ? ids->empty() : selected_count() == 0)
         return;
+    // selection_ is an unordered set: the node scan advances a cursor over sorted ids, as for
+    // the explicit list, so the selection has to be sorted first. Walking the set itself made
+    // the scan skip every node whose selected ids came earlier in hash order.
+    std::vector<std::uint64_t> sorted_selection;
+    if (!ids) {
+        sorted_selection.assign(selection_.begin(), selection_.end());
+        std::sort(sorted_selection.begin(), sorted_selection.end());
+    }
     std::vector<Change> command;
-    auto selected_id = selection_.begin();
     for (std::uint32_t node = 0; node < store_->node_count(); ++node) {
         const auto first = store_->first_point(node);
         const auto count = store_->node_point_count(node);
         if (count == 0)
             continue;
         std::vector<std::uint64_t>::const_iterator id_it;
-        if (ids)
-            id_it = std::lower_bound(ids->begin(), ids->end(), first);
         bool needed;
-        if (ids)
+        if (ids) {
+            id_it = std::lower_bound(ids->begin(), ids->end(), first);
             needed = id_it != ids->end() && *id_it < first + count;
-        else {
-            while (selected_id != selection_.end() && *selected_id < first)
-                ++selected_id;
+        } else {
+            const auto selected_it = std::lower_bound(sorted_selection.begin(), sorted_selection.end(), first);
             needed = select_everything_ ||
-                     (selected_id != selection_.end() && *selected_id < first + count);
+                     (selected_it != sorted_selection.end() && *selected_it < first + count);
         }
         if (!needed)
             continue;
         const auto page = store_->read(node);
-        for (std::uint32_t i = 0; i < count; ++i) {
+        // a store may return fewer points than the node declares: never read past its page
+        const auto available = std::min<std::uint32_t>(count, std::uint32_t(page.points.size()));
+        for (std::uint32_t i = 0; i < available; ++i) {
             const auto id = first + i;
             bool take;
             if (ids) {

@@ -111,11 +111,15 @@ int KeyframeTimeline::find_keyframe_at(float x, float width) const {
     if (total_duration_ <= 0.0f)
         return 0;
 
-    const float t = std::max(0.0f, std::min(total_duration_, x / width * total_duration_));
+    // draw() maps time onto the strip with a one-second minimum duration, so a path shorter
+    // than a second still spans it; the inverse has to use the same scale or a click lands on
+    // the wrong keyframe.
+    const float duration = std::max(total_duration_, 1.0f);
+    const float t = std::max(0.0f, std::min(total_duration_, x / width * duration));
     // A marker always selects its own keyframe. This makes the last keyframe
     // reachable and avoids selecting the preceding travel segment at a shared
     // boundary.
-    const float marker_radius = total_duration_ * 7.0f / width;
+    const float marker_radius = duration * 7.0f / width;
     for (std::size_t i = 0; i < keyframe_times_.size(); ++i)
         if (std::abs(t - keyframe_times_[i]) <= marker_radius)
             return static_cast<int>(i);

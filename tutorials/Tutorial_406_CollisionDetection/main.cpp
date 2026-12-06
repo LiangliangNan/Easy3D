@@ -26,6 +26,8 @@
 
 #include "viewer.h"
 #include <easy3d/util/initializer.h>
+#include <cstdlib>
+#include <iostream>
 
 /**
  * \example Tutorial_406_CollisionDetection
@@ -86,8 +88,15 @@ int main(int argc, char **argv) {
     // initialize Easy3D.
     initialize();
 
-    TutorialCollisionDetection viewer(EXAMPLE_TITLE);
+    // The scene is validated in the viewer's constructor: without this guard a missing or
+    // unsuitable input model ended the process through std::terminate, with no message.
+    try {
+        TutorialCollisionDetection viewer(EXAMPLE_TITLE);
 
-    // run the viewer
-    return viewer.run();
+        // run the viewer
+        return viewer.run();
+    } catch (const std::exception &e) {
+        std::cerr << e.what() << std::endl;
+        return EXIT_FAILURE;
+    }
 }

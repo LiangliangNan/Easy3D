@@ -101,9 +101,14 @@ std::shared_ptr<SurfaceMesh> create_delaunay_mesh() {
         mesh->add_vertex(vec3(p, 0.0));
     }
     for (unsigned int t = 0; t < delaunay.nb_triangles(); ++t) {
-        mesh->add_triangle(SurfaceMesh::Vertex(delaunay.tri_vertex(t, 0)),
-                           SurfaceMesh::Vertex(delaunay.tri_vertex(t, 1)),
-                           SurfaceMesh::Vertex(delaunay.tri_vertex(t, 2)));
+        // tri_vertex() returns the raw vertex of the triangle, which is negative for a
+        // triangle with a missing vertex (coincident input points): not a valid handle.
+        const int v0 = delaunay.tri_vertex(t, 0);
+        const int v1 = delaunay.tri_vertex(t, 1);
+        const int v2 = delaunay.tri_vertex(t, 2);
+        if (v0 < 0 || v1 < 0 || v2 < 0)
+            continue;
+        mesh->add_triangle(SurfaceMesh::Vertex(v0), SurfaceMesh::Vertex(v1), SurfaceMesh::Vertex(v2));
     }
     return mesh;
 }

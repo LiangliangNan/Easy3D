@@ -58,8 +58,9 @@ bool TutorialFacePicker::mouse_press_event(int x, int y, int button, int modifie
         const auto hit = pick(x, y);
         // Clear any previous highlight so only the newly picked face stays lit.
         for (const auto &m : models())
-            for (const auto &d : m->renderer()->triangles_drawables())
-                d->update_highlight_mask({});
+            if (m->renderer()) // a model added without drawables has no renderer
+                for (const auto &d : m->renderer()->triangles_drawables())
+                    d->update_highlight_mask({});
         // We can only highlight a face if the hit model is a surface mesh rendered as triangles.
         auto *model = dynamic_cast<SurfaceMesh *>(hit.model.get());
         auto *drawable = dynamic_cast<TrianglesDrawable *>(hit.drawable.get());
