@@ -54,11 +54,7 @@ namespace easy3d {
          * \param vertices A vector of 3D points.
          */
         void set_vertices(const std::vector<vec3> &vertices) {
-            // for QDel
-            if (vertices.capacity() - vertices.size() < 8) {
-                const_cast<std::vector<vec3> &>(vertices).reserve(vertices.size() + 8);
-            }
-            set_vertices(static_cast<unsigned int>(vertices.size()), vertices[0]);
+            set_vertices(static_cast<unsigned int>(vertices.size()), vertices.empty() ? nullptr : vertices[0]);
         }
 
         /**

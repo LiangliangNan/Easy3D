@@ -47,6 +47,7 @@ namespace easy3d {
         for (unsigned int i = 0; i < iterations; ++i) {
             if (progress.is_canceled()) {
                 LOG(WARNING) << "remeshing surface mesh cancelled";
+                postprocessing();
                 return;
             }
 
@@ -84,6 +85,7 @@ namespace easy3d {
         for (unsigned int i = 0; i < iterations; ++i) {
             if (progress.is_canceled()) {
                 LOG(WARNING) << "remeshing surface mesh cancelled";
+                postprocessing();
                 return;
             }
             split_long_edges();
@@ -611,7 +613,11 @@ namespace easy3d {
 
                         assert(c == 2);
 
-                        u *= (1.0 / ww);
+                        // a feature vertex whose incident feature edges are inconsistent gives ww == 0
+                        if (ww > 0)
+                            u *= (1.0 / ww);
+                        else
+                            u = vec3(0.0);
                         u -= points_[v];
                         t = normalize(t);
                         u = t * dot(u, t);

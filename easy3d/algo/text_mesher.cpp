@@ -77,9 +77,13 @@ namespace easy3d {
             if (!fp)
                 return 0;
             fseek(fp, 0, SEEK_END);
-            auto size = ftell(fp);
+            const long size = ftell(fp); // -1 on failure
             fseek(fp, 0, SEEK_SET);
-            data.resize(size);
+            if (size <= 0) {
+                fclose(fp);
+                return 0;
+            }
+            data.resize(static_cast<std::size_t>(size));
             if (fread(data.data(), 1, size, fp) != size) {
                 fclose(fp);
                 return 0;

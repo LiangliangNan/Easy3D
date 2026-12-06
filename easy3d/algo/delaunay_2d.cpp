@@ -11,6 +11,7 @@
 #include <easy3d/algo/delaunay_2d.h>
 
 #include <cstring> // for memset
+#include <cstdlib> // for malloc/free
 
 #include <easy3d/util/stop_watch.h>
 
@@ -64,13 +65,24 @@ namespace easy3d {
         StopWatch t;
 
         Delaunay::set_vertices(nb_vertices, vertices);
-        //free_triangulateio(triangle_out_) ;
+
+        // release the buffers of a previous triangulation (this class is often reused)
+        free_triangulateio(triangle_in_);
+        free_triangulateio(triangle_out_);
+
+        // Triangle does not accept an empty point set
+        if (nb_vertices == 0) {
+            set_arrays(0, nullptr, nullptr);
+            return;
+        }
+
         triangle_in_->numberofpoints = static_cast<int>(nb_vertices);
 
         // Liangliang: if you provide "vertices" as double type, you can just assign the pointer, but it
         //			   seems float may not work properly for some of my data, so I always use double.
         //triangle_in_->pointlist = const_cast<float*>(vertices) ;
-        triangle_in_->pointlist = new double[triangle_in_->numberofpoints * 2];
+        // allocated with malloc() because free_triangulateio() (and Triangle itself) uses free()
+        triangle_in_->pointlist = static_cast<double *>(malloc(sizeof(double) * 2 * nb_vertices));
         for (unsigned int i = 0; i < nb_vertices * 2; ++i) {
             triangle_in_->pointlist[i] = vertices[i];
         }

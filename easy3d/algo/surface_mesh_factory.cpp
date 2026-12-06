@@ -154,6 +154,11 @@ namespace easy3d {
 
     SurfaceMesh SurfaceMeshFactory::uv_sphere(const vec3 &center, float radius,
                                               size_t n_slices, size_t n_stacks) {
+        if (n_slices < 3 || n_stacks < 2) {
+            LOG(WARNING) << "invalid resolution (n_slices: " << n_slices << ", n_stacks: " << n_stacks << ")";
+            return SurfaceMesh();
+        }
+
         SurfaceMesh mesh;
 
         // add top vertex
@@ -209,7 +214,10 @@ namespace easy3d {
     }
 
     SurfaceMesh SurfaceMeshFactory::plane(size_t resolution) {
-        assert(resolution >= 1);
+        if (resolution < 1) {
+            LOG(WARNING) << "invalid resolution (" << resolution << ")";
+            return SurfaceMesh();
+        }
 
         SurfaceMesh mesh;
 
@@ -221,7 +229,7 @@ namespace easy3d {
                 p[1] += static_cast<float>(1.0 / resolution);
             }
             p[1] = 0;
-            p[0] += static_cast<int>(1.0 / resolution);
+            p[0] += static_cast<float>(1.0 / resolution);
         }
 
         // generate faces
@@ -239,7 +247,10 @@ namespace easy3d {
     }
 
     SurfaceMesh SurfaceMeshFactory::cone(size_t n_subdivisions, float radius, float height) {
-        assert(n_subdivisions >= 3);
+        if (n_subdivisions < 3) {
+            LOG(WARNING) << "invalid resolution (" << n_subdivisions << ")";
+            return SurfaceMesh();
+        }
 
         SurfaceMesh mesh;
 
@@ -273,7 +284,10 @@ namespace easy3d {
     }
 
     SurfaceMesh SurfaceMeshFactory::cylinder(size_t n_subdivisions, float radius, float height) {
-        assert(n_subdivisions >= 3);
+        if (n_subdivisions < 3) {
+            LOG(WARNING) << "invalid resolution (" << n_subdivisions << ")";
+            return SurfaceMesh();
+        }
 
         SurfaceMesh mesh;
 
@@ -319,8 +333,11 @@ namespace easy3d {
 
     SurfaceMesh
     SurfaceMeshFactory::torus(size_t radial_resolution, size_t tubular_resolution, float radius, float thickness) {
-        assert(radial_resolution >= 3);
-        assert(tubular_resolution >= 3);
+        if (radial_resolution < 3 || tubular_resolution < 3) {
+            LOG(WARNING) << "invalid resolution (radial: " << radial_resolution
+                         << ", tubular: " << tubular_resolution << ")";
+            return SurfaceMesh();
+        }
 
         SurfaceMesh mesh;
 

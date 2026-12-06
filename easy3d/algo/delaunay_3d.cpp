@@ -33,6 +33,19 @@ namespace easy3d {
     void Delaunay3::set_vertices(unsigned int nb_vertices, const float *vertices) {
         Delaunay::set_vertices(nb_vertices, vertices);
         tetgen_out_->clean_memory();
+        // release the input buffer of a previous triangulation (this class is often reused)
+        if (tetgen_in_->pointlist) {
+            delete [] tetgen_in_->pointlist;
+            tetgen_in_->pointlist = nullptr;
+        }
+        tetgen_in_->numberofpoints = 0;
+
+        // tetgen does not accept an empty point set
+        if (nb_vertices == 0) {
+            set_arrays(0, nullptr, nullptr);
+            return;
+        }
+
         tetgen_in_->numberofpoints = static_cast<int>(nb_vertices);
 
         // Liangliang: tetgen uses double by default.
@@ -190,7 +203,8 @@ namespace easy3d {
         do {
             lv1 = index(cur, static_cast<int>(v1));
             lv2 = index(cur, static_cast<int>(v2));
-            unsigned int f = next_around_halfedge_[lv1][lv2];
+            // note: 'f' must not be shadowed here, the border facet of 'cur' is used below
+            f = next_around_halfedge_[lv1][lv2];
             unsigned int lv3 = internal::other(lv1, lv2, f);
 
             if (geometry) {

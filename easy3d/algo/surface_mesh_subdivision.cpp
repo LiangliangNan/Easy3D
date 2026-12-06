@@ -82,7 +82,7 @@ namespace easy3d {
             }
 
                 // interior feature vertex?
-            else if (vfeature && vfeature[v]) {
+            else if (vfeature && efeature && vfeature[v]) {
                 vec3 p = points[v];
                 p *= 6.0;
                 int count(0);
@@ -220,7 +220,7 @@ namespace easy3d {
             }
 
                 // interior feature vertex?
-            else if (vfeature && vfeature[v]) {
+            else if (vfeature && efeature && vfeature[v]) {
                 vec3 p = points[v];
                 p *= 6.0;
                 int count(0);

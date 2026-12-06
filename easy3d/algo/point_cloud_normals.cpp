@@ -82,9 +82,11 @@ namespace easy3d {
             if (normals[i].z < 0) // almost have positive Z
                 normals[i] = -normals[i];
 
-            if (compute_curvature)
-                (*curvatures)[i] = float(
-                        pca.eigen_value(2) / (pca.eigen_value(0) + pca.eigen_value(1) + pca.eigen_value(2)));
+            if (compute_curvature) {
+                // the eigen values are all zero for e.g. duplicated points
+                const float sum = pca.eigen_value(0) + pca.eigen_value(1) + pca.eigen_value(2);
+                (*curvatures)[i] = sum > 0.0f ? float(pca.eigen_value(2) / sum) : 0.0f;
+            }
         }
 
         LOG(INFO) << "done. " << w.time_string();

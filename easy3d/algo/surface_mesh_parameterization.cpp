@@ -69,6 +69,10 @@ namespace easy3d {
         for (i = 0, length = 0.0; i < n; ++i)
             length += distance(points[loop[i]], points[loop[(i + 1) % n]]);
 
+        // a boundary loop with zero total length cannot be mapped onto the unit circle
+        if (!(length > 0.0))
+            return false;
+
         // map length intervals to unit circle intervals
         for (i = 0, l = 0.0; i < n;) {
             // go from 2pi to 0 to preserve orientation
@@ -208,6 +212,13 @@ namespace easy3d {
                     v2 = vv2;
                 }
             }
+        }
+
+        // a boundary whose vertices all coincide has no farthest pair
+        if (!v1.is_valid() || !v2.is_valid()) {
+            LOG(WARNING) << "failed to find two boundary vertices to pin (degenerate boundary)";
+            mesh_->remove_vertex_property(locked);
+            return false;
         }
 
         // pin these two boundary vertices
@@ -393,9 +404,11 @@ namespace easy3d {
         }
         bbmax -= bbmin;
         float s = std::max(bbmax[0], bbmax[1]);
-        for (auto v : mesh_->vertices()) {
-            tex[v] -= bbmin;
-            tex[v] /= s;
+        if (s > 0) {
+            for (auto v : mesh_->vertices()) {
+                tex[v] -= bbmin;
+                tex[v] /= s;
+            }
         }
 
         // clean-up

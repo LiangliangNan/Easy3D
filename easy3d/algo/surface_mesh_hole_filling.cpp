@@ -97,42 +97,57 @@ namespace easy3d {
     }
 
     int SurfaceMeshHoleFilling::fill_holes(int allowed_boundary_size) {
-        // find all holes
-        std::vector<std::pair<SurfaceMesh::Halfedge, int> > holes;
+        // find all holes; this is a function because filling a hole can call collect_garbage(),
+        // which renumbers all the elements and thus invalidates previously collected handles
+        auto collect_holes = [this, allowed_boundary_size](int &total_holes) {
+            std::vector<std::pair<SurfaceMesh::Halfedge, int> > holes;
+            auto visited = mesh_->add_halfedge_property<bool>("TestSurfaceMeshHoleFilling::h::visited", false);
+            total_holes = 0;
+            for (auto h : mesh_->halfedges()) {
+                if (!visited[h] && mesh_->is_border(h)) {
+                    int size = 0;
+                    SurfaceMesh::Halfedge hh = h;
+                    do {
+                        visited[hh] = true;
+                        ++size;
+                        if (!mesh_->is_manifold(mesh_->target(hh))) {
+                            size += 123456;
+                            break;
+                        }
+                        hh = mesh_->next(hh);
+                    } while (hh != h);
 
-        auto visited = mesh_->add_halfedge_property<bool>("TestSurfaceMeshHoleFilling::h::visited", false);
-        int total_holes = 0;
-        for (auto h : mesh_->halfedges()) {
-            if (!visited[h] && mesh_->is_border(h)) {
-                int size = 0;
-                SurfaceMesh::Halfedge hh = h;
-                do {
-                    visited[hh] = true;
-                    ++size;
-                    if (!mesh_->is_manifold(mesh_->target(hh))) {
-                        size += 123456;
-                        break;
-                    }
-                    hh = mesh_->next(hh);
-                } while (hh != h);
-
-                if (size < allowed_boundary_size)
-                    holes.push_back({h, size});
-                else
-                    LOG(INFO) << "hole (size = " << size << ") will not be filled";
-                ++total_holes;
+                    if (size < allowed_boundary_size)
+                        holes.push_back({h, size});
+                    else
+                        LOG(INFO) << "hole (size = " << size << ") will not be filled";
+                    ++total_holes;
+                }
             }
-        }
-        mesh_->remove_halfedge_property(visited);
+            mesh_->remove_halfedge_property(visited);
+            return holes;
+        };
 
+        int total_holes = 0;
+        std::vector<std::pair<SurfaceMesh::Halfedge, int> > holes = collect_holes(total_holes);
         LOG(INFO) << total_holes << " holes found, " << holes.size() << " are smaller than " << allowed_boundary_size;
 
         // close holes whose sizes are smaller than the min allowed boundary size
         int num_filled = 0;
-        for (const auto &hole : holes) {
-            SurfaceMeshHoleFilling hf(mesh_);
-            if (hf.fill_hole(hole.first))
-                ++num_filled;
+        while (num_filled < static_cast<int>(holes.size())) {
+            bool filled = false;
+            for (const auto &hole : holes) {
+                SurfaceMeshHoleFilling hf(mesh_);
+                if (hf.fill_hole(hole.first)) {
+                    ++num_filled;
+                    filled = true;
+                    break;
+                }
+            }
+            if (!filled) // no hole could be filled
+                break;
+            if (num_filled < static_cast<int>(holes.size()))
+                holes = collect_holes(total_holes);
         }
         LOG(INFO) << num_filled << " (out of " << total_holes << ") holes filled";
         return num_filled;
@@ -467,6 +482,7 @@ namespace easy3d {
         Eigen::MatrixXd X = solver.solve(B);
         if (solver.info() != Eigen::Success) {
             LOG(ERROR) << "SurfaceMeshHoleFilling failed to solve the linear system";
+            mesh_->remove_vertex_property(idx);
             return;
         }
 

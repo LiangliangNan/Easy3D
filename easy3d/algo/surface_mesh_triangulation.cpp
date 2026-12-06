@@ -17,7 +17,6 @@ namespace easy3d {
     SurfaceMeshTriangulation::SurfaceMeshTriangulation(SurfaceMesh *mesh) : mesh_(mesh) {
         points_ = mesh_->get_vertex_property<vec3>("v:point");
         objective_ = MIN_AREA;
-        objective_ = MAX_ANGLE;
     }
 
     //-----------------------------------------------------------------------------
@@ -100,6 +99,17 @@ namespace easy3d {
                 weight_[i][k] = wmin;
                 index_[i][k] = imin;
             }
+        }
+
+        // the dynamic program may not find an admissible split (e.g. when every diagonal already exists
+        // or the face is degenerate); indexing the halfedges with the default -1 would be out of bounds
+        if (index_[0][n - 1] < 0) {
+            LOG(WARNING) << "triangulation failed: no valid diagonal found for a face with " << n << " vertices";
+            weight_.clear();
+            index_.clear();
+            halfedges_.clear();
+            vertices_.clear();
+            return;
         }
 
         // now add triangles to mesh

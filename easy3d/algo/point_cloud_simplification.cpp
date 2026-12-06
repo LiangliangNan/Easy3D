@@ -50,7 +50,7 @@ namespace easy3d {
         int num = static_cast<int>(cloud->n_vertices());
 
         int step = 1;
-        if (!accurate && num > samples)
+        if (!accurate && samples > 0 && num > samples)
             step = num / samples;
         int count = 0;
         for (int i = 0; i < num; i += step) {
@@ -67,12 +67,17 @@ namespace easy3d {
                 avg += std::sqrt(sqr_distances[j]);
             }
 
-            total += (avg / static_cast<double>(neighbors.size()));
+            // the self-match is skipped, so the number of distances summed is neighbors.size() - 1
+            total += (avg / static_cast<double>(neighbors.size() - 1));
             ++count;
         }
 
         if (need_delete)
             delete kdtree;
+
+        // no sample could be evaluated (e.g. an empty cloud or a cloud with isolated points)
+        if (count == 0)
+            return 0.0f;
 
         return static_cast<float>(total / count);
     }
@@ -130,7 +135,10 @@ namespace easy3d {
 
 
     std::vector<PointCloud::Vertex> PointCloudSimplification::grid_simplification(PointCloud *cloud, float epsilon) {
-        assert(epsilon > 0);
+        if (!(epsilon > 0)) {
+            LOG(WARNING) << "invalid grid cell size (" << epsilon << ")";
+            return {};
+        }
 
         struct Point {
             const vec3 *pos = nullptr;
@@ -165,8 +173,10 @@ namespace easy3d {
             need_delete = true;
         }
 
-        std::vector<bool> keep(cloud->n_vertices(), true);
+        // note: points() returns the stored points (incl. deleted vertices), which is larger than
+        // n_vertices() on a cloud with uncollected garbage; index by the array size to stay in bounds
         const std::vector<vec3> &points = cloud->points();
+        std::vector<bool> keep(points.size(), true);
 
         float sqr_dist = epsilon * epsilon;
         for (std::size_t i = 0; i < points.size(); ++i) {
@@ -318,8 +328,11 @@ namespace easy3d {
             // Now we have some points to delete, but the remaining point number may still be greater than the expected
             // number. We create a new point cloud from the remaining points and run the same algorithm again. We have
             // to know the original indices of the points in the new point cloud.
-            if (cloud_is_new)
+            if (cloud_is_new) {
                 delete point_cloud;
+                point_cloud = nullptr;
+                cloud_is_new = false;
+            }
 
             if (points_to_delete.size() < num_should_delete) {
                 point_cloud = new PointCloud;
@@ -333,6 +346,9 @@ namespace easy3d {
                 }
             }
         }
+
+        if (cloud_is_new)
+            delete point_cloud;
 
         return points_to_delete;
     }

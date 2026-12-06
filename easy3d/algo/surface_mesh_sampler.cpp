@@ -99,6 +99,11 @@ namespace easy3d {
                 }
             }
 
+            if (!(surface_area > 0.0f)) {
+                LOG(WARNING) << "cannot sample: the surface area of the mesh is zero";
+                return nullptr;
+            }
+
             float density = static_cast<float>(num_needed) / surface_area;
             float samples_error = 0.0f;
             std::size_t triangle_num = triangles.size();

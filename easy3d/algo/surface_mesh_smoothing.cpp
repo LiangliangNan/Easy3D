@@ -28,6 +28,7 @@ namespace easy3d {
 
     SurfaceMeshSmoothing::SurfaceMeshSmoothing(SurfaceMesh *mesh) : mesh_(mesh) {
         how_many_edge_weights_ = 0;
+        edge_weights_uniform_ = false;
     }
 
     //-----------------------------------------------------------------------------
@@ -56,6 +57,7 @@ namespace easy3d {
         }
 
         how_many_edge_weights_ = mesh_->n_edges();
+        edge_weights_uniform_ = use_uniform_laplace;
     }
 
     //-----------------------------------------------------------------------------
@@ -81,7 +83,7 @@ namespace easy3d {
 
         // compute Laplace weight per edge: cotan or uniform
         auto eweight = mesh_->get_edge_property<float>("e:cotan");
-        if (!eweight || how_many_edge_weights_ != mesh_->n_edges())
+        if (!eweight || how_many_edge_weights_ != mesh_->n_edges() || edge_weights_uniform_ != use_uniform_laplace)
             compute_edge_weights(use_uniform_laplace);
         eweight = mesh_->get_edge_property<float>("e:cotan");
 
@@ -106,7 +108,9 @@ namespace easy3d {
                         w += eweight[e];
                     }
 
-                    l /= w;
+                    // all incident edge weights can be zero for an obtuse/degenerate neighborhood
+                    if (w > 0.0f)
+                        l /= w;
                 }
 
                 laplace[v] = l;
@@ -130,9 +134,9 @@ namespace easy3d {
         if (!mesh_->n_vertices())
             return;
 
-        // compute edge weights if they don't exist or if the mesh changed
+        // compute edge weights if they don't exist, if the mesh changed, or if the weighting changed
         auto eweight = mesh_->get_edge_property<float>("e:cotan");
-        if (!eweight || how_many_edge_weights_ != mesh_->n_edges())
+        if (!eweight || how_many_edge_weights_ != mesh_->n_edges() || edge_weights_uniform_ != use_uniform_laplace)
             compute_edge_weights(use_uniform_laplace);
         eweight = mesh_->get_edge_property<float>("e:cotan");
 

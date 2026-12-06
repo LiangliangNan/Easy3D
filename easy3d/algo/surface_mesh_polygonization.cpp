@@ -311,8 +311,10 @@ namespace easy3d {
         // for each planar patch, determine its face normal
         std::vector<vec3> patch_normals(num, vec3(0, 0, 0));
         auto face_normals = model.get_face_property<vec3>("f:normal");
-        if (!face_normals)
+        if (!face_normals) {
             model.update_face_normals();
+            face_normals = model.get_face_property<vec3>("f:normal");
+        }
         for (auto f: model.faces()) {
             int id = patch_id[f];
             if (id >= 0)

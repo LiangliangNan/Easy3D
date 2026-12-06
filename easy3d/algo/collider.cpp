@@ -129,6 +129,12 @@ namespace internal {
                 return nullptr;
             }
 
+            // the index arrays below are indexed by (vertex/face) handle, which requires a compact mesh
+            if (mesh->has_garbage()) {
+                LOG(WARNING) << "the mesh (" << mesh->name() << ") has uncollected garbage";
+                return nullptr;
+            }
+
             const auto& pts = mesh->points();
             auto vertices = new Point[pts.size()];
             for (std::size_t i=0; i<pts.size(); ++i)

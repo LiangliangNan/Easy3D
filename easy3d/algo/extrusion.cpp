@@ -115,7 +115,8 @@ namespace easy3d {
             return false;
         } else {
             // the vertex index starts from 0 for each character.
-            const unsigned int offset = mesh->n_vertices();
+            // note: the builder appends to the mesh, so the offset is the number of stored (incl. deleted) vertices
+            const unsigned int offset = mesh->vertices_size();
 
             // use SurfaceMeshBuilder (ensuring the final model is manifold).
             SurfaceMeshBuilder builder(mesh);

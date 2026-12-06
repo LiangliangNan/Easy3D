@@ -103,7 +103,9 @@ namespace easy3d {
 
 
     Tessellator::Tessellator()
-            : primitive_type_(TESS_TRIANGLES)
+            : tess_obj_(nullptr)
+            , vertex_manager_(nullptr)
+            , primitive_type_(TESS_TRIANGLES)
             , num_elements_in_polygon_(0)
             , vertex_data_size_(3)
     {
@@ -128,7 +130,9 @@ namespace easy3d {
 
     Tessellator::~Tessellator() {
         delete reinterpret_cast<internal::VertexManager *>(vertex_manager_);
-        DeleteTess(get_tess(tess_obj_));
+        // the constructor may have returned early, in which case there is no tessellator object
+        if (tess_obj_)
+            DeleteTess(get_tess(tess_obj_));
     }
 
 

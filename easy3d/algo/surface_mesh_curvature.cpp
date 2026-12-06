@@ -71,10 +71,17 @@ namespace easy3d {
                     sum_angles += std::acos(geom::clamp_cos(dot(p1, p2)));
                 }
                 laplace -= sum_weights * mesh_->position(v);
-                laplace /= 2.0 * area;
 
-                mean = float(0.5) * norm(laplace);
-                gauss = (2.0 * M_PI - sum_angles) / area;
+                if (area > 0.0) {
+                    laplace /= 2.0 * area;
+                    mean = float(0.5) * norm(laplace);
+                    gauss = (2.0 * M_PI - sum_angles) / area;
+                } else {
+                    // the Voronoi area is zero when every incident triangle is degenerate
+                    laplace = vec3(0, 0, 0);
+                    mean = 0.0;
+                    gauss = 0.0;
+                }
 
                 const double s = std::sqrt(std::max(0.0, mean * mean - gauss));
                 kmin = mean - s;
@@ -91,12 +98,13 @@ namespace easy3d {
                 kmin = kmax = sum_weights = 0.0;
 
                 for (auto vh : mesh_->halfedges(v)) {
-                    v = mesh_->target(vh);
-                    if (!mesh_->is_border(v)) {
+                    // note: this must not overwrite 'v', which is the border vertex being processed
+                    const auto vv = mesh_->target(vh);
+                    if (!mesh_->is_border(vv)) {
                         weight = cotan[mesh_->edge(vh)];
                         sum_weights += weight;
-                        kmin += weight * min_curvature_[v];
-                        kmax += weight * max_curvature_[v];
+                        kmin += weight * min_curvature_[vv];
+                        kmax += weight * max_curvature_[vv];
                     }
                 }
 
@@ -264,6 +272,9 @@ namespace easy3d {
     //-----------------------------------------------------------------------------
 
     void SurfaceMeshCurvature::smooth_curvatures(unsigned int iterations) {
+        if (iterations == 0)
+            return;
+
         double kmin, kmax;
         double weight, sum_weights;
 
@@ -291,7 +302,7 @@ namespace easy3d {
                     if (vfeature && vfeature[tv])
                         continue;
 
-                    weight = std::max(0.0, geom::cotan_weight(mesh_, mesh_->edge(vh)));
+                    weight = std::max(0.0, cotan[mesh_->edge(vh)]);
                     sum_weights += weight;
                     kmin += weight * min_curvature_[tv];
                     kmax += weight * max_curvature_[tv];

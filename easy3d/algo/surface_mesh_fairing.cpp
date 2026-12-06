@@ -50,9 +50,17 @@ namespace easy3d {
     //-----------------------------------------------------------------------------
 
     void SurfaceMeshFairing::fair(unsigned int k) {
+        // reset the state of a previous run: considering locked vertices as free would otherwise
+        // leave stale matrix column indices for vertices that are locked in this run
+        for (auto v : mesh_->vertices()) {
+            vlocked_[v] = false;
+            idx_[v] = -1;
+        }
+
         // compute cotan weights
         for (auto v : mesh_->vertices()) {
-            vweight_[v] = 0.5 / geom::voronoi_area(mesh_, v);
+            const double area = geom::voronoi_area(mesh_, v);
+            vweight_[v] = area > 0.0 ? 0.5 / area : 0.0;
         }
         for (auto e : mesh_->edges()) {
             eweight_[e] = std::max(0.0, geom::cotan_weight(mesh_, e));
@@ -186,7 +194,7 @@ namespace easy3d {
         Triple t(v, 1.0, laplace_degree);
 
         // init
-        static std::vector<Triple> todo;
+        std::vector<Triple> todo;
         todo.reserve(50);
         todo.push_back(t);
         row.clear();

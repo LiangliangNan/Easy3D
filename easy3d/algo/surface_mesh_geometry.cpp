@@ -34,6 +34,11 @@ namespace easy3d {
         //-----------------------------------------------------------------------------
 
         float surface_area(const SurfaceMesh *mesh) {
+            if (!mesh->is_triangle_mesh()) {
+                LOG(ERROR) << "input is not a pure triangle mesh!";
+                return 0;
+            }
+
             float area(0);
             for (auto f : mesh->faces()) {
                 area += triangle_area(mesh, f);
@@ -83,6 +88,11 @@ namespace easy3d {
         //-----------------------------------------------------------------------------
 
         vec3 centroid(const SurfaceMesh *mesh) {
+            if (!mesh->is_triangle_mesh()) {
+                LOG(ERROR) << "input is not a pure triangle mesh!";
+                return vec3(0, 0, 0);
+            }
+
             vec3 center(0, 0, 0), c;
             float area(0), a;
             for (auto f : mesh->faces()) {
@@ -91,7 +101,9 @@ namespace easy3d {
                 area += a;
                 center += a * c;
             }
-            center /= area;
+            // the area is zero for an empty mesh or one made only of degenerate faces
+            if (area > 0)
+                center /= area;
             return center;
         }
 
@@ -277,7 +289,12 @@ namespace easy3d {
                 }
 
                 laplace -= sumWeights * mesh->position(v);
-                laplace /= float(2.0) * voronoi_area(mesh, v);
+                const double area = voronoi_area(mesh, v);
+                // the Voronoi area is zero for a vertex whose incident triangles are all degenerate
+                if (area > 0.0)
+                    laplace /= float(2.0) * area;
+                else
+                    laplace = vec3(0, 0, 0);
             }
 
             return laplace;

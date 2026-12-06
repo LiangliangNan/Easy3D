@@ -37,7 +37,8 @@ namespace easy3d {
 
 
     int SurfaceMeshEnumerator::enumerate_connected_components(SurfaceMesh *mesh, SurfaceMesh::VertexProperty<int> id) {
-        id.vector().assign(mesh->n_vertices(), -1);
+        // note: the property array is indexed by vertex handle, so it must cover all (incl. deleted) vertices
+        id.vector().assign(mesh->vertices_size(), -1);
 
         int cur_id = 0;
         for (auto v : mesh->vertices()) {
@@ -76,7 +77,8 @@ namespace easy3d {
 
 
     int SurfaceMeshEnumerator::enumerate_connected_components(SurfaceMesh *mesh, SurfaceMesh::FaceProperty<int> id) {
-        id.vector().assign(mesh->n_faces(), -1);
+        // note: the property array is indexed by face handle, so it must cover all (incl. deleted) faces
+        id.vector().assign(mesh->faces_size(), -1);
 
         int cur_id = 0;
         for (auto f : mesh->faces()) {
@@ -96,6 +98,7 @@ namespace easy3d {
                                                            float angle_threshold
     ) {
         auto fnormals = mesh->get_face_property<vec3>("f:normal");
+        // this property is optional: it is only created by enumerate_planar_components()
         auto is_degenerate = mesh->get_face_property<bool>("f:SurfaceMeshEnumerator:is_degenerate");
 
         std::stack<SurfaceMesh::Face> stack;
@@ -109,7 +112,7 @@ namespace easy3d {
                 const vec3 &n_top = fnormals[top];
                 for (auto h : mesh->halfedges(top)) {
                     auto cur = mesh->face(mesh->opposite(h));
-                    if (cur.is_valid() && id[cur] == -1 && !is_degenerate[cur]) {
+                    if (cur.is_valid() && id[cur] == -1 && (!is_degenerate || !is_degenerate[cur])) {
                         const vec3 &n_cur = fnormals[cur];
                         auto angle = geom::angle(n_top, n_cur); // in [-pi, pi]
                         angle = geom::to_degrees(std::abs(angle));

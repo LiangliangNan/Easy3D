@@ -74,7 +74,8 @@ namespace easy3d {
                 vts.emplace_back(SurfaceMesh::Vertex(idx));
             }
             auto face = result->add_face(vts);
-            orig_face[face] = f;
+            if (face.is_valid()) // add_face() can reject a (non-manifold) face
+                orig_face[face] = f;
         }
         mesh->remove_vertex_property(vertex_id);
 
@@ -258,6 +259,8 @@ namespace easy3d {
                 result.halfedges_.push_back(h);
         }
 
+        mesh->remove_vertex_property(component_id);
+
         return result;
     }
 
@@ -291,6 +294,8 @@ namespace easy3d {
             if (component_id[v] == comp_id)
                 result.halfedges_.push_back(h);
         }
+
+        mesh->remove_vertex_property(component_id);
 
         return result;
     }

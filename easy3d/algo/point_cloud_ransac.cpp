@@ -329,7 +329,11 @@ namespace easy3d {
         const std::vector<vec3> &pts = cloud->points();
 #pragma omp parallel for
         for (int index = 0; index < vertices.size(); ++index) {
-            std::size_t idx = vertices[index];
+            int vertex_index = vertices[index];
+            // a negative sentinel (e.g. -1) would convert to a huge index, so skip invalid entries
+            if (vertex_index < 0 || vertex_index >= static_cast<int>(pts.size()))
+                continue;
+            std::size_t idx = static_cast<std::size_t>(vertex_index);
             const vec3 &p = pts[idx];
             const vec3 &n = nms[idx];
             pc[index] = Point(

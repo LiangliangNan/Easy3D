@@ -49,6 +49,7 @@ namespace easy3d {
             return false;
         }
 
+        parts.clear();
         for (auto& plg : outputs) {
             const long size = plg.GetNumPoints();
             Polygon polygon;
@@ -77,6 +78,7 @@ namespace easy3d {
             return false;
         }
 
+        parts.clear();
         for (auto& plg : outputs) {
             const long size = plg.GetNumPoints();
             Polygon polygon;
@@ -91,6 +93,18 @@ namespace easy3d {
 
     bool PolygonPartition::apply(const std::vector<vec2> &points, const std::vector<Polygon>& polys,
                                  const std::vector<Polygon> &holes, std::vector<Polygon> &parts) {
+        // validate the vertex indices before indexing the point list with them
+        for (const auto *contours : {&polys, &holes}) {
+            for (const auto &plg : *contours) {
+                for (auto idx : plg) {
+                    if (idx >= points.size()) {
+                        LOG(WARNING) << "invalid vertex index (" << idx << ")";
+                        return false;
+                    }
+                }
+            }
+        }
+
         std::list<TPPLPoly> inpolys;
 
         // add the non-hole polygons to the input polygon list
@@ -135,6 +149,7 @@ namespace easy3d {
             return false;
         }
 
+        parts.clear();
         for (auto& plg : outputs) {
             const long size = plg.GetNumPoints();
             Polygon polygon;

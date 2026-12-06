@@ -50,7 +50,7 @@ namespace easy3d {
         aspect_ratio_ = aspect_ratio;
         max_valence_ = max_valence;
         edge_length_ = edge_length;
-        normal_deviation_ = normal_deviation / static_cast<float>(180.0f * M_PI);
+        normal_deviation_ = normal_deviation * static_cast<float>(M_PI) / 180.0f;
         hausdorff_error_ = hausdorff_error;
 
         // properties
@@ -192,6 +192,9 @@ namespace easy3d {
         mesh_->remove_vertex_property(vquadric_);
         mesh_->remove_face_property(normal_cone_);
         mesh_->remove_face_property(face_points_);
+
+        // the properties used by the decimater are gone, so a later call must initialize again
+        initialized_ = false;
     }
 
     //-----------------------------------------------------------------------------

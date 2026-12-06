@@ -122,12 +122,21 @@ namespace easy3d {
         tetgen_surface->initialize();
 
         tetgen_surface->firstnumber = 0;
-        tetgen_surface->numberofpoints = static_cast<int>(mesh->n_vertices());
+
+        // tetgen needs compact indices, while the handles of a mesh with uncollected garbage are not
+        // equal to the positions in the point/facet arrays, so build a vertex index map
+        std::vector<int> vertex_index(mesh->vertices_size(), -1);
+        int num_vertices = 0;
+        for (auto v : mesh->vertices())
+            vertex_index[v.idx()] = num_vertices++;
+
+        tetgen_surface->numberofpoints = num_vertices;
 
         // Liangliang: tetgen uses double by default.
         tetgen_surface->pointlist = new double[tetgen_surface->numberofpoints * 3];
         int idx = 0;
-        for (const auto &p : mesh->points()) {
+        for (auto v : mesh->vertices()) {
+            const vec3 &p = mesh->position(v);
             tetgen_surface->pointlist[idx++] = p.x;
             tetgen_surface->pointlist[idx++] = p.y;
             tetgen_surface->pointlist[idx++] = p.z;
@@ -135,9 +144,9 @@ namespace easy3d {
 
         tetgen_surface->numberoffacets = static_cast<int>(mesh->n_faces());
         tetgen_surface->facetlist = new tetgenio::facet[tetgen_surface->numberoffacets];
+        int facet_index = 0;
         for (auto face : mesh->faces()) {
-            int fid = face.idx();
-            tetgenio::facet &f = tetgen_surface->facetlist[fid];
+            tetgenio::facet &f = tetgen_surface->facetlist[facet_index++];
             f.numberofpolygons = 1;
             f.polygonlist = new tetgenio::polygon[f.numberofpolygons];
             f.numberofholes = 0;
@@ -147,7 +156,7 @@ namespace easy3d {
             p.vertexlist = new int[p.numberofvertices];
             int vid = 0;
             for (auto vertex : mesh->vertices(face)) {
-                p.vertexlist[vid++] = vertex.idx();
+                p.vertexlist[vid++] = vertex_index[vertex.idx()];
             }
         }
 
@@ -180,7 +189,8 @@ namespace easy3d {
                     PolyMesh::Vertex(t[3] - volume->firstnumber)
                     );
 
-            if (tag_regions_)
+            // the attribute list only exists when tetgen was asked to output region attributes
+            if (tag_regions_ && c.is_valid() && volume->tetrahedronattributelist)
                 region[c] = volume->tetrahedronattributelist[i];
 
             t += 4;

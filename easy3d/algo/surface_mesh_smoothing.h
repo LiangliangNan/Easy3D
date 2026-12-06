@@ -83,6 +83,9 @@ namespace easy3d {
         // remember for how many edges we computed weights
         // recompute if numbers change (i.e. mesh has changed)
         unsigned int how_many_edge_weights_;
+
+        // whether the cached edge weights were computed with the uniform Laplace weight
+        bool edge_weights_uniform_;
     };
 
 } // namespace easy3d

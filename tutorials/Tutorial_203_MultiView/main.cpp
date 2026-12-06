@@ -104,6 +104,7 @@ int main(int argc, char **argv) {
     if (sphere) {
         // "faces" is the standard triangles drawable of a surface mesh; show it shaded.
         auto sphere_faces = sphere->renderer()->get_triangles_drawable("faces");
+        sphere_faces->set_coloring_method(State::UNIFORM_COLOR);
         viewer.assign(0, 1, sphere_faces);
     } else
         std::cerr << "failed to load model from file: " << file_sphere << std::endl;

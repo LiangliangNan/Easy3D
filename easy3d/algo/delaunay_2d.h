@@ -49,7 +49,7 @@ namespace easy3d {
          * \param vertices A vector of 2D points.
          */
         void set_vertices(const std::vector<vec2> &vertices) {
-            set_vertices(static_cast<unsigned int>(vertices.size()), vertices[0]);
+            set_vertices(static_cast<unsigned int>(vertices.size()), vertices.empty() ? nullptr : vertices[0]);
         }
 
         /**

@@ -23,6 +23,10 @@ namespace easy3d {
         // init
         root_ = new Node();
         root_->faces = new Triangles();
+        if (!mesh) {
+            LOG(ERROR) << "null mesh";
+            return;
+        }
         SurfaceMesh::VertexProperty<vec3> points = mesh->get_vertex_property<vec3>("v:point");
 
         // collect triangles
@@ -30,6 +34,15 @@ namespace easy3d {
         root_->faces->reserve(mesh->n_faces());
         for (SurfaceMesh::FaceIterator fit = mesh->faces_begin();
              fit != mesh->faces_end(); ++fit) {
+            // only triangles can be represented; a truncated polygon would give wrong nearest neighbors
+            if (mesh->valence(*fit) != 3) {
+                static bool warned = false;
+                if (!warned) {
+                    LOG(WARNING) << "only triangle faces are supported (non-triangle faces are ignored)";
+                    warned = true;
+                }
+                continue;
+            }
             SurfaceMesh::VertexAroundFaceCirculator vfit = mesh->vertices(*fit);
             tri.x[0] = points[*vfit];
             ++vfit;

@@ -134,6 +134,10 @@ namespace easy3d {
     unsigned int SurfaceMeshGeodesic::compute(const std::vector<SurfaceMesh::Vertex> &seed,
                                               float max_dist, unsigned int max_num,
                                               std::vector<SurfaceMesh::Vertex> *neighbors) {
+        // the 'processed' property is removed at the end of each call, so make sure it exists
+        if (!processed_)
+            processed_ = mesh_->add_vertex_property<bool>("v:geodesic:processed", false);
+
         // generate front
         front_ = new PriorityQueue(VertexCmp(distance_));
 
@@ -160,6 +164,7 @@ namespace easy3d {
         delete front_;
 
         mesh_->remove_vertex_property(processed_);
+        processed_ = SurfaceMesh::VertexProperty<bool>(); // removed above, recreated (if needed) by the next call
 
         return num;
     }
@@ -393,10 +398,12 @@ namespace easy3d {
             }
         }
 
+        // the distance is zero for an uninitialized front or when every vertex is a seed
+        const float scale = max_dist > 0.0f ? 1.0f / max_dist : 0.0f;
         auto tex = mesh_->vertex_property<vec2>("v:texcoord");
         for (auto v : mesh_->vertices()) {
             if (distance_[v] < FLT_MAX) {
-                tex[v] = vec2(distance_[v] / max_dist, 0.0);
+                tex[v] = vec2(distance_[v] * scale, 0.0);
             } else {
                 tex[v] = vec2(1.0, 0.0);
             }

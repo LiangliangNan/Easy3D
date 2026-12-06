@@ -73,8 +73,8 @@ namespace easy3d {
 
     unsigned int Delaunay::nearest_vertex(const float *p) const {
         // Inefficient implementation (but at least it works).
-        std::cerr << "TODO: replace with line walk (or maybe we could use kd-tree here)" << std::endl;
-        assert(nb_vertices() > 0);
+        if (nb_vertices() == 0)
+            return 0;
         unsigned int result = 0;
         float d = internal::squared_distance(dimension(), vertex_ptr(0), p);
         for (unsigned int i = 1; i < nb_vertices(); i++) {
@@ -89,11 +89,11 @@ namespace easy3d {
 
     void Delaunay::get_neighbors(unsigned int v, std::vector<unsigned int> &neighbors) const {
         assert(v < nb_vertices());
-        if (neighbors_.empty()) {
+        // neighbors_ is only cached when it was requested (see set_arrays()); otherwise compute them
+        if (neighbors_.size() == nb_vertices())
             neighbors = neighbors_[v];
-        } else {
+        else
             get_neighbors_internal(v, neighbors);
-        }
     }
 
     void Delaunay::update_neighbors() {
@@ -225,18 +225,13 @@ namespace easy3d {
             return false;
         }
         for (unsigned int v = 0; v < nb_vertices(); v++) {
-            std::vector<unsigned int> N = neighbors_[v];
-            for (auto& w : N) {
+            for (auto w : neighbors_[v]) {
                 double d = internal::squared_distance(dimension(), vertex_ptr(v), vertex_ptr(w));
                 if (d < 1e-30) {
                     LOG(WARNING) << "Vertices " << v << " and " << w << " are the same";
-
-                    w = v;
-                    //		    neighbors_[w].clear() ;
                     result = true;
                 }
             }
-            while (!N.empty() && N[0] == v) { N.erase(N.begin()); }
         }
         return result;
     }

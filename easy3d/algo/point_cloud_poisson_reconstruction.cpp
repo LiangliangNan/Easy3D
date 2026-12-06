@@ -196,6 +196,11 @@ namespace easy3d {
             return nullptr;
         }
 
+        if (cloud->n_vertices() == 0) {
+            LOG(ERROR) << "empty point cloud";
+            return nullptr;
+        }
+
         PointCloud::VertexProperty<vec3> normals = cloud->get_vertex_property<vec3>("v:normal");
         if (!normals) {
             LOG(ERROR) << "normal information not exist for Poisson surface reconstruction method";
@@ -412,7 +417,8 @@ namespace easy3d {
                     weightSum += sample.weight, valueSum += evaluator.value(sample.data.p / sample.weight, omp_get_thread_num(),
                                                                 (*samples)[j].node) * sample.weight;
             }
-            isoValue = (REAL) (valueSum / weightSum);
+            // the weights can all be zero for degenerate (e.g. duplicated) input samples
+            isoValue = weightSum > 0 ? (REAL) (valueSum / weightSum) : (REAL) 0;
 
             PointCloud::VertexProperty<vec3> colors = cloud->get_vertex_property<vec3>("v:color");
             if (!colors && samples)
@@ -509,12 +515,16 @@ namespace easy3d {
         std::vector<PlyColorAndValueVertex<REAL> > vertices;
         std::vector<std::vector<int> > polygons;
 
+        // faces refer to vertices by handle, which only equals the position in 'vertices' on a mesh without
+        // uncollected garbage, so translate the handles explicitly
         auto points = mesh->get_vertex_property<vec3>("v:point");
+        std::vector<int> vertex_index(mesh->vertices_size(), -1);
         for (auto vv : mesh->vertices()) {
             const vec3 &p = points[vv];
             PlyColorAndValueVertex<REAL> v;
             v.point = Point3D<REAL>(p.x, p.y, p.z);
             v.value = density[vv];
+            vertex_index[vv.idx()] = static_cast<int>(vertices.size());
             if (has_color) {
                 const vec3 &c = color[vv];
                 v.color[0] = static_cast<unsigned char>(c.r * 255); // Liangliang: I don't want to change Misha's code
@@ -529,7 +539,7 @@ namespace easy3d {
             SurfaceMesh::VertexAroundFaceCirculator cir(mesh, f);
             SurfaceMesh::VertexAroundFaceCirculator end = cir;
             do {
-                int id = (*cir).idx();
+                int id = vertex_index[(*cir).idx()];
                 plg.push_back(id);
                 ++cir;
             } while (cir != end);
