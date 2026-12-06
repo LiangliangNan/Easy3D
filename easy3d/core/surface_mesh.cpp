@@ -2218,7 +2218,7 @@ namespace easy3d {
         // (a straight angle); testing the sine of the angle catches both 0 and 180 degrees without
         // depending on the scale of the face
         constexpr float eps = std::numeric_limits<float>::epsilon();
-        auto degenerate_corner = [](const vec3 &a, const vec3 &b, const vec3 &c) {
+        auto degenerate_corner = [eps](const vec3 &a, const vec3 &b, const vec3 &c) {
             const vec3 d1 = c - b, d2 = a - b;
             const float len1 = d1.length(), len2 = d2.length();
             if (len1 < eps || len2 < eps)
