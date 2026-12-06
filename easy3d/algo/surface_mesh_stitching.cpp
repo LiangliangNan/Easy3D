@@ -64,8 +64,10 @@ namespace easy3d {
             annDeallocPts(coordinates_);
 
         delete get_tree(tree_);
-        // Note: annClose() is deliberately not called here. It frees ANN's global state and would
-        // invalidate every other ANN tree that is still alive in the application.
+        // Note: annClose() is deliberately not called here. It is ANN's global shutdown call: it frees
+        // the one shared KD_TRIVIAL leaf, which the empty subtrees of any other live tree still point
+        // at, so it belongs to the application, once, after the last ANN-based object is destroyed
+        // and before the process exits. Calling it from a destructor would break other users.
     }
 
 
