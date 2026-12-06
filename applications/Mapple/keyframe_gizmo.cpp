@@ -137,7 +137,7 @@ bool KeyframeGizmo::ring_angle_at(const Camera *camera, float x, float y, const 
 }
 
 KeyframeGizmo::Handle KeyframeGizmo::handle_at(const Camera *camera, const Frame &frame, float glyph_width,
-                                               float x, float y) {
+                                               float x, float y, int turn_axis) {
     const Geometry g = geometry(frame, glyph_width);
     if (!(g.arrow_length > 0.0f) || !(g.ring_radius > 0.0f))
         return Handle::none;
@@ -174,8 +174,11 @@ KeyframeGizmo::Handle KeyframeGizmo::handle_at(const Camera *camera, const Frame
         }
     }
 
-    // Then the rings, accepted only when their plane is not seen edge-on.
+    // Then the rings, accepted only when their plane is not seen edge-on and not masked
+    // away: an aimed pose may only be rolled.
     for (int i = 0; i < 3; ++i) {
+        if (turn_axis >= 0 && i != turn_axis)
+            continue;
         const vec3 &axis = g.axes[i];
         if (std::abs(dot(axis, view)) < 0.2f) // edge-on: a flat line, ambiguous to grab
             continue;
@@ -204,7 +207,7 @@ KeyframeGizmo::Handle KeyframeGizmo::handle_at(const Camera *camera, const Frame
 
 void KeyframeGizmo::append_overlay(std::vector<graphics::DrawCommand> &commands, const Camera *camera,
                                    const Frame &frame, float glyph_width, Handle active,
-                                   unsigned fb_width, unsigned fb_height, float dpi) {
+                                   unsigned fb_width, unsigned fb_height, float dpi, int turn_axis) {
     if (fb_width == 0 || fb_height == 0)
         return;
 
@@ -270,8 +273,11 @@ void KeyframeGizmo::append_overlay(std::vector<graphics::DrawCommand> &commands,
         emit(false, i, {center, tip, tip, back + wing, tip, back - wing});
     }
 
-    // Rings: only when their plane is not seen edge-on.
+    // Rings: only when their plane is not seen edge-on, and only the ring turn_axis leaves
+    // enabled - the turn an aimed pose may still take.
     for (int i = 0; i < 3; ++i) {
+        if (turn_axis >= 0 && i != turn_axis)
+            continue;
         if (std::abs(dot(g.axes[i], view)) < 0.2f)
             continue;
         vec3 u, v;

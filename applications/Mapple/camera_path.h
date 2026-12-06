@@ -75,7 +75,14 @@ namespace mapple {
  *        (ground: along the route, orbit: at the axis, flight: at the ground ahead
  *        along its track), and aimed_frames() re-aims existing poses at a target per pose,
  *        keeping their position and roll reference. This is how an app lets the user
- *        replace a mode's default aims by a clicked point or a traced aim stroke.
+ *        replace a mode's default aims by a clicked point or a traced aim stroke, and
+ *      - an aimed pose's aim as a keyframe target: frames_of(source, targets) reports one
+ *        point per pose when the source carries an aim the user clicked on a surface or
+ *        traced across it, on that pose's own view ray. A pose that was never aimed reports
+ *        nothing - a mode's default look direction is not an aim. A host that stores the
+ *        poses in a KeyframeInterpolator records the points with
+ *        KeyframeInterpolator::set_keyframe_target(), and the interpolator then keeps the
+ *        pose aimed there even when the pose is moved or the path is regenerated.
  *
  *      A generated path stays editable: a Source keeps the raw input it was traced or
  *      picked from and Settings holds the numbers that shaped it, so frames_of() can
@@ -276,7 +283,9 @@ public:
     ///      ground_up_direction().
     /// \return The number of poses generated, or 0 if the stroke has fewer than two
     ///      points or the eye height's world value is at most 1e-4.
-    /// \note The interpolator may accept fewer keyframes; see the class description.
+    /// \note The interpolator may accept fewer keyframes; see the class description. A route
+    ///      generated here carries no aim the user defined, so its keyframes record no target
+    ///      (see frames_of(source, targets)).
     std::size_t generate_ground_route(const std::vector<vec3> &stroke);
     //@}
 
@@ -415,7 +424,10 @@ public:
     ///      reversed roll reference.
     /// \return The number of poses generated, or 0 if there are fewer than two
     ///      stations or the inputs do not pair up.
-    /// \note The interpolator may accept fewer keyframes; see the class description.
+    /// \note The interpolator may accept fewer keyframes; see the class description. Every
+    ///      keyframe also records its supplied aim (its \p targets entry) as its keyframe
+    ///      target; with an empty \p targets the builder's default ground-ahead look records
+    ///      nothing, because a mode's default is not an aim the user defined.
     std::size_t generate_flight(const std::vector<FlightStation> &stations,
                                 const std::vector<vec3> &targets);
     //@}
@@ -515,6 +527,25 @@ public:
     ///      an interpolator times them one second apart, which may also drop one that
     ///      coincides with its predecessor (see the class description).
     std::vector<Frame> frames_of(const Source &source) const;
+
+    /// \brief The poses \p source produces, plus the aim a user defined for them, if any.
+    /// \details Same poses as frames_of(), which is this call without \p targets. An aim
+    ///      exists only where the user made one: a point clicked on an object's surface, or a
+    ///      stroke sketched across it (Source::aims). When the source carries one, \p targets
+    ///      receives one point per pose - the stroke sampled with aim_targets() - and every
+    ///      point lies on its pose's own view ray, so a host can record it with
+    ///      KeyframeInterpolator::set_keyframe_target() without changing the pose at the
+    ///      keyframe. What the target then changes is the aim between the keyframes, and the
+    ///      aim after the pose is moved. A source without an aim reports nothing: a walk's
+    ///      look along its route, a flight's look at the ground ahead and an orbit's look at
+    ///      the axis are the modes' own defaults, not aims, so those keyframes keep no target
+    ///      and the interpolator derives a subject for them itself.
+    /// \param source The input to derive from.
+    /// \param targets Receives one aim point per pose, in path order; empty when the user
+    ///      defined no aim for \p source, and when no pose was produced.
+    /// \return The poses in path order, as frames_of(source).
+    /// \sa frames_of(const Source&), aim_targets(), KeyframeInterpolator::set_keyframe_target()
+    std::vector<Frame> frames_of(const Source &source, std::vector<vec3> &targets) const;
 
     /// \brief Whether a setting that \p source reads differs from \p built.
     /// \details Only the settings of the source's mode count: an orbit ignores the eye
@@ -641,6 +672,11 @@ protected:
     // accepted, grows the camera's scene radius to cover its distance from the scene
     // center if needed, keeping the authored path inside the view frustum.
     void add_keyframe(const Frame &frame);
+
+    // Appends frame and records target as the new keyframe's aim, so the pose keeps looking
+    // at the point it was built to look at after it is moved (see frames_of()). A pose that
+    // add_keyframe() refuses has no keyframe to record the aim on.
+    void add_keyframe(const Frame &frame, const vec3 &target);
 
     // Orientation looking along view_dir with up as the roll reference; the two must
     // be orthogonal (used by the plane-constrained builders), otherwise the basis is

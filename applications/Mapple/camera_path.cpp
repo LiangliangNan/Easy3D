@@ -238,7 +238,8 @@ namespace mapple {
 
     std::size_t CameraPath::generate_ground_route(const std::vector<vec3> &stroke) {
         // One stroke, one route: frames_of() carries the derivation so a route built here and
-        // one rebuilt later from the same input cannot drift apart.
+        // one rebuilt later from the same input cannot drift apart. Such a route carries no aim
+        // (an aim is a click or a stroke of its own), so its keyframes record no target.
         const std::vector<Frame> frames = frames_of(Source::walk({stroke}));
         for (const auto &frame : frames)
             add_keyframe(frame);
@@ -297,8 +298,14 @@ namespace mapple {
     std::size_t CameraPath::generate_flight(const std::vector<FlightStation> &stations,
                                                    const std::vector<vec3> &targets) {
         const std::vector<Frame> frames = flight_frames(stations, targets, ground_up_direction());
-        for (const auto &frame : frames)
-            add_keyframe(frame);
+        for (std::size_t i = 0; i < frames.size(); ++i) {
+            // Aims the caller supplied are aims, so they are recorded; the default ground-ahead
+            // look the builder falls back to is not, so those keyframes get no target.
+            if (i < targets.size())
+                add_keyframe(frames[i], targets[i]);
+            else
+                add_keyframe(frames[i]);
+        }
         return frames.size();
     }
 
@@ -335,10 +342,15 @@ namespace mapple {
     }
 
     std::vector<Frame> CameraPath::frames_of(const Source &source) const {
+        std::vector<vec3> ignored;
+        return frames_of(source, ignored);
+    }
+
+    std::vector<Frame> CameraPath::frames_of(const Source &source, std::vector<vec3> &targets) const {
         std::vector<Frame> frames;
         switch (source.kind) {
             case Source::Kind::None:
-                return frames;
+                break;
             case Source::Kind::Walk: {
                 // One route per stroke, concatenated in stroke order: exactly the poses of
                 // generate_ground_route() called once per stroke. A stroke too short for a
@@ -379,14 +391,18 @@ namespace mapple {
             }
         }
 
-        if (frames.empty() || source.aims.empty())
+        // Only an aim the user defined - a point clicked on an object's surface, or a stroke
+        // sketched across it - is a target. A pose that was never aimed has none: the mode's
+        // own look direction is not an aim, and the interpolator derives its own subject there.
+        if (frames.empty() || source.aims.empty()) {
+            targets.clear();
             return frames;
+        }
 
-        // Aims the user traced or clicked replace the mode's default, one target per pose
-        // sampled along the aim stroke. A flight keeps the path's up as its roll reference,
-        // because its poses aim at the ground rather than stand on it; a walk and an orbit
-        // keep each pose's own up, which is what makes a walked pose stay upright.
-        const std::vector<vec3> targets = aim_targets(source.aims, frames.size());
+        // One target per pose, sampled along the aim stroke. A flight keeps the path's up as its
+        // roll reference, because its poses aim at the ground rather than stand on it; a walk
+        // and an orbit keep each pose's own up, which is what makes a walked pose stay upright.
+        targets = aim_targets(source.aims, frames.size());
         if (source.kind == Source::Kind::Flight)
             return aimed_frames(frames, targets, std::vector<vec3>(frames.size(), ground_up_direction()));
         return aimed_frames(frames, targets);
@@ -601,6 +617,14 @@ namespace mapple {
             if (dist > camera_->scene_radius())
                 camera_->set_scene_radius(dist);
         }
+    }
+
+    void CameraPath::add_keyframe(const Frame &frame, const vec3 &target) {
+        const std::size_t before = kfi_->number_of_keyframes();
+        add_keyframe(frame);
+        // A pose coinciding with the previous one is refused: there is no new keyframe then.
+        if (kfi_->number_of_keyframes() == before + 1)
+            kfi_->set_keyframe_target(before, target);
     }
 
     quat CameraPath::to_orientation(const vec3 &view_dir, const vec3 &up) {

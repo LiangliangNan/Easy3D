@@ -328,7 +328,9 @@ void MappleViewer::draw_animation_window() {
     // The handles have no switch of their own: in Camera Path editing mode Alt is what
     // brings them out (see MappleViewer::set_alt_held()), so the hint says so.
     ImGui::TextDisabled("Hold Alt to drag the selected keyframe's glyph, ring or arrow\n"
-                        "\t(Shift: its own plane), or Alt+click the scene to aim it.");
+                        "\t(Shift: its own plane), or Alt+click the scene to aim it there.\n"
+                        "\tAn aimed keyframe keeps looking at its point: only its roll ring\n"
+                        "\tturns it, and moving it turns the pose back onto the point.");
     if (camera_path_snapshot_.valid)
         ImGui::TextDisabled("Ctrl+Z restores the path from before the last edit; Esc cancels it.");
 

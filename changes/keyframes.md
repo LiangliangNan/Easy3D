@@ -981,3 +981,47 @@ periodic-seam precondition still asserts that the open path stops at its duplica
   above (`0.120°` per millisecond, and the pause back in the recorded pose).
 
 - Validation: OpenGL **139/139** CTest (Vulkan not built in this tree).
+
+## 2026-12-06 — Mapple records a generated path's aims as keyframe targets
+
+A user defines an aim in Mapple in one place only: the Aim tool, by clicking a point of an
+object's surface or by sketching a stroke across it. That gesture aims the whole block it is
+applied to - every pose it generates looks there, the stroke sampled along the poses - and it
+was the one thing the poses could not carry once they were edited. It is now recorded as the
+block's keyframes' targets.
+
+Every other keyframe has no target. A walk's look along its route, a flight's look at the ground
+ahead and an orbit's look at its axis are the modes' own defaults, not aims: those poses record
+nothing, and the interpolator derives a subject for them from the poses themselves - that part
+of the path behaves exactly as before.
+
+- **The targets come out with the poses.** `CameraPath::frames_of(source, targets)` reports one
+  point per pose only when the source carries a clicked or traced aim, resampled with
+  `aim_targets()`; an unaimed source reports nothing. Nothing else is invented: a click or a
+  stroke is the only thing that becomes a target.
+- **Mapple writes them beside the keyframes.** `write_camera_path()` and the editor's rebuild
+  carry each keyframe's aim with its pose, so `replace_keyframes()` dropping targets no longer
+  matters: a rebuild re-applies them, a Ctrl+Z restore puts them back, an inserted keyframe
+  between two aimed ones takes the aim halfway between them, and a keyframe aimed on its own
+  with Alt+click keeps its point. A block that was never aimed has no targets, and its keyframes
+  show no aim segment.
+- **What a target constrains.** Moving a keyframe still works: the interpolator turns the pose
+  back onto its target, so the camera keeps looking at the point from wherever it moved to, and
+  the editor re-aims the stored pose as it drags (`keep_aim()`), so the glyph, the path drawn in
+  the scene and the saved file show the pose that plays. Rotation is limited to the roll ring
+  (`KeyframeEditor::aim_locked()`): a turn about any other axis would be undone at sampling
+  time, so the gizmo neither draws nor grabs those rings (the new `turn_axis` of
+  `KeyframeGizmo::handle_at()` and `append_overlay()`).
+- **The aims are visible.** Mapple draws a yellow segment from every keyframe that records a
+  target to the point it must keep looking at, as scene geometry beside the glyphs and the
+  interpolated polyline: it is depth tested, appears and disappears with the glyphs, and
+  refreshes when a target is set, moved or dropped.
+- **New API:** `KeyframeInterpolator::keyframe_has_target(index)` tells a recorded target -
+  a user aim, a look-ahead default, or a point set through the API - from one the
+  interpolator derives, which is what the editor and the path writers branch on.
+- Tests: `camera_path_test` checks that only an aimed source reports points (a clicked aim, and
+  a flight's supplied aims), that each lies on its pose's view ray, that reporting them changes
+  no pose, and that an unaimed walk, an unaimed flight and an orbit report none - including the
+  keyframes the generating functions append; `keyframe_editor_test` checks that aiming records
+  the target, that a moved pose is sampled looking at it, that only the roll ring is offered on
+  an aimed pose, and that an insert or a delete keeps the aims of the poses that stay.

@@ -112,12 +112,25 @@ void MappleViewer::generated_path_keyframe_removed(int index) {
 bool MappleViewer::write_camera_path(const std::vector<Frame> &frames,
                                      const std::vector<float> &times,
                                      const std::vector<float> &dwells,
+                                     const std::vector<vec3> &targets,
+                                     const std::vector<char> &has_target,
                                      bool periodic) {
     if (!kfi_ || frames.size() != times.size() || (!dwells.empty() && dwells.size() != frames.size()))
+        return false;
+    const bool aimed = !targets.empty() || !has_target.empty();
+    if (aimed && (targets.size() != frames.size() || has_target.size() != frames.size()))
         return false;
 
     if (!kfi_->replace_keyframes(frames, times, dwells))
         return false;
+    // replace_keyframes() writes poses only. Recording the aims again keeps a generated pose
+    // looking where it was built to look, after a rebuild or after an undo restore.
+    if (aimed) {
+        for (std::size_t i = 0; i < frames.size(); ++i) {
+            if (has_target[i])
+                kfi_->set_keyframe_target(i, targets[i]);
+        }
+    }
     kfi_->set_path_periodic(periodic);
     return true;
 }
@@ -173,13 +186,20 @@ bool MappleViewer::rebuild_generated_paths(bool force, bool record_undo) {
     std::vector<Frame> frames;
     std::vector<float> times;
     std::vector<float> dwells;
+    // The recorded target of every pose, written back beside the poses: replace_keyframes()
+    // keeps poses only, so a rebuild would otherwise drop every target the path had.
+    std::vector<vec3> targets;
+    std::vector<char> has_target;
     frames.reserve(static_cast<std::size_t>(old_count));
     times.reserve(static_cast<std::size_t>(old_count));
     dwells.reserve(static_cast<std::size_t>(old_count));
+    targets.reserve(static_cast<std::size_t>(old_count));
+    has_target.reserve(static_cast<std::size_t>(old_count));
     std::vector<int> old_to_new(static_cast<std::size_t>(old_count), -1);
     std::vector<GeneratedPath> rebuilt = generated_paths_;
 
-    auto append = [&](const Frame &frame, float time, float dwell, int old_index) {
+    auto append = [&](const Frame &frame, float time, float dwell, int old_index,
+                      const vec3 &target = vec3(0.0f), bool aimed = false) {
         // Preserved manual poses keep their timestamps; only a real collision needs a nudge.
         if (!frames.empty() && time <= times.back())
             time = std::nextafter(times.back(), std::numeric_limits<float>::infinity());
@@ -187,9 +207,22 @@ bool MappleViewer::rebuild_generated_paths(bool force, bool record_undo) {
         frames.push_back(frame);
         times.push_back(time);
         dwells.push_back(dwell);
+        targets.push_back(target);
+        has_target.push_back(static_cast<char>(aimed ? 1 : 0));
         if (old_index >= 0)
             old_to_new[static_cast<std::size_t>(old_index)] = new_index;
         return new_index;
+    };
+
+    // A keyframe outside the rebuilt blocks keeps its pose, time, pause and recorded aim.
+    auto keep = [&](std::size_t index, float time) {
+        old_to_new[index] = static_cast<int>(frames.size());
+        frames.push_back(kfi_->keyframe(index));
+        times.push_back(time);
+        dwells.push_back(kfi_->keyframe_dwell(index));
+        const bool aimed = kfi_->keyframe_has_target(index);
+        targets.push_back(aimed ? kfi_->keyframe_target(index) : vec3(0.0f));
+        has_target.push_back(static_cast<char>(aimed ? 1 : 0));
     };
 
     // A replaced block shifts the times of all later keyframes by its change in span. Thus
@@ -197,15 +230,23 @@ bool MappleViewer::rebuild_generated_paths(bool force, bool record_undo) {
     // earlier orbit changes density or a traced track gains stations.
     float time_shift = 0.0f;
     cursor = 0;
+
+    // A manual pose inside a block keeps its aim, so a rebuild cannot un-look a pose the
+    // user aimed at a point of the scene.
+    auto append_manual = [&](int old_index) {
+        const auto kept = static_cast<std::size_t>(old_index);
+        const bool aimed = kfi_->keyframe_has_target(kept);
+        append(kfi_->keyframe(kept), kfi_->keyframe_time(kept) + time_shift,
+               kfi_->keyframe_dwell(kept), old_index,
+               aimed ? kfi_->keyframe_target(kept) : vec3(0.0f), aimed);
+    };
+
     for (GeneratedPath &path : rebuilt) {
         const int old_first = path.first;
         const int old_last = path.last;
         for (int i = cursor; i < old_first; ++i) {
             const auto index = static_cast<std::size_t>(i);
-            old_to_new[index] = static_cast<int>(frames.size());
-            frames.push_back(kfi_->keyframe(index));
-            times.push_back(kfi_->keyframe_time(index) + time_shift);
-            dwells.push_back(kfi_->keyframe_dwell(index));
+            keep(index, kfi_->keyframe_time(index) + time_shift);
         }
 
         std::vector<int> old_generated;
@@ -221,7 +262,10 @@ bool MappleViewer::rebuild_generated_paths(bool force, bool record_undo) {
         }
 
         const int new_first = static_cast<int>(frames.size());
-        const std::vector<Frame> generated = camera_path_->frames_of(path.source);
+        // The block's poses come with the aim of each one, so the keyframes it becomes keep
+        // looking at what the mode (or the user's aim) set.
+        std::vector<vec3> block_targets;
+        const std::vector<Frame> generated = camera_path_->frames_of(path.source, block_targets);
 
         // Zero eye/flight height and fewer than two orbit keyframes refuse a rebuild.
         // Keep the last accepted poses, but remember the refused settings so moving an
@@ -229,10 +273,7 @@ bool MappleViewer::rebuild_generated_paths(bool force, bool record_undo) {
         if (generated.empty() && !path.pending) {
             for (int i = old_first; i <= old_last; ++i) {
                 const auto index = static_cast<std::size_t>(i);
-                old_to_new[index] = static_cast<int>(frames.size());
-                frames.push_back(kfi_->keyframe(index));
-                times.push_back(kfi_->keyframe_time(index) + time_shift);
-                dwells.push_back(kfi_->keyframe_dwell(index));
+                keep(index, kfi_->keyframe_time(index) + time_shift);
             }
             path.first = new_first;
             path.last = new_first + path.span() - 1;
@@ -259,10 +300,7 @@ bool MappleViewer::rebuild_generated_paths(bool force, bool record_undo) {
             accepted_before[i] = accepted;
             while (manual_cursor < path.manual_before.size() &&
                    path.manual_before[manual_cursor] <= static_cast<int>(i)) {
-                const int old_index = old_manual[manual_cursor];
-                append(kfi_->keyframe(static_cast<std::size_t>(old_index)),
-                       kfi_->keyframe_time(static_cast<std::size_t>(old_index)) + time_shift,
-                       kfi_->keyframe_dwell(static_cast<std::size_t>(old_index)), old_index);
+                append_manual(old_manual[manual_cursor]);
                 ++manual_cursor;
             }
 
@@ -276,7 +314,11 @@ bool MappleViewer::rebuild_generated_paths(bool force, bool record_undo) {
             }
             const float dwell = !path.pending && i < old_generated.size()
                                 ? kfi_->keyframe_dwell(static_cast<std::size_t>(old_generated[i])) : 0.0f;
-            const int output = append(frame, base_time + static_cast<float>(accepted), dwell, -1);
+            // The pose comes with its own aim, on its view ray, so the keyframe records the
+            // point the mode (or the user's aim) made it look at.
+            const bool aimed = i < block_targets.size();
+            const int output = append(frame, base_time + static_cast<float>(accepted), dwell, -1,
+                                      aimed ? block_targets[i] : vec3(0.0f), aimed);
             source_output[i] = output;
             if (first_generated_output < 0)
                 first_generated_output = output;
@@ -284,10 +326,7 @@ bool MappleViewer::rebuild_generated_paths(bool force, bool record_undo) {
         }
         accepted_before.back() = accepted;
         while (manual_cursor < path.manual_before.size()) {
-            const int old_index = old_manual[manual_cursor];
-            append(kfi_->keyframe(static_cast<std::size_t>(old_index)),
-                   kfi_->keyframe_time(static_cast<std::size_t>(old_index)) + time_shift,
-                   kfi_->keyframe_dwell(static_cast<std::size_t>(old_index)), old_index);
+            append_manual(old_manual[manual_cursor]);
             ++manual_cursor;
         }
 
@@ -317,17 +356,14 @@ bool MappleViewer::rebuild_generated_paths(bool force, bool record_undo) {
 
     for (int i = cursor; i < old_count; ++i) {
         const auto index = static_cast<std::size_t>(i);
-        old_to_new[index] = static_cast<int>(frames.size());
-        frames.push_back(kfi_->keyframe(index));
-        times.push_back(kfi_->keyframe_time(index) + time_shift);
-        dwells.push_back(kfi_->keyframe_dwell(index));
+        keep(index, kfi_->keyframe_time(index) + time_shift);
     }
 
     const bool periodic = rebuilt.size() == 1 &&
                           rebuilt.front().source.kind == mapple::CameraPath::Source::Kind::Orbit &&
                           rebuilt.front().first == 0 &&
                           rebuilt.front().last == static_cast<int>(frames.size()) - 1;
-    if (!write_camera_path(frames, times, dwells, periodic)) {
+    if (!write_camera_path(frames, times, dwells, targets, has_target, periodic)) {
         LOG(ERROR) << "the regenerated camera path could not be written";
         return false;
     }
@@ -524,12 +560,17 @@ void MappleViewer::snapshot_camera_path() {
     camera_path_snapshot_.frames.clear();
     camera_path_snapshot_.times.clear();
     camera_path_snapshot_.dwells.clear();
+    camera_path_snapshot_.targets.clear();
+    camera_path_snapshot_.has_target.clear();
     camera_path_snapshot_.periodic = kfi_ && kfi_->is_path_periodic();
     camera_path_snapshot_.generated_paths.clear();
     for (std::size_t i = 0; kfi_ && i < kfi_->number_of_keyframes(); ++i) {
         camera_path_snapshot_.frames.push_back(kfi_->keyframe(i));
         camera_path_snapshot_.times.push_back(kfi_->keyframe_time(i));
         camera_path_snapshot_.dwells.push_back(kfi_->keyframe_dwell(i));
+        const bool aimed = kfi_->keyframe_has_target(i);
+        camera_path_snapshot_.targets.push_back(aimed ? kfi_->keyframe_target(i) : vec3(0.0f));
+        camera_path_snapshot_.has_target.push_back(static_cast<char>(aimed ? 1 : 0));
     }
     camera_path_snapshot_.generated_paths = generated_paths_;
     camera_path_snapshot_.keyframe_index = keyframe_editor_->selected();
@@ -541,7 +582,8 @@ bool MappleViewer::undo_camera_path() {
     if (!camera_path_snapshot_.valid || !kfi_)
         return false;
     if (!write_camera_path(camera_path_snapshot_.frames, camera_path_snapshot_.times,
-                           camera_path_snapshot_.dwells, camera_path_snapshot_.periodic)) {
+                           camera_path_snapshot_.dwells, camera_path_snapshot_.targets,
+                           camera_path_snapshot_.has_target, camera_path_snapshot_.periodic)) {
         LOG(ERROR) << "the camera path snapshot could not be restored";
         return false;
     }

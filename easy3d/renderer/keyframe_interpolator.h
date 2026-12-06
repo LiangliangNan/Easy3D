@@ -371,6 +371,20 @@ namespace easy3d {
         vec3 keyframe_target(std::size_t index) const;
 
         /**
+         * \brief Returns whether the \p index-th keyframe records an aim target.
+         * \details A keyframe records its target with set_keyframe_target() or
+         *      add_keyframe(const Frame&, const vec3&, float). Without one, the point
+         *      keyframe_target() reports is derived from the poses. The difference matters
+         *      to a host that edits poses: a recorded target turns the sampled pose back
+         *      onto that point whatever the stored orientation, so only its roll can be
+         *      edited, while a derived one follows the poses as they are edited.
+         * \param index The index of the keyframe.
+         * \return \c true when the keyframe records a target.
+         * \sa set_keyframe_target(), keyframe_target()
+         */
+        bool keyframe_has_target(std::size_t index) const;
+
+        /**
          * \brief Returns the duration of the KeyframeInterpolator path, expressed in seconds.
          * \details The duration simply corresponds to last_time() - first_time(). It returns 0.0 if the path has less
          *      than 2 keyframes.

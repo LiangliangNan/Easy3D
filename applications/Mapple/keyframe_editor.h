@@ -57,12 +57,18 @@ namespace mapple {
  *      - dragging the selected pose's camera glyph moves it in the screen plane
  *        through its position (or in the plane of its own up, with the upright flag),
  *        an axis arrow of the KeyframeGizmo moves it along that axis, and a ring
- *        turns its pose around that axis; Esc restores the pose captured at the press,
- *      - aim_at() turns the selected pose so its view direction points at a target,
- *        keeping its roll,
+ *        turns its pose around that axis; Esc restores the pose captured at the press.
+ *        A pose that records an aim target offers the roll ring only, because the
+ *        interpolator turns the sampled pose back onto that target: a turn about either
+ *        other axis would undo itself (see aim_locked()). Moving such a pose is still
+ *        free - and the stored pose is turned onto its target as it moves, so the glyph,
+ *        the path drawn in the scene and the saved file show the pose that plays,
+ *      - aim_at() turns the selected pose so its view direction points at a target and
+ *        records that point as the keyframe's target, so the aim survives moving the
+ *        pose and guides the segments on both sides of it,
  *      - insert_after_selected() and delete_selected() edit the path itself (the
- *        interpolator only appends, so the editor rebuilds it, carrying the times and
- *        the dwell pauses of the keyframes that stay), and
+ *        interpolator only appends, so the editor rebuilds it, carrying the times, the
+ *        dwell pauses and the recorded aims of the keyframes that stay), and
  *      - append_overlay() draws the selected pose's station square, its aim ray and
  *        the handle gizmo as depth-tested overlays.
  *
@@ -189,12 +195,29 @@ public:
     /// \return \c true while a drag is in progress.
     bool dragging() const { return dragged_keyframe_ >= 0; }
 
-    /// \brief Turns the selected pose so its view direction points at \p target,
-    ///      keeping the pose's own up (its roll). False when nothing is editable.
+    /// \brief Turns the selected pose so its view direction points at \p target, keeping
+    ///      the pose's own up (its roll), and records \p target as its aim.
+    /// \details The point is stored as the keyframe's target
+    ///      (KeyframeInterpolator::set_keyframe_target()), so the aim is not just this
+    ///      pose's orientation: the interpolator keeps the pose aimed there after the pose
+    ///      is moved, and aims the segments before and after it at the point as well. The
+    ///      handles then offer only the roll ring (see aim_locked()).
     /// \param target The world point to aim at.
     /// \return \c true when the pose was turned; \c false when nothing is editable or
     ///      \p target coincides with the pose's position.
+    /// \sa aim_locked(), KeyframeInterpolator::keyframe_has_target()
     bool aim_at(const vec3 &target);
+
+    /// \brief Whether the editable keyframe records an aim target, so only its roll can be
+    ///      edited.
+    /// \details A recorded target wins over the stored orientation at sampling time, so a
+    ///      turn about any axis but the view direction would not survive playback; the
+    ///      handles of such a pose are the arrows, the glyph drag and the roll ring only.
+    ///      A pose without one is turned freely, and the aim the interpolator derives for it
+    ///      follows.
+    /// \return \c true when the editable keyframe has a recorded target.
+    /// \sa aim_at(), KeyframeInterpolator::keyframe_has_target()
+    bool aim_locked() const;
 
     /// \brief Inserts a keyframe after the selected one; returns its index, or -1.
     /// \details The pose is interpolated halfway to the next keyframe, with the same
@@ -227,9 +250,17 @@ private:
     bool editable() const;
     /// \brief Replaces the path by \p frames at \p times, each with its dwell from
     ///     \p dwells (a list one shorter than the poses simply leaves the last pause at
-    ///     0, which is what an inserted keyframe gets).
+    ///     0, which is what an inserted keyframe gets) and its aim from \p targets when
+    ///     its \p has_target entry is non-zero. Both aim lists are either empty (derived
+    ///     aims only) or one entry per pose; the interpolator drops recorded targets on a
+    ///     whole-path replacement, so they are written back here.
     bool rebuild(const std::vector<Frame> &frames, const std::vector<float> &times,
-                 const std::vector<float> &dwells);
+                 const std::vector<float> &dwells, const std::vector<vec3> &targets,
+                 const std::vector<char> &has_target);
+    /// \brief Turns the \p index-th pose onto its recorded target, keeping its roll, so a
+    ///     moved pose is stored - and drawn - as it plays. Does nothing for a pose without
+    ///     a target.
+    void keep_aim(std::size_t index) const;
     void reset_drag();
 
 private:

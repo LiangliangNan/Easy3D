@@ -109,8 +109,13 @@ public:
     /// \param glyph_width The world size of the camera glyph the handles are sized to.
     /// \param x The cursor's x coordinate, in logical window pixels (top-left origin).
     /// \param y The cursor's y coordinate, in logical window pixels (top-left origin).
+    /// \param turn_axis The only turn ring to offer, by axis index (0: x, 1: y, 2: z), or
+    ///      -1 for all three. A pose that records an aim target may only be rolled about
+    ///      its view axis - the pose's own z - because a turn about either other axis
+    ///      would break the aim, so its editor passes 2.
     /// \return The grabbed handle, or Handle::none.
-    static Handle handle_at(const Camera *camera, const Frame &frame, float glyph_width, float x, float y);
+    static Handle handle_at(const Camera *camera, const Frame &frame, float glyph_width, float x, float y,
+                            int turn_axis = -1);
 
     /// \brief The parameter on the line (origin + s * axis) nearest to the cursor ray.
     /// \details Used to drag along an arrow: the pose follows the cursor on the axis.
@@ -175,9 +180,11 @@ public:
     /// \param fb_width The framebuffer width in pixels.
     /// \param fb_height The framebuffer height in pixels.
     /// \param dpi The DPI scaling, so the handle widths keep their apparent size.
+    /// \param turn_axis The only turn ring to draw, by axis index (0: x, 1: y, 2: z), or
+    ///      -1 for all three; see handle_at().
     static void append_overlay(std::vector<easy3d::graphics::DrawCommand> &commands, const Camera *camera,
                                const Frame &frame, float glyph_width, Handle active,
-                               unsigned fb_width, unsigned fb_height, float dpi);
+                               unsigned fb_width, unsigned fb_height, float dpi, int turn_axis = -1);
 };
 
 } // namespace mapple

@@ -679,6 +679,11 @@ int main() {
             require(close_to(f.orientation().rotate(local_up), flight_cam_up, 1e-4f),
                     "a flight keyframe does not keep a known roll reference");
         }
+        // The aim of each station is recorded as its keyframe's target, so the pose keeps
+        // looking at that point after it is moved.
+        for (std::size_t i = 0; i < flight_keys; ++i)
+            require(kfi.keyframe_has_target(i) && close_to(kfi.keyframe_target(i), aimed_at[i], 1e-4f),
+                    "a flight keyframe did not record the aim it was given");
         kfi.delete_path();
         require(builder.generate_flight(flying_stations, {}) == flying.size(),
                 "the default-aimed flight did not reach the interpolator");
@@ -694,6 +699,9 @@ int main() {
             const vec3 cam_up = normalize(cross(normalize(cross(view, roll_up)), view));
             require(close_to(f.orientation().rotate(local_up), cam_up, 1e-4f),
                     "a generated default-aimed flight pose does not keep the path's up as its roll");
+            // The ground-ahead look is the mode's default, not an aim: it records no target.
+            require(!kfi.keyframe_has_target(i),
+                    "a default-aimed flight keyframe recorded a target no user defined");
         }
         require(builder.generate_flight(flying_stations, {vec3(0.0f)}) == 0,
                 "generate_flight accepted unpaired aims");
@@ -728,6 +736,17 @@ int main() {
         const std::vector<Frame> rebuilt_walk = builder.frames_of(walk);
         require(same_frames(rebuilt_walk, expected_walk),
                 "frames_of did not reproduce the walking routes");
+        // A route the user never aimed carries no aim: neither the generating function nor a
+        // rebuild from its source may claim one.
+        {
+            std::vector<vec3> built_aims;
+            require(builder.frames_of(walk, built_aims).size() == expected_walk.size() &&
+                            built_aims.empty(),
+                    "an unaimed walking source reported a target");
+            for (std::size_t i = 0; i < kfi.number_of_keyframes(); ++i)
+                require(!kfi.keyframe_has_target(i),
+                        "generate_ground_route recorded a target no user defined");
+        }
 
         // A Flight joins its strokes before resampling, so the gap between two drags is flown
         // rather than treated as a break in the route.
@@ -891,5 +910,60 @@ int main() {
                             builder.aimed_frames(respaced_orbit, respaced_orbit_aims)),
                 "raw orbit aims were not resampled after the generated pose count changed");
         builder.set_keyframes_per_loop(built.keyframes_per_loop);
+
+        // --- a target exists only where the user aimed -------------------------
+        // A click on a surface or a sketched stroke is the only way to define an aim, and a
+        // target is what keeps that aim when the pose is moved or the path rebuilt. Every
+        // reported point lies on its own pose's view ray, so recording it changes no pose.
+        auto on_its_ray = [](const std::vector<Frame> &poses, const std::vector<vec3> &aims) {
+            if (poses.empty() || aims.size() != poses.size())
+                return false;
+            for (std::size_t i = 0; i < poses.size(); ++i) {
+                const vec3 view = poses[i].orientation().rotate(local_forward);
+                const vec3 to_aim = aims[i] - poses[i].position();
+                if (to_aim.length2() <= 1e-8f || dot(normalize(to_aim), view) < 0.99999f)
+                    return false;
+            }
+            return true;
+        };
+
+        {
+            // A walk the user never aimed: looking along the route is the mode's default, so
+            // its poses keep no target and the interpolator derives their subject.
+            std::vector<vec3> aims;
+            const std::vector<Frame> poses = builder.frames_of(walk, aims);
+            require(!poses.empty() && aims.empty(),
+                    "an unaimed walking source reported a target");
+            require(same_frames(poses, builder.frames_of(walk)),
+                    "reporting the aims changed the walking poses");
+        }
+        {
+            // The same for a flight's look at the ground ahead.
+            std::vector<vec3> aims;
+            const std::vector<Frame> poses = builder.frames_of(flight_source, aims);
+            require(!poses.empty() && aims.empty(),
+                    "an unaimed flight source reported a target");
+            require(same_frames(poses, builder.frames_of(flight_source)),
+                    "reporting the aims changed the flight poses");
+        }
+        {
+            std::vector<vec3> aims;
+            const std::vector<Frame> poses = builder.frames_of(orbit_source, aims);
+            require(!poses.empty() && aims.empty(),
+                    "an orbit without traced aims reported targets it does not need");
+        }
+        {
+            std::vector<vec3> aims;
+            const std::vector<Frame> poses = builder.frames_of(aimed_walk, aims);
+            require(aims.size() == poses.size() && !aims.empty(),
+                    "a traced aim was not reported as a target per pose");
+            require(close_to(aims.front(), aimed_walk.aims.front(), 1e-4f) &&
+                    close_to(aims.back(), aimed_walk.aims.back(), 1e-4f),
+                    "the reported aims are not the traced aim stroke");
+            require(on_its_ray(poses, aims),
+                    "a re-aimed walking pose is not on its target's ray");
+            require(!same_frames(poses, builder.frames_of(walk)),
+                    "the traced aim did not turn the walking poses");
+        }
     });
 }

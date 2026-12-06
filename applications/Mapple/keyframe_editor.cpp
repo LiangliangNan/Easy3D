@@ -40,6 +40,12 @@ using namespace easy3d;
 
 namespace mapple {
 
+namespace {
+    // The axis an aimed pose may still turn about: its own z, which is the direction it
+    // looks along (a camera looks down -Z), so a turn about it is a pure roll.
+    constexpr int kRollAxis = 2;
+}
+
 KeyframeEditor::KeyframeEditor(Camera *camera, KeyframeInterpolator *interpolator)
         : camera_(camera), kfi_(interpolator) {
 }
@@ -83,7 +89,8 @@ KeyframeEditor::Handle KeyframeEditor::handle_at(int x, int y) const {
     if (index < 0 || !(glyph_width_ > 0.0f))
         return Handle::none;
     return KeyframeGizmo::handle_at(camera_, kfi_->keyframe(static_cast<std::size_t>(index)), glyph_width_,
-                                    static_cast<float>(x), static_cast<float>(y));
+                                    static_cast<float>(x), static_cast<float>(y),
+                                    aim_locked() ? kRollAxis : -1);
 }
 
 bool KeyframeEditor::update_hover(int x, int y) {
@@ -115,6 +122,10 @@ bool KeyframeEditor::press(int x, int y, bool upright_plane, const std::function
         drag_plane_point_ = start.position();
         const bool turn = KeyframeGizmo::is_turn(handle);
         const int axis_index = KeyframeGizmo::axis_of(handle);
+        // A pose with a recorded aim may only be rolled; handle_at() already hides the other
+        // rings, and this keeps a stale hover from starting a turn that would not survive.
+        if (turn && aim_locked() && axis_index != kRollAxis)
+            return false;
         drag_axis_ = normalize(start.orientation().rotate(
                 axis_index == 0 ? vec3(1, 0, 0) : axis_index == 1 ? vec3(0, 1, 0) : vec3(0, 0, 1)));
         if (turn) {
@@ -196,6 +207,7 @@ void KeyframeEditor::drag(int x, int y) {
             drag_moved_ = true;
         }
         kfi_->set_keyframe_position(index, position);
+        keep_aim(index);
         const float dist = distance(camera_->scene_center(), position);
         if (dist > camera_->scene_radius())
             camera_->set_scene_radius(dist);
@@ -206,6 +218,8 @@ void KeyframeEditor::drag(int x, int y) {
     // ring's center is applied to the orientation captured at the press, so the pose
     // does not drift when the cursor crosses the ring's seam.
     if (KeyframeGizmo::is_turn(handle_)) {
+        if (aim_locked() && KeyframeGizmo::axis_of(handle_) != kRollAxis)
+            return;
         float angle;
         if (!KeyframeGizmo::ring_angle_at(camera_, static_cast<float>(x), static_cast<float>(y),
                                           drag_plane_point_, drag_axis_, angle))
@@ -249,6 +263,7 @@ void KeyframeEditor::drag(int x, int y) {
         drag_moved_ = true;
     }
     kfi_->set_keyframe_position(index, position);
+    keep_aim(index);
     // Keep the moved pose inside the view frustum, as adding a keyframe does.
     const float dist = distance(camera_->scene_center(), position);
     if (dist > camera_->scene_radius())
@@ -305,7 +320,28 @@ bool KeyframeEditor::aim_at(const vec3 &target) {
     if (begin_edit)
         begin_edit();
     kfi_->set_keyframe_orientation(static_cast<std::size_t>(index), orientation);
+    // The turn is what the pose looks like now; the target is what it must keep looking at.
+    kfi_->set_keyframe_target(static_cast<std::size_t>(index), target);
     return true;
+}
+
+bool KeyframeEditor::aim_locked() const {
+    const int index = editable_keyframe();
+    return index >= 0 && kfi_->keyframe_has_target(static_cast<std::size_t>(index));
+}
+
+void KeyframeEditor::keep_aim(std::size_t index) const {
+    if (!kfi_->keyframe_has_target(index))
+        return;
+    const Frame frame = kfi_->keyframe(index);
+    const vec3 to_target = kfi_->keyframe_target(index) - frame.position();
+    if (to_target.length2() <= epsilon_sqr<float>())
+        return;
+    // Only the turn the move requires: the pose keeps its roll, as when it is aimed.
+    kfi_->set_keyframe_orientation(index,
+                                   quat(normalize(frame.orientation().rotate(vec3(0.0f, 0.0f, -1.0f))),
+                                        to_target) *
+                                           frame.orientation());
 }
 
 int KeyframeEditor::insert_after_selected() {
@@ -341,29 +377,61 @@ int KeyframeEditor::insert_after_selected() {
         time = kfi_->keyframe_time(static_cast<std::size_t>(after)) + std::max(gap, 1e-3f);
     }
 
+    // An inserted pose between two aimed ones takes the aim halfway between them, so the
+    // section keeps looking at what it looked at; past the last aimed pose the aim is
+    // extended the way the pose is, and an unaimed neighborhood stays unaimed.
+    vec3 target(0.0f);
+    bool aimed = false;
+    if (after + 1 < count) {
+        const auto a = static_cast<std::size_t>(after);
+        const auto b = static_cast<std::size_t>(after + 1);
+        if (kfi_->keyframe_has_target(a) && kfi_->keyframe_has_target(b)) {
+            target = 0.5f * (kfi_->keyframe_target(a) + kfi_->keyframe_target(b));
+            aimed = true;
+        }
+    } else {
+        const auto a = static_cast<std::size_t>(after);
+        if (kfi_->keyframe_has_target(a)) {
+            target = kfi_->keyframe_target(a);
+            if (after > 0 && kfi_->keyframe_has_target(static_cast<std::size_t>(after - 1)))
+                target += target - kfi_->keyframe_target(static_cast<std::size_t>(after - 1));
+            aimed = true;
+        }
+    }
+
     std::vector<Frame> frames;
     std::vector<float> times;
     std::vector<float> dwells;
+    std::vector<vec3> targets;
+    std::vector<char> has_target;
     frames.reserve(count + 1);
     times.reserve(count + 1);
     dwells.reserve(count + 1);
-    for (int i = 0; i < after + 1; ++i) {
-        frames.push_back(kfi_->keyframe(static_cast<std::size_t>(i)));
-        times.push_back(kfi_->keyframe_time(static_cast<std::size_t>(i)));
-        dwells.push_back(kfi_->keyframe_dwell(static_cast<std::size_t>(i)));
-    }
+    targets.reserve(count + 1);
+    has_target.reserve(count + 1);
+    // The poses that stay keep their recorded aim, so an insert cannot un-aim them.
+    auto keep = [&](int i) {
+        const auto index = static_cast<std::size_t>(i);
+        const bool aimed_before = kfi_->keyframe_has_target(index);
+        frames.push_back(kfi_->keyframe(index));
+        times.push_back(kfi_->keyframe_time(index));
+        dwells.push_back(kfi_->keyframe_dwell(index));
+        targets.push_back(aimed_before ? kfi_->keyframe_target(index) : vec3(0.0f));
+        has_target.push_back(static_cast<char>(aimed_before ? 1 : 0));
+    };
+    for (int i = 0; i < after + 1; ++i)
+        keep(i);
     frames.push_back(frame);
     times.push_back(time);
     dwells.push_back(0.0f);   // a new keyframe holds nothing until it is given a dwell
-    for (int i = after + 1; i < count; ++i) {
-        frames.push_back(kfi_->keyframe(static_cast<std::size_t>(i)));
-        times.push_back(kfi_->keyframe_time(static_cast<std::size_t>(i)));
-        dwells.push_back(kfi_->keyframe_dwell(static_cast<std::size_t>(i)));
-    }
+    targets.push_back(target);
+    has_target.push_back(static_cast<char>(aimed ? 1 : 0));
+    for (int i = after + 1; i < count; ++i)
+        keep(i);
 
     if (begin_edit)
         begin_edit();
-    if (!rebuild(frames, times, dwells))
+    if (!rebuild(frames, times, dwells, targets, has_target))
         return -1;
     set_selected(after + 1);
     return after + 1;
@@ -380,30 +448,52 @@ int KeyframeEditor::delete_selected() {
     std::vector<Frame> frames;
     std::vector<float> times;
     std::vector<float> dwells;
+    std::vector<vec3> targets;
+    std::vector<char> has_target;
     frames.reserve(count - 1);
     times.reserve(count - 1);
     dwells.reserve(count - 1);
+    targets.reserve(count - 1);
+    has_target.reserve(count - 1);
     for (int i = 0; i < count; ++i) {
         if (i == index)
             continue;
-        frames.push_back(kfi_->keyframe(static_cast<std::size_t>(i)));
-        times.push_back(kfi_->keyframe_time(static_cast<std::size_t>(i)));
-        dwells.push_back(kfi_->keyframe_dwell(static_cast<std::size_t>(i)));
+        const auto kept = static_cast<std::size_t>(i);
+        const bool aimed = kfi_->keyframe_has_target(kept);
+        frames.push_back(kfi_->keyframe(kept));
+        times.push_back(kfi_->keyframe_time(kept));
+        dwells.push_back(kfi_->keyframe_dwell(kept));
+        targets.push_back(aimed ? kfi_->keyframe_target(kept) : vec3(0.0f));
+        has_target.push_back(static_cast<char>(aimed ? 1 : 0));
     }
 
     if (begin_edit)
         begin_edit();
-    if (!rebuild(frames, times, dwells))
+    if (!rebuild(frames, times, dwells, targets, has_target))
         return -1;
     set_selected(frames.empty() ? -1 : index);
     return index;
 }
 
 bool KeyframeEditor::rebuild(const std::vector<Frame> &frames, const std::vector<float> &times,
-                             const std::vector<float> &dwells) {
+                             const std::vector<float> &dwells, const std::vector<vec3> &targets,
+                             const std::vector<char> &has_target) {
     if (!kfi_ || frames.size() != times.size())
         return false;
-    return kfi_->replace_keyframes(frames, times, dwells);
+    const bool aimed = !targets.empty() || !has_target.empty();
+    if (aimed && (targets.size() != frames.size() || has_target.size() != frames.size()))
+        return false;
+    if (!kfi_->replace_keyframes(frames, times, dwells))
+        return false;
+    // replace_keyframes() keeps poses only: put the targets of the poses that stay back, or an
+    // insert or a delete would silently drop the aim of every keyframe in the path.
+    if (aimed) {
+        for (std::size_t i = 0; i < frames.size(); ++i) {
+            if (has_target[i])
+                kfi_->set_keyframe_target(i, targets[i]);
+        }
+    }
+    return true;
 }
 
 void KeyframeEditor::append_overlay(std::vector<graphics::DrawCommand> &commands,
@@ -456,7 +546,7 @@ void KeyframeEditor::append_overlay(std::vector<graphics::DrawCommand> &commands
 
     KeyframeGizmo::append_overlay(commands, camera_, frame, glyph_width_,
                                   dragged_keyframe_ >= 0 ? handle_ : hovered_handle_,
-                                  fb_width, fb_height, dpi);
+                                  fb_width, fb_height, dpi, aim_locked() ? kRollAxis : -1);
 }
 
 } // namespace mapple

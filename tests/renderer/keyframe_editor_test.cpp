@@ -112,5 +112,79 @@ int main() {
         require(kfi.number_of_keyframes() == 2 && kfi.keyframe_time(1) == 0 &&
                         close_to(kfi.keyframe_dwell(0), 0.25f) && kfi.is_path_periodic(),
                 "editing a loaded-style path changed its accepted timing or closure policy");
+
+        // --- aiming records the target, and a moved pose keeps looking at it ---------
+        // Aiming a keyframe is not just a turn of its pose: the point is recorded, so the aim
+        // survives moving the pose (and a whole-path rebuild), and only the roll stays
+        // editable - the interpolator would undo either other turn anyway.
+        kfi.delete_path();
+        make_path(kfi, 3);
+        editor.set_editing(true);
+        editor.set_selected(1);
+        require(!editor.aim_locked(), "an unaimed keyframe was reported as aim-locked");
+        const vec3 aim(1.0f, 4.0f, 3.0f);
+        require(editor.aim_at(aim), "the selected keyframe could not be aimed");
+        require(kfi.keyframe_has_target(1) &&
+                        distance(kfi.keyframe_target(1), aim) <= kTolerance && editor.aim_locked(),
+                "aiming a keyframe did not record the point as its target");
+
+        const vec3 moved_to(0.0f, 2.0f, 5.0f);
+        kfi.set_keyframe_position(1, moved_to);
+        kfi.set_frame_rate(100);
+        const std::vector<Frame> &aimed_path = kfi.interpolate();
+        bool sampled = false;
+        bool aimed_from_the_new_position = true;
+        for (const Frame &frame : aimed_path) {
+            if (distance(frame.position(), moved_to) > 1e-2f)
+                continue;
+            sampled = true;
+            const vec3 view = frame.orientation().rotate(vec3(0.0f, 0.0f, -1.0f));
+            aimed_from_the_new_position = aimed_from_the_new_position &&
+                    dot(normalize(aim - frame.position()), view) >= 0.99999f;
+        }
+        require(sampled && aimed_from_the_new_position,
+                "a moved keyframe no longer looks at its recorded aim");
+
+        // --- insert and delete keep the aims of the keyframes that stay --------------
+        editor.set_selected(0);
+        require(editor.insert_after_selected() == 1, "an aimed path could not take an insert");
+        require(kfi.number_of_keyframes() == 4 && kfi.keyframe_has_target(2) &&
+                        distance(kfi.keyframe_target(2), aim) <= kTolerance,
+                "inserting a keyframe lost the aim of the pose that stayed");
+        require(!kfi.keyframe_has_target(1),
+                "a keyframe inserted beside one aimed pose claimed an aim it cannot know");
+        editor.set_selected(3);
+        require(editor.delete_selected() == 3 && kfi.keyframe_has_target(2) &&
+                        distance(kfi.keyframe_target(2), aim) <= kTolerance,
+                "deleting a keyframe lost the aim of the ones that stayed");
+
+        // --- a pose with a recorded aim offers its roll ring only -------------------
+        // The interpolator turns the sampled pose back onto its target, so a turn about any
+        // other axis would not survive playback: the gizmo must neither draw nor grab it.
+        {
+            Camera view;
+            view.set_screen_width_and_height(800, 600);
+            view.set_position(vec3(8.0f, 6.0f, 12.0f));
+            view.set_view_direction(normalize(vec3(-8.0f, -6.0f, -12.0f)));
+            view.set_up_vector(vec3(0.0f, 1.0f, 0.0f));
+            Frame pose;
+            pose.set_position_and_orientation(vec3(0.0f), quat());
+            const float glyph = 4.0f;
+            const auto geometry = mapple::KeyframeGizmo::geometry(pose, glyph);
+            // A point on the x ring, away from where two rings cross.
+            const vec3 on_x_ring =
+                    vec3(0.0f, 1.0f, 1.0f) * (geometry.ring_radius / std::sqrt(2.0f));
+            vec2 cursor;
+            require(mapple::KeyframeGizmo::project_to_screen(&view, on_x_ring, cursor),
+                    "the turn-ring fixture has no screen position");
+            require(mapple::KeyframeGizmo::handle_at(&view, pose, glyph, cursor.x, cursor.y) ==
+                            mapple::KeyframeGizmo::Handle::turn_x,
+                    "the x ring could not be grabbed, so its masking cannot be checked");
+            const auto masked = mapple::KeyframeGizmo::handle_at(&view, pose, glyph, cursor.x,
+                                                                  cursor.y, 2);
+            require(masked != mapple::KeyframeGizmo::Handle::turn_x &&
+                            masked != mapple::KeyframeGizmo::Handle::turn_y,
+                    "an aimed pose still offered a turn that would break its aim");
+        }
     });
 }

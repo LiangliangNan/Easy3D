@@ -328,6 +328,11 @@ namespace easy3d {
     }
 
 
+    bool KeyframeInterpolator::keyframe_has_target(std::size_t index) const {
+        return keyframes_.at(index).has_target();
+    }
+
+
     float KeyframeInterpolator::duration() const {
         return last_time() - first_time();
     }
