@@ -173,19 +173,29 @@ namespace {
         require(data(callback).vertices.empty(), "clear retained callback geometry");
     }
 
-    void test_explicit_attributes_survive_realization() {
+    void test_realization_owns_the_buffers() {
+        // Preparation (buffer::update or the update function) owns every buffer, so a realization
+        // replaces an attribute staged by hand; such data belongs in a model property.
         auto cloud = std::make_shared<PointCloud>();
         cloud->add_vertex(vec3(9, 9, 9));
         cloud->add_vertex(vec3(8, 8, 8));
         PointsDrawable points("points", cloud.get());
         points.update_normal_buffer({vec3(0, 0, 1), vec3(0, 0, 1)});
-        require(data(points).vertices.size() == 2 &&
-                        data(points).normals == std::vector<vec3>({vec3(0, 0, 1), vec3(0, 0, 1)}),
-                "model extraction discarded explicitly staged normals");
+        require(data(points).vertices.size() == 2 && data(points).normals.empty(),
+                "model extraction kept an attribute the model does not provide");
+
+        auto normals = cloud->vertex_property<vec3>("v:normal");
+        for (auto v : cloud->vertices())
+            normals[v] = vec3(0, 0, 1);
+        points.update();
+        require(data(points).normals == std::vector<vec3>({vec3(0, 0, 1), vec3(0, 0, 1)}),
+                "the drawable did not extract the model's normals");
+
         points.update_vertex_buffer({vec3(1, 2, 3)});
         require(data(points).vertices[0] == vec3(1, 2, 3),
                 "an explicit vertex upload did not replace model geometry");
 
+        // An update function prepares the buffers too, so a staged index list cannot outlive it.
         TestTriangles callback("callback");
         int calls = 0;
         callback.set_update_func([&calls](Model *, Drawable *target) {
@@ -194,11 +204,11 @@ namespace {
         });
         callback.update_element_buffer({0, 1, 2});
         const auto &realized = data(callback);
-        require(calls == 1 && realized.vertices.size() == 3 && realized.indices.size() == 3,
-                "an explicit index upload suppressed or was overwritten by callback geometry");
+        require(calls == 1 && realized.vertices.size() == 3 && realized.indices.empty(),
+                "a realization kept a staged buffer instead of preparing its own");
         callback.update();
         const auto &refreshed = data(callback);
-        require(calls == 2 && refreshed.vertices.size() == 3 && refreshed.indices.size() == 3,
+        require(calls == 2 && refreshed.vertices.size() == 3 && refreshed.indices.empty(),
                 ("callback refresh state: calls=" + std::to_string(calls) + ", vertices=" +
                  std::to_string(refreshed.vertices.size()) + ", indices=" + std::to_string(refreshed.indices.size())).c_str());
     }
@@ -247,8 +257,8 @@ namespace {
         callback.update_normal_buffer({vec3(0, 1, 0), vec3(0, 1, 0), vec3(0, 1, 0)});
         require(data(callback).vertices.size() == 3 && calls == 2,
                 "drawable did not recover after a realization exception");
-        require(data(callback).normals == std::vector<vec3>({vec3(0, 1, 0), vec3(0, 1, 0), vec3(0, 1, 0)}),
-                "failed realization left stale callback state and discarded a client upload");
+        require(data(callback).normals.empty(),
+                "a failed realization left buffers that the next realization did not rebuild");
     }
 
     void test_standalone_virtual_realization() {
@@ -281,14 +291,24 @@ namespace {
             target->set_source_faces({17});
             target->update_highlight_mask({.5f});
         });
+        triangles.update();
+        const auto &generated = data(triangles);
+        require(calls == 1 && generated.indices == std::vector<unsigned int>{0, 1, 2} &&
+                        generated.source_faces == std::vector<int>{17} &&
+                        triangles.highlight_mask() == std::vector<float>{.5f},
+                "the update function did not prepare indices, provenance and highlights");
+
+        // An explicit index upload replaces the generated indices and drops the state that
+        // belonged to them; the next refresh rebuilds everything from the update function.
         triangles.update_element_buffer({2, 1, 0, 0, 1, 2});
         require(data(triangles).indices == std::vector<unsigned int>{2, 1, 0, 0, 1, 2} &&
                         data(triangles).source_faces.empty() && triangles.highlight_mask().empty(),
                 "explicit indices retained stale generated provenance or highlights");
         triangles.update();
         const auto &refreshed_indices = data(triangles);
-        require(calls == 2 && refreshed_indices.source_faces.empty() && triangles.highlight_mask().empty(),
-                "callback refresh reintroduced provenance for explicit client indices");
+        require(calls == 2 && refreshed_indices.indices == std::vector<unsigned int>{0, 1, 2} &&
+                        refreshed_indices.source_faces == std::vector<int>{17},
+                "a refresh did not rebuild the buffers from the update function");
     }
 
     void test_first_use_provenance_and_highlights() {
@@ -487,7 +507,7 @@ int main() {
     try {
         test_geometry_updates();
         test_callback_realization_and_detachment();
-        test_explicit_attributes_survive_realization();
+        test_realization_owns_the_buffers();
         test_realized_index_mode_does_not_override_later_updates();
         test_realization_exception_recovery();
         test_standalone_virtual_realization();

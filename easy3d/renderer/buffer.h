@@ -44,8 +44,26 @@ namespace easy3d {
     class LinesDrawable;
     class TrianglesDrawable;
 
-    /// \brief Functions for updating render buffers.
-    /// \namespace easy3d::buffer
+    /**
+     * \brief Functions for updating render buffers.
+     * \namespace easy3d::buffer
+     * \details This namespace owns buffer preparation: it reads a model together with the drawable's coloring
+     *      scheme (State::Method, State::Location, and the property name) and writes the render buffers, so client
+     *      code only chooses what to draw and never assembles attributes itself.
+     *
+     *      Every prepared set is self-consistent whatever the scheme:
+     *          - positions, normals, colors, and texture coordinates are either empty or one per vertex;
+     *          - indices address valid vertices; without an element buffer the vertices are already in drawing
+     *            order (f1_v1, f1_v2, f1_v3, f2_v1, ...);
+     *          - attributes the scheme does not fill are cleared, so switching the scheme (e.g. a per-face
+     *            property, then a per-vertex one, then a uniform color) cannot leave data behind from the
+     *            previous one;
+     *          - the highlight mask is cleared with the geometry it was indexed by.
+     *
+     *      The scheme also fixes the vertex layout of a triangle drawable: a per-face property gives one vertex
+     *      per face corner and no element buffer, while per-vertex properties and a uniform color share the mesh
+     *      vertices and use the element buffer.
+     */
     namespace buffer {
 
         /// \name The generic API for render buffer update
@@ -53,7 +71,9 @@ namespace easy3d {
         // -------------------------------------------------------------------------------------------------------------
 
         /**
-         * \brief Update render buffers of a drawable. Coloring determined by the drawable's coloring scheme.
+         * \brief Prepare the render buffers of a drawable from a model, following its coloring scheme.
+         * \details Fills what the scheme needs, clears what it does not, and rebuilds the highlight mask (see the
+         *      namespace documentation). Drawable::update() and Renderer::update() call it automatically.
          * \param model     The model.
          * \param drawable  The drawable.
          */

@@ -229,6 +229,10 @@ namespace easy3d {
                     return;
                 }
 
+                // This scheme owns the drawable's buffers: drop the attributes it does not fill,
+                // so switching the coloring property cannot leave data from the previous scheme.
+                drawable->update_color_buffer({});
+
                 if (model->is_triangle_mesh()) {
                     auto points = model->get_vertex_property<vec3>("v:point");
                     model->update_vertex_normals();
@@ -368,6 +372,10 @@ namespace easy3d {
                     LOG(WARNING) << "model has no valid geometry";
                     return;
                 }
+
+                // This scheme owns the drawable's buffers: drop the attributes it does not fill,
+                // so switching the coloring property cannot leave data from the previous scheme.
+                drawable->update_color_buffer({});
 
                 if (model->is_triangle_mesh()) {
                     auto points = model->get_vertex_property<vec3>("v:point");
@@ -953,6 +961,11 @@ namespace easy3d {
                     return;
                 }
 
+                // This scheme owns the drawable's buffers: drop the attributes it does not fill,
+                // so switching the coloring property cannot leave data from the previous scheme.
+                drawable->update_color_buffer({});
+                drawable->update_texcoord_buffer({});
+
                 if (model->is_triangle_mesh()) {
                     model->update_vertex_normals();
                     auto normals = model->get_vertex_property<vec3>("v:normal");
@@ -1081,6 +1094,10 @@ namespace easy3d {
                     return;
                 }
 
+                // This scheme owns the drawable's buffers: drop the attributes it does not fill,
+                // so switching the coloring property cannot leave data from the previous scheme.
+                drawable->update_texcoord_buffer({});
+
                 if (model->is_triangle_mesh()) {
                     auto points = model->get_vertex_property<vec3>("v:point");
                     model->update_vertex_normals();
@@ -1205,6 +1222,10 @@ namespace easy3d {
                     return;
                 }
 
+                // This scheme owns the drawable's buffers: drop the attributes it does not fill,
+                // so switching the coloring property cannot leave data from the previous scheme.
+                drawable->update_texcoord_buffer({});
+
                 if (model->is_triangle_mesh()) {
                     auto points = model->get_vertex_property<vec3>("v:point");
                     model->update_vertex_normals();
@@ -1320,6 +1341,10 @@ namespace easy3d {
                     LOG(WARNING) << "model has no valid geometry";
                     return;
                 }
+
+                // This scheme owns the drawable's buffers: drop the attributes it does not fill,
+                // so switching the coloring property cannot leave data from the previous scheme.
+                drawable->update_color_buffer({});
 
                 if (model->is_triangle_mesh()) {
                     auto points = model->get_vertex_property<vec3>("v:point");
@@ -1438,6 +1463,10 @@ namespace easy3d {
                     LOG(WARNING) << "model has no valid geometry";
                     return;
                 }
+
+                // This scheme owns the drawable's buffers: drop the attributes it does not fill,
+                // so switching the coloring property cannot leave data from the previous scheme.
+                drawable->update_color_buffer({});
 
                 if (model->is_triangle_mesh()) {
                     auto points = model->get_vertex_property<vec3>("v:point");

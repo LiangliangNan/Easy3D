@@ -261,6 +261,14 @@ frame = device.render(512, 512, [command], options)
   (`setup_framebuffer`, `fbo_`) are gone; pickers render through the `RenderDevice`.
 - **Checkerboard textures:** the default checkerboard texture repeat is 1.0 (was 5.0)
   so textured models show the image once; call `set_texture_repeat()` for the old tiling.
+- **Buffer preparation owns the buffers:** `buffer::update()` (and so a drawable
+  realization) writes one complete set from the model and the coloring scheme and
+  clears the attributes the scheme does not fill. Attributes staged with
+  `Drawable::update_*_buffer()` on a model-backed drawable do not survive a
+  realization, and a scheme change replaces the geometry instead of mixing layouts
+  (per-face properties: one vertex per face corner, no element buffer; per-vertex
+  properties and uniform color: shared vertices with an element buffer). Put
+  renderable data in model properties, not in uploads.
 - **Custom rendering:** unsupported custom draw commands are not silently
   redrawn with deleted native APIs. Express supported state through `Drawable`
   and `DrawCommand`; a custom host override must submit portable commands.

@@ -38,6 +38,10 @@ namespace easy3d {
      * \class TrianglesDrawable easy3d/renderer/drawable_triangles.h
      * \sa Drawable, LinesDrawable, PointsDrawable
      *
+     * \details Buffer preparation follows the coloring scheme, which also fixes the vertex layout: a per-face
+     *      property gives one vertex per face corner and no element buffer, per-vertex properties and a uniform
+     *      color share the mesh vertices and use the element buffer.
+     *
      * \note TrianglesDrawable supports triangles only. Visualizing general polygons typically requires tessellating
      *		the faces into a set of triangles (using Tessellator or any other methods). Vertex coordinates and
      *		properties (e.g., color, normal) must be provided as consecutive triplets in an array to be transferred to

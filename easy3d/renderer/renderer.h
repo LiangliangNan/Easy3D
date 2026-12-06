@@ -111,7 +111,8 @@ namespace easy3d {
          * \brief Invalidates the rendering buffers of the model and thus updates the rendering (delayed in rendering).
          * \details This method triggers an update of the rendering buffers of all the drawables of the model to which
          *      this renderer is attached. The effect is equivalent to calling Drawable::update() functions for all
-         *      the drawables of this model.
+         *      the drawables of this model; each prepares its buffers from the model and its scheme (see
+         *      buffer::update()).
          * todo: for better performance, it is wise to update only the affected drawables and buffers.
          * \sa  Drawable::update()
          */

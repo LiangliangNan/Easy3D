@@ -61,6 +61,8 @@ namespace easy3d {
          * \brief Backend-neutral geometry and optional source-face provenance.
          * \details Every drawable owns this CPU snapshot. Buffer updates advance
          *      revision and invalidate source-face provenance tied to old geometry.
+         *      A realized snapshot is self-consistent: each attribute is empty or one per vertex, indices
+         *      address valid vertices, and only the attributes the coloring scheme fills are present.
          */
         struct BufferData {
             /// Uploaded vertex positions in drawable order.
@@ -160,6 +162,7 @@ namespace easy3d {
         /**
          * \brief Access the authoritative CPU-side buffer snapshot.
          * \return Current buffer data, refreshing it first when an update is pending.
+         * \details A refresh realizes the drawable, so it replaces the whole snapshot.
          */
         const BufferData& cpu_buffers();
 
@@ -209,6 +212,10 @@ namespace easy3d {
          * \brief Creates/Updates the vertex buffer.
          * \param vertices The new vertex data.
          * \param dynamic Whether the buffer is dynamic.
+         * \details These setters fill the snapshot exactly as given and describe one upload. A model-backed
+         *      drawable is prepared by buffer::update() from the model's properties instead, so use them for
+         *      standalone drawables or inside an update function / update_buffers_internal() override.
+         * \see buffer::update()
          */
         void update_vertex_buffer(const std::vector<vec3> &vertices, bool dynamic = false);
         /**
@@ -273,7 +280,8 @@ namespace easy3d {
 
         /**
          * \brief Requests an update of the rendering buffers.
-         * \details The geometry is realized lazily on the next portable-buffer access or draw. This works for
+         * \details The geometry is realized lazily on the next portable-buffer access or draw, rebuilding the
+         *      whole snapshot from the model and the coloring scheme (or the update function). This works for
          *      both standard drawables (no update function required) and drawables with an update function.
          *      Standard drawables include:
          *            - SurfaceMesh: "faces", "edges", "vertices", "borders", and "locks";
@@ -350,11 +358,15 @@ namespace easy3d {
         ///@}
 
     private:
+        /**
+         * \brief Rebuilds the whole snapshot through buffer::update() (or update_buffers_internal()), keeping the
+         *      previous one and the pending state for a retry if preparation throws.
+         */
         void realize_buffers();
 
     protected:
-        // Refreshes the portable geometry from the model or user update function and
-        // recomputes the bounding box and element counts.
+        // Rebuilds the whole snapshot from the model or the update function and recomputes the bounding box and
+        // element counts. An override must leave a complete, self-consistent set behind (see buffer.h).
         virtual void update_buffers_internal();
 
         // Clears the portable snapshot and resets vertex/index counts and the bounding box.
@@ -372,16 +384,10 @@ namespace easy3d {
         mutable std::size_t num_vertices_;  //!< The number of vertices.
         mutable std::size_t num_indices_;   //!< The number of indices.
 
-        mutable bool update_needed_;        //!< Whether an update is needed.
-        mutable bool buffers_ready_;        //!< Whether model extraction or a client upload has realized the CPU buffers.
+        mutable bool needs_realization_;    //!< Whether the snapshot must be rebuilt before the next access.
 
     private:
-        // Track client-supplied attributes so a model-driven refresh preserves them.
-        mutable unsigned int client_colors_ : 1;
-        mutable unsigned int client_normals_ : 1;
-        mutable unsigned int client_texcoords_ : 1;
-        mutable unsigned int client_indices_ : 1;
-        mutable unsigned int realizing_ : 1;
+        mutable bool realizing_;            //!< Whether realization is in progress (rejects re-entry).
 
     protected:
         std::function<void(Model*, Drawable*)> update_func_;    //!< The update function.

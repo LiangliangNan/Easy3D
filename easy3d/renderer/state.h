@@ -53,6 +53,10 @@ namespace easy3d {
          *            "v:curvature", "v:height", "f:segment_id";
          *          - texture coordinates defined on vertices or halfedges. A texture coordinates property is specified
          *            by its name, e.g., "v:texcoord", "h:texcoord".
+         * \note The scheme is the only input preparation needs: buffer::update() reads the named property at the
+         *      given location and writes the buffers for it, so changing the scheme followed by Drawable::update()
+         *      redraws with the new property.
+         * \see buffer::update()
          */
         enum Method {
             UNIFORM_COLOR,  ///< Uniformly colored
@@ -190,6 +194,8 @@ namespace easy3d {
          * \param method The coloring method.
          * \param location The location of the coloring property.
          * \param name The name of the coloring property.
+         * \note Changing the scheme does not touch the buffers; call Drawable::update() to prepare them for the
+         *      new property (see buffer::update()).
          */
         void set_coloring(Method method, Location location, const std::string &name);
 

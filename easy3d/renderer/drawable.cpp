@@ -85,7 +85,7 @@ namespace easy3d {
     }
 
     const Drawable::BufferData& Drawable::cpu_buffers() {
-        if (update_needed_ || !buffers_ready_)
+        if (needs_realization_)
             realize_buffers();
         return *cpu_buffers_;
     }
@@ -99,16 +99,7 @@ namespace easy3d {
         if (realizing_)
             throw std::logic_error("recursive drawable realization");
 
-        const bool keep_colors = client_colors_;
-        const bool keep_normals = client_normals_;
-        const bool keep_texcoords = client_texcoords_;
-        const bool keep_indices = client_indices_;
-        const bool generate = model_ || update_func_;
-        BufferData pending;
-        if (keep_colors) pending.colors = cpu_buffers_->colors;
-        if (keep_normals) pending.normals = cpu_buffers_->normals;
-        if (keep_texcoords) pending.texcoords = cpu_buffers_->texcoords;
-        if (keep_indices) pending.indices = cpu_buffers_->indices;
+        const bool has_source = model_ || update_func_;
 
         BufferData previous = *cpu_buffers_;
         const auto previous_vertices = num_vertices_;
@@ -117,7 +108,7 @@ namespace easy3d {
         const std::vector<float> previous_highlights = highlight_strengths_;
         if (previous.revision == std::numeric_limits<std::size_t>::max())
             throw std::overflow_error("drawable buffer revision overflow");
-        if (generate) {
+        if (has_source) {
             *cpu_buffers_ = BufferData();
             cpu_buffers_->revision = previous.revision;
             num_vertices_ = num_indices_ = 0;
@@ -132,45 +123,21 @@ namespace easy3d {
         } guard{*this};
         try {
             update_buffers_internal();
-
-            if (keep_colors && (generate || cpu_buffers_->colors != pending.colors)) {
-                cpu_buffers_->colors = std::move(pending.colors);
-                advance_revision(*cpu_buffers_);
-            }
-            if (keep_normals && (generate || cpu_buffers_->normals != pending.normals)) {
-                cpu_buffers_->normals = std::move(pending.normals);
-                advance_revision(*cpu_buffers_);
-            }
-            if (keep_texcoords && (generate || cpu_buffers_->texcoords != pending.texcoords)) {
-                cpu_buffers_->texcoords = std::move(pending.texcoords);
-                advance_revision(*cpu_buffers_);
-            }
-            if (keep_indices && (generate || cpu_buffers_->indices != pending.indices)) {
-                cpu_buffers_->indices = std::move(pending.indices);
-                cpu_buffers_->source_faces.clear();
-                num_indices_ = cpu_buffers_->indices.size();
-                advance_revision(*cpu_buffers_);
-                reset_highlight_mask();
-            }
-            buffers_ready_ = true;
-            update_needed_ = false;
+            needs_realization_ = false;
         } catch (...) {
             *cpu_buffers_ = std::move(previous);
             num_vertices_ = previous_vertices;
             num_indices_ = previous_indices;
             bbox_ = previous_bbox;
             highlight_strengths_ = std::move(previous_highlights);
-            update_needed_ = true;
-            buffers_ready_ = false;
+            needs_realization_ = true;
             throw;
         }
     }
 
     Drawable::Drawable(const std::string &name, Model *model)
             : name_(name), model_(model), num_vertices_(0), num_indices_(0),
-              update_needed_(false), buffers_ready_(false),
-              client_colors_(false), client_normals_(false), client_texcoords_(false),
-              client_indices_(false), realizing_(false),
+              needs_realization_(true), realizing_(false),
               update_func_(nullptr), manipulator_(nullptr) {
         cpu_buffers_.reset(new BufferData);
         material_ = Material(setting::material_ambient, setting::material_specular, setting::material_shininess);
@@ -186,8 +153,7 @@ namespace easy3d {
         if (model_ == m)
             return;
         model_ = m;
-        buffers_ready_ = false;
-        update_needed_ = m != nullptr;
+        needs_realization_ = true;
         if (!m)
             clear();
     }
@@ -204,7 +170,7 @@ namespace easy3d {
     void Drawable::update() {
         if (model_ || update_func_)
             bbox_.clear();
-        update_needed_ = true;
+        needs_realization_ = true;
     }
 
 
@@ -216,11 +182,10 @@ namespace easy3d {
             if (revision != std::numeric_limits<std::size_t>::max())
                 advance_revision(*cpu_buffers_);
         }
-        client_colors_ = client_normals_ = client_texcoords_ = client_indices_ = false;
         reset_highlight_mask();
         num_vertices_ = 0;
         num_indices_ = 0;
-        buffers_ready_ = false;
+        needs_realization_ = true;
         bbox_.clear();
     }
 
@@ -255,7 +220,6 @@ namespace easy3d {
         require_revision(*cpu_buffers_);
         cpu_buffers_->indices.clear();
         cpu_buffers_->source_faces.clear();
-        if (!realizing_) client_indices_ = true;
         advance_revision(*cpu_buffers_);
         num_indices_ = 0;
         reset_highlight_mask();
@@ -283,7 +247,6 @@ namespace easy3d {
 
     void Drawable::update_vertex_buffer(const std::vector<vec3> &vertices, bool /*dynamic*/) {
         require_revision(*cpu_buffers_);
-        update_needed_ = false;
         cpu_buffers_->vertices = vertices;
         cpu_buffers_->source_faces.clear();
         advance_revision(*cpu_buffers_);
@@ -294,28 +257,25 @@ namespace easy3d {
         else
             for (const auto &p : vertices)
                 bbox_.grow(p);
-        buffers_ready_ = true;
+        needs_realization_ = false;
         reset_highlight_mask();
     }
 
     void Drawable::update_color_buffer(const std::vector<vec3> &colors, bool /*dynamic*/) {
         require_revision(*cpu_buffers_);
         cpu_buffers_->colors = colors;
-        if (!realizing_) client_colors_ = true;
         advance_revision(*cpu_buffers_);
     }
 
     void Drawable::update_normal_buffer(const std::vector<vec3> &normals, bool /*dynamic*/) {
         require_revision(*cpu_buffers_);
         cpu_buffers_->normals = normals;
-        if (!realizing_) client_normals_ = true;
         advance_revision(*cpu_buffers_);
     }
 
     void Drawable::update_texcoord_buffer(const std::vector<vec2> &texcoords, bool /*dynamic*/) {
         require_revision(*cpu_buffers_);
         cpu_buffers_->texcoords = texcoords;
-        if (!realizing_) client_texcoords_ = true;
         advance_revision(*cpu_buffers_);
     }
 
@@ -323,7 +283,6 @@ namespace easy3d {
         require_revision(*cpu_buffers_);
         cpu_buffers_->indices = indices;
         cpu_buffers_->source_faces.clear();
-        if (!realizing_) client_indices_ = true;
         num_indices_ = indices.size();
         advance_revision(*cpu_buffers_);
         reset_highlight_mask();
