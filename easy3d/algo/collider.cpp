@@ -38,6 +38,20 @@ using namespace IceMaths;
 
 namespace internal {
 
+    namespace {
+        // Frees an Opcode model together with the triangle/vertex arrays its mesh interface refers to.
+        void release(Opcode::Model *model) {
+            if (!model)
+                return;
+            auto mesh_interface = model->GetMeshInterface();
+            delete [] mesh_interface->GetTris();
+            delete [] mesh_interface->GetVerts();
+            delete mesh_interface;
+            delete model;
+        }
+    }
+
+
     class ColliderImpl {
     public:
         ColliderImpl(easy3d::SurfaceMesh *mesh0, easy3d::SurfaceMesh *mesh1) {
@@ -63,23 +77,8 @@ namespace internal {
         }
 
         ~ColliderImpl() {
-            // a model (and its mesh interface) may be missing if the mesh cannot be processed
-            if (model0_) {
-                auto mesh0_interface = model0_->GetMeshInterface();
-                delete [] mesh0_interface->GetTris();
-                delete [] mesh0_interface->GetVerts();
-                delete mesh0_interface;
-                delete model0_;
-            }
-
-            if (model1_) {
-                auto mesh1_interface = model1_->GetMeshInterface();
-                delete [] mesh1_interface->GetTris();
-                delete [] mesh1_interface->GetVerts();
-                delete mesh1_interface;
-                delete model1_;
-            }
-
+            release(model0_);
+            release(model1_);
             delete cache_;
             delete collider_;
         }
@@ -148,20 +147,21 @@ namespace internal {
             mesh_interface->SetNbVertices(mesh->n_vertices());
             mesh_interface->SetPointers(indices, vertices);
 
+            auto fail = [&]() -> Opcode::Model* {
+                delete mesh_interface;
+                delete [] indices;
+                delete [] vertices;
+                return nullptr;
+            };
+
             udword degenerated_faces = mesh_interface->CheckTopology();
             if (degenerated_faces != 0) {
                 LOG(WARNING) << "model has " << degenerated_faces << " degenerated faces and cannot be processed";
-                delete mesh_interface;
-                delete [] indices;
-                delete [] vertices;
-                return nullptr;
+                return fail();
             }
             if (!mesh_interface->IsValid()) {
                 LOG(WARNING) << "the mesh is not valid and cannot be processed";
-                delete mesh_interface;
-                delete [] indices;
-                delete [] vertices;
-                return nullptr;
+                return fail();
             }
 
             BuildSettings settings;
@@ -180,10 +180,7 @@ namespace internal {
             if (!model->Build(data)) {
                 LOG(WARNING) << "failed building AABB tree for the mesh";
                 delete model;
-                delete mesh_interface;
-                delete [] indices;
-                delete [] vertices;
-                return nullptr;
+                return fail();
             }
             return model;
         }

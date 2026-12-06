@@ -83,9 +83,8 @@ namespace {
     }
 
     void build_tube(SurfaceMesh *mesh, float lift) {
-        for (int i = 0; i < kNu; ++i)
-            for (int j = 0; j < kNr; ++j)
-                mesh->add_vertex(tube_point(i, j, lift));
+        for (int i = 0; i < kNu * kNr; ++i)
+            mesh->add_vertex(vec3(0, 0, 0));  // the positions are set by update_geometry()
         for (int i = 0; i < kNu; ++i)
             for (int j = 0; j < kNr; ++j) {
                 const int i1 = (i + 1) % kNu;
@@ -99,6 +98,7 @@ namespace {
                 mesh->add_triangle(v00, v11, v10);
                 mesh->add_triangle(v00, v01, v11);
             }
+        update_geometry(mesh, lift);
     }
 
 } // namespace
@@ -142,16 +142,7 @@ TutorialSelfIntersection::TutorialSelfIntersection(const std::string &title)
 }
 
 
-TutorialSelfIntersection::~TutorialSelfIntersection() {
-    set_animation(false);
-    animation_func_ = {};
-}
-
-
 void TutorialSelfIntersection::advance() {
-    if (!mesh_)
-        return;
-
     const auto now = std::chrono::steady_clock::now();
     if (now < next_tick_)
         return;
@@ -176,9 +167,6 @@ void TutorialSelfIntersection::advance() {
 
 
 void TutorialSelfIntersection::detect() {
-    if (!mesh_)
-        return;
-
     // The detection is a static function: it builds an AABB tree for the mesh on every call, which
     // is affordable for the few thousand triangles animated here.
     const auto pairs = Collider::detect_self_intersection(mesh_.get());
@@ -197,8 +185,6 @@ void TutorialSelfIntersection::detect() {
 bool TutorialSelfIntersection::key_press_event(int key, int modifiers) {
     if ((key == KEY_SPACE || key == KEY_F2) && modifiers == 0) {
         set_animation(!is_animating());
-        if (is_animating())
-            next_tick_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(100);
         return true;
     }
     return Viewer::key_press_event(key, modifiers);

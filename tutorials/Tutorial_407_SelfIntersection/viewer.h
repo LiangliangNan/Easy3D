@@ -41,7 +41,6 @@ namespace easy3d {
 class TutorialSelfIntersection : public easy3d::Viewer {
 public:
     explicit TutorialSelfIntersection(const std::string &title);
-    ~TutorialSelfIntersection() override;
 
 protected:
     bool key_press_event(int key, int modifiers) override;
