@@ -135,7 +135,7 @@ int main(int argc,char**) {
                 auto combined=scene;combined.push_back(preview);
                 auto with_edl=combined;
                 with_edl.insert(with_edl.begin(),easy3d::graphics::shape::draw_eye_dome_lighting(
-                    width,height,0.1f,1.0f,1.0f));
+                    width,height,0.1f,1.0f));
                 const auto edl_only=device->render(width, height, with_edl, frame_options(vec4(0), samples));
                 const auto both=device->render(width, height, shaded(with_edl,width,height), frame_options(vec4(0), samples));
                 same_picking(edl_only,both);

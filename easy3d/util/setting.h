@@ -141,6 +141,16 @@ namespace easy3d {
         /// \brief Whether the EDL (Eye-Dome Lighting) effect is enabled.
         /// \details This variable enables or disables the EDL effect, which enhances depth perception by adding shading to the scene.
         extern EASY3D_UTIL_EXPORT bool effect_edl_enabled;
+        /// \brief Strength of the eye-dome lighting darkening.
+        /// \details One is the reference strength and zero disables the shading. The strength
+        ///      scales the depth response, so higher values saturate the bounded darkening
+        ///      sooner instead of turning geometry black.
+        extern EASY3D_UTIL_EXPORT float effect_edl_strength;
+        /// \brief Sampling radius of the eye-dome lighting pass, in framebuffer pixels.
+        /// \details The radius is the neighborhood a pixel compares its depth with. Larger
+        ///      values shade broader slopes over more pixels but also mix points that are
+        ///      farther apart on screen.
+        extern EASY3D_UTIL_EXPORT float effect_edl_radius;
         /// \brief Whether the transparency effect is enabled.
         /// \details This variable enables or disables the transparency effect, which allows objects to be rendered with transparency.
         extern EASY3D_UTIL_EXPORT bool effect_transparency_enabled;

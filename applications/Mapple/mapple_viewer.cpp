@@ -594,7 +594,7 @@ bool MappleViewer::ao_enabled() const {
 }
 
 bool MappleViewer::edl_enabled() const {
-    return render_settings().eye_dome_lighting;
+    return render_settings().eye_dome_lighting.enabled;
 }
 
 bool MappleViewer::shadow_enabled() const {
@@ -635,7 +635,9 @@ void MappleViewer::apply_effect_parameters() {
     settings.ambient_occlusion.radius_ratio = std::max(0.001f, setting::effect_ao_radius_ratio);
     settings.ambient_occlusion.intensity = std::min(1.0f, std::max(0.0f, setting::effect_ao_intensity));
     settings.ambient_occlusion.bias = std::max(0.0f, setting::effect_ao_bias);
-    settings.eye_dome_lighting = setting::effect_edl_enabled;
+    settings.eye_dome_lighting.enabled = setting::effect_edl_enabled;
+    settings.eye_dome_lighting.strength = std::max(0.0f, setting::effect_edl_strength);
+    settings.eye_dome_lighting.radius = std::max(0.5f, setting::effect_edl_radius);
 
     settings.transparency.enabled = setting::effect_transparency_enabled;
     settings.transparency.method = transparency_method_from_index(setting::effect_transparency_method);

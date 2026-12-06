@@ -704,30 +704,53 @@ void main() {
 
             const char *edl_fragment_shader = R"(#version 150
 uniform sampler2D scene_depth;
-uniform vec4 effect;
+uniform vec4 effect;        // near plane, far plane, sampling radius in pixels, strength
 uniform vec2 resolution;
 in vec2 uv_coord;
 out vec4 out_color;
-float transform(float z, float zn, float zf, float scene) {
+
+// Camera-space distance of a depth sample. The depth buffer clears to 1.0, so 1.0 means there is no geometry.
+float eye_distance(float z, float near_plane, float far_plane) {
     float ndc = (z - 0.5) * 2.0;
-    float eye = -2.0 * zf * zn / ((zf - zn) * (ndc - (zf + zn) / (zf - zn)));
-    return 1.0 - (eye - zn) / scene;
+    return -2.0 * far_plane * near_plane /
+           ((far_plane - near_plane) * (ndc - (far_plane + near_plane) / (far_plane - near_plane)));
 }
-float response(float t, float zj, float divisor) { return max(0.0, t - zj) / divisor; }
-float shade(vec2 uv, float step_px, float divisor, float zn, float zf, float scene, vec2 texel) {
-    float t = transform(texture(scene_depth, uv).r, zn, zf, scene), total = 0.0;
+// Samples that hold the scene depth clear value carry no geometry. Both backends clear the scene
+// depth to 1.0, and every draw is depth-tested with LESS against the cleared buffer, so a drawn
+// surface is always strictly nearer and a surface placed on the far plane is clipped and never
+// reaches this pass. A surface can only write 1.0 through an explicit depth-range remap, whose
+// far end is then treated as empty space just like the cleared background.
+const float EMPTY_DEPTH = 1.0;
+
+const float RESPONSE_GAIN = 300.0;  // the reference EDL gain, so a surface slope stays readable
+const float MAX_DARKENING = 0.5;    // upper bound, so no depth step can shade a pixel to black
+void main() {
+    vec2 uv = gl_FragCoord.xy / resolution;
+    // The sampling radius is in pixels; a little wider than the reference's 1.4 px so a depth
+    // step is shaded over a few pixels instead of one.
+    float near_plane = effect.x, far_plane = effect.y;
+    float tap_radius = effect.z, strength = effect.w;
+    vec2 texel = tap_radius / vec2(textureSize(scene_depth, 0));
+    float z = texture(scene_depth, uv).r;
+    if (z >= EMPTY_DEPTH) {
+        out_color = vec4(0.0, 0.0, 0.0, 0.0);   // no geometry here, so the background is never shaded
+        return;
+    }
+    float d = eye_distance(z, near_plane, far_plane), total = 0.0;
     for (int c = 0; c < 8; ++c) {
         float a = 6.28318530718 * float(c) / 8.0;
         vec2 n = vec2(cos(a), sin(a));
-        total += response(t, transform(texture(scene_depth, uv + step_px * texel * n).r, zn, zf, scene), divisor);
+        float zj = texture(scene_depth, uv + texel * n).r;
+        if (zj >= EMPTY_DEPTH)
+            continue;                   // empty space is not a depth discontinuity (e.g. between sparse points)
+        // logarithmic depth ratio: it does not depend on the scene size, so shading survives zooming
+        total += max(0.0, log2(eye_distance(zj, near_plane, far_plane) / d));
     }
-    return exp(-5.0 * 20.0 * total);
-}
-void main() {
-    vec2 uv = gl_FragCoord.xy / resolution;
-    vec2 texel = 1.0 / vec2(textureSize(scene_depth, 0));
-    float lum = clamp(mix(shade(uv, 1.0, 1.0, effect.x, effect.y, effect.z, texel),
-                          shade(uv, 4.0, 2.0, effect.x, effect.y, effect.z, texel), 0.3), 0.0, 1.0);
+    // Mean over the eight taps, as in the reference implementation: taps without geometry keep
+    // their zero, so gaps inside a sparse cloud only lighten their neighborhood. The response
+    // saturates at MAX_DARKENING instead of reaching full black, so a steep depth step, a point
+    // sprite rim or geometry near the far plane can never be outlined in black.
+    float lum = 1.0 - MAX_DARKENING * (1.0 - exp(-RESPONSE_GAIN * strength * total / 8.0));
     out_color = vec4(0.0, 0.0, 0.0, 1.0 - lum);
 })";
 
@@ -1835,9 +1858,13 @@ void main() {
                     (!d.overlay || d.overlay_depth_test || d.overlay_independent_depth || d.texture))
                     reject("full-screen depth effects require a flat overlay without an image texture");
                 if (d.eye_dome_lighting &&
-                    (!std::isfinite(d.color.x) || !std::isfinite(d.color.y) || !std::isfinite(d.color.z) ||
-                     d.color.x <= 0 || d.color.y <= d.color.x || d.color.z <= 0))
-                    reject("eye-dome lighting requires a positive near/far/scene range");
+                    (!std::isfinite(d.color.x) || !std::isfinite(d.color.y) ||
+                     d.color.x <= 0 || d.color.y <= d.color.x))
+                    reject("eye-dome lighting requires a positive near/far range");
+                if (d.eye_dome_lighting &&
+                    (!std::isfinite(d.color.z) || d.color.z <= 0 ||
+                     !std::isfinite(d.color.w) || d.color.w < 0))
+                    reject("eye-dome lighting requires a positive radius and a non-negative strength");
                 if (d.ambient_occlusion &&
                     (!std::isfinite(d.color.x) || d.color.x <= 0 || !std::isfinite(d.color.y) || d.color.y < 0 ||
                      !std::isfinite(d.color.z) || d.color.z < 0 || d.color.z > 1 || !finite(d.projection)))
@@ -2214,6 +2241,7 @@ void main() {
                 glUniform4fv(location("viewport_origin"), 1, origin.data());
                 glUniform1i(location("style"), points ? int(d.point_style) : 3 + int(d.line_style));
                 glUniform1i(location("single_sample"), !color_pass || samples <= 1);
+
                 glUniform3fv(location("sphere_light"), 1, d.sphere_light.data());
                 glUniform1i(location("screen_space"), d.line_screen_space_width);
                 glUniform1i(location("distinct_back_color"), d.distinct_back_color);

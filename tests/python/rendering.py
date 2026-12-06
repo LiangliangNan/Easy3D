@@ -598,7 +598,8 @@ def check_settings(offscreen):
     defaults = easy3d.RenderSettings()
     assert not defaults.shadow.enabled and defaults.shadow.map_size == 1024
     assert not defaults.ambient_occlusion.enabled and defaults.ambient_occlusion.radius_ratio > 0
-    assert not defaults.eye_dome_lighting and not defaults.transparency.enabled
+    assert not defaults.eye_dome_lighting.enabled and defaults.eye_dome_lighting.strength == 1.0
+    assert defaults.eye_dome_lighting.radius == 2.5 and not defaults.transparency.enabled
     assert defaults.transparency.method == easy3d.TransparencyMethod.sorted
     assert defaults.transparency.layers == 4 and defaults.clipping_planes == []
     easy3d.validate_render_settings(defaults)
@@ -608,7 +609,7 @@ def check_settings(offscreen):
     settings.shadow.map_size = 2048
     settings.ambient_occlusion.enabled = True
     settings.ambient_occlusion.intensity = 0.5
-    settings.eye_dome_lighting = True
+    settings.eye_dome_lighting.enabled = True
     settings.transparency.enabled = True
     settings.transparency.method = easy3d.TransparencyMethod.peeling
     settings.clipping_planes = [easy3d.vec4(1, 0, 0, 0)]
@@ -616,7 +617,7 @@ def check_settings(offscreen):
     offscreen.set_render_settings(settings)
     round_trip = offscreen.render_settings()
     assert round_trip.shadow.map_size == 2048 and round_trip.ambient_occlusion.intensity == 0.5
-    assert round_trip.eye_dome_lighting and round_trip.transparency.method == easy3d.TransparencyMethod.peeling
+    assert round_trip.eye_dome_lighting.enabled and round_trip.transparency.method == easy3d.TransparencyMethod.peeling
     assert len(round_trip.clipping_planes) == 1
     settings.shadow.map_size = 1024
     assert round_trip.shadow.map_size == 2048

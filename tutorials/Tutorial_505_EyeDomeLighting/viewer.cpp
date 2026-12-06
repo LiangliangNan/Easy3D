@@ -51,7 +51,11 @@ void TutorialEyeDomeLighting::init() {
     // Effects are declarative: the viewer applies these settings to every frame,
     // including file snapshots. Start with EDL visible so the depth cues are obvious.
     RenderSettings settings;
-    settings.eye_dome_lighting = true;
+    settings.eye_dome_lighting.enabled = true;
+    // Both parameters are exposed by the library: the strength scales the depth response and
+    // the radius is the neighborhood (in pixels) each pixel compares its depth with.
+    settings.eye_dome_lighting.strength = 1.0f;
+    settings.eye_dome_lighting.radius = 2.5f;
     set_render_settings(settings);
 }
 
@@ -65,10 +69,10 @@ bool TutorialEyeDomeLighting::key_press_event(int key, int modifiers) {
     if (key == KEY_SPACE) {
         // Replace the settings to toggle EDL, report the new state, and request a redraw.
         RenderSettings settings = render_settings();
-        settings.eye_dome_lighting = !settings.eye_dome_lighting;
+        settings.eye_dome_lighting.enabled = !settings.eye_dome_lighting.enabled;
         set_render_settings(settings);
         std::cout << "Eye Dome Lighting "
-                  << (settings.eye_dome_lighting ? "enabled" : "disabled") << std::endl;
+                  << (settings.eye_dome_lighting.enabled ? "enabled" : "disabled") << std::endl;
         update();
         return true;
     } else

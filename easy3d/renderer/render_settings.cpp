@@ -83,6 +83,13 @@ namespace {
             throw std::invalid_argument("ambient_occlusion bias must be nonnegative");
         require_unit_interval(ao.intensity, "ambient_occlusion intensity");
 
+        require_finite(settings.eye_dome_lighting.strength, "eye_dome_lighting strength");
+        if (settings.eye_dome_lighting.strength < 0.0f)
+            throw std::invalid_argument("eye_dome_lighting strength must be nonnegative");
+        require_finite(settings.eye_dome_lighting.radius, "eye_dome_lighting radius");
+        if (settings.eye_dome_lighting.radius <= 0.0f)
+            throw std::invalid_argument("eye_dome_lighting radius must be positive");
+
         require_transparency_method(settings.transparency.method);
         if (settings.transparency.layers == 0)
             throw std::invalid_argument("transparency layers must be positive");
@@ -97,7 +104,7 @@ namespace {
             throw std::invalid_argument("rendering device does not support shadows");
         if (settings.ambient_occlusion.enabled && !capabilities.ambient_occlusion)
             throw std::invalid_argument("rendering device does not support ambient occlusion");
-        if (settings.eye_dome_lighting && !capabilities.eye_dome_lighting)
+        if (settings.eye_dome_lighting.enabled && !capabilities.eye_dome_lighting)
             throw std::invalid_argument("rendering device does not support eye-dome lighting");
         if (settings.transparency.enabled) {
             const auto method = settings.transparency.method;

@@ -94,7 +94,7 @@ void effect_order_and_clipping(RenderDevice &device) {
     camera.set_type(Camera::PERSPECTIVE);
     const auto ao = graphics::shape::draw_ambient_occlusion(width, height, 1.0f, 0.0f, 1.0f,
                                                             camera.projection_matrix());
-    const auto edl = graphics::shape::draw_eye_dome_lighting(width, height, .1f, 100.0f, 2.0f);
+    const auto edl = graphics::shape::draw_eye_dome_lighting(width, height, .1f, 100.0f);
     const auto depth = graphics::shape::draw_depth_texture(Rect(0, int(width), 0, int(height)), width, height);
 
     const auto plain = device.render(width, height, scene, options);
@@ -168,7 +168,7 @@ void mixed_effects_and_shadow_casters(RenderDevice &device) {
     const auto light = test_light_matrix();
     const auto ao = graphics::shape::draw_ambient_occlusion(width, height, 1.0f, 0.0f, 1.0f,
                                                             camera.projection_matrix());
-    const auto edl = graphics::shape::draw_eye_dome_lighting(width, height, .1f, 100.0f, 2.0f);
+    const auto edl = graphics::shape::draw_eye_dome_lighting(width, height, .1f, 100.0f);
     const auto shadow = graphics::shape::draw_shadow(width, height, light, .6f, .2f, .1f, 10.0f, 128);
 
     auto receiver = quad(-1, 1, -1, 1, 0.1f, vec4(.8f), UINT32_MAX);

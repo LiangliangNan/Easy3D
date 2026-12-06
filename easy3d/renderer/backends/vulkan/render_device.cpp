@@ -4058,6 +4058,16 @@ namespace easy3d {
                                                           command.overlay_independent_depth || command.texture))
                             throw std::invalid_argument(
                                 "eye-dome lighting requires a flat overlay without an image texture");
+                        if (command.eye_dome_lighting &&
+                            (!std::isfinite(command.color.x) || command.color.x <= 0 ||
+                             !std::isfinite(command.color.y) || command.color.y <= command.color.x))
+                            throw std::invalid_argument(
+                                "eye-dome lighting requires a positive near/far range");
+                        if (command.eye_dome_lighting &&
+                            (!std::isfinite(command.color.z) || command.color.z <= 0 ||
+                             !std::isfinite(command.color.w) || command.color.w < 0))
+                            throw std::invalid_argument(
+                                "eye-dome lighting requires a positive radius and a non-negative strength");
                         if (command.ambient_occlusion && (!command.overlay || command.overlay_depth_test ||
                                                           command.overlay_independent_depth || command.texture))
                             throw std::invalid_argument(

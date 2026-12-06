@@ -273,8 +273,11 @@ namespace easy3d {
             // Full-screen multiplicative shading from this frame's scene depth. Requires
             // overlay=true, no texture, no overlay depth flags. Geometry must be a quad
             // covering the viewport with the depth-texture UV convention; color carries
-            // (near plane, far plane, scene size, unused). Background pixels keep their
-            // color because their neighbor depth difference is zero.
+            // (near plane, far plane, sampling radius in pixels, strength), where the radius
+            // is positive and the strength is nonnegative (one is the reference strength and
+            // zero disables the shading). Background pixels keep their color because their
+            // neighbor depth difference is zero, and the darkening is bounded so no depth
+            // step can shade a pixel to black.
             bool eye_dome_lighting =
                 false; ///< Apply eye-dome lighting from scene depth; requires a full-viewport untextured overlay quad.
             // Full-screen multiplicative ambient occlusion from this frame's scene depth.

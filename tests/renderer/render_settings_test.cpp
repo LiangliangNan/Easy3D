@@ -45,7 +45,8 @@ namespace {
         require(!settings.ambient_occlusion.enabled && settings.ambient_occlusion.radius_ratio == 0.045f &&
                 settings.ambient_occlusion.bias == 0.005f && settings.ambient_occlusion.intensity == 1.0f,
                 "ambient-occlusion defaults differ from the frozen contract");
-        require(!settings.eye_dome_lighting && !settings.transparency.enabled &&
+        require(!settings.eye_dome_lighting.enabled && settings.eye_dome_lighting.strength == 1.0f &&
+                settings.eye_dome_lighting.radius == 2.5f && !settings.transparency.enabled &&
                 settings.transparency.method == TransparencyMethod::sorted &&
                 settings.transparency.layers == 4 && settings.clipping_planes.empty(),
                 "render-setting defaults differ from the frozen contract");
@@ -54,7 +55,9 @@ namespace {
         RenderSettings copy = settings;
         copy.shadow.enabled = true;
         copy.ambient_occlusion.enabled = true;
-        copy.eye_dome_lighting = true;
+        copy.eye_dome_lighting.enabled = true;
+        copy.eye_dome_lighting.strength = 1.5f;
+        copy.eye_dome_lighting.radius = 5.0f;
         copy.transparency.enabled = true;
         copy.transparency.method = TransparencyMethod::linked_lists;
         copy.transparency.layers = 8;
@@ -75,6 +78,8 @@ namespace {
         settings.ambient_occlusion.radius_ratio = std::numeric_limits<float>::min();
         settings.ambient_occlusion.bias = 0;
         settings.ambient_occlusion.intensity = 0;
+        settings.eye_dome_lighting.strength = 0;
+        settings.eye_dome_lighting.radius = std::numeric_limits<float>::min();
         settings.transparency.enabled = true;
         settings.transparency.layers = 1;
         settings.clipping_planes = {vec4(0, 3, 0, -1), vec4(0, 0, -4, 2)};
@@ -111,6 +116,18 @@ namespace {
         rejects_configured([](RenderSettings &settings) { settings.ambient_occlusion.intensity = 1.01f; });
     }
 
+    void test_invalid_eye_dome_lighting() {
+        rejects_configured([](RenderSettings &settings) { settings.eye_dome_lighting.radius = 0; });
+        rejects_configured([](RenderSettings &settings) { settings.eye_dome_lighting.radius = -1; });
+        rejects_configured([](RenderSettings &settings) {
+            settings.eye_dome_lighting.radius = std::numeric_limits<float>::infinity();
+        });
+        rejects_configured([](RenderSettings &settings) { settings.eye_dome_lighting.strength = -0.01f; });
+        rejects_configured([](RenderSettings &settings) {
+            settings.eye_dome_lighting.strength = std::numeric_limits<float>::quiet_NaN();
+        });
+    }
+
     void test_invalid_transparency_and_clipping() {
         rejects_configured([](RenderSettings &settings) {
             settings.transparency.enabled = true;
@@ -145,7 +162,7 @@ namespace {
         capabilities.ambient_occlusion = true;
         validate_render_settings(settings, capabilities);
 
-        settings.eye_dome_lighting = true;
+        settings.eye_dome_lighting.enabled = true;
         rejects([&] { validate_render_settings(settings, capabilities); });
         capabilities.eye_dome_lighting = true;
         validate_render_settings(settings, capabilities);
@@ -168,6 +185,7 @@ int main() {
         test_valid_boundaries();
         test_invalid_shadow();
         test_invalid_ambient_occlusion();
+        test_invalid_eye_dome_lighting();
         test_invalid_transparency_and_clipping();
         test_capabilities();
         std::cout << "render settings contract passed" << std::endl;

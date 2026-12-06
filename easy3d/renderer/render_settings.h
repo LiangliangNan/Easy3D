@@ -62,6 +62,27 @@ namespace easy3d {
         float intensity = 1.0f;
     };
 
+    /// Portable eye-dome lighting settings.
+    /// \details Eye-dome lighting darkens depth discontinuities in screen space, which makes
+    ///      the shape of a surface and the layout of a point cloud readable without any
+    ///      shading. The response is bounded, so no depth step can shade geometry to black.
+    struct EyeDomeLightingSettings {
+        /// Enable the depth-based eye-dome lighting pass.
+        bool enabled = false;
+        /// Strength of the darkening; one is the reference strength and zero turns the
+        /// shading off.
+        /// \details The strength scales the depth response, so it raises the shading of both
+        ///      gentle slopes and depth steps up to the fixed darkening bound. Must be finite
+        ///      and nonnegative; values above one are allowed and saturate quickly.
+        float strength = 1.0f;
+        /// Sampling radius in framebuffer pixels; must be finite and positive.
+        /// \details The radius is the neighborhood a pixel compares its depth with. A small
+        ///      radius outlines fine detail and single points, while a larger one shades
+        ///      broader slopes over more pixels but also mixes points that are farther apart
+        ///      on screen.
+        float radius = 2.5f;
+    };
+
     /// Portable transparent-fragment compositing settings.
     struct TransparencySettings {
         /// Enable a separate transparency pass over visible scene triangles.
@@ -82,8 +103,8 @@ namespace easy3d {
         ShadowSettings shadow;
         /// Screen-space ambient-occlusion settings.
         AmbientOcclusionSettings ambient_occlusion;
-        /// Enable eye-dome lighting.
-        bool eye_dome_lighting = false;
+        /// Eye-dome lighting settings.
+        EyeDomeLightingSettings eye_dome_lighting;
         /// Transparent-fragment compositing settings.
         TransparencySettings transparency;
         /// Up to two world-space halfspaces, each retaining dot(plane, vec4(position,1)) >= 0.

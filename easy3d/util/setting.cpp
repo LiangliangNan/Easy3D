@@ -51,6 +51,8 @@ namespace easy3d {
         float effect_ao_bias = 0.01f;
         bool effect_ao_enabled = false;
         bool effect_edl_enabled = false;
+        float effect_edl_strength = 1.0f;
+        float effect_edl_radius = 2.5f;
         bool effect_transparency_enabled = false;
         bool effect_shadow_enabled = false;
         float effect_shadow_light_distance = 50.0f;
@@ -262,6 +264,8 @@ namespace easy3d {
             ENCODE("effect", effect_ao_bias)
             ENCODE("effect", effect_ao_enabled)
             ENCODE("effect", effect_edl_enabled)
+            ENCODE("effect", effect_edl_strength)
+            ENCODE("effect", effect_edl_radius)
             ENCODE("effect", effect_transparency_enabled)
             ENCODE("effect", effect_transparency_method)
             ENCODE("effect", effect_transparency_peels)
@@ -388,6 +392,8 @@ namespace easy3d {
             DECODE("effect", effect_ao_bias)
             DECODE("effect", effect_ao_enabled)
             DECODE("effect", effect_edl_enabled)
+            DECODE("effect", effect_edl_strength)
+            DECODE("effect", effect_edl_radius)
             DECODE("effect", effect_transparency_enabled)
             DECODE("effect", effect_transparency_method)
             DECODE("effect", effect_transparency_peels)

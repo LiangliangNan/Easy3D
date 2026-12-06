@@ -1,4 +1,5 @@
-
+rendering point clouds with normals with OpenGL backend failed to render the backside of point surfel in distinct colors.
+With Vulkan it works well.
 
 - The keyframe interpolation implementation here is quite smooth: https://github.com/kleinicke/ply-visualizer.
   Check how its keyframe interpolation is implemented. How it differs from easy3d::KeyframeInterpolator?

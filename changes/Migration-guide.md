@@ -245,6 +245,27 @@ frame = device.render(512, 512, [command], options)
 - **Effects are settings, not layers:** hosts submit one command stream. There is
   no public `EffectModule`, render-pipeline layer API, or native effect object.
   Low-level effect commands require their documented geometry/flags.
+- **Eye-dome lighting ignores empty space:** the pass darkens depth
+  discontinuities among surfaces only and compares depths logarithmically, so a
+  sparse point cloud is no longer outlined point by point and the shading does not
+  depend on the scene size or the zoom level. Darkening is capped, so neither a
+  depth step nor the rim of a point sprite can shade geometry to black.
+  `shape::draw_eye_dome_lighting()` therefore no longer takes the scene size,
+  only the near and far planes.
+- **Eye-dome lighting has settings:** `RenderSettings::eye_dome_lighting` is now an
+  `EyeDomeLightingSettings`, like the shadow, ambient-occlusion and transparency
+  settings, with `enabled`, `strength` and `radius`. `strength` (default 1.0) scales
+  the depth response, is nonnegative, and turns the shading off at zero; `radius`
+  (default 2.5) is the sampling neighborhood in framebuffer pixels and must be
+  positive. Both are validated even while the effect is disabled. The parameters
+  reach the pass through
+  `shape::draw_eye_dome_lighting(width, height, z_near, z_far, radius = 2.5f, strength = 1.0f)`,
+  whose command carries them in `color` as (near plane, far plane, radius, strength);
+  both backends validate them and reject non-finite values. Mapple's Rendering panel
+  exposes them as the Strength and Radius (pixels) sliders of the eye-dome lighting
+  controls, persisted as `setting::effect_edl_strength` and
+  `setting::effect_edl_radius`. Python clients use
+  `render_settings.eye_dome_lighting.enabled/strength/radius`.
 - **Overlays:** straight alpha; they do not write scene depth or IDs.
   Scene-depth-tested annotations need back-to-front submission when overlapping.
   Independent-depth HUD triangles use a separate depth buffer. Overlays ignore

@@ -64,7 +64,10 @@
  *
  * - Viewer: the interactive viewer; subclass it, install RenderSettings in init(), and override
  *   key_press_event() to control the effect by replacing those settings.
- * - RenderSettings::eye_dome_lighting: the declarative flag that enables the depth-based pass.
+ * - RenderSettings::eye_dome_lighting (EyeDomeLightingSettings): the declarative settings of the
+ *   depth-based pass - `enabled` switches it on, `strength` scales the depth response (one is the
+ *   reference strength, zero turns the shading off) and `radius` is the sampling neighborhood in
+ *   framebuffer pixels. The darkening is bounded, so no depth step shades a pixel to black.
  * - PointCloud / DrawablePoints: the data and its points drawable; set_uniform_coloring()
  *   gives all points one color (so all shading variation comes from EDL) and set_point_size()
  *   makes the splats large enough to cover the surface.

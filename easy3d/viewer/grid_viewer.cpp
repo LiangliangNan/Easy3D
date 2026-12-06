@@ -421,7 +421,11 @@ bool GridViewer::snapshot(const std::string &file, float scale, int count, int b
         // Depth-effects sample neighboring pixels, so each target includes a halo
         // that is cropped away after rendering.
         const RenderSettings settings = presentation_render_settings();
-        int halo = settings.eye_dome_lighting ? 4 : 0;
+        // The eye-dome lighting pass samples up to `radius` pixels away, and rounding up plus
+        // one pixel keeps a tile's shading continuous with its neighbors.
+        int halo = settings.eye_dome_lighting.enabled
+                       ? int(std::ceil(settings.eye_dome_lighting.radius)) + 1
+                       : 0;
         if (settings.ambient_occlusion.enabled) {
             const float scene_radius = std::max(camera()->scene_radius(), 1e-6f);
             const float radius = std::max(scene_radius * settings.ambient_occlusion.radius_ratio, 1e-4f);

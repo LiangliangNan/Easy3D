@@ -26,7 +26,7 @@ size_t pixel(const FrameImage& frame,unsigned x,unsigned y) {
 }
 std::vector<DrawCommand> lit(std::vector<DrawCommand> scene,unsigned width,unsigned height) {
     scene.insert(scene.begin(),easy3d::graphics::shape::draw_eye_dome_lighting(
-        width,height,0.1f,1.0f,1.0f));
+        width,height,0.1f,1.0f));
     return scene;
 }
 int main(int argc,char**) {
@@ -34,19 +34,23 @@ int main(int argc,char**) {
         const bool validation = argc > 1;
         auto device=test_device(validation);
 
-        const auto helper=easy3d::graphics::shape::draw_eye_dome_lighting(40,30,0.1f,1.0f,2.0f);
+        const auto helper=easy3d::graphics::shape::draw_eye_dome_lighting(40,30,0.1f,1.0f);
         require(helper.overlay && helper.eye_dome_lighting && !helper.scene_depth_texture &&
                 !helper.overlay_depth_test && !helper.overlay_independent_depth,"invalid EDL command flags");
-        require(helper.color==vec4(0.1f,1.0f,2.0f,1),"EDL parameters are not carried by the command");
+        require(helper.color==vec4(0.1f,1.0f,2.5f,1.0f),"EDL parameters are not carried by the command");
+        const auto plain_parameters=easy3d::graphics::shape::draw_eye_dome_lighting(40,30,0.1f,1.0f,4.0f,0.5f);
+        require(plain_parameters.color==vec4(0.1f,1.0f,4.0f,0.5f),
+                "EDL radius and strength are not carried by the command");
         require(helper.geometry && helper.geometry->topology()==Topology::triangles,
                 "EDL command is not a triangle quad");
-        for (unsigned mode=0;mode<4;++mode) {
+        for (unsigned mode=0;mode<5;++mode) {
             bool rejected=false;
             try {
-                if (mode==0) easy3d::graphics::shape::draw_eye_dome_lighting(40,30,0.0f,1.0f,1.0f);
-                else if (mode==1) easy3d::graphics::shape::draw_eye_dome_lighting(40,30,1.0f,1.0f,1.0f);
-                else if (mode==2) easy3d::graphics::shape::draw_eye_dome_lighting(40,30,0.1f,1.0f,0.0f);
-                else easy3d::graphics::shape::draw_eye_dome_lighting(0,30,0.1f,1.0f,1.0f);
+                if (mode==0) easy3d::graphics::shape::draw_eye_dome_lighting(40,30,0.0f,1.0f);
+                else if (mode==1) easy3d::graphics::shape::draw_eye_dome_lighting(40,30,1.0f,1.0f);
+                else if (mode==2) easy3d::graphics::shape::draw_eye_dome_lighting(0,30,0.1f,1.0f);
+                else if (mode==3) easy3d::graphics::shape::draw_eye_dome_lighting(40,30,0.1f,1.0f,0.0f);
+                else easy3d::graphics::shape::draw_eye_dome_lighting(40,30,0.1f,1.0f,2.5f,-1.0f);
             } catch (const std::invalid_argument&) {rejected=true;}
             require(rejected,"invalid EDL frame parameters were accepted");
         }
@@ -81,6 +85,12 @@ int main(int argc,char**) {
                     for (unsigned c=0;c<4;++c)
                         require(std::abs(int(shaded.rgba[far_px+c])-int(base.rgba[far_base+c]))<=1,
                                 "eye-dome lighting shaded the far side of a silhouette");
+                    // Strength zero turns the shading off; the pass must then be a no-op.
+                    auto off_scene=scene;
+                    off_scene.insert(off_scene.begin(),easy3d::graphics::shape::draw_eye_dome_lighting(
+                        width,height,0.1f,1.0f,2.5f,0.0f));
+                    const auto off=device->render(width, height, off_scene, frame_options(vec4(0), samples));
+                    require(off.rgba==base.rgba,"eye-dome lighting shaded the scene at strength zero");
                 }
                 else {
                     const auto near_px=pixel(shaded,width/2-2,height/2);
@@ -117,7 +127,7 @@ int main(int argc,char**) {
             }
         }
 
-        auto invalid=easy3d::graphics::shape::draw_eye_dome_lighting(33,33,0.1f,1.0f,1.0f);
+        auto invalid=easy3d::graphics::shape::draw_eye_dome_lighting(33,33,0.1f,1.0f);
         for (unsigned mode=0;mode<4;++mode) {
             invalid.overlay=mode!=0;
             invalid.overlay_depth_test=mode==1;

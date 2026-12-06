@@ -255,9 +255,18 @@ graphics::DrawCommand draw_quad_filled(const Rect& rect, const vec4& color, unsi
 // directly on the GPU, in top-left image order. No image upload or CPU readback.
 graphics::DrawCommand draw_depth_texture(const Rect& rect, unsigned width, unsigned height);
 // Full-screen eye-dome-lighting pass over this frame's scene depth. The returned
-// overlay darkens depth discontinuities and must come before other flat overlays.
+// overlay darkens depth discontinuities among surfaces and must come before other
+// flat overlays. Empty space is recognized by the clear value the scene depth buffer
+// is drawn over (1.0), which no drawn surface can hold because scene draws are
+// depth-tested closer than it, and it is ignored. The darkening is a logarithmic
+// depth ratio, so it neither outlines individual points of a sparse cloud nor changes
+// with the scene size or the zoom level. `radius` is the sampling radius in pixels
+// (positive) and `strength` scales the depth response (nonnegative, one is the
+// reference strength and zero disables the shading); the darkening is bounded, so no
+// depth step shades a pixel to black.
 graphics::DrawCommand draw_eye_dome_lighting(unsigned width, unsigned height,
-                                             float z_near, float z_far, float scene_size);
+                                             float z_near, float z_far,
+                                             float radius = 2.5f, float strength = 1.0f);
 // Full-screen ambient-occlusion pass over this frame's scene depth. The radius is
 // in view-space units, projection is the scene's OpenGL-convention camera
 // projection, and intensity scales the darkening from 0 (off) to 1 (full). The

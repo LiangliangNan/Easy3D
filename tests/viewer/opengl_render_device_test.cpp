@@ -498,7 +498,7 @@ namespace {
         auto edl_far = rectangle(0, -1, 1, 1, .6f, vec4(.8f, .8f, .8f, 1));
         const std::vector<DrawCommand> edl_scene{edl_near, edl_far};
         const auto unshaded_frame = device.render(64, 48, edl_scene, black);
-        const auto shaded_frame = device.render(64, 48, {graphics::shape::draw_eye_dome_lighting(64, 48, .1f, 100.0f, 2.0f), edl_near, edl_far}, black);
+        const auto shaded_frame = device.render(64, 48, {graphics::shape::draw_eye_dome_lighting(64, 48, .1f, 100.0f), edl_near, edl_far}, black);
         const size_t edl_pixel = pixel(64, 30, 24) * 4;
         require(unshaded_frame.rgba[edl_pixel] > 200 && shaded_frame.rgba[edl_pixel] > 20 &&
                         shaded_frame.rgba[edl_pixel] < unshaded_frame.rgba[edl_pixel] - 20 &&

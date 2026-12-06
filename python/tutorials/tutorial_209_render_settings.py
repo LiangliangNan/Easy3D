@@ -25,7 +25,9 @@ settings = easy3d.RenderSettings()
 settings.shadow.enabled = True
 settings.shadow.softness = 0.5
 settings.ambient_occlusion.enabled = True
-settings.eye_dome_lighting = True
+settings.eye_dome_lighting.enabled = True
+settings.eye_dome_lighting.strength = 1.0
+settings.eye_dome_lighting.radius = 2.5
 settings.transparency.enabled = True
 settings.transparency.method = easy3d.TransparencyMethod.sorted
 settings.clipping_planes = [easy3d.vec4(0, 0, 1, 0)]  # Keep z >= 0.

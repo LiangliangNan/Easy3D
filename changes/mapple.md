@@ -1109,7 +1109,8 @@ migrated; retirement proceeded on 2026-11-23, closing Phase 4.
 
 - The Rendering panel has an Effects section (collapsed by default) with the four
   full-frame effects the Qt app's Global Setting panel exposed: ambient occlusion
-  (radius ratio 0.01–0.1, intensity 0–1, bias 0.001–0.05), eye-dome lighting, soft
+  (radius ratio 0.01–0.1, intensity 0–1, bias 0.001–0.05), eye-dome lighting
+  (strength 0–2, sampling radius 0.5–8 pixels), soft
   shadow (Poisson 25x25 / 32x64 / 64x128 / 100x100 and regular 49x225 patterns, light
   distance 3–50, softness 0–1, darkness 0–1), and depth-peeling transparency.
 - The effects are mutually exclusive, as in Qt: enabling one turns the others off.
@@ -1121,6 +1122,13 @@ migrated; retirement proceeded on 2026-11-23, closing Phase 4.
   draws the plain scene (without falling through to the other effects' objects,
   which are null - that fall-through crashed the first frame of a restored
   transparency session with no model loaded).
+- The eye-dome lighting parameters mirror the two knobs of kleinicke/ply-visualizer
+  (`strength` and `radius` of its EDL pass): the strength scales the depth response and
+  the radius is the neighborhood each pixel compares its depth with, in pixels.
+  `MappleViewer::apply_effect_parameters()` pushes them into
+  `RenderSettings::eye_dome_lighting` alongside the enable flag, so the panel behaves
+  exactly like the ambient-occlusion and shadow sliders (a control change re-pushes the
+  settings and redraws).
 - The effect switches and parameters are not app state: they are the `effect_*`
   variables of `easy3d::setting`, edited in the panel and pushed into the live effect
   when it is enabled or a control changes. They are persisted with the library's own

@@ -22,6 +22,11 @@ void bind_easy3d_renderer_render_settings(py::module_& m) {
             .def_readwrite("radius_ratio", &AmbientOcclusionSettings::radius_ratio)
             .def_readwrite("bias", &AmbientOcclusionSettings::bias)
             .def_readwrite("intensity", &AmbientOcclusionSettings::intensity);
+    py::class_<EyeDomeLightingSettings>(m, "EyeDomeLightingSettings")
+            .def(py::init([] { return EyeDomeLightingSettings{}; }))
+            .def_readwrite("enabled", &EyeDomeLightingSettings::enabled)
+            .def_readwrite("strength", &EyeDomeLightingSettings::strength)
+            .def_readwrite("radius", &EyeDomeLightingSettings::radius);
     py::class_<TransparencySettings>(m, "TransparencySettings")
             .def(py::init([] { return TransparencySettings{}; }))
             .def_readwrite("enabled", &TransparencySettings::enabled)

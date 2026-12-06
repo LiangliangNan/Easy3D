@@ -109,10 +109,12 @@ std::shared_ptr<SurfaceMesh> triangle(const char* name) {
     auto a=m->add_vertex(vec3(0,-1,-1)),b=m->add_vertex(vec3(0,1,-1)),c=m->add_vertex(vec3(0,0,1));
     m->add_triangle(a,b,c);return m;
 }
-std::shared_ptr<SurfaceMesh> wide_triangle(const char* name) {
+std::shared_ptr<SurfaceMesh> slanted_quad(const char* name) {
     auto m=std::make_shared<SurfaceMesh>();m->set_name(name);
-    auto a=m->add_vertex(vec3(0,-3,-1)),b=m->add_vertex(vec3(0,3,-1)),c=m->add_vertex(vec3(0,0,1));
-    m->add_triangle(a,b,c);return m;
+    // A cell-filling quad facing the camera whose depth changes from z=+1 on the left
+    // to z=-1 on the right, so eye-dome lighting has a depth slope to shade.
+    auto a=m->add_vertex(vec3(-3,-3,1)),b=m->add_vertex(vec3(3,-3,-1)),c=m->add_vertex(vec3(3,3,-1)),d=m->add_vertex(vec3(-3,3,1));
+    m->add_triangle(a,b,c);m->add_triangle(a,c,d);return m;
 }
 std::shared_ptr<SurfaceMesh> slanted_triangle(const char* name, float horizontal_offset) {
     auto m=std::make_shared<SurfaceMesh>();m->set_name(name);
@@ -423,11 +425,11 @@ int main(int argc,char**) {
             Grid effects(2,3,"Tiled multi-view effects",window_options(301,3,1,false,false,true));
 #endif
             effects.hide();effects.set_background_color(vec4(1));effects.set_division_visible(false);
-            auto model=wide_triangle("tiled-effects");effects.add_model(model);material(model.get(),vec4(1,0,0,1));
+            auto model=slanted_quad("tiled-effects");effects.add_model(model);material(model.get(),vec4(1,0,0,1));
             for(int row=0;row<2;++row) for(int col=0;col<3;++col) effects.assign(row,col,model.get());
             effects.fit_screen();frame(effects);
             const float scale=std::ceil(12289.0/effects.framebuffer_width());
-            RenderSettings settings;settings.ambient_occlusion.enabled=true;settings.eye_dome_lighting=true;
+            RenderSettings settings;settings.ambient_occlusion.enabled=true;settings.eye_dome_lighting.enabled=true;
             const auto check_effects=[&](const char* file) {
                 require(effects.snapshot(file,scale,1,1),"tiled multi-view effects snapshot failed");
                 std::vector<unsigned char> pixels;int w,h,c;
@@ -467,7 +469,7 @@ int main(int argc,char**) {
             const float horizontal_offset=(2.0f*8192.0f/output_width-1.0f)*view_depth/projection_x;
             auto model=slanted_triangle("tiled-halo",horizontal_offset);seam.add_model(model,true,false);material(model.get(),vec4(1,0,0,1));
             seam.assign(0,0,model.get());frame(seam);
-            RenderSettings settings;settings.eye_dome_lighting=true;seam.set_render_settings(settings);
+            RenderSettings settings;settings.eye_dome_lighting.enabled=true;seam.set_render_settings(settings);
             require(seam.snapshot("multiview-effect-halo.png",scale,1,1),"tiled effect halo snapshot failed");
             std::vector<unsigned char> pixels;int w,h,c;
             require(ImageIO::load("multiview-effect-halo.png",pixels,w,h,c,4,false),"tiled effect halo snapshot unreadable");

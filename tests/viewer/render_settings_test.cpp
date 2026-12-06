@@ -183,9 +183,22 @@ int main(int argc, char **argv) {
                     "ambient occlusion is missing from the frame");
 
             settings = defaults;
-            settings.eye_dome_lighting = true;
+            settings.eye_dome_lighting.enabled = true;
             require(snapshot(settings, "render-settings-edl.png") != plain,
                     "eye-dome lighting is missing from the frame");
+            // The parameters reach the pass: a larger radius shades more pixels, and strength
+            // zero must reproduce the unshaded frame.
+            const auto radius_default = snapshot(settings, "render-settings-edl-radius.png");
+            settings.eye_dome_lighting.radius = 6.0f;
+            require(snapshot(settings, "render-settings-edl-radius-wide.png") != radius_default,
+                    "the eye-dome lighting radius did not reach the pass");
+            settings.eye_dome_lighting.radius = 2.5f;
+            const auto strength_default = snapshot(settings, "render-settings-edl-strength.png");
+            settings.eye_dome_lighting.strength = 0.0f;
+            require(snapshot(settings, "render-settings-edl-strength-off.png") == plain,
+                    "eye-dome lighting strength zero still shaded the scene");
+            settings.eye_dome_lighting.strength = 1.0f;
+            require(strength_default != plain, "eye-dome lighting shading regressed");
 
             for (auto method : {graphics::TransparencyMethod::sorted, graphics::TransparencyMethod::average,
                                 graphics::TransparencyMethod::peeling, graphics::TransparencyMethod::linked_lists}) {
@@ -206,7 +219,7 @@ int main(int argc, char **argv) {
             settings = defaults;
             settings.ambient_occlusion.enabled = true;
             settings.ambient_occlusion.intensity = 0.8f;
-            settings.eye_dome_lighting = true;
+            settings.eye_dome_lighting.enabled = true;
             require(snapshot(settings, "render-settings-ao-edl.png") != plain,
                     "combined AO and EDL settings were not composed");
             require(viewer.capture(1).rgba == raw_capture.rgba,

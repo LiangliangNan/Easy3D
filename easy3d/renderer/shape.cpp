@@ -544,10 +544,15 @@ graphics::DrawCommand draw_depth_texture(const Rect& rect,unsigned width,unsigne
     return result;
 }
 graphics::DrawCommand draw_eye_dome_lighting(unsigned width,unsigned height,
-                                             float z_near,float z_far,float scene_size) {
+                                             float z_near,float z_far,
+                                             float radius,float strength) {
     if (!width || !height || !std::isfinite(z_near) || !std::isfinite(z_far) ||
-        !std::isfinite(scene_size) || z_near <= 0 || z_far <= z_near || scene_size <= 0)
-        throw std::invalid_argument("eye-dome lighting requires positive near/far/scene values");
+        z_near <= 0 || z_far <= z_near)
+        throw std::invalid_argument("eye-dome lighting requires positive dimensions and a positive near/far pair");
+    if (!std::isfinite(radius) || radius <= 0)
+        throw std::invalid_argument("eye-dome lighting requires a positive, finite sampling radius");
+    if (!std::isfinite(strength) || strength < 0)
+        throw std::invalid_argument("eye-dome lighting requires a nonnegative, finite strength");
     std::vector<graphics::Vertex> vertices(4);
     const vec3 points[]={vec3(0,0,0),vec3(float(width),0,0),
                          vec3(float(width),float(height),0),vec3(0,float(height),0)};
@@ -555,7 +560,10 @@ graphics::DrawCommand draw_eye_dome_lighting(unsigned width,unsigned height,
     for (unsigned i=0;i<4;++i) {vertices[i].position=points[i];vertices[i].texcoord=uv[i];}
     graphics::DrawCommand result;
     result.geometry=std::make_shared<graphics::Geometry>(vertices,std::vector<uint32_t>{0,1,2,0,2,3});
-    result.color=vec4(z_near,z_far,scene_size,1);
+    // The scene depth buffer clears to 1.0, which is the sample that carries no geometry.
+    // The sampling radius (pixels) and the response strength travel in the remaining
+    // components; the backends validate both before rendering.
+    result.color=vec4(z_near,z_far,radius,strength);
     result.overlay=result.eye_dome_lighting=true;
     result.model_view_projection=graphics::screen_space_projection(width,height);
     return result;

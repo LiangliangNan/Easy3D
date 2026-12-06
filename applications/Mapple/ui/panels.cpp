@@ -469,6 +469,25 @@ void MappleViewer::draw_rendering_panel(float x, float y, float w, float h) {
         bool edl = edl_enabled();
         if (ImGui::Checkbox("Eye Dome Lighting", &edl))
             set_edl_enabled(edl);
+        if (edl) {
+            // Both parameters are the EDL settings of the library (RenderSettings): the
+            // strength scales the depth response and the radius is the sampling distance
+            // in pixels, as in kleinicke/ply-visualizer.
+            float edl_strength = setting::effect_edl_strength;
+            if (ImGui::SliderFloat("Strength##edl", &edl_strength, 0.1f, 5.0f, "%.2f")) {
+                setting::effect_edl_strength = edl_strength;
+                apply_effect_parameters();
+            }
+            ImGui::SetItemTooltip("Scales the depth response; the darkening is bounded, so "
+                                  "points never turn black.");
+            float edl_radius = setting::effect_edl_radius;
+            if (ImGui::SliderFloat("Radius (pixels)##edl", &edl_radius, 0.5f, 5.0f, "%.1f")) {
+                setting::effect_edl_radius = edl_radius;
+                apply_effect_parameters();
+            }
+            ImGui::SetItemTooltip("Neighborhood each pixel compares its depth with: larger "
+                                  "values shade broad slopes, smaller ones outline fine detail.");
+        }
 
         bool shadow = shadow_enabled();
         if (ImGui::Checkbox("Shadow", &shadow))

@@ -440,7 +440,7 @@ namespace easy3d {
                                         unsigned(width), unsigned(height), radius, ao.bias, ao.intensity,
                                         projection_for_region(cam.projection_matrix(), origin, size, output_size)));
             }
-            if (settings.eye_dome_lighting) {
+            if (settings.eye_dome_lighting.enabled) {
                 float z_near, z_far;
                 if (cam.type() == Camera::PERSPECTIVE) {
                     z_near = cam.z_near();
@@ -451,8 +451,10 @@ namespace easy3d {
                     z_far = 10.0f * radius;
                 }
                 commands.insert(commands.begin(),
-                                graphics::shape::draw_eye_dome_lighting(unsigned(width), unsigned(height), z_near,
-                                                                        z_far, 2.0f * cam.scene_radius()));
+                                graphics::shape::draw_eye_dome_lighting(
+                                        unsigned(width), unsigned(height), z_near, z_far,
+                                        settings.eye_dome_lighting.radius,
+                                        settings.eye_dome_lighting.strength));
             }
         }
 
@@ -562,9 +564,9 @@ namespace easy3d {
             LOG_N_TIMES(1, WARNING) << "device does not support ambient occlusion; ignoring RenderSettings ambient occlusion";
             result.ambient_occlusion.enabled = false;
         }
-        if (result.eye_dome_lighting && !capabilities.eye_dome_lighting) {
+        if (result.eye_dome_lighting.enabled && !capabilities.eye_dome_lighting) {
             LOG_N_TIMES(1, WARNING) << "device does not support eye-dome lighting; ignoring RenderSettings eye_dome_lighting";
-            result.eye_dome_lighting = false;
+            result.eye_dome_lighting.enabled = false;
         }
         if (result.transparency.enabled) {
             const auto &supported = capabilities.transparency_methods;
