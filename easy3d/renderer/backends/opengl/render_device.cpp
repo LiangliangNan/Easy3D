@@ -195,13 +195,18 @@ void main() {
         if(material_lighting) {
             vec3 n=normalize(surface_normal);
             vec3 view_dir=normalize(eye-hit),light_dir=normalize(light);
-            float df=style==2&&dot(n,-hit)<0?abs(dot(n,light_dir)):dot(n,light_dir);
+            // The proxy quad always faces the camera, so gl_FrontFacing says nothing about the
+            // impostor surface. A surfel shows its back side when its normal faces away from the
+            // eye, which is how the Vulkan point shader decides it too; a sphere always shows
+            // the surface its ray hits.
+            bool back=style==2&&dot(n,-hit)<0;
+            if (distinct_back_color && back) out_color.rgb=back_color.rgb;
+            float df=back?abs(dot(n,light_dir)):dot(n,light_dir);
             float sf=0;
             if(df>0) sf=pow(max(dot(normalize(light_dir+view_dir),n),0.0),shininess);
             out_color.rgb=out_color.rgb*df+specular.rgb*sf+ambient.rgb;
         } else out_color.rgb*=0.2+0.8*abs(dot(surface_normal,normalize(sphere_light)));
     }
-    if (distinct_back_color && !gl_FrontFacing) out_color.rgb=back_color.rgb;
     out_color.rgb=mix(out_color.rgb,selection_tint.rgb,selection_tint.a);
     out_color.a*=coverage;
     out_id=uvec2(object_id,primitive);

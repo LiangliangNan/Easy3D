@@ -233,7 +233,9 @@ namespace easy3d {
             // unless this is enabled; drawable adapters forward the shared State here.
             bool material_lighting = false;           ///< Enable Renderer material lighting.
             bool lighting_two_sides = false;          ///< Apply material lighting to both triangle sides.
-            bool distinct_back_color = false;         ///< Use back_color for back-facing triangles.
+            // Back-facing triangles, and surfel impostors whose normal faces away from the eye:
+            // a proxy quad's rasterizer facing says nothing about the impostor surface.
+            bool distinct_back_color = false;         ///< Use back_color for back faces.
             mat4 model = mat4::identity();            ///< Model-to-world transform.
             vec3 eye = vec3(0);                       ///< Eye position for material lighting.
             vec3 light = vec3(0, 0, 1);               ///< Directional light for material lighting.

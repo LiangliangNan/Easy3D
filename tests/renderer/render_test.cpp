@@ -237,6 +237,26 @@ void surfels(RenderDevice& device) {
     for (size_t i = 0; i < image.ids.size(); ++i)
         require(back.ids[i].object == image.ids[i].object && std::abs(back.depth[i]-image.depth[i]) < 1e-5f,
                 "surfel back face changed silhouette/depth");
+    // The proxy quad always faces the camera, so a rasteriser-facing test can never tell the two
+    // sides of a surfel apart: the shader has to compare the surfel normal with the direction to
+    // the eye. Rays travel towards +z here, so the eye lies towards -z of the disc.
+    disc.model_view = mat4::identity(); disc.model_view(2,3) = 0.5f;
+    disc.projection = mat4::identity();
+    disc.sphere_radius = 0.4f;
+    disc.lighting = true; disc.material_lighting = true; disc.lighting_two_sides = true;
+    disc.distinct_back_color = true; disc.back_color = vec4(0, 1, 0, 1);
+    disc.ambient = vec4(0); disc.specular = vec4(0); disc.light = vec3(0, 0, -1);
+    const size_t center_pixel = (32 * 65 + 32) * 4;
+    vertex.normal = vec3(0, 0, -1); geometry();
+    const auto front_color = device.render(65, 65, {disc}, frame_options(vec4(0)));
+    require(front_color.rgba[center_pixel] > 240 && front_color.rgba[center_pixel+1] < 15,
+            "a surfel facing the eye lost its front color");
+    vertex.normal = vec3(0, 0, 1); geometry();
+    const auto rear_color = device.render(65, 65, {disc}, frame_options(vec4(0)));
+    require(rear_color.rgba[center_pixel+1] > 240 && rear_color.rgba[center_pixel] < 15,
+            "a surfel facing away from the eye lost its distinct back color");
+    disc.lighting = false; disc.distinct_back_color = false;
+    disc.ambient = vec4(1); disc.back_color = vec4(.8f, .4f, .4f, 1); disc.light = vec3(0, 1, 0);
     disc.model_view(2,3) = 3; // disc center on/behind the eye plane
     auto hidden = device.render(65, 65, {disc}, frame_options());
     for (auto id : hidden.ids) require(id.object == UINT32_MAX, "surfel behind eye was visible");
