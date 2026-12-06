@@ -256,8 +256,8 @@ graphics::DrawCommand draw_quad_filled(const Rect& rect, const vec4& color, unsi
 graphics::DrawCommand draw_depth_texture(const Rect& rect, unsigned width, unsigned height);
 // Full-screen eye-dome-lighting pass over this frame's scene depth. The returned
 // overlay darkens depth discontinuities among surfaces and must come before other
-// flat overlays. Empty space is recognized by the clear value the scene depth buffer
-// is drawn over (1.0), which no drawn surface can hold because scene draws are
+// flat overlays. Empty space is recognized by the value the device clears the scene
+// depth buffer to, which no drawn surface can hold because scene draws are
 // depth-tested closer than it, and it is ignored. The darkening is a logarithmic
 // depth ratio, so it neither outlines individual points of a sparse cloud nor changes
 // with the scene size or the zoom level. `radius` is the sampling radius in pixels

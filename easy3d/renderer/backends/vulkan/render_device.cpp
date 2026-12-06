@@ -53,6 +53,9 @@ namespace easy3d {
         namespace {
             // Push-constant block shared by all graphics pipelines; the Vulkan guaranteed minimum is 128.
             constexpr uint32_t required_push_constant_bytes = 136;
+            // Value the scene depth attachment is cleared to. The eye-dome lighting pass reads it
+            // as "no geometry", so the render-pass clear and the effect share this constant.
+            constexpr float scene_depth_clear = 1.0f;
 
 #include "scene_vert.inc"
 #include "scene_frag.inc"
@@ -2154,9 +2157,18 @@ namespace easy3d {
                                 blending.attachmentCount = 1;
                                 blending.pAttachments = &edl;
                                 stages[1].module = modules[12];
+                                // The eye-dome lighting shader needs the value the render pass
+                                // clears scene depth to; a specialization constant keeps it out of
+                                // the per-draw payload, which carries the depth range instead.
+                                VkSpecializationMapEntry empty_depth_entry{0, 0, sizeof(float)};
+                                float empty_depth_value = scene_depth_clear;
+                                VkSpecializationInfo empty_depth_specialization{
+                                    1, &empty_depth_entry, sizeof(float), &empty_depth_value};
+                                stages[1].pSpecializationInfo = &empty_depth_specialization;
                                 check(c_.vkCreateGraphicsPipelines(c_.device, VK_NULL_HANDLE, 1, &pi, nullptr,
                                                                    &pass.edl_pipeline),
                                       "create eye-dome-lighting overlay pipeline");
+                                stages[1].pSpecializationInfo = nullptr;
                                 stages[1].module = modules[13];
                                 check(c_.vkCreateGraphicsPipelines(c_.device, VK_NULL_HANDLE, 1, &pi, nullptr,
                                                                    &pass.ao_pipeline),
@@ -3615,17 +3627,17 @@ namespace easy3d {
                     VkClearValue clear[4] = {};
                     if (pass.kind == PassKind::ids) {
                         clear[0].color.uint32[0] = clear[0].color.uint32[1] = UINT32_MAX;
-                        clear[1].depthStencil.depth = 1;
+                        clear[1].depthStencil.depth = scene_depth_clear;
                     } else {
                         for (unsigned i = 0; i < 4; ++i)
                             clear[0].color.float32[i] = background[i];
                         if (pass.kind == PassKind::multisample_color)
-                            clear[1].depthStencil.depth = 1;
+                            clear[1].depthStencil.depth = scene_depth_clear;
                         else {
                             clear[1].color.uint32[0] = clear[1].color.uint32[1] = UINT32_MAX;
-                            clear[2].depthStencil.depth = 1;
+                            clear[2].depthStencil.depth = scene_depth_clear;
                         }
-                        clear[3].depthStencil.depth = 1;
+                        clear[3].depthStencil.depth = scene_depth_clear;
                     }
                     VkRenderPassBeginInfo begin{};
                     begin.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;

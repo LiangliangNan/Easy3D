@@ -14,12 +14,13 @@ float eye_distance(float z, float near_plane, float far_plane) {
            ((far_plane - near_plane) * (ndc - (far_plane + near_plane) / (far_plane - near_plane)));
 }
 
-// Samples that hold the scene depth clear value carry no geometry. Both backends clear the scene
-// depth to 1.0, and every draw is depth-tested with LESS against the cleared buffer, so a drawn
-// surface is always strictly nearer and a surface placed on the far plane is clipped and never
-// reaches this pass. A surface can only write 1.0 through an explicit depth-range remap, whose
-// far end is then treated as empty space just like the cleared background.
-const float EMPTY_DEPTH = 1.0;
+// Samples that hold the value the device clears the scene depth to carry no geometry: every draw
+// is depth-tested with LESS against the cleared buffer, so a drawn surface is always strictly
+// nearer and a surface placed on the far plane is clipped and never reaches this pass. A surface
+// can only hold the clear value through an explicit depth-range remap, whose far end is then
+// treated as empty space just like the cleared background. The device supplies the value it
+// actually clears to, so this test cannot drift from the depth buffer.
+layout(constant_id=0) const float empty_depth = 1.0;
 
 const float RESPONSE_GAIN = 300.0;  // the reference EDL gain, so a surface slope stays readable
 const float MAX_DARKENING = 0.5;    // upper bound, so no depth step can shade a pixel to black
@@ -31,7 +32,7 @@ void main() {
     float tap_radius = vertex_color.z, strength = vertex_color.w;
     vec2 texel = tap_radius / vec2(textureSize(scene_depth, 0));
     float z = texture(scene_depth, uv).r;
-    if (z >= EMPTY_DEPTH) {
+    if (z >= empty_depth) {
         out_color = vec4(0.0, 0.0, 0.0, 0.0);   // no geometry here, so the background is never shaded
         return;
     }
@@ -41,7 +42,7 @@ void main() {
         float a = 6.28318530718 * float(c) / 8.0;
         vec2 n = vec2(cos(a), sin(a));
         float zj = texture(scene_depth, uv + texel * n).r;
-        if (zj >= EMPTY_DEPTH)
+        if (zj >= empty_depth)
             continue;                   // empty space is not a depth discontinuity (e.g. between sparse points)
         // logarithmic depth ratio: it does not depend on the scene size, so shading survives zooming
         total += max(0.0, log2(eye_distance(zj, near_plane, far_plane) / d));

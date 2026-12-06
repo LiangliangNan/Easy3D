@@ -261,7 +261,11 @@ frame = device.render(512, 512, [command], options)
   reach the pass through
   `shape::draw_eye_dome_lighting(width, height, z_near, z_far, radius = 2.5f, strength = 1.0f)`,
   whose command carries them in `color` as (near plane, far plane, radius, strength);
-  both backends validate them and reject non-finite values. Mapple's Rendering panel
+  both backends validate them and reject non-finite values. The fourth component no
+  longer carries the empty-space depth: each backend reports the value it clears scene
+  depth to (an OpenGL uniform and a Vulkan specialization constant, both fed from the
+  constant that also performs the clear), so the pass and the depth buffer cannot
+  drift apart. Mapple's Rendering panel
   exposes them as the Strength and Radius (pixels) sliders of the eye-dome lighting
   controls, persisted as `setting::effect_edl_strength` and
   `setting::effect_edl_radius`. Python clients use

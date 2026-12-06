@@ -560,9 +560,9 @@ graphics::DrawCommand draw_eye_dome_lighting(unsigned width,unsigned height,
     for (unsigned i=0;i<4;++i) {vertices[i].position=points[i];vertices[i].texcoord=uv[i];}
     graphics::DrawCommand result;
     result.geometry=std::make_shared<graphics::Geometry>(vertices,std::vector<uint32_t>{0,1,2,0,2,3});
-    // The scene depth buffer clears to 1.0, which is the sample that carries no geometry.
-    // The sampling radius (pixels) and the response strength travel in the remaining
-    // components; the backends validate both before rendering.
+    // The sample that still holds the device's scene depth clear value carries no geometry; the
+    // device tells the pass that value, so the command only carries the depth range and the two
+    // parameters (sampling radius in pixels, response strength), which the backends validate.
     result.color=vec4(z_near,z_far,radius,strength);
     result.overlay=result.eye_dome_lighting=true;
     result.model_view_projection=graphics::screen_space_projection(width,height);

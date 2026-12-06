@@ -19,6 +19,9 @@
 namespace easy3d {
     namespace graphics {
         namespace {
+            // Value the scene depth target is cleared to. The eye-dome lighting pass reads it as
+            // "no geometry", so the clear and the effect must agree on one constant.
+            constexpr float scene_depth_clear = 1.0f;
 
             const char *vertex_shader = R"(#version 150
 in vec3 position;
@@ -715,12 +718,13 @@ float eye_distance(float z, float near_plane, float far_plane) {
     return -2.0 * far_plane * near_plane /
            ((far_plane - near_plane) * (ndc - (far_plane + near_plane) / (far_plane - near_plane)));
 }
-// Samples that hold the scene depth clear value carry no geometry. Both backends clear the scene
-// depth to 1.0, and every draw is depth-tested with LESS against the cleared buffer, so a drawn
-// surface is always strictly nearer and a surface placed on the far plane is clipped and never
-// reaches this pass. A surface can only write 1.0 through an explicit depth-range remap, whose
-// far end is then treated as empty space just like the cleared background.
-const float EMPTY_DEPTH = 1.0;
+// Samples that hold the value the device clears the scene depth to carry no geometry: every draw
+// is depth-tested with LESS against the cleared buffer, so a drawn surface is always strictly
+// nearer and a surface placed on the far plane is clipped and never reaches this pass. A surface
+// can only hold the clear value through an explicit depth-range remap, whose far end is then
+// treated as empty space just like the cleared background. The device supplies the value it
+// actually clears to, so this test cannot drift from the depth buffer.
+uniform float empty_depth;
 
 const float RESPONSE_GAIN = 300.0;  // the reference EDL gain, so a surface slope stays readable
 const float MAX_DARKENING = 0.5;    // upper bound, so no depth step can shade a pixel to black
@@ -732,7 +736,7 @@ void main() {
     float tap_radius = effect.z, strength = effect.w;
     vec2 texel = tap_radius / vec2(textureSize(scene_depth, 0));
     float z = texture(scene_depth, uv).r;
-    if (z >= EMPTY_DEPTH) {
+    if (z >= empty_depth) {
         out_color = vec4(0.0, 0.0, 0.0, 0.0);   // no geometry here, so the background is never shaded
         return;
     }
@@ -741,7 +745,7 @@ void main() {
         float a = 6.28318530718 * float(c) / 8.0;
         vec2 n = vec2(cos(a), sin(a));
         float zj = texture(scene_depth, uv + texel * n).r;
-        if (zj >= EMPTY_DEPTH)
+        if (zj >= empty_depth)
             continue;                   // empty space is not a depth discontinuity (e.g. between sparse points)
         // logarithmic depth ratio: it does not depend on the scene size, so shading survives zooming
         total += max(0.0, log2(eye_distance(zj, near_plane, far_plane) / d));
@@ -2188,13 +2192,13 @@ void main() {
                 glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
                 const GLuint background_id[] = {UINT32_MAX, UINT32_MAX, 0, 0};
                 glClearBufferuiv(GL_COLOR, 1, background_id);
-                glClearDepth(1);
+                glClearDepth(scene_depth_clear);
                 glClear(GL_DEPTH_BUFFER_BIT);
                 auto &color = target.color();
                 color.bind();
                 glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
                 glClearColor(background.x, background.y, background.z, background.w);
-                glClearDepth(1);
+                glClearDepth(scene_depth_clear);
                 glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
             }
 
@@ -2657,6 +2661,8 @@ void main() {
                 bind_2d(GL_TEXTURE0, target.scene().depth_texture());
                 glUniform1i(glGetUniformLocation(edl_program, "scene_depth"), 0);
                 glUniform4fv(glGetUniformLocation(edl_program, "effect"), 1, d.color.data());
+                // Empty space is the sample that still holds the scene depth clear value.
+                glUniform1f(glGetUniformLocation(edl_program, "empty_depth"), scene_depth_clear);
                 draw_fullscreen(edl_program, d, width, height);
             }
 
