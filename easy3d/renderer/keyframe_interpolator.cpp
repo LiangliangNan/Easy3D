@@ -778,28 +778,36 @@ float KeyframeInterpolator::segment_fraction(float w, bool stop_start, bool stop
         if (pathIsValid_ || keyframes_.empty()) // already fitted or no keyframe
             return interpolated_path_;
 
-        interpolated_path_.clear();
-        const std::size_t n = keyframes_.size();
-        if (n == 1) {   // only one keyframe
-            LOG(INFO) << "only 1 keyframe: interpolation not possible";
-            interpolated_path_.emplace_back(keyframes_[0].position(), keyframes_[0].orientation());
-            pathIsValid_ = true;
-            last_stopped_index_ = 0;
-            playback_elapsed_ = 0.0f;
-            return interpolated_path_;
-        }
-
         if (frame_rate() <= 0 || frame_rate() > 1000 ||
             !std::isfinite(interpolation_speed()) || interpolation_speed() <= 0)
             throw std::invalid_argument("interpolation requires frame rate 1..1000 and positive finite speed");
         const float interval = interpolation_speed() * static_cast<float>(interpolation_period()) / 1000.0f;
 
         // The timeline being sampled: dwell at each keyframe plus travel time to the next.
-        const float total = total_duration();
-        const double count = double(total) / interval + 1;
+        const double count = double(total_duration()) / interval + 1;
         if (!std::isfinite(count) || count > std::numeric_limits<int>::max())
             throw std::invalid_argument("interpolation path has too many samples");
-        const int num_frames = std::max(2, static_cast<int>(count));
+
+        interpolated_path_.clear();
+        compute_interpolated_path(interpolated_path_, std::max(2, static_cast<int>(count)), interval);
+        pathIsValid_ = true;
+        last_stopped_index_ = 0;
+        playback_elapsed_ = 0.0f;
+        return interpolated_path_;
+    }
+
+
+    void KeyframeInterpolator::compute_interpolated_path(std::vector<Frame>& samples, int num_frames,
+                                                         float interval) {
+        const std::size_t n = keyframes_.size();
+        if (n == 1) {   // only one keyframe
+            LOG(INFO) << "only 1 keyframe: interpolation not possible";
+            samples.emplace_back(keyframes_[0].position(), keyframes_[0].orientation());
+            return;
+        }
+
+        // The timeline being sampled: dwell at each keyframe plus travel time to the next.
+        const float total = total_duration();
 
         // Two keyframes: one straight travel between them, no spline needed.
         // Accelerate from rest at keyframe 0, cruise, decelerate to rest at keyframe 1.
@@ -831,12 +839,9 @@ float KeyframeInterpolator::segment_fraction(float w, bool stop_start, bool stop
                     pos = keyframes_[1].position();
                     orient = keyframes_[1].orientation();
                 }
-                interpolated_path_.emplace_back(pos, orient.normalized());
+                samples.emplace_back(pos, orient.normalized());
             }
-            pathIsValid_ = true;
-            last_stopped_index_ = 0;
-            playback_elapsed_ = 0.0f;
-            return interpolated_path_;
+            return;
         }
 
         quat prevQ = keyframes_.front().orientation();
@@ -915,7 +920,7 @@ float KeyframeInterpolator::segment_fraction(float w, bool stop_start, bool stop
         // rest at the path's start or after a dwell, cruises at constant speed through
         // keyframes without a dwell, and decelerates to rest at the path's end or into
         // a dwell. Intermediate keyframes within a run are passed at the cruise speed.
-        interpolated_path_.reserve(num_frames);
+        samples.reserve(num_frames);
         std::size_t seg = 0;
         float seg_start = 0.0f;   // global time at the start of segment seg
         for (int k = 0; k < num_frames; ++k) {
@@ -937,7 +942,7 @@ float KeyframeInterpolator::segment_fraction(float w, bool stop_start, bool stop
 
             if (seg >= n) {
                 // t_k == total: end on the last keyframe.
-                interpolated_path_.emplace_back(keyframes_[n - 1].position(), keyframes_[n - 1].orientation());
+                samples.emplace_back(keyframes_[n - 1].position(), keyframes_[n - 1].orientation());
                 continue;
             }
 
@@ -946,7 +951,7 @@ float KeyframeInterpolator::segment_fraction(float w, bool stop_start, bool stop
 
             if (t_k <= dwell_end) {
                 // Pause at keyframe seg.
-                interpolated_path_.emplace_back(keyframes_[seg].position(), keyframes_[seg].orientation());
+                samples.emplace_back(keyframes_[seg].position(), keyframes_[seg].orientation());
             } else if (seg + 1 < n) {
                 // Travel from keyframe seg to keyframe seg+1.
                 const float travel_dur = keyframes_[seg + 1].time() - keyframes_[seg].time();
@@ -997,23 +1002,18 @@ float KeyframeInterpolator::segment_fraction(float w, bool stop_start, bool stop
                     keyframes_[seg + 1].orientation(),
                     eased);
 
-                interpolated_path_.emplace_back(pos, orient.normalized());
+                samples.emplace_back(pos, orient.normalized());
             } else {
                 // Last keyframe: only dwell remains (handled by the dwell branch above).
-                interpolated_path_.emplace_back(keyframes_[seg].position(), keyframes_[seg].orientation());
+                samples.emplace_back(keyframes_[seg].position(), keyframes_[seg].orientation());
             }
         }
 
         LOG_IF(keyframes_.size() > 2, INFO)
                         << "keyframe interpolation done: "
-                        << interpolated_path_.size() << " frames, "
+                        << samples.size() << " frames, "
                         << string::time(total / interpolation_speed() * 1000)
                         << " (at speed " << interpolation_speed() << "x)";
-
-        pathIsValid_ = true;
-        last_stopped_index_ = 0;
-        playback_elapsed_ = 0.0f;
-        return interpolated_path_;
     }
 
 

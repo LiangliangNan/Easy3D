@@ -31,6 +31,7 @@
 #include <easy3d/renderer/drawable_triangles.h>
 #include <easy3d/renderer/manipulated_camera_frame.h>
 #include <easy3d/renderer/keyframe_interpolator.h>
+#include <easy3d/renderer/keyframe_interpolator_new.h>
 #include <iostream>
 
 using namespace easy3d;
@@ -39,6 +40,8 @@ using namespace easy3d;
 
 TutorialCameraInterpolation::TutorialCameraInterpolation(const std::string &title) : Viewer(title) {
     interpolator_ = new KeyframeInterpolator(camera_->frame());
+    // interpolator_ = new KeyframeInterpolator_NEW(camera_->frame());
+
     // The interpolator runs on a timer thread; wake the viewer for every sample so the
     // animation is drawn at the keyframe rate (the device backend has no other wake-up).
     easy3d::connect(&interpolator_->frame_interpolated, (Viewer *) this, &Viewer::update);

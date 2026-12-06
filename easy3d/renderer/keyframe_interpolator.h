@@ -589,6 +589,14 @@ namespace easy3d {
         bool load_keyframes(std::istream& input);
         //@}
 
+    protected:
+        // Fills \p samples with \p num_frames poses sampled every \p interval seconds from the
+        // path's start, the last one landing exactly on its end. The default is the library's
+        // own scheme: ramp-cruise-ramp timing, natural cubic positions, squad orientations.
+        // A subclass can replace the scheme while keeping the timeline, the playback and the
+        // editors (see KeyframeInterpolator_NEW). \p samples is empty on entry.
+        virtual void compute_interpolated_path(std::vector<Frame> &samples, int num_frames, float interval);
+
     private:
         // Copy constructor and operator= are declared private and undefined
         // Prevents everyone from trying to use them

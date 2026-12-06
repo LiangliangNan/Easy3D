@@ -344,12 +344,12 @@ void MappleViewer::draw_animation_window() {
         ImGui::TextDisabled(playback_elapsed > 0.0f ? "Paused at %.1f s" : "Ctrl+K", elapsed_time);
 
     float speed = kfi->interpolation_speed();
-    if (ImGui::DragFloat("Speed (keyframes/s)", &speed, 0.1f, 0.1f, 10.0f, "%.1f") && speed != kfi->interpolation_speed()) {
+    if (ImGui::DragFloat("Speed (keyframes/s)", &speed, 0.05f, 0.1f, 10.0f, "%.1f") && speed != kfi->interpolation_speed()) {
         kfi->set_interpolation_speed(speed);
     }
     ImGui::SetItemTooltip("Press 'Play' to check the current speed; slide to adjust.");
     int fps = kfi->frame_rate();
-    if (ImGui::DragInt("Frame rate (frames/s)", &fps, 1, 1, 120, "%d") && fps != kfi->frame_rate())
+    if (ImGui::DragInt("Frame rate (frames/s)", &fps, 0.5, 1, 120, "%d") && fps != kfi->frame_rate())
         kfi->set_frame_rate(fps);
 
     // A/B switch for the speed profile within a travel segment. Ramp, cruise, ramp is the

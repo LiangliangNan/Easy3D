@@ -10,6 +10,7 @@
 #include <easy3d/core/types.h>
 #include <easy3d/renderer/camera.h>
 #include <easy3d/renderer/keyframe_interpolator.h>
+#include <easy3d/renderer/keyframe_interpolator_new.h>
 #include <easy3d/renderer/manipulated_camera_frame.h>
 
 #include "../test.h"
@@ -701,5 +702,112 @@ int main() {
                 "replace_keyframes() accepted a non-finite timestamp");
         require(kfi.replace_keyframes(replacement, {0.0f, 1.0f}, no_dwells),
                 "replace_keyframes() rejected valid timestamps");
+
+        // --- the ply-visualizer scheme --------------------------------------
+        // KeyframeInterpolator_NEW replaces only the sampling: the keyframes, dwell, timeline
+        // and sample count are the base class's. What changes is the position curve (uniform
+        // Catmull-Rom), the easing (whole-segment, only where the camera rests), the
+        // orientation (per-segment slerp) and the orbit rule. These pin the reference's shape
+        // on the same fixtures the checks above use.
+        KeyframeInterpolator_NEW newer(camera.frame());
+        newer.set_frame_rate(100);
+        {
+            // Two keyframes 1 s apart. The reference's Catmull-Rom with clamped neighbours is
+            // not the straight line the library draws (it lags, then overshoots), and
+            // segmentEase() lays a smoothstep on top: rest at both ends, and 1.5 * 1.25 = 1.875
+            // times the mean speed at the middle.
+            make_path(newer, 2, 1.0f);
+            const std::vector<vec3> samples = sample_positions(newer, interval);
+            require(samples.size() == 101, "the new scheme changed the sample count");
+            require(close_to(samples.front(), vec3(0.0f, 0.0f, 0.0f)) &&
+                            close_to(samples.back(), vec3(1.0f, 0.0f, 0.0f)),
+                    "the new scheme does not start and end on its keyframes");
+            const std::vector<float> steps = per_frame_steps(samples);
+            const float mean = 1.0f / static_cast<float>(steps.size());
+            if (!(step_at(steps, 0.02f) < 0.25f * mean && step_at(steps, 0.98f) < 0.25f * mean))
+                throw std::runtime_error("the new scheme does not rest at both ends of a move");
+            const float middle = step_at(steps, 0.5f);
+            if (std::abs(middle / mean - 1.875f) > 0.06f)
+                throw std::runtime_error("the new scheme's peak speed is not the reference's (peak " +
+                                         std::to_string(middle / mean) + " times the mean)");
+        }
+        {
+            // Four keyframes, no dwell: one run of travel. A segment that does not rest has
+            // slope 1 at both ends, so the speed carries across the pass-through keyframes
+            // (the library's ramp profile steps by ~10% at each of them).
+            newer.delete_path();
+            make_path(newer, 4, 1.0f);
+            const std::vector<vec3> samples = sample_positions(newer, interval);
+            const std::vector<float> steps = per_frame_steps(samples);
+            for (float t : {1.0f, 2.0f}) {
+                const float ratio = step_at(steps, t + interval) / step_at(steps, t);
+                if (std::abs(ratio - 1.0f) > 0.03f)
+                    throw std::runtime_error("the new scheme steps in speed at the pass-through keyframe at t " +
+                                             std::to_string(t) + " (ratio " + std::to_string(ratio) + ")");
+            }
+        }
+        {
+            // The reference's own orbit fixture: four poses 90 degrees apart on a circle of
+            // radius 5, all looking at its centre. A spline would cut inside; the arc holds it.
+            newer.delete_path();
+            const float pi = 3.14159265358979323846f;
+            const float radius = 5.0f;
+            for (int i = 0; i < 4; ++i) {
+                const float angle = 0.5f * pi * static_cast<float>(i);
+                Camera orbit;
+                orbit.set_position(vec3(radius * std::cos(angle), radius * std::sin(angle), 0.0f));
+                orbit.set_up_vector(vec3(0.0f, 0.0f, 1.0f));
+                orbit.look_at(vec3(0.0f));
+                require(newer.add_keyframe(*orbit.frame(), static_cast<float>(i)),
+                        "an orbit keyframe was rejected by the new scheme");
+            }
+            const std::vector<vec3> samples = sample_positions(newer, interval);
+            float nearest = 1e9f, farthest = 0.0f;
+            for (const vec3 &position : samples) {
+                nearest = std::min(nearest, length(position));
+                farthest = std::max(farthest, length(position));
+            }
+            if (nearest < radius - 1e-3f || farthest > radius + 1e-3f)
+                throw std::runtime_error("the new scheme's orbit does not hold its radius (distance " +
+                                         std::to_string(nearest) + " .. " + std::to_string(farthest) + ")");
+        }
+        {
+            // The timeline is inherited: every keyframe is still hit exactly, and a dwell still
+            // holds its pose. Only the shape between keyframes changed.
+            newer.delete_path();
+            make_path(newer, 4, 1.0f);
+            newer.set_keyframe_dwell(1, 0.5f);
+            const std::vector<vec3> samples = sample_positions(newer, interval);
+            for (int i = 0; i < 4; ++i) {
+                const float t = static_cast<float>(i) + (i > 0 ? 0.5f : 0.0f);
+                require(close_to(position_at(samples, interval, t), vec3(static_cast<float>(i), 0.0f, 0.0f)),
+                        "the new scheme does not land on a keyframe");
+            }
+            for (float t = 1.25f; t < 1.5f; t += 0.05f)
+                require(close_to(position_at(samples, interval, t), vec3(1.0f, 0.0f, 0.0f)),
+                        "the new scheme does not hold a dwell");
+        }
+        {
+            // A loop is only honored for a path closed by repeating its first pose: the seam is
+            // then crossed at speed instead of resting there, as the reference's `loop` does.
+            newer.delete_path();
+            for (int i = 0; i < 3; ++i) {
+                Frame frame;
+                frame.set_position_and_orientation(vec3(static_cast<float>(i), 0.0f, 0.0f), quat());
+                require(newer.add_keyframe(frame, static_cast<float>(i)), "a loop keyframe was rejected");
+            }
+            require(newer.add_keyframe(Frame(vec3(0.0f, 0.0f, 0.0f), quat()), 3.0f),
+                    "the closing keyframe was rejected");
+            const std::vector<vec3> open_samples = sample_positions(newer, interval);
+            const float open_seam = distance(position_at(open_samples, interval, 0.02f),
+                                             position_at(open_samples, interval, 0.0f));
+            newer.set_path_periodic(true);
+            const std::vector<vec3> loop_samples = sample_positions(newer, interval);
+            const float loop_seam = distance(position_at(loop_samples, interval, 0.02f),
+                                             position_at(loop_samples, interval, 0.0f));
+            if (!(loop_seam > 3.0f * open_seam))
+                throw std::runtime_error("the new scheme rests at a loop's seam (steps " +
+                                         std::to_string(open_seam) + ", " + std::to_string(loop_seam) + ")");
+        }
     });
 }

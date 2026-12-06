@@ -51,6 +51,7 @@
 #include <easy3d/renderer/drawable_lines.h>
 #include <easy3d/renderer/drawable_triangles.h>
 #include <easy3d/renderer/keyframe_interpolator.h>
+#include <easy3d/renderer/keyframe_interpolator_new.h>
 #include <easy3d/renderer/manipulated_camera_frame.h>
 #include <easy3d/renderer/manipulated_frame.h>
 #include <easy3d/renderer/manipulator.h>
@@ -221,6 +222,7 @@ MappleViewer::MappleViewer(const std::string &title,
 
     // The camera path belongs to the app: the base Viewer does not own an interpolator.
     kfi_.reset(new KeyframeInterpolator(camera()->frame()));
+    // kfi_.reset(new KeyframeInterpolator_NEW(camera()->frame()));
 
     // Initialize the camera-path playback clock to "now" so the first advance step
     // lands on the current frame rather than consuming the whole path.
