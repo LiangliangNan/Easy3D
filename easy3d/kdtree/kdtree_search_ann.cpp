@@ -47,22 +47,31 @@ namespace easy3d {
         k_for_radius_search_ = 32;
         LOG(INFO) << "KdTreeSearch_ANN: k = 32 for radius search";
 
-        // prepare data
-        points_num_ = int(cloud->n_vertices());
+        // Only live vertices are indexed: the point array also holds the slots of deleted
+        // vertices, so its size cannot be used as the point count. The map translates a tree
+        // position back to the vertex index the caller knows.
+        const std::vector<vec3> &pts = cloud->points();
+        index_map_.reserve(cloud->n_vertices());
+        for (auto v : cloud->vertices())
+            index_map_.push_back(static_cast<int>(v.idx()));
+        points_num_ = static_cast<int>(index_map_.size());
+        if (points_num_ == 0) {
+            points_ = nullptr;
+            tree_ = nullptr;
+            return;
+        }
 #if COPY_POINT_CLOUD // make a copy of the point cloud when constructing the kd-tree
         points_ = annAllocPts(points_num_, 3);
-        const std::vector<vec3>& pts = cloud->points();
         for (int i = 0; i < points_num_; ++i) {
-            const vec3& p = pts[i];
+            const vec3& p = pts[index_map_[i]];
             points_[i][0] = p[0];
             points_[i][1] = p[1];
             points_[i][2] = p[2];
         }
 #else
         points_ = new float*[points_num_];
-        const std::vector<vec3>& pts = cloud->points();
         for (int i = 0; i < points_num_; ++i)
-            points_[i] = const_cast<float *>(pts[i].data());
+            points_[i] = const_cast<float *>(pts[index_map_[i]].data());
 #endif
         // create tree
         tree_ = new ANNkd_tree(const_cast<float **>(points_), points_num_, 3);
@@ -75,6 +84,11 @@ namespace easy3d {
 
         // prepare data
         points_num_ = int(points.size());
+        if (points_num_ == 0) {
+            points_ = nullptr;
+            tree_ = nullptr;
+            return;
+        }
 #if COPY_POINT_CLOUD // make a copy of the point cloud when constructing the kd-tree
         points_ = annAllocPts(points_num_, 3);
         for (int i = 0; i < points_num_; ++i) {
@@ -109,22 +123,15 @@ namespace easy3d {
 
 
     int KdTreeSearch_ANN::find_closest_point(const vec3& p) const {
-        ANNcoord ann_p[3];
-
-        ANNidx closest_pt_ix;
-        ANNdist closest_pt_dist;
-
-        ann_p[0] = p[0];
-        ann_p[1] = p[1];
-        ann_p[2] = p[2];
-
-        get_tree(tree_)->annkSearch(ann_p, 1, &closest_pt_ix, &closest_pt_dist);
-
-        return closest_pt_ix;
+        float squared_distance = 0.0f;
+        return find_closest_point(p, squared_distance);
     }
 
 
     int KdTreeSearch_ANN::find_closest_point(const vec3& p, float& squared_distance) const {
+        if (!tree_ || points_num_ == 0)
+            return -1;
+
         ANNcoord ann_p[3];
         ann_p[0] = p[0];
         ann_p[1] = p[1];
@@ -136,84 +143,81 @@ namespace easy3d {
         get_tree(tree_)->annkSearch(ann_p, 1, &closest_pt_idx, &closest_pt_dist);
         squared_distance = closest_pt_dist; // ANN uses squared distance internally
 
-        return closest_pt_idx;
+        return source_index(closest_pt_idx);
     }
 
 
     void KdTreeSearch_ANN::find_closest_k_points(
         const vec3& p, int k, std::vector<int>& neighbors
         )  const {
-            ANNcoord ann_p[3];
-            ann_p[0] = p[0];
-            ann_p[1] = p[1];
-            ann_p[2] = p[2];
-
-            neighbors.resize(k);
-            auto closest_pts_dists = new ANNdist[k];	// neighbor distances
-            get_tree(tree_)->annkSearch(ann_p, k, neighbors.data(), closest_pts_dists);
-            delete [] closest_pts_dists;
+            std::vector<float> squared_distances;
+            find_closest_k_points(p, k, neighbors, squared_distances);
     }
 
 
     void KdTreeSearch_ANN::find_closest_k_points(
         const vec3& p, int k, std::vector<int>& neighbors, std::vector<float>& squared_distances
         )  const {
+            neighbors.clear();
+            squared_distances.clear();
+            // ANN aborts the process when asked for more neighbors than the tree holds.
+            const int count = std::min(std::max(k, 0), points_num_);
+            if (!tree_ || count == 0)
+                return;
+
             ANNcoord ann_p[3];
             ann_p[0] = p[0];
             ann_p[1] = p[1];
             ann_p[2] = p[2];
 
-            neighbors.resize(k);
-            squared_distances.resize(k);
-            get_tree(tree_)->annkSearch(ann_p, k, neighbors.data(), squared_distances.data());
+            std::vector<ANNidx> closest_pts_idx(count);   // neighbor indices
+            std::vector<ANNdist> closest_pts_dists(count); // neighbor distances
+            get_tree(tree_)->annkSearch(ann_p, count, closest_pts_idx.data(), closest_pts_dists.data());
+
+            neighbors.resize(count);
+            squared_distances.resize(count);
+            for (int i = 0; i < count; ++i) {
+                neighbors[i] = source_index(closest_pts_idx[i]);
+                squared_distances[i] = closest_pts_dists[i]; // ANN uses squared distance internally
+            }
     }
 
 
     void KdTreeSearch_ANN::find_points_in_range(
         const vec3& p, float squared_radius, std::vector<int>& neighbors
         )  const {
-            ANNcoord ann_p[3];
-            ann_p[0] = p[0];
-            ann_p[1] = p[1];
-            ann_p[2] = p[2];
-
-            auto closest_pts_idx = new ANNidx[k_for_radius_search_];		// near neighbor indices
-            auto closest_pts_dists = new ANNdist[k_for_radius_search_];		// near neighbor distances
-            int n = get_tree(tree_)->annkFRSearch(ann_p, squared_radius, k_for_radius_search_, closest_pts_idx, closest_pts_dists);
-
-            int num = std::min(n, k_for_radius_search_);
-            neighbors.resize(num);
-            for (int i=0; i<num; ++i) {
-                neighbors[i] = closest_pts_idx[i];
-            }
-
-            delete [] closest_pts_idx;
-            delete [] closest_pts_dists;
+            std::vector<float> squared_distances;
+            find_points_in_range(p, squared_radius, neighbors, squared_distances);
     }
 
 
     void KdTreeSearch_ANN::find_points_in_range(
         const vec3& p, float squared_radius, std::vector<int>& neighbors, std::vector<float>& squared_distances
         )  const {
+            neighbors.clear();
+            squared_distances.clear();
+            // ANN's fixed-radius search needs a capacity, which also bounds the output arrays.
+            const int capacity = std::min(std::max(k_for_radius_search_, 0), points_num_);
+            if (!tree_ || capacity == 0)
+                return;
+
             ANNcoord ann_p[3];
             ann_p[0] = p[0];
             ann_p[1] = p[1];
             ann_p[2] = p[2];
 
-            auto closest_pts_idx = new ANNidx[k_for_radius_search_];		// near neighbor indices
-            auto closest_pts_dists = new ANNdist[k_for_radius_search_];		// near neighbor distances
-            int n = get_tree(tree_)->annkFRSearch(ann_p, squared_radius, k_for_radius_search_, closest_pts_idx, closest_pts_dists);
+            std::vector<ANNidx> closest_pts_idx(capacity);   // near neighbor indices
+            std::vector<ANNdist> closest_pts_dists(capacity); // near neighbor distances
+            const int n = get_tree(tree_)->annkFRSearch(ann_p, squared_radius, capacity,
+                                                        closest_pts_idx.data(), closest_pts_dists.data());
 
-            int num = std::min(n, k_for_radius_search_);
+            const int num = std::min(n, capacity);
             neighbors.resize(num);
             squared_distances.resize(num);
-            for (int i=0; i<num; ++i) {
-                neighbors[i] = closest_pts_idx[i];
+            for (int i = 0; i < num; ++i) {
+                neighbors[i] = source_index(closest_pts_idx[i]);
                 squared_distances[i] = closest_pts_dists[i]; // ANN uses squared distance internally
             }
-
-            delete [] closest_pts_idx;
-            delete [] closest_pts_dists;
     }
 
 

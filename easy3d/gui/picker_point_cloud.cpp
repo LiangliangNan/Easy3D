@@ -35,6 +35,7 @@
 #include <easy3d/renderer/clipping_plane.h>
 #include <easy3d/renderer/transform.h>
 #include <easy3d/util/logging.h>
+#include <cmath>
 #include <cstdint>
 #include <limits>
 #include <stdexcept>
@@ -70,6 +71,18 @@ namespace {
             positions[vertex.idx()] = model->position(vertex);
         }
         return std::make_shared<graphics::PointData>(std::move(positions), std::move(ids), uint32_t(count));
+    }
+
+    // Shared region contract: finite points describing a non-degenerate area. A non-finite polygon
+    // is rejected by the render device with an exception, and a degenerate one selects nothing, so
+    // both are handled here and leave the selection untouched.
+    bool valid_region(const Polygon2& polygon) {
+        if (polygon.size() < 3)
+            return false;
+        for (const auto& p : polygon)
+            if (!std::isfinite(p.x) || !std::isfinite(p.y))
+                return false;
+        return polygon.area() > 1e-8f;
     }
 
     bool supports_point_data_command(const PointsDrawable& drawable) {
@@ -124,7 +137,7 @@ namespace {
 
     void PointCloudPicker::pick_vertices(PointCloud* model, const Polygon2& polygon, bool deselect) {
         const int width = camera()->screen_width(), height = camera()->screen_height();
-        if (!model || model->empty() || polygon.size() < 3 || width <= 0 || height <= 0)
+        if (!model || model->empty() || !valid_region(polygon) || width <= 0 || height <= 0)
             return;
         const auto* renderer = model->renderer();
         if (renderer && !renderer->is_visible())

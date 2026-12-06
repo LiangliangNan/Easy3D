@@ -100,7 +100,7 @@ int main(int argc, char **argv) {
     auto model = viewer.add_model(file_name);
     // Show the in uniform color.
     if (model)
-        model->renderer()->get_triangles_drawable("faces")->set_coloring_method(Drawable::UNIFORM_COLOR);
+        model->renderer()->get_triangles_drawable("faces")->set_coloring_method(State::UNIFORM_COLOR);
 
     // run the viewer
     return viewer.run();

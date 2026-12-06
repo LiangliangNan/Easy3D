@@ -36,25 +36,39 @@
 namespace easy3d {
 
     KdTreeSearch_ETH::KdTreeSearch_ETH(const PointCloud *cloud) : KdTreeSearch(cloud) {
-        // prepare data
-        points_num_ = int(cloud->n_vertices());
+        // Only live vertices are indexed: the point array also holds the slots of deleted vertices,
+        // so its size cannot be used as the point count. The ETH tree needs one contiguous array,
+        // so the live positions are copied out when the cloud has deleted vertices.
         const std::vector<vec3>& points = cloud->points();
-        points_ = const_cast<float *>(points[0].data());
+        index_map_.reserve(cloud->n_vertices());
+        for (auto v : cloud->vertices())
+            index_map_.push_back(static_cast<int>(v.idx()));
+        points_num_ = static_cast<unsigned int>(index_map_.size());
+        if (cloud->has_garbage()) {
+            points_copy_.reserve(index_map_.size());
+            for (auto index : index_map_)
+                points_copy_.push_back(points[index]);
+            points_ = points_num_ ? points_copy_[0].data() : nullptr;
+        }
+        else {
+            points_ = points_num_ ? const_cast<float *>(points[0].data()) : nullptr;
+            index_map_.clear(); // the slots of a compact cloud are already the source indices
+        }
 
         // create tree
         const int maxBucketSize = 16 ;	// number of points per bucket
-        tree_ = new kdtree::KdTree(reinterpret_cast<kdtree::Vector3D*>(points_), points_num_, maxBucketSize);
+        tree_ = points_num_ ? new kdtree::KdTree(reinterpret_cast<kdtree::Vector3D*>(points_), points_num_, maxBucketSize) : nullptr;
     }
 
 
     KdTreeSearch_ETH::KdTreeSearch_ETH(const std::vector<vec3>& points) : KdTreeSearch(points) {
         // prepare data
         points_num_ = static_cast<unsigned int>(points.size());
-        points_ = const_cast<float*>(points[0].data());
+        points_ = points_num_ ? const_cast<float*>(points[0].data()) : nullptr;
 
         // create tree
         const int maxBucketSize = 16;	// number of points per bucket
-        tree_ = new kdtree::KdTree(reinterpret_cast<kdtree::Vector3D*>(points_), points_num_, maxBucketSize);
+        tree_ = points_num_ ? new kdtree::KdTree(reinterpret_cast<kdtree::Vector3D*>(points_), points_num_, maxBucketSize) : nullptr;
     }
 
 
@@ -65,84 +79,74 @@ namespace easy3d {
 
 
     int KdTreeSearch_ETH::find_closest_point(const vec3& p) const {
-        kdtree::Vector3D v3d( p.x, p.y, p.z );
-        get_tree(tree_)->setNOfNeighbours( 1 );
-        get_tree(tree_)->queryPosition( v3d );
-
-        int num = get_tree(tree_)->getNOfFoundNeighbours();
-        if (num == 1) {
-            return get_tree(tree_)->getNeighbourPositionIndex(0);
-        } else
-            return -1;
+        float squared_distance = 0.0f;
+        return find_closest_point(p, squared_distance);
     }
 
 
     int KdTreeSearch_ETH::find_closest_point(const vec3& p, float& squared_distance) const {
+        if (!tree_ || points_num_ == 0)
+            return -1;
+
         kdtree::Vector3D v3d( p.x, p.y, p.z );
         get_tree(tree_)->setNOfNeighbours( 1 );
         get_tree(tree_)->queryPosition( v3d );
 
         int num = get_tree(tree_)->getNOfFoundNeighbours();
-        if (num == 1) {
-            squared_distance = get_tree(tree_)->getSquaredDistance(0);
-            return get_tree(tree_)->getNeighbourPositionIndex(0);
-        } else {
-            LOG(ERROR) << "no point found";
-            return 0;
-        }
+        if (num != 1)
+            return -1;
+
+        squared_distance = get_tree(tree_)->getSquaredDistance(0);
+        return source_index(get_tree(tree_)->getNeighbourPositionIndex(0));
     }
 
 
     void KdTreeSearch_ETH::find_closest_k_points(
         const vec3& p, int k, std::vector<int>& neighbors
         )  const {
-            kdtree::Vector3D v3d( p.x, p.y, p.z );
-            get_tree(tree_)->setNOfNeighbours( k );
-            get_tree(tree_)->queryPosition( v3d );
-
-            int num = get_tree(tree_)->getNOfFoundNeighbours();
-            if (num == k) {
-                neighbors.resize(k);
-                for (int i=0; i<k; ++i) {
-                    neighbors[i] = get_tree(tree_)->getNeighbourPositionIndex(i);
-                }
-            }
-    // 		else
-    // 			LOG(ERROR) << "less than " << k << " points found";
+            std::vector<float> squared_distances;
+            find_closest_k_points(p, k, neighbors, squared_distances);
     }
 
 
     void KdTreeSearch_ETH::find_closest_k_points(
         const vec3& p, int k, std::vector<int>& neighbors, std::vector<float>& squared_distances
         )  const {
+            neighbors.clear();
+            squared_distances.clear();
+            if (!tree_ || points_num_ == 0 || k <= 0)
+                return;
+
             kdtree::Vector3D v3d( p.x, p.y, p.z );
             get_tree(tree_)->setNOfNeighbours( k );
             get_tree(tree_)->queryPosition( v3d );
 
-            int num = get_tree(tree_)->getNOfFoundNeighbours();
-            if (num == k) {
-                neighbors.resize(k);
-                squared_distances.resize(k);
-                for (int i=0; i<k; ++i) {
-                    neighbors[i] = get_tree(tree_)->getNeighbourPositionIndex(i);
-                    squared_distances[i] = get_tree(tree_)->getSquaredDistance(i);
-                }
+            // Fewer neighbors than requested are found when the tree holds fewer points; report
+            // the ones that exist instead of leaving the outputs untouched.
+            const int num = get_tree(tree_)->getNOfFoundNeighbours();
+            neighbors.resize(num);
+            squared_distances.resize(num);
+            for (int i=0; i<num; ++i) {
+                neighbors[i] = source_index(get_tree(tree_)->getNeighbourPositionIndex(i));
+                squared_distances[i] = get_tree(tree_)->getSquaredDistance(i);
             }
-    // 		else
-    // 			LOG(ERROR) << "less than " << k << " points found";
     }
 
 
     void KdTreeSearch_ETH::find_points_in_range(
         const vec3& p, float squared_radius, std::vector<int>& neighbors
         )  const {
+            neighbors.clear();
+            if (!tree_ || points_num_ == 0)
+                return;
+
             kdtree::Vector3D v3d( p.x, p.y, p.z );
             get_tree(tree_)->queryRange( v3d, squared_radius, true );
 
             int num = get_tree(tree_)->getNOfFoundNeighbours();
             neighbors.resize(num);
             for (int i=0; i<num; ++i) {
-                neighbors[i] = get_tree(tree_)->getNeighbourPositionIndex(i);
+                neighbors[i] = source_index(get_tree(tree_)->getNeighbourPositionIndex(i));
             }
     }
 
@@ -150,6 +154,11 @@ namespace easy3d {
     void KdTreeSearch_ETH::find_points_in_range(
         const vec3& p, float squared_radius, std::vector<int>& neighbors, std::vector<float>& squared_distances
         )  const {
+            neighbors.clear();
+            squared_distances.clear();
+            if (!tree_ || points_num_ == 0)
+                return;
+
             kdtree::Vector3D v3d( p.x, p.y, p.z );
             get_tree(tree_)->queryRange( v3d, squared_radius, true );
 
@@ -157,7 +166,7 @@ namespace easy3d {
             neighbors.resize(num);
             squared_distances.resize(num);
             for (int i=0; i<num; ++i) {
-                neighbors[i] = get_tree(tree_)->getNeighbourPositionIndex(i);
+                neighbors[i] = source_index(get_tree(tree_)->getNeighbourPositionIndex(i));
                 squared_distances[i] = get_tree(tree_)->getSquaredDistance(i);
             }
     }
@@ -168,6 +177,11 @@ namespace easy3d {
         std::vector<int>& neighbors, std::vector<float>& squared_distances,
         bool bToLine
         ) const {
+            neighbors.clear();
+            squared_distances.clear();
+            if (!tree_ || points_num_ == 0)
+                return 0;
+
             kdtree::Vector3D s( p1.x, p1.y, p1.z );
             kdtree::Vector3D t( p2.x, p2.y, p2.z );
             get_tree(tree_)->queryLineIntersection( s, t, radius, bToLine, true );
@@ -177,7 +191,7 @@ namespace easy3d {
             neighbors.resize(num);
             squared_distances.resize(num);
             for (int i=0; i<num; ++i) {
-                neighbors[i] = get_tree(tree_)->getNeighbourPositionIndex(i);
+                neighbors[i] = source_index(get_tree(tree_)->getNeighbourPositionIndex(i));
                 squared_distances[i] = get_tree(tree_)->getSquaredDistance(i);
             }
 
@@ -190,6 +204,10 @@ namespace easy3d {
         std::vector<int>& neighbors,
         bool bToLine
         ) const {
+            neighbors.clear();
+            if (!tree_ || points_num_ == 0)
+                return 0;
+
             kdtree::Vector3D s( p1.x, p1.y, p1.z );
             kdtree::Vector3D t( p2.x, p2.y, p2.z );
             get_tree(tree_)->queryLineIntersection( s, t, radius, bToLine, true );
@@ -197,7 +215,7 @@ namespace easy3d {
             int num = get_tree(tree_)->getNOfFoundNeighbours();
             neighbors.resize(num);
             for (int i=0; i<num; ++i) {
-                neighbors[i] = get_tree(tree_)->getNeighbourPositionIndex(i);
+                neighbors[i] = source_index(get_tree(tree_)->getNeighbourPositionIndex(i));
             }
 
             return num;
@@ -209,6 +227,11 @@ namespace easy3d {
         std::vector<int>& neighbors, std::vector<float>& squared_distances,
         bool bToLine
         ) const {
+            neighbors.clear();
+            squared_distances.clear();
+            if (!tree_ || points_num_ == 0)
+                return 0;
+
             kdtree::Vector3D eye3d( eye.x, eye.y, eye.z );
             kdtree::Vector3D s( p1.x, p1.y, p1.z );
             kdtree::Vector3D t( p2.x, p2.y, p2.z );
@@ -218,7 +241,7 @@ namespace easy3d {
             neighbors.resize(num);
             squared_distances.resize(num);
             for (int i=0; i<num; ++i) {
-                neighbors[i] = get_tree(tree_)->getNeighbourPositionIndex(i);
+                neighbors[i] = source_index(get_tree(tree_)->getNeighbourPositionIndex(i));
                 squared_distances[i] = get_tree(tree_)->getSquaredDistance(i);
             }
 
@@ -231,6 +254,10 @@ namespace easy3d {
         std::vector<int>& neighbors,
         bool bToLine
         ) const {
+            neighbors.clear();
+            if (!tree_ || points_num_ == 0)
+                return 0;
+
             kdtree::Vector3D eye3d( eye.x, eye.y, eye.z );
             kdtree::Vector3D s( p1.x, p1.y, p1.z );
             kdtree::Vector3D t( p2.x, p2.y, p2.z );
@@ -239,7 +266,7 @@ namespace easy3d {
             int num = get_tree(tree_)->getNOfFoundNeighbours();
             neighbors.resize(num);
             for (int i=0; i<num; ++i) {
-                neighbors[i] = get_tree(tree_)->getNeighbourPositionIndex(i);
+                neighbors[i] = source_index(get_tree(tree_)->getNeighbourPositionIndex(i));
             }
 
             return num;

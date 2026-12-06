@@ -11,6 +11,8 @@
 #include <easy3d/renderer/manipulator.h>
 #include <easy3d/renderer/renderer.h>
 
+#include <limits>
+
 using namespace easy3d;
 using test::require;
 
@@ -65,6 +67,30 @@ int main() {
         drawable->set_impostor_type(PointsDrawable::SPHERE);
         require(!model_picker.pick({mesh, cloud}, -1, y) &&
                 !point_picker.pick_vertex(cloud.get(), x, -1).is_valid(), "out-of-bounds pick hit the scene");
+        require(!model_picker.pick({}, x, y), "an empty candidate set picked a model");
+        require(!model_picker.pick({nullptr}, x, y), "a null model was picked");
+
+        // An empty, degenerate or non-finite lasso selects nothing and never reaches the device,
+        // which rejects non-finite polygons by throwing.
+        Polygon2 lasso;
+        point_picker.pick_vertices(cloud.get(), lasso, false);
+        lasso.push_back(vec2(0, 0));
+        lasso.push_back(vec2(10, 0));
+        point_picker.pick_vertices(cloud.get(), lasso, false);
+        Polygon2 non_finite = lasso;
+        non_finite.push_back(vec2(10, 10));
+        non_finite[0].x = std::numeric_limits<float>::quiet_NaN();
+        point_picker.pick_vertices(cloud.get(), non_finite, false);
+        non_finite = lasso;
+        non_finite.push_back(vec2(10, 10));
+        non_finite[1].y = std::numeric_limits<float>::infinity();
+        point_picker.pick_vertices(cloud.get(), non_finite, false);
+        Polygon2 degenerate;
+        degenerate.push_back(vec2(0, 0));
+        degenerate.push_back(vec2(5, 0));
+        degenerate.push_back(vec2(10, 0));
+        point_picker.pick_vertices(cloud.get(), degenerate, false);
+        require(!cloud->get_vertex_property<bool>("v:select"), "an invalid lasso touched the selection");
 
         cloud->renderer()->set_visible(false);
         require(model_picker.pick({cloud, mesh}, x, y) == mesh.get() &&

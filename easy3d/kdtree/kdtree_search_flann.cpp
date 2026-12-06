@@ -27,6 +27,8 @@
 #include <easy3d/kdtree/kdtree_search_flann.h>
 #include <easy3d/core/point_cloud.h>
 
+#include <algorithm>
+
 #include <3rd_party/kdtree/FLANN/flann.hpp>
 
 
@@ -38,10 +40,29 @@ namespace easy3d {
         //checks_ = 32;
         checks_ = flann::FLANN_CHECKS_AUTOTUNED;
 
-        // prepare data
-        points_num_ = int(cloud->n_vertices());
+        // Only live vertices are indexed: the point array also holds the slots of deleted vertices,
+        // so its size cannot be used as the point count. FLANN needs one contiguous array, so the
+        // live positions are copied out when the cloud has deleted vertices.
         const std::vector<vec3>& points = cloud->points();
-        points_ = const_cast<float *>(points[0].data());
+        index_map_.reserve(cloud->n_vertices());
+        for (auto v : cloud->vertices())
+            index_map_.push_back(static_cast<int>(v.idx()));
+        points_num_ = static_cast<int>(index_map_.size());
+        if (cloud->has_garbage()) {
+            points_copy_.reserve(index_map_.size());
+            for (auto index : index_map_)
+                points_copy_.push_back(points[index]);
+            points_ = points_num_ ? points_copy_[0].data() : nullptr;
+        }
+        else {
+            points_ = points_num_ ? const_cast<float *>(points[0].data()) : nullptr;
+            index_map_.clear(); // the slots of a compact cloud are already the source indices
+        }
+
+        if (points_num_ == 0) {
+            tree_ = nullptr;
+            return;
+        }
 
         // create tree
         flann::Matrix<float> dataset(points_, points_num_, 3);
@@ -58,7 +79,12 @@ namespace easy3d {
 
         // prepare data
         points_num_ = int(points.size());
-        points_ = const_cast<float*>(points[0].data());
+        points_ = points_num_ ? const_cast<float*>(points[0].data()) : nullptr;
+
+        if (points_num_ == 0) {
+            tree_ = nullptr;
+            return;
+        }
 
         // create tree
         flann::Matrix<float> dataset(points_, points_num_, 3);
@@ -80,6 +106,9 @@ namespace easy3d {
 
 
     int KdTreeSearch_FLANN::find_closest_point(const vec3& p, float& squared_distance) const {
+        if (!tree_ || points_num_ == 0)
+            return -1;
+
         flann::Matrix<float> query(const_cast<float*>(p.data()), 1, 3);
 
         std::vector< std::vector<int> >		indices;
@@ -87,8 +116,11 @@ namespace easy3d {
 
         get_tree(tree_)->knnSearch(query, indices, dists, 1, flann::SearchParams(checks_));
 
+        if (indices.empty() || indices[0].empty() || dists.empty() || dists[0].empty())
+            return -1;
+
         squared_distance = dists[0][0];
-        return indices[0][0];
+        return source_index(indices[0][0]);
     }
 
 
@@ -102,15 +134,28 @@ namespace easy3d {
         const vec3& p, int k, std::vector<int>& neighbors, std::vector<float>& squared_distances
         )  const
     {
+        neighbors.clear();
+        squared_distances.clear();
+        // FLANN does not define the result when more neighbors are requested than indexed.
+        const int count = std::min(std::max(k, 0), points_num_);
+        if (!tree_ || count == 0)
+            return;
+
         flann::Matrix<float> query(const_cast<float*>(p.data()), 1, 3);
 
         std::vector< std::vector<int> >		indices;
         std::vector< std::vector<float> >	dists;
 
-        get_tree(tree_)->knnSearch(query, indices, dists, k, flann::SearchParams(checks_));
+        get_tree(tree_)->knnSearch(query, indices, dists, count, flann::SearchParams(checks_));
 
-        neighbors = indices[0];
-        squared_distances = dists[0];
+        if (indices.empty() || dists.empty())
+            return;
+        neighbors.resize(indices[0].size());
+        squared_distances.resize(dists[0].size());
+        for (std::size_t i = 0; i < neighbors.size(); ++i)
+            neighbors[i] = source_index(indices[0][i]);
+        for (std::size_t i = 0; i < squared_distances.size(); ++i)
+            squared_distances[i] = dists[0][i];
     }
 
 
@@ -126,6 +171,11 @@ namespace easy3d {
     void KdTreeSearch_FLANN::find_points_in_range(
         const vec3& p, float squared_radius, std::vector<int>& neighbors, std::vector<float>& squared_distances
         )  const {
+        neighbors.clear();
+        squared_distances.clear();
+        if (!tree_ || points_num_ == 0)
+            return;
+
         flann::Matrix<float> query(const_cast<float*>(p.data()), 1, 3);
 
         std::vector< std::vector<int> >		indices;
@@ -133,11 +183,13 @@ namespace easy3d {
 
         get_tree(tree_)->radiusSearch(query, indices, dists, squared_radius, flann::SearchParams(checks_));
 
+        if (indices.empty() || dists.empty())
+            return;
         size_t num = indices[0].size();
         neighbors.resize(num);
         squared_distances.resize(num);
         for (size_t i=0; i<num; ++i) {
-            neighbors[i] = indices[0][i];
+            neighbors[i] = source_index(indices[0][i]);
             squared_distances[i] = dists[0][i];
         }
     }

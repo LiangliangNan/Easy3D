@@ -37,6 +37,10 @@ namespace easy3d {
     /**
      * \brief KdTree implementation based on [ANN](http://www.cs.umd.edu/~mount/ANN/).
      * \class KdTreeSearch_ANN easy3d/kdtree/kdtree_search_ann.h
+     * \details Only live vertices of a point cloud are indexed, so the returned indices always refer to
+     *      existing vertices (a cloud with deleted vertices does not need garbage collection first).
+     *      A nearest-neighbor query for more points than the tree holds returns all of them; ANN aborts
+     *      the process in that case, so the request is clamped here.
      * \see KdTreeSearch, KdTreeSearch_ETH, KdTreeSearch_FLANN, and KdTreeSearch_NanoFLANN.
      */
     class KdTreeSearch_ANN : public KdTreeSearch {
@@ -111,9 +115,10 @@ namespace easy3d {
          * \brief Set the maximum number of neighbors returned by a fixed-range search.
          * \details ANN's annkFRSearch() needs to specify k. ANN's fixed range search is done in two steps.
          *          It finds at most this many neighbors in the range; if more points lie within the radius, the
-         *          output vectors are truncated to this capacity. Setting k to zero requests a count-only query
-         *          and therefore yields no neighbor indices.
-         * \param k Maximum number of returned neighbors; must be non-negative.
+         *          output vectors are truncated to this capacity, which is additionally limited to the number of
+         *          indexed points. Setting k to zero requests a count-only query and therefore yields no neighbor
+         *          indices; a negative value is treated as zero.
+         * \param k Maximum number of returned neighbors.
          */
         void set_k_for_radius_search(int k) { k_for_radius_search_ = k; }
 
@@ -150,6 +155,11 @@ namespace easy3d {
 
         void *tree_;
         int k_for_radius_search_;
+
+        // Tree position -> source vertex index (empty means identity, as for a vector of points).
+        std::vector<int> index_map_;
+
+        int source_index(int i) const { return index_map_.empty() ? i : index_map_[i]; }
     };
 
 } // namespace easy3d

@@ -27,6 +27,8 @@
 #include <easy3d/kdtree/kdtree_search_nanoflann.h>
 #include <easy3d/core/point_cloud.h>
 
+#include <algorithm>
+
 #include <3rd_party/kdtree/nanoflann/nanoflann.hpp>
 
 
@@ -70,8 +72,28 @@ namespace easy3d {
 
 
     KdTreeSearch_NanoFLANN::KdTreeSearch_NanoFLANN(const PointCloud *cloud) : KdTreeSearch(cloud) {
-        // prepare data
-        points_ = const_cast< std::vector<vec3>* >(&cloud->points());
+        // Only live vertices are indexed: the point array also holds the slots of deleted vertices,
+        // so its size cannot be used as the point count. NanoFLANN reads its dataset by index, so
+        // the live positions are copied out when the cloud has deleted vertices.
+        const std::vector<vec3>& points = cloud->points();
+        index_map_.reserve(cloud->n_vertices());
+        for (auto v : cloud->vertices())
+            index_map_.push_back(static_cast<int>(v.idx()));
+        points_num_ = index_map_.size();
+        if (cloud->has_garbage()) {
+            points_copy_.reserve(points_num_);
+            for (auto index : index_map_)
+                points_copy_.push_back(points[index]);
+            points_ = &points_copy_;
+        }
+        else {
+            points_ = const_cast< std::vector<vec3>* >(&points);
+            index_map_.clear(); // the slots of a compact cloud are already the source indices
+        }
+        if (points_num_ == 0) {
+            tree_ = nullptr;
+            return;
+        }
 
         // create tree
         auto pset = new PointSet(points_);
@@ -84,6 +106,11 @@ namespace easy3d {
     KdTreeSearch_NanoFLANN::KdTreeSearch_NanoFLANN(const std::vector<vec3>& points) : KdTreeSearch(points) {
         // prepare data
         points_ = const_cast<std::vector<vec3>*>(&points);
+        points_num_ = points.size();
+        if (points_num_ == 0) {
+            tree_ = nullptr;
+            return;
+        }
 
         // create tree
         auto pset = new PointSet(points_);
@@ -99,13 +126,18 @@ namespace easy3d {
 
 
     int KdTreeSearch_NanoFLANN::find_closest_point(const vec3& p, float& squared_distance) const {
-        std::size_t index;
+        if (!tree_ || points_num_ == 0)
+            return -1;
+
+        std::size_t index = 0;
 
         nanoflann::KNNResultSet<float> result_set(1);
         result_set.init(&index, &squared_distance);
 
         get_tree(tree_)->findNeighbors(result_set, p, nanoflann::SearchParams(10));
-        return static_cast<int>(index);
+        if (result_set.size() == 0)
+            return -1;
+        return static_cast<int>(source_index(index));
     }
 
 
@@ -119,15 +151,28 @@ namespace easy3d {
         const vec3& p, int k, std::vector<int>& neighbors, std::vector<float>& squared_distances
     )  const
     {
-        std::vector<int> indices(k);
-        std::vector<float>	sqr_distances(k);
+        neighbors.clear();
+        squared_distances.clear();
+        // nanoflann reports how many neighbors it actually found; the tail of a larger request is
+        // never written, so it must not be reported as result.
+        const std::size_t count = std::min<std::size_t>(std::max(k, 0), points_num_);
+        if (!tree_ || count == 0)
+            return;
 
-        nanoflann::KNNResultSet<float, int> result_set(k);
+        std::vector<int> indices(count);
+        std::vector<float>	sqr_distances(count);
+
+        nanoflann::KNNResultSet<float, int> result_set(count);
         result_set.init(&indices[0], &sqr_distances[0]);
         get_tree(tree_)->findNeighbors(result_set, p, nanoflann::SearchParams(10));
 
-        neighbors = std::vector<int>(indices.begin(), indices.end());
-        squared_distances = sqr_distances;
+        const std::size_t found = result_set.size();
+        neighbors.resize(found);
+        squared_distances.resize(found);
+        for (std::size_t i = 0; i < found; ++i) {
+            neighbors[i] = static_cast<int>(source_index(std::size_t(indices[i])));
+            squared_distances[i] = sqr_distances[i];
+        }
     }
 
 
@@ -143,6 +188,11 @@ namespace easy3d {
     void KdTreeSearch_NanoFLANN::find_points_in_range(
         const vec3& p, float squared_radius, std::vector<int>& neighbors, std::vector<float>& squared_distances
     )  const {
+        neighbors.clear();
+        squared_distances.clear();
+        if (!tree_ || points_num_ == 0)
+            return;
+
         std::vector<std::pair<int , float> >   matches;
         nanoflann::SearchParams params;
         params.sorted = false;
@@ -151,9 +201,8 @@ namespace easy3d {
         neighbors.resize(num);
         squared_distances.resize(num);
         for (std::size_t i = 0; i < num; ++i) {
-            const std::pair<std::size_t, float>& e = matches[i];
-            neighbors[i] = static_cast<int>(e.first);
-            squared_distances[i] = e.second;
+            neighbors[i] = static_cast<int>(source_index(std::size_t(matches[i].first)));
+            squared_distances[i] = matches[i].second;
         }
     }
 

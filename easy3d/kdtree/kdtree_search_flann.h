@@ -37,6 +37,9 @@ namespace easy3d {
     /**
      * \brief KdTree implementation based on [FLANN](https://github.com/mariusmuja/flann).
      * \class KdTreeSearch_FLANN easy3d/kdtree/kdtree_search_flann.h
+     * \details Only live vertices of a point cloud are indexed, so the returned indices always refer to
+     *      existing vertices (a cloud with deleted vertices does not need garbage collection first).
+     *      Asking for more neighbors than the tree holds returns the neighbors that exist.
      * \see KdTreeSearch, KdTreeSearch_ANN, KdTreeSearch_ETH, and KdTreeSearch_NanoFLANN.
      */
     class KdTreeSearch_FLANN : public KdTreeSearch {
@@ -146,10 +149,17 @@ namespace easy3d {
 
     protected:
         int points_num_;
-        float *points_; // reference of the original point cloud data
+        float *points_; // reference of the original point cloud data (or of points_copy_)
 
         void *tree_;
         int checks_;
+
+        // Live positions, used when the point cloud has deleted vertices and its array is not contiguous.
+        std::vector<vec3> points_copy_;
+        // Tree position -> source vertex index (empty means identity, as for a vector of points).
+        std::vector<int> index_map_;
+
+        int source_index(int i) const { return index_map_.empty() ? i : index_map_[i]; }
     };
 
 } // namespace easy3d

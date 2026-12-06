@@ -8,6 +8,11 @@
 #include <cmath>
 #include <algorithm>
 #include <iostream>
+
+#include "easy3d/core/model.h"
+#include "easy3d/renderer/drawable_triangles.h"
+#include "easy3d/renderer/renderer.h"
+
 using namespace easy3d;
 void require(bool value,const char* message) { if (!value) throw std::runtime_error(message); }
 void frame(TutorialTextRendering& viewer) {
@@ -31,7 +36,9 @@ int main(int argc,char**) {
         options.device.validation=options.device.sync_validation=argc>1;
         TutorialTextRendering viewer("Native text viewer test"); set_size(viewer, options);
         block_navigation_input(viewer);
-        require(viewer.add_model(resource::directory()+"/data/sphere.obj")!=nullptr,"could not load tutorial sphere");
+        auto model = viewer.add_model(resource::directory()+"/data/sphere.obj");
+        require(model!=nullptr,"could not load tutorial sphere");
+        model->renderer()->get_triangles_drawable("faces")->set_coloring_method(State::UNIFORM_COLOR);
         viewer.fit_screen();
         if (viewer.device().supported_sample_counts()&4) viewer.set_samples(4);
         // Drain initial show/HiDPI callbacks before taking a pixel-exact baseline.
