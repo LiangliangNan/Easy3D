@@ -2,6 +2,7 @@
 #include <cmath>
 #include <cstdio>
 #include <fstream>
+#include <functional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -36,6 +37,22 @@ namespace {
         path.scene_radius = camera.scene_radius();
         path.view_up = camera.up_vector();
         path.has_build_context = true;
+    }
+
+    // Rewrites a saved path's provenance JSON in place, as an older or hand-edited file would.
+    void rewrite_provenance(const std::string &file_name,
+                            const std::function<void(nlohmann::json &)> &change) {
+        std::ifstream input(file_name.c_str());
+        std::ostringstream contents;
+        contents << input.rdbuf();
+        const std::string text = contents.str();
+        const std::size_t marker = text.find("provenance:");
+        require(marker != std::string::npos, "the fixture has no provenance");
+        nlohmann::json provenance =
+                nlohmann::json::parse(text.substr(marker + std::string("provenance:").size()));
+        change(provenance);
+        std::ofstream output(file_name.c_str());
+        output << text.substr(0, marker) << "provenance:\n" << provenance.dump(2) << '\n';
     }
 
     void add_frames(KeyframeInterpolator &kfi, const std::vector<Frame> &frames) {
@@ -123,18 +140,7 @@ namespace {
         capture_context(path, builder, camera);
         require(mapple::save_camera_path(file.name, source, {path}), "saving the positive-box fixture failed");
 
-        std::ifstream input_file(file.name.c_str());
-        std::ostringstream contents;
-        contents << input_file.rdbuf();
-        const std::string text = contents.str();
-        const std::size_t marker = text.find("provenance:");
-        require(marker != std::string::npos, "the positive-box fixture has no provenance");
-        nlohmann::json provenance = nlohmann::json::parse(text.substr(marker + std::string("provenance:").size()));
-        provenance.erase("playback");
-        {
-            std::ofstream output(file.name.c_str());
-            output << text.substr(0, marker) << "provenance:\n" << provenance.dump(2) << '\n';
-        }
+        rewrite_provenance(file.name, [](nlohmann::json &provenance) { provenance.erase("playback"); });
 
         KeyframeInterpolator loaded(camera.frame());
         mapple::LoadedCameraPath result;
@@ -473,6 +479,7 @@ namespace {
         source.set_interpolation_method(KeyframeInterpolator::FITTING);
         source.set_interpolation_speed(1.25f);
         source.set_frame_rate(50);
+        source.set_speed_profile(KeyframeInterpolator::WHOLE_SEGMENT_EASE);
 
         require(mapple::save_camera_path(file.name, source, {walk_path, flight_path}),
                 "saving multiple provenance blocks failed");
@@ -495,9 +502,58 @@ namespace {
                         result.generated_paths.back().last == count - 2,
                 "unowned leading or trailing keyframes were not preserved");
         require(loaded.interpolation_method() == KeyframeInterpolator::FITTING &&
-                        std::abs(loaded.interpolation_speed() - 1.25f) < 1e-6f && loaded.frame_rate() == 50,
+                        std::abs(loaded.interpolation_speed() - 1.25f) < 1e-6f && loaded.frame_rate() == 50 &&
+                        loaded.speed_profile() == KeyframeInterpolator::WHOLE_SEGMENT_EASE,
                 "playback parameters were not restored");
         require_same_path(source, loaded);
+    }
+
+    // The speed profile travels with the other playback parameters, and a file written before
+    // it existed still loads - with the default profile - instead of losing its provenance.
+    void test_speed_profile_round_trip() {
+        TestFile file("mapple-speed-profile.kf");
+        Camera camera;
+        camera.set_scene_radius(12.0f);
+        KeyframeInterpolator source(camera.frame());
+        CameraPath builder(&camera, &source);
+        builder.set_scene_box(Box3(vec3(-5.0f, -1.0f, -5.0f), vec3(5.0f, 1.0f, 5.0f)));
+        CameraPath::Settings settings;
+        settings.ground_up_axis = CameraPath::GroundUpAxis::Y;
+        builder.set_settings(settings);
+        const CameraPath::Source input = CameraPath::Source::walk({
+                {vec3(-2.0f, 0.0f, 0.0f), vec3(0.0f, 0.0f, 0.0f), vec3(2.0f, 0.0f, 0.0f)}
+        });
+        const std::vector<Frame> generated = builder.frames_of(input);
+        require(generated.size() >= 4, "the speed-profile fixture produced too few poses");
+        add_frames(source, generated);
+
+        mapple::GeneratedPath path;
+        path.pending = false;
+        path.source = input;
+        path.built_settings = settings;
+        path.first = 0;
+        path.last = static_cast<int>(generated.size()) - 1;
+        capture_context(path, builder, camera);
+        source.set_speed_profile(KeyframeInterpolator::WHOLE_SEGMENT_EASE);
+        require(mapple::save_camera_path(file.name, source, {path}), "saving the speed-profile fixture failed");
+
+        KeyframeInterpolator loaded(camera.frame());
+        mapple::LoadedCameraPath result;
+        require(mapple::read_camera_path(file.name, &loaded, result), "loading the speed-profile fixture failed");
+        require(loaded.speed_profile() == KeyframeInterpolator::WHOLE_SEGMENT_EASE,
+                "the speed profile was not restored");
+        require_same_path(source, loaded);
+
+        rewrite_provenance(file.name, [](nlohmann::json &provenance) {
+            provenance.at("playback").erase("speed_profile");
+        });
+        KeyframeInterpolator older(camera.frame());
+        require(mapple::read_camera_path(file.name, &older, result),
+                "loading a file without a speed profile failed");
+        require(older.speed_profile() == KeyframeInterpolator::RAMP_CRUISE_RAMP,
+                "a file without a speed profile did not keep the default");
+        require(result.generated_paths.size() == 1,
+                "a file without a speed profile lost its provenance");
     }
 
     void test_orbit() {
@@ -729,6 +785,7 @@ int main() {
         test_view_up_without_scene_box();
         test_flight();
         test_multiple_blocks();
+        test_speed_profile_round_trip();
         test_orbit();
         test_fallbacks();
         test_refused_build_fallback();

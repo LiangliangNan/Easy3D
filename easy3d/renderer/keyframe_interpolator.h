@@ -304,6 +304,29 @@ namespace easy3d {
          */
         Method interpolation_method() const { return interpolation_method_; }
 
+        /** Speed profile within one travel segment. */
+        enum SpeedProfile {
+            RAMP_CRUISE_RAMP,   ///< Accelerate, cruise at constant speed, decelerate (default)
+            WHOLE_SEGMENT_EASE  ///< One easing polynomial over the whole segment, no cruise
+        };
+        /**
+         * \brief Returns the speed profile used within a travel segment.
+         * \details Default value is \c RAMP_CRUISE_RAMP. \c WHOLE_SEGMENT_EASE is a
+         *      prototype for A/B comparison that matches the reference camera-path
+         *      implementation: a segment that starts and ends at rest is eased over its
+         *      whole length, so it never reaches a constant speed.
+         * \return The speed profile.
+         */
+        SpeedProfile speed_profile() const { return speed_profile_; }
+
+        /**
+         * \brief Sets the speed profile used within a travel segment.
+         * \details Changing the profile stops playback and invalidates the interpolated
+         *      path, which is rebuilt on the next interpolate().
+         * \param profile The profile to use.
+         */
+        void set_speed_profile(SpeedProfile profile);
+
         /**
          * \brief Returns the current interpolation speed.
          * \details Default value is 1.0, which means keyframe_time() will be matched during the interpolation
@@ -454,7 +477,8 @@ namespace easy3d {
         // covered at time fraction w (in [0,1]). stop_start/stop_end say whether the camera is
         // at rest at the segment's ends. Every run of travel cruises at the same speed and the
         // ramp joins it with the same speed, so neither the speed nor the distance jumps.
-        static float segment_fraction(float w, bool stop_start, bool stop_end);
+        // `profile` selects the ramp-cruise-ramp shape or the whole-segment easing prototype.
+        static float segment_fraction(float w, bool stop_start, bool stop_end, SpeedProfile profile);
 
     public:
         //@}
@@ -633,6 +657,7 @@ namespace easy3d {
         bool wait_for_next_frame(int delay_ms);
         int fps_;
         Method interpolation_method_;
+        SpeedProfile speed_profile_;
         float interpolation_speed_;
         bool interpolation_started_;
         bool manual_playback_ = false;

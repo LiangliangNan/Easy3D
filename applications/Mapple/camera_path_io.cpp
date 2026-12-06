@@ -205,7 +205,9 @@ namespace {
                 {"frame_rate", interpolator.frame_rate()},
                 {"interpolation_speed", interpolator.interpolation_speed()},
                 {"interpolation_method", interpolator.interpolation_method() == KeyframeInterpolator::INTERPOLATION
-                                         ? "interpolation" : "fitting"}
+                                         ? "interpolation" : "fitting"},
+                {"speed_profile", interpolator.speed_profile() == KeyframeInterpolator::WHOLE_SEGMENT_EASE
+                                          ? "whole_segment_ease" : "ramp_cruise_ramp"}
         };
     }
 
@@ -215,14 +217,23 @@ namespace {
         const int fps = value.at("frame_rate").get<int>();
         const float speed = value.at("interpolation_speed").get<float>();
         const std::string method = value.at("interpolation_method").get<std::string>();
+        // Optional: a file written before the profile existed carries no key and keeps the
+        // default instead of losing its provenance.
+        const auto profile_value = value.find("speed_profile");
+        const std::string profile = profile_value == value.end()
+                                    ? "ramp_cruise_ramp" : profile_value->get<std::string>();
         if (fps < 1 || fps > 1000 || !finite(speed) || speed <= 0.0f ||
-            (method != "interpolation" && method != "fitting"))
+            (method != "interpolation" && method != "fitting") ||
+            (profile != "ramp_cruise_ramp" && profile != "whole_segment_ease"))
             return false;
         interpolator.set_interpolation_method(method == "interpolation"
                                               ? KeyframeInterpolator::INTERPOLATION
                                               : KeyframeInterpolator::FITTING);
         interpolator.set_interpolation_speed(speed);
         interpolator.set_frame_rate(fps);
+        interpolator.set_speed_profile(profile == "whole_segment_ease"
+                                       ? KeyframeInterpolator::WHOLE_SEGMENT_EASE
+                                       : KeyframeInterpolator::RAMP_CRUISE_RAMP);
         return true;
     }
 

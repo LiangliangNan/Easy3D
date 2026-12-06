@@ -352,6 +352,19 @@ void MappleViewer::draw_animation_window() {
     if (ImGui::DragInt("Frame rate (frames/s)", &fps, 1, 1, 120, "%d") && fps != kfi->frame_rate())
         kfi->set_frame_rate(fps);
 
+    // A/B switch for the speed profile within a travel segment. Ramp, cruise, ramp is the
+    // library's default; the whole-segment ease is the prototype for comparing against the
+    // reference camera-path implementation on the same path.
+    const char *const profile_names[] = {"Ramp, cruise, ramp", "Whole-segment ease"};
+    int profile = kfi->speed_profile() == KeyframeInterpolator::WHOLE_SEGMENT_EASE ? 1 : 0;
+    if (ImGui::Combo("Easing", &profile, profile_names, IM_ARRAYSIZE(profile_names)))
+        kfi->set_speed_profile(profile == 1 ? KeyframeInterpolator::WHOLE_SEGMENT_EASE
+                                            : KeyframeInterpolator::RAMP_CRUISE_RAMP);
+    ImGui::SetItemTooltip("Ramp, cruise, ramp holds one constant speed between its ramps.\n"
+                          "Whole-segment ease eases a segment that starts and ends at rest\n"
+                          "over its whole length, with no cruise plateau.\n"
+                          "Switch rebuilds the samples; Ctrl+K replays.");
+
     // Recording and its parameters.
     ImGui::Separator();
 #ifdef HAS_FFMPEG

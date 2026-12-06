@@ -141,6 +141,7 @@ namespace easy3d {
             : frame_(frame)
             , fps_(30)
             , interpolation_method_(INTERPOLATION)
+            , speed_profile_(RAMP_CRUISE_RAMP)
             , interpolation_speed_(1.0f)
             , interpolation_started_(false)
             , last_stopped_index_(0)
@@ -353,6 +354,15 @@ namespace easy3d {
         stop_interpolation();
         path_is_periodic_ = periodic;
         pathIsValid_ = false;
+    }
+
+
+    void KeyframeInterpolator::set_speed_profile(SpeedProfile profile) {
+        if (profile == speed_profile_)
+            return;
+        stop_interpolation();
+        speed_profile_ = profile;
+        pathIsValid_ = false;   // the samples are reshaped on the next interpolate()
     }
 
 
@@ -715,7 +725,8 @@ namespace easy3d {
 //
 // The returned fraction is the portion of the segment's length covered at time fraction w
 // (clamped to [0,1]).
-float KeyframeInterpolator::segment_fraction(float w, bool stop_start, bool stop_end) {
+float KeyframeInterpolator::segment_fraction(float w, bool stop_start, bool stop_end,
+                                             SpeedProfile profile) {
     constexpr float kRamp = 0.18f;   // travel time spent ramping, at one stopping end
 
     w = std::min(1.0f, std::max(0.0f, w));
@@ -723,6 +734,23 @@ float KeyframeInterpolator::segment_fraction(float w, bool stop_start, bool stop
         return 0.0f;
     if (w >= 1.0f)
         return 1.0f;
+
+    // The alternative profile, kept for A/B comparison: one easing polynomial over the whole
+    // segment, as the reference camera-path implementation does. A segment that starts and
+    // ends at rest is a single smoothstep, so it never reaches a constant speed; a segment
+    // with one stopping end uses the cubic whose slope is 1 at the flowing end, so the world
+    // speed is continuous where a run of travel changes from passing a keyframe to stopping.
+    if (profile == WHOLE_SEGMENT_EASE) {
+        if (stop_start && stop_end)
+            return w * w * (3.0f - 2.0f * w);   // smoothstep: f'(0) = f'(1) = 0, peak 1.5 at 1/2
+        if (stop_start)
+            return w * w * (2.0f - w);         // f'(0) = 0, f'(1) = 1
+        if (stop_end) {
+            const float v = 1.0f - w;
+            return 1.0f - v * v * (2.0f - v);  // f'(0) = 1, f'(1) = 0
+        }
+        return w;
+    }
     const int stops = (stop_start ? 1 : 0) + (stop_end ? 1 : 0);
     if (stops == 0)
         return w;   // passes at constant speed
@@ -791,7 +819,7 @@ float KeyframeInterpolator::segment_fraction(float w, bool stop_start, bool stop
                     orient = keyframes_[0].orientation();
                 } else if (t_k <= seg1_end) {
                     const float w = std::min(1.0f, (t_k - seg0_end) / travel);
-                    const float eased = segment_fraction(w, true, true);
+                    const float eased = segment_fraction(w, true, true, speed_profile_);
                     pos = (1.0f - eased) * keyframes_[0].position() + eased * keyframes_[1].position();
                     // A pure orbit keeps the radius it was captured at.
                     vec3 arc;
@@ -933,7 +961,7 @@ float KeyframeInterpolator::segment_fraction(float w, bool stop_start, bool stop
                 // Fraction of this segment's length covered, shaped by the cinematic
                 // profile: accelerate from rest at the segment's start if it is a stop,
                 // decelerate to rest at its end if it is a stop.
-                const float eased = segment_fraction(w, stop_start, stop_end);
+                const float eased = segment_fraction(w, stop_start, stop_end, speed_profile_);
 
                 // Read the position at the eased fraction of the path's LENGTH (the
                 // parameter the position spline is built on), never of its time: the

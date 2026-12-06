@@ -328,6 +328,69 @@ int main() {
                                          std::to_string(cruise) + ")");
         }
 
+        // --- the switchable whole-segment ease ------------------------------
+        // The default is still ramp-cruise-ramp, so every check above holds: the switch only
+        // re-shapes the same timeline into the reference implementation's easing - one
+        // polynomial over a stop-to-stop segment, no cruise plateau, 1.5x the mean speed in
+        // the middle. This is the A/B comparison, not a second default.
+        kfi.delete_path();
+        require(kfi.speed_profile() == KeyframeInterpolator::RAMP_CRUISE_RAMP,
+                "the default speed profile is not ramp-cruise-ramp");
+        make_path(kfi, 2, 1.0f);   // x = 0 -> 1 over 1 s, at rest at both ends
+        const std::vector<vec3> plain = sample_positions(kfi, interval);
+        kfi.set_speed_profile(KeyframeInterpolator::WHOLE_SEGMENT_EASE);
+        require(kfi.speed_profile() == KeyframeInterpolator::WHOLE_SEGMENT_EASE,
+                "the whole-segment ease was not stored");
+        const std::vector<vec3> eased = sample_positions(kfi, interval);
+        {
+            // The profile changed, so the cached path was rebuilt: same timeline, same ends.
+            require(eased.size() == plain.size(),
+                    "changing the speed profile changed the sample count");
+            require(close_to(eased.front().x, 0.0f) && close_to(eased.back().x, 1.0f),
+                    "the whole-segment ease does not start and end on its keyframes");
+            const std::vector<float> steps = per_frame_steps(eased);
+            const float mean = 1.0f / static_cast<float>(steps.size());
+            const float middle = step_at(steps, 0.5f);
+            // A smoothstep: at rest at both ends, peaking at 1.5x the mean speed halfway.
+            if (!(step_at(steps, 0.02f) < 0.2f * mean && step_at(steps, 0.98f) < 0.2f * mean))
+                throw std::runtime_error("the whole-segment ease does not start and end at rest");
+            if (std::abs(middle / mean - 1.5f) > 0.03f)
+                throw std::runtime_error("the whole-segment ease does not peak at 1.5x the mean speed (peak " +
+                                         std::to_string(middle / mean) + ")");
+            // No plateau: a quarter and three quarters of the way in it is still well below
+            // the middle, where ramp-cruise-ramp would already be holding one speed.
+            if (!(step_at(steps, 0.25f) < 0.8f * middle && step_at(steps, 0.75f) < 0.8f * middle))
+                throw std::runtime_error("the whole-segment ease reaches a constant speed");
+        }
+
+        // A run of travel: passing a keyframe hands over from one segment to the next. The
+        // whole-segment ease leaves both at one segment length per travel time, so the speed
+        // is continuous there; the ramp profile's cruise is 1/(1 - kRamp/2) lengths per travel
+        // time, so it steps up by ~10% where a pass-through segment meets a decelerating one.
+        kfi.set_speed_profile(KeyframeInterpolator::RAMP_CRUISE_RAMP);
+        kfi.delete_path();
+        make_path(kfi, 4, 1.0f);   // x = 0, 1, 2, 3 over 3 s, no dwell
+        const std::vector<vec3> cruised = sample_positions(kfi, interval);
+        const std::vector<float> cruise_steps = per_frame_steps(cruised);
+        kfi.set_speed_profile(KeyframeInterpolator::WHOLE_SEGMENT_EASE);
+        const std::vector<vec3> swept = sample_positions(kfi, interval);
+        const std::vector<float> smooth_steps = per_frame_steps(swept);
+        for (float t : {1.0f, 2.0f}) {   // the two pass-through keyframes
+            // The step that lands on the keyframe against the first step after it.
+            const auto jump = [&](const std::vector<float> &steps) {
+                return std::abs(step_at(steps, t + interval) / step_at(steps, t) - 1.0f);
+            };
+            const float smooth_jump = jump(smooth_steps);
+            const float ramp_jump = jump(cruise_steps);
+            if (smooth_jump > 0.02f)
+                throw std::runtime_error("the whole-segment ease steps in speed at the keyframe at t " +
+                                         std::to_string(t) + " (" + std::to_string(smooth_jump) + ")");
+            if (!(ramp_jump > 3.0f * smooth_jump))
+                throw std::runtime_error("the profiles do not differ at the pass-through keyframe at t " +
+                                         std::to_string(t));
+        }
+        kfi.set_speed_profile(KeyframeInterpolator::RAMP_CRUISE_RAMP);
+
         // --- continuity along a many-keyframe path -------------------------
         // A path like a real recording (19 keyframes, ~730 units apart, turning 3-11 degrees
         // at each keyframe) must be sampled smoothly: no sample may be far from its
