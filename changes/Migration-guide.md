@@ -230,6 +230,15 @@ frame = device.render(512, 512, [command], options)
 
 ## Intentional behavioral differences
 
+- **One point material model:** OpenGL and Vulkan shade point clouds with the same
+  material terms. Two-sided lighting (`lighting_two_sides`, on by default for
+  points via `points_drawable_two_side_lighting`) reflects both the diffuse and
+  the specular term, so a surfel keeps its specular highlight on the side that
+  faces away from the eye. With two-sided lighting off, an away-facing surface
+  keeps only its ambient term. OpenGL previously forced the absolute diffuse
+  term for surfels regardless of that flag and always computed the specular
+  term one-sidedly, which made the backside of a surfel flat and without a
+  highlight.
 - **Capture versus presentation:** `capture()` reads submitted scene and overlay
   color commands but deliberately excludes presentation effects (shadow, AO,
   EDL, and settings-driven transparency). Live frames and file snapshots include

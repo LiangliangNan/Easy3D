@@ -232,7 +232,9 @@ namespace easy3d {
             // Renderer material state. Low-level commands retain basic diffuse lighting
             // unless this is enabled; drawable adapters forward the shared State here.
             bool material_lighting = false;           ///< Enable Renderer material lighting.
-            bool lighting_two_sides = false;          ///< Apply material lighting to both triangle sides.
+            // Reflects the diffuse and specular terms for the away-facing side of triangles and
+            // impostor points. Without it that side keeps only the ambient term.
+            bool lighting_two_sides = false;          ///< Apply material lighting to both sides.
             // Back-facing triangles, and surfel impostors whose normal faces away from the eye:
             // a proxy quad's rasterizer facing says nothing about the impostor surface.
             bool distinct_back_color = false;         ///< Use back_color for back faces.

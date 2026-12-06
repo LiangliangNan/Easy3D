@@ -104,6 +104,17 @@ void point_styles(RenderDevice& device) {
     require(textured.rgba[(32*65+32)*4]==0 && textured.rgba[(32*65+32)*4+1]==255,
             "sphere texture descriptor failed");
     d.texture.reset(); d.color=vec4(1,0,0,1);
+    // A zero-length vertex normal must leave a plain point unlit on both backends instead of
+    // normalizing to NaN.
+    const auto saved_style = d.point_style;
+    const float saved_size = d.point_size;
+    d.point_style = PointStyle::plain; d.point_size = 8;
+    d.lighting = true; d.material_lighting = true; d.ambient = vec4(0); d.specular = vec4(0);
+    const auto zero_normal = device.render(64, 48, {d}, frame_options(vec4(0)));
+    require(zero_normal.rgba[(24*64+32)*4] == 255 && zero_normal.rgba[(24*64+32)*4+1] == 0,
+            "a zero-length normal changed the color of an unlit plain point");
+    d.lighting = false; d.material_lighting = false; d.ambient = vec4(.05f); d.specular = vec4(.4f);
+    d.point_style = saved_style; d.point_size = saved_size;
     // A plane crosses the sphere: its center is in front, its rim behind.
     DrawCommand plane; plane.geometry = triangle(-0.2f,vec4(0,1,0,1)); plane.object_id=19;
     for (bool reverse : {false,true}) {
@@ -246,7 +257,7 @@ void surfels(RenderDevice& device) {
     disc.lighting = true; disc.material_lighting = true; disc.lighting_two_sides = true;
     disc.distinct_back_color = true; disc.back_color = vec4(0, 1, 0, 1);
     disc.ambient = vec4(0); disc.specular = vec4(0); disc.light = vec3(0, 0, -1);
-    const size_t center_pixel = (32 * 65 + 32) * 4;
+    const size_t center_index = 32 * 65 + 32, center_pixel = center_index * 4;
     vertex.normal = vec3(0, 0, -1); geometry();
     const auto front_color = device.render(65, 65, {disc}, frame_options(vec4(0)));
     require(front_color.rgba[center_pixel] > 240 && front_color.rgba[center_pixel+1] < 15,
@@ -255,8 +266,39 @@ void surfels(RenderDevice& device) {
     const auto rear_color = device.render(65, 65, {disc}, frame_options(vec4(0)));
     require(rear_color.rgba[center_pixel+1] > 240 && rear_color.rgba[center_pixel] < 15,
             "a surfel facing away from the eye lost its distinct back color");
-    disc.lighting = false; disc.distinct_back_color = false;
-    disc.ambient = vec4(1); disc.back_color = vec4(.8f, .4f, .4f, 1); disc.light = vec3(0, 1, 0);
+    // Material lighting has to agree on both backends: two-sided lighting reflects the diffuse
+    // and specular terms, one-sided lighting leaves an away-facing surface with its ambient term
+    // only, and a surfel keeps its highlight whichever side faces the eye.
+    disc.model_view = mat4::identity(); disc.model_view(2,3) = 0.5f;
+    disc.projection = mat4::identity(); disc.sphere_radius = 0.4f;
+    disc.lighting = true; disc.material_lighting = true; disc.lighting_two_sides = true;
+    disc.distinct_back_color = false;
+    disc.color = vec4(0); disc.ambient = vec4(0); disc.specular = vec4(1);
+    disc.shininess = 1.0f; disc.light = vec3(0, 0, -1); // headlight along the view axis
+    vertex.normal = vec3(0, 0, -1); geometry();
+    const auto front_specular = device.render(65, 65, {disc}, frame_options(vec4(0)));
+    vertex.normal = vec3(0, 0, 1); geometry();
+    const auto back_specular = device.render(65, 65, {disc}, frame_options(vec4(0)));
+    require(front_specular.rgba[center_pixel] > 240 && back_specular.rgba[center_pixel] > 240,
+            "a surfel lost its specular highlight on one of its sides");
+    disc.lighting_two_sides = false;
+    const auto back_one_sided = device.render(65, 65, {disc}, frame_options(vec4(0)));
+    require(back_one_sided.ids[center_index].object == 64 && back_one_sided.rgba[center_pixel] == 0,
+            "one-sided lighting lit an away-facing surfel");
+    // A light behind the sphere: only two-sided lighting can reach the visible surface.
+    disc.point_style = PointStyle::sphere; disc.light = vec3(0.6f, 0, 0.8f);
+    const auto sphere_one_sided = device.render(65, 65, {disc}, frame_options(vec4(0)));
+    require(sphere_one_sided.ids[center_index].object == 64 && sphere_one_sided.rgba[center_pixel] == 0,
+            "one-sided lighting lit the away-facing side of a sphere");
+    disc.lighting_two_sides = true;
+    const auto sphere_two_sided = device.render(65, 65, {disc}, frame_options(vec4(0)));
+    require(sphere_two_sided.rgba[center_pixel] > 60,
+            "two-sided lighting lost the specular term of a back-lit sphere");
+    disc.point_style = PointStyle::surfel;
+    disc.lighting = false; disc.material_lighting = false; disc.lighting_two_sides = false;
+    disc.ambient = vec4(1); disc.specular = vec4(0); disc.shininess = 64;
+    disc.color = vec4(1, 0, 0, 1); disc.back_color = vec4(.8f, .4f, .4f, 1); disc.light = vec3(0, 1, 0);
+    vertex.normal = vec3(0, 0, 1); geometry();
     disc.model_view(2,3) = 3; // disc center on/behind the eye plane
     auto hidden = device.render(65, 65, {disc}, frame_options());
     for (auto id : hidden.ids) require(id.object == UINT32_MAX, "surfel behind eye was visible");

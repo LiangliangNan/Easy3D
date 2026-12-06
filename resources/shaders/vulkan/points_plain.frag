@@ -20,7 +20,9 @@ layout(location=1) out uvec2 out_id;
 void main() {
     out_color = vertex_color * texture(image_texture,uv);
     out_id = id;
-    if (material.shading.x!=0 && lighting!=0)
+    // A zero-length normal leaves the point unlit, as the OpenGL plain-point shader does;
+    // normalizing it would produce NaNs instead.
+    if (material.shading.x!=0 && lighting!=0 && dot(world_normal_out,world_normal_out)>0)
         out_color=shade_material(out_color,world_normal_out,world_position,
             dot(world_normal_out,material.eye.xyz-world_position)<0);
     out_color.rgb=mix(out_color.rgb,selection_tint.rgb,selection_tint.a);

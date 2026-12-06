@@ -133,7 +133,7 @@ uniform vec4 dimensions, viewport_origin;
 uniform int style;
 uniform uint object_id;
 uniform bool lighting, material_lighting, single_sample;
-uniform bool distinct_back_color;
+uniform bool two_sides, distinct_back_color;
 uniform vec3 eye, light, sphere_light;
 uniform vec2 depth_range;
 uniform vec4 clip_planes[2];
@@ -201,9 +201,17 @@ void main() {
             // the surface its ray hits.
             bool back=style==2&&dot(n,-hit)<0;
             if (distinct_back_color && back) out_color.rgb=back_color.rgb;
-            float df=back?abs(dot(n,light_dir)):dot(n,light_dir);
-            float sf=0;
-            if(df>0) sf=pow(max(dot(normalize(light_dir+view_dir),n),0.0),shininess);
+            // This is the material model of the Vulkan point shader: two-sided lighting reflects
+            // both the diffuse and the specular term, so a surfel keeps its highlight on the side
+            // that faces away from the eye instead of falling back to flat ambient.
+            float df=dot(n,light_dir);
+            df=two_sides?abs(df):max(df,0.0);
+            float sf=0.0;
+            if(df>0.0) {
+                sf=dot(normalize(light_dir+view_dir),n);
+                sf=two_sides?abs(sf):max(sf,0.0);
+                sf=pow(sf,shininess);
+            }
             out_color.rgb=out_color.rgb*df+specular.rgb*sf+ambient.rgb;
         } else out_color.rgb*=0.2+0.8*abs(dot(surface_normal,normalize(sphere_light)));
     }
