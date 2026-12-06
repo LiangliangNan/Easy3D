@@ -150,6 +150,7 @@ namespace easy3d {
 
 
     KeyframeInterpolator::~KeyframeInterpolator() {
+        stop_interpolation(); // join the playback thread before the path and the frame go away
         delete_path();
     }
 
@@ -358,41 +359,65 @@ namespace easy3d {
     void KeyframeInterpolator::start_interpolation() {
         if (manual_playback_) stop_interpolation();
         manual_playback_ = false;
-        auto animation = [this]() {
-            // interval in ms (0.9 to approximately compensate the overhead the timer thread and viewer update)
-            const int delay = static_cast<int>(1000.0f / static_cast<float>(frame_rate()) * 0.9f);
-            const float time_step = interpolation_speed() * static_cast<float>(interpolation_period()) / 1000.0f;
-            const float total = total_duration();
-            for (int id = last_stopped_index_; id < interpolated_path_.size(); ++id) {
-                if (timer_.is_stopped()) {
-                    last_stopped_index_ = id;
-                    break;
-                }
-                const auto &f = interpolated_path_[id];
-                frame()->set_position_and_orientation(f.position(), f.orientation());
-                playback_elapsed_ = id + 1 == static_cast<int>(interpolated_path_.size())
-                                    ? total : std::min(static_cast<float>(id) * time_step, total);
-                std::this_thread::sleep_for(std::chrono::milliseconds(delay));
-                if (id == interpolated_path_.size() - 1) { // reaches the end frame
-                    last_stopped_index_ = 0;
-                    playback_elapsed_ = 0.0f;
-                }
-                frame_interpolated.send();
-            }
-            interpolation_stopped.send();
-            interpolation_started_ = false;
-        };
 
         if (keyframes_.empty())
             return;
 
+        // Never run two playbacks at once: this joins a worker that is still running.
+        stop_interpolation();
+
         if (!pathIsValid_)
             interpolate();
+        if (interpolated_path_.empty())
+            return;
 
-        // all done in another thread.
+        {
+            std::lock_guard<std::mutex> lock(playback_mutex_);
+            playback_stop_requested_ = false;
+        }
+        // all done in another thread, which stop_interpolation() interrupts and joins.
         interpolation_started_ = true;
         timer_mode_used_ = true;
-        timer_.set_timeout(0, animation);
+        playback_thread_ = std::thread([this]() { run_playback(); });
+    }
+
+
+    bool KeyframeInterpolator::wait_for_next_frame(int delay_ms) {
+        std::unique_lock<std::mutex> lock(playback_mutex_);
+        playback_cv_.wait_for(lock, std::chrono::milliseconds(delay_ms),
+                              [this]() { return playback_stop_requested_; });
+        return !playback_stop_requested_;
+    }
+
+
+    void KeyframeInterpolator::run_playback() {
+        // interval in ms (0.9 to approximately compensate the overhead of the worker thread and
+        // the viewer update)
+        const int delay = std::max(1, static_cast<int>(1000.0f / static_cast<float>(frame_rate()) * 0.9f));
+        const float time_step = interpolation_speed() * static_cast<float>(interpolation_period()) / 1000.0f;
+        const float total = total_duration();
+        const int count = static_cast<int>(interpolated_path_.size());
+        for (int id = last_stopped_index_; id < count; ++id) {
+            if (!wait_for_next_frame(0)) { // a stop was requested before this frame
+                last_stopped_index_ = id;
+                break;
+            }
+            const auto &f = interpolated_path_[id];
+            frame()->set_position_and_orientation(f.position(), f.orientation());
+            playback_elapsed_ = id + 1 == count
+                                ? total : std::min(static_cast<float>(id) * time_step, total);
+            if (!wait_for_next_frame(delay)) { // stopped while waiting for the next frame
+                last_stopped_index_ = id;
+                break;
+            }
+            if (id == count - 1) { // reaches the end frame
+                last_stopped_index_ = 0;
+                playback_elapsed_ = 0.0f;
+            }
+            frame_interpolated.send();
+        }
+        interpolation_stopped.send();
+        interpolation_started_ = false;
     }
 
 
@@ -449,7 +474,17 @@ namespace easy3d {
     }
 
     void KeyframeInterpolator::stop_interpolation() {
-        timer_.stop();
+        // Ask the playback loop to end, then wait for it: the caller may destroy this object,
+        // its frame, or its path right after, and a queued callback must not outlive them.
+        {
+            std::lock_guard<std::mutex> lock(playback_mutex_);
+            playback_stop_requested_ = true;
+        }
+        playback_cv_.notify_all();
+        // A stop requested from the worker itself (e.g. from a frame_interpolated slot) cannot
+        // join its own thread; it only asks the loop to end.
+        if (playback_thread_.joinable() && playback_thread_.get_id() != std::this_thread::get_id())
+            playback_thread_.join();
         interpolation_started_ = false;
         manual_playback_ = false;
     }

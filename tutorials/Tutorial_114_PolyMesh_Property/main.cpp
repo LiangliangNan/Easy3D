@@ -76,11 +76,12 @@ PolyMesh *old_mesh_from_previous_example() {
     // Create an empty polyhedral mesh.
     auto mesh = new PolyMesh;
 
-    // Add the four corner vertices of the tetrahedron (all lie in the XZ plane, y = 0).
+    // Add the four corner vertices of the tetrahedron: a base triangle in the XZ plane
+    // (y = 0) and the apex above it.
     auto v0 = mesh->add_vertex(vec3(-1.0, 0.0, 0.0));
     auto v1 = mesh->add_vertex(vec3(0.0, 0.0, 1.0));
     auto v2 = mesh->add_vertex(vec3(1.0, 0.0, 0.0));
-    auto v3 = mesh->add_vertex(vec3(0.0, 0.0, -1.0));
+    auto v3 = mesh->add_vertex(vec3(0.0, 1.5, 0.0));
 
     // Add the single tetrahedral cell bounded by the four vertices. This also creates its faces.
     mesh->add_tetra(v0, v1, v2, v3);

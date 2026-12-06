@@ -96,6 +96,10 @@ void TutorialTransparency::init() {
 // Returning true marks the key as handled; unrecognized keys go to the base Viewer so
 // navigation and other shortcuts still work.
 bool TutorialTransparency::key_press_event(int key, int modifiers) {
+    // The effect keys are unmodified: combinations with Ctrl/Alt/Shift belong to the base
+    // viewer's shortcuts and are forwarded untouched.
+    if (modifiers != 0)
+        return Viewer::key_press_event(key, modifiers);
     if (key == KEY_SPACE) {
         // Cycle through the four states: 0 disabled, 1 average, 2 peeling, 3 linked lists.
         const int previous = method_;

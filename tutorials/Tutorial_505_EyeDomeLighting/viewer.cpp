@@ -58,6 +58,10 @@ void TutorialEyeDomeLighting::init() {
 // Interactive control of the effect. Returning true marks the key as handled; any key we do
 // not recognize is forwarded to the base Viewer so navigation and other shortcuts still work.
 bool TutorialEyeDomeLighting::key_press_event(int key, int modifiers) {
+    // The toggle keys are unmodified: combinations with Ctrl/Alt/Shift belong to the base
+    // viewer's shortcuts and are forwarded untouched.
+    if (modifiers != 0)
+        return Viewer::key_press_event(key, modifiers);
     if (key == KEY_SPACE) {
         // Replace the settings to toggle EDL, report the new state, and request a redraw.
         RenderSettings settings = render_settings();

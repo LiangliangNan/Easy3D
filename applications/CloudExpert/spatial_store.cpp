@@ -85,6 +85,8 @@ std::uint32_t sample_key(std::uint32_t value) {
 
 std::uint32_t build_node(const std::vector<Point>& points, std::vector<std::uint32_t>& order,
                          std::vector<Node>& nodes, std::size_t begin, std::size_t end) {
+    if (begin >= end)
+        throw std::invalid_argument("a spatial node needs at least one point");
     if (end - begin > std::numeric_limits<std::uint32_t>::max())
         throw std::length_error("a spatial node exceeds 32-bit point count");
     Node node;

@@ -92,11 +92,11 @@ PolyMesh *old_mesh_from_previous_example() {
     // Create a polyhedral mesh
     auto mesh = new PolyMesh;
 
-    // Add four vertices
+    // Add four vertices: a base triangle in the XZ plane and an apex above it.
     auto v0 = mesh->add_vertex(vec3(-1.0, 0.0, 0.0));
     auto v1 = mesh->add_vertex(vec3(0.0, 0.0, 1.0));
     auto v2 = mesh->add_vertex(vec3(1.0, 0.0, 0.0));
-    auto v3 = mesh->add_vertex(vec3(0.0, 0.0, -1.0));
+    auto v3 = mesh->add_vertex(vec3(0.0, 1.5, 0.0));
 
     // Add the only tetrahedron
     mesh->add_tetra(v0, v1, v2, v3);

@@ -625,7 +625,10 @@ PotreeFixture write_potree_fixture(const std::string& directory, bool compressed
             // word 0 carries the lower 16 bits of each coordinate; Potree writes it second
             append_u64(payload, morton_word(quantized, 1));
             append_u64(payload, morton_word(quantized, 0));
-            append_u64(payload, morton_color(color));
+            // Potree writes 16-bit channels as two 24-bit groups (low byte first, high byte
+            // second); PotreeConverter stores an 8-bit channel x as x * 257, so both groups
+            // hold the same 8-bit pattern here.
+            append_u64(payload, morton_color(color) | (morton_color(color) << 24));
         } else {
             for (const auto value : quantized)
                 append_u32(payload, static_cast<std::uint32_t>(value));

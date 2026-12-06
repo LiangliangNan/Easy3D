@@ -99,7 +99,10 @@ std::vector<Attribute> read_attributes(const json& metadata) {
         attribute.elements = value.at("numElements").get<unsigned>();
         attribute.element_size = type_size(attribute.type);
         const auto size = value.at("size").get<std::size_t>();
-        if (attribute.elements == 0 || size != attribute.elements * attribute.element_size ||
+        // numElements comes from the file: multiply in 64 bits so a huge value cannot wrap
+        // around into a size that happens to match.
+        const auto expected_size = static_cast<std::uint64_t>(attribute.elements) * attribute.element_size;
+        if (attribute.elements == 0 || static_cast<std::uint64_t>(size) != expected_size ||
             stride > std::numeric_limits<std::size_t>::max() - size)
             throw std::runtime_error("invalid Potree attribute size: " + attribute.name);
         attribute.offset = stride;
@@ -398,9 +401,16 @@ private:
                 if (&attribute == rgb) {
                     if (compressed_) {
                         const auto value = little_endian<std::uint64_t>(bytes.data() + rgb_column + std::uint64_t(i) * 8);
-                        const auto packed = morton_rgb(value);
-                        for (unsigned channel = 0; channel < 3; ++channel)
-                            point.color[channel] = packed[channel] / 255.0f;
+                        // Potree stores color as two 24-bit morton groups: the low byte of each
+                        // channel in the first, the high byte in the second, i.e. a 16-bit
+                        // channel. Values above 255 are divided by 256 for display (its own
+                        // rule), so 8-bit data stored as v * 257 comes back unchanged.
+                        const auto low_group = morton_rgb(value & 0x00FFFFFFull);
+                        const auto high_group = morton_rgb((value >> 24) & 0x00FFFFFFull);
+                        for (unsigned channel = 0; channel < 3; ++channel) {
+                            const unsigned expanded = unsigned(low_group[channel]) | (unsigned(high_group[channel]) << 8);
+                            point.color[channel] = float(expanded > 255u ? expanded / 256u : expanded) / 255.0f;
+                        }
                     } else point.color = color_value(attribute, encoded);
                 } else if (attribute.name == "intensity") {
                     if (attribute.type == "uint8") point.intensity = *encoded;

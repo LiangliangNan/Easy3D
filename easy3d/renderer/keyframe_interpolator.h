@@ -31,6 +31,10 @@
 #include <easy3d/core/types.h>
 #include "easy3d/util/signal.h"
 #include <easy3d/util/timer.h>
+
+#include <condition_variable>
+#include <mutex>
+#include <thread>
 #include <easy3d/renderer/frame.h>
 
 #include <iosfwd>
@@ -57,7 +61,7 @@ namespace easy3d {
      *      to actual user's seconds during interpolation (provided that your main loop is fast enough).
      *      The interpolation is then real-time: the keyframes will be reached at their keyframe_time().
      *
-     *      When the user calls start_interpolation(), a timer is started which will update the frame()'s position and
+     *      When the user calls start_interpolation(), a playback thread updates the frame()'s position and
      *      orientation every interpolation_period() milliseconds. This update increases the time by
      *      interpolation_period() * interpolation_speed() milliseconds. This mechanism ensures that the number of
      *      interpolation steps is constant and equal to the total path duration divided by the
@@ -404,6 +408,8 @@ namespace easy3d {
 
         /**
          * \brief Stops an interpolation started with start_interpolation().
+         * \details Interrupts the playback thread and waits for it to finish, so the frame() and the keyframes may
+         *      be modified (or the interpolator destroyed) as soon as this method returns.
          * \sa start_interpolation(), is_interpolation_started(), and toggle_interpolation().
          */
         void stop_interpolation();
@@ -613,8 +619,17 @@ namespace easy3d {
         std::vector<Keyframe> keyframes_;
         std::vector<Frame> interpolated_path_;
 
-        // Rhythm
-        Timer<> timer_;
+        // Rhythm. Playback runs on a thread owned by this object: stop_interpolation()
+        // interrupts it and joins it, so no callback can outlive the interpolator, its frame
+        // or its path.
+        std::thread playback_thread_;
+        std::mutex playback_mutex_;
+        std::condition_variable playback_cv_;
+        bool playback_stop_requested_ = false; //!< Guarded by playback_mutex_.
+        // The interpolation loop, run on playback_thread_.
+        void run_playback();
+        // Sleeps for the frame period; returns false if playback was asked to stop meanwhile.
+        bool wait_for_next_frame(int delay_ms);
         int fps_;
         Method interpolation_method_;
         float interpolation_speed_;

@@ -234,7 +234,9 @@ std::shared_ptr<CloudDocument> load_native(const std::string& path) {
 bool save_native(const CloudDocument& document, const std::string& path) {
     if (path.empty())
         return false;
-    static std::mt19937 random(std::random_device{}());
+    // A local engine: a save can overlap another one (the UI thread and a worker), and a
+    // shared static generator would race and hand out the same temporary file name.
+    std::mt19937 random(std::random_device{}());
     const auto temporary = path + ".tmp-" + std::to_string(random());
     try {
         std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
@@ -272,6 +274,7 @@ bool save_native(const CloudDocument& document, const std::string& path) {
         }
         out.flush();
         if (!out) {
+            out.close(); // close first: the file cannot be removed while it is still open
             std::remove(temporary.c_str());
             return false;
         }

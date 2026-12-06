@@ -173,7 +173,9 @@ std::uint64_t CloudDocument::first_selected() const {
         while (!selected(id)) ++id;
         return id;
     }
-    return *selection_.begin();
+    // selection_ is unordered: the caller asks for the *first* selected point, so the ids have
+    // to be searched rather than taking whichever one the set happens to start with.
+    return *std::min_element(selection_.begin(), selection_.end());
 }
 
 void CloudDocument::set_selection(const std::unordered_set<std::uint64_t>& ids) {

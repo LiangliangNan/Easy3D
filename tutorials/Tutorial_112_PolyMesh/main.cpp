@@ -79,11 +79,12 @@ int main(int argc, char **argv) {
     // Create an empty polyhedral mesh. Unlike a SurfaceMesh it will hold 3D cells (volumes).
     PolyMesh mesh;
 
-    // Add four vertices
+    // Add four vertices: a triangle in the XZ plane at y = 0 and an apex above it. Flat
+    // corners would still give the topology below, but the cell would enclose no volume.
     auto v0 = mesh.add_vertex(vec3(-1.0, 0.0, 0.0));
     auto v1 = mesh.add_vertex(vec3(0.0, 0.0, 1.0));
     auto v2 = mesh.add_vertex(vec3(1.0, 0.0, 0.0));
-    auto v3 = mesh.add_vertex(vec3(0.0, 0.0, -1.0));
+    auto v3 = mesh.add_vertex(vec3(0.0, 1.5, 0.0));
 
     // Add the only tetrahedron. add_tetra() builds the cell plus its 4 triangular faces and the
     // outward-oriented halffaces in one call, returning a Cell handle.
