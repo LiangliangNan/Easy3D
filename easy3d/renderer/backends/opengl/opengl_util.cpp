@@ -542,6 +542,7 @@ namespace easy3d {
                 if (uniMatStride > 0)
                     _add_message("\t\t\tmat stride: %d", uniMatStride);
             }
+            free(indices); // the per-block index list: this loop used to leak one per block
             _add_message("\t}");
         }
     }

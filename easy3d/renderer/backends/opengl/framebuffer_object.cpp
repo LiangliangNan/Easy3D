@@ -151,12 +151,23 @@ namespace easy3d {
         std::vector<ColorAttachment> color_attachments = color_attachments_;
         bool depth_as_texture = (depth_texture_ != 0);
         bool need_depth = (depth_buffer_ != 0) || depth_as_texture;
+        // init() resets the depth parameters to their defaults, so a resize would silently
+        // replace the depth format/filter/compare the attachments were created with
+        const GLenum depth_internal_format = depth_internal_format_;
+        const GLenum depth_filter = depth_texture_filter_;
+        const GLenum depth_compare_mode = depth_texture_compare_mode_;
+        const GLenum depth_compare_func = depth_texture_compare_func_;
 
         //////////////////////////////////////////////////////////////////////////
 
         clear();
 
         init(w, h, samples_);
+
+        depth_internal_format_ = depth_internal_format;
+        depth_texture_filter_ = depth_filter;
+        depth_texture_compare_mode_ = depth_compare_mode;
+        depth_texture_compare_func_ = depth_compare_func;
 
         for (const auto& attachment : color_attachments) {
             bool color_as_texture = (attachment.texture != 0);
@@ -879,19 +890,23 @@ namespace easy3d {
 
         //////////////////////////////////////////////////////////////////////////
 
-        GLint maxbuffers;
+        GLint maxbuffers = 0;
         glGetIntegerv(GL_MAX_DRAW_BUFFERS, &maxbuffers);
-
-        auto buffers = new GLenum[maxbuffers];
-        GLint count = 0;
-        for (std::size_t cc = 0; cc < numbuffers && count < maxbuffers; cc++) {
-            buffers[cc] = GL_COLOR_ATTACHMENT0 + indices[cc];
-            count++;
+        if (maxbuffers <= 0 || numbuffers == 0 || !indices) {
+            LOG(ERROR) << "no draw buffers requested (or none supported)";
+            if (currentFbo != fbo_id_)
+                glBindFramebuffer(GL_DRAW_FRAMEBUFFER, currentFbo);		easy3d_debug_log_gl_error
+            return;
         }
 
-        glDrawBuffers(count, buffers);			easy3d_debug_log_gl_error
+        // The requested attachments fill consecutive slots of the draw-buffer list, whose
+        // length is bounded by GL_MAX_DRAW_BUFFERS.
+        std::vector<GLenum> buffers;
+        buffers.reserve(std::size_t(std::min<GLint>(GLint(numbuffers), maxbuffers)));
+        for (std::size_t cc = 0; cc < numbuffers && GLint(buffers.size()) < maxbuffers; cc++)
+            buffers.push_back(GLenum(GL_COLOR_ATTACHMENT0 + indices[cc]));
 
-        delete[] buffers;
+        glDrawBuffers(GLsizei(buffers.size()), buffers.data());			easy3d_debug_log_gl_error
 
         //////////////////////////////////////////////////////////////////////////
 
@@ -908,19 +923,22 @@ namespace easy3d {
 
         //////////////////////////////////////////////////////////////////////////
 
-        GLuint maxbuffers;
-        glGetIntegerv(GL_MAX_DRAW_BUFFERS, (GLint*)&maxbuffers);
-
-        auto buffers = new GLenum[maxbuffers];
-        unsigned int count = 0;
-        for (unsigned int cc = minId; cc <= maxId && count < maxbuffers; cc++) {
-            buffers[cc] = GL_COLOR_ATTACHMENT0 + cc;
-            count++;
+        GLint maxbuffers = 0;
+        glGetIntegerv(GL_MAX_DRAW_BUFFERS, &maxbuffers);
+        if (maxbuffers <= 0 || maxId < minId) {
+            LOG(ERROR) << "no draw buffers requested for the range [" << minId << ", " << maxId << "]";
+            if (currentFbo != fbo_id_)
+                glBindFramebuffer(GL_DRAW_FRAMEBUFFER, currentFbo);		easy3d_debug_log_gl_error
+            return;
         }
 
-        glDrawBuffers(count, buffers);			easy3d_debug_log_gl_error
+        // The buffers are filled from slot 0: indexing them by the attachment id (as this used
+        // to) wrote past the end for minId > 0 and left the leading slots uninitialised.
+        std::vector<GLenum> buffers;
+        for (unsigned int cc = minId; cc <= maxId && GLint(buffers.size()) < maxbuffers; cc++)
+            buffers.push_back(GLenum(GL_COLOR_ATTACHMENT0 + cc));
 
-        delete[] buffers;
+        glDrawBuffers(GLsizei(buffers.size()), buffers.data());			easy3d_debug_log_gl_error
 
         //////////////////////////////////////////////////////////////////////////
 
@@ -1394,12 +1412,16 @@ namespace easy3d {
             // We need to configure how glReadPixels will behave with respect to memory alignment.
             // See http://www.opengl-tutorial.org/miscellaneous/clicking-on-objects/picking-with-an-opengl-hack/
             // and: https://www.khronos.org/opengl/wiki/Common_Mistakes
+            // the alignment is global state: restore it so the caller's pack layout is unchanged
+            GLint pack_alignment = 4;
+            glGetIntegerv(GL_PACK_ALIGNMENT, &pack_alignment);		easy3d_debug_log_gl_error
             glPixelStorei(GL_PACK_ALIGNMENT, 1);				easy3d_debug_log_gl_error
             // Bind to 0 for conventional pixel operation. See http://www.songho.ca/opengl/gl_pbo.html
             // I don't need it because no PBO is used.
             //glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);				easy3d_debug_log_gl_error
 
             glReadPixels(0, 0, width_, height_, format, GL_UNSIGNED_BYTE, buffer);	easy3d_debug_log_gl_error
+            glPixelStorei(GL_PACK_ALIGNMENT, pack_alignment);		easy3d_debug_log_gl_error
 
             if (currentFbo != fbo_id_)
                 glBindFramebuffer(GL_READ_FRAMEBUFFER, currentFbo);		easy3d_debug_log_gl_error
@@ -1525,8 +1547,12 @@ namespace easy3d {
             // We need to configure how glReadPixels will behave with respect to memory alignment.
             // See http://www.opengl-tutorial.org/miscellaneous/clicking-on-objects/picking-with-an-opengl-hack/
             // and: https://www.khronos.org/opengl/wiki/Common_Mistakes
+            // the alignment is global state: restore it so the caller's pack layout is unchanged
+            GLint pack_alignment = 4;
+            glGetIntegerv(GL_PACK_ALIGNMENT, &pack_alignment);		easy3d_debug_log_gl_error
             glPixelStorei(GL_PACK_ALIGNMENT, 1);				easy3d_debug_log_gl_error
             glReadPixels(0, 0, width_, height_, GL_DEPTH_COMPONENT, GL_FLOAT, buffer);	easy3d_debug_log_gl_error
+            glPixelStorei(GL_PACK_ALIGNMENT, pack_alignment);		easy3d_debug_log_gl_error
 
             if (currentFbo != fbo_id_)
                 glBindFramebuffer(GL_READ_FRAMEBUFFER, currentFbo);		easy3d_debug_log_gl_error
@@ -1596,6 +1622,11 @@ namespace easy3d {
             LOG(ERROR) << "framebuffer not valid";
             return false;
         }
+        // the same holds for a pixel outside the read buffer: report it, do not claim a read
+        if (x < 0 || x >= width_ || y < 0 || y >= height_) {
+            LOG(ERROR) << "pixel (" << x << ", " << y << ") is outside the " << width_ << " x " << height_ << " framebuffer";
+            return false;
+        }
 
         glFinish();
         if (samples_ <= 0) {
@@ -1611,8 +1642,12 @@ namespace easy3d {
             // We need to configure how glReadPixels will behave with respect to memory alignment.
             // See http://www.opengl-tutorial.org/miscellaneous/clicking-on-objects/picking-with-an-opengl-hack/
             // and: https://www.khronos.org/opengl/wiki/Common_Mistakes
+            // the alignment is global state: restore it so the caller's pack layout is unchanged
+            GLint pack_alignment = 4;
+            glGetIntegerv(GL_PACK_ALIGNMENT, &pack_alignment);		easy3d_debug_log_gl_error
             glPixelStorei(GL_PACK_ALIGNMENT, 1);				easy3d_debug_log_gl_error
             glReadPixels(x, y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, rgba);	easy3d_debug_log_gl_error
+            glPixelStorei(GL_PACK_ALIGNMENT, pack_alignment);		easy3d_debug_log_gl_error
 
             if (currentFbo != fbo_id_)
                 glBindFramebuffer(GL_READ_FRAMEBUFFER, currentFbo);		easy3d_debug_log_gl_error
@@ -1639,6 +1674,11 @@ namespace easy3d {
             LOG(ERROR) << "framebuffer not valid";
             return false;
         }
+        // see read_color(): an out-of-range read is an error, not an untouched value
+        if (x < 0 || x >= width_ || y < 0 || y >= height_) {
+            LOG(ERROR) << "pixel (" << x << ", " << y << ") is outside the " << width_ << " x " << height_ << " framebuffer";
+            return false;
+        }
 
         glFinish();
         if (samples_ <= 0) {
@@ -1650,8 +1690,12 @@ namespace easy3d {
             // We need to configure how glReadPixels will behave with respect to memory alignment.
             // See http://www.opengl-tutorial.org/miscellaneous/clicking-on-objects/picking-with-an-opengl-hack/
             // and: https://www.khronos.org/opengl/wiki/Common_Mistakes
+            // the alignment is global state: restore it so the caller's pack layout is unchanged
+            GLint pack_alignment = 4;
+            glGetIntegerv(GL_PACK_ALIGNMENT, &pack_alignment);		easy3d_debug_log_gl_error
             glPixelStorei(GL_PACK_ALIGNMENT, 1);				easy3d_debug_log_gl_error
             glReadPixels(x, y, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, &depth);	easy3d_debug_log_gl_error
+            glPixelStorei(GL_PACK_ALIGNMENT, pack_alignment);		easy3d_debug_log_gl_error
 
             if (currentFbo != fbo_id_)
                 glBindFramebuffer(GL_READ_FRAMEBUFFER, currentFbo);		easy3d_debug_log_gl_error

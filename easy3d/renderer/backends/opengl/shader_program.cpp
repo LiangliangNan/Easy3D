@@ -118,6 +118,12 @@ namespace easy3d {
 			glDeleteProgram(program_);	
 
 		pUniforms.clear();
+
+        // The uniform-block buffers are deliberately not deleted here: spBlocks and
+        // spBlockCount are static, so a block's buffer is shared by every program that
+        // declares the same block name (one buffer per name for the process lifetime).
+        // Deleting it with this program would leave the other programs bound to a
+        // deleted buffer; the cost is one buffer per unique block name, not per program.
 	}
 
 

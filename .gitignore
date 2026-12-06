@@ -48,3 +48,4 @@ tests/cross_backend/__pycache__/image_diff.cpython-312.pyc
 /opengl-obj-viewer-fixture
 /python/tutorials/__pycache__
 /build-cgal
+/build-vk

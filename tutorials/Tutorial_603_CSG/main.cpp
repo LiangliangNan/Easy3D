@@ -183,12 +183,6 @@ int main(int argc, char **argv) {
     set_boundary_visible(input_a.get());
     set_boundary_visible(input_b.get());
 
-    // Lift B slightly toward the camera so the overlapping region does not z-fight
-    // and B is drawn on top of A there (the intersection is shown explicitly below).
-    auto points_b = input_b->get_vertex_property<vec3>("v:point");
-    for (auto v : input_b->vertices())
-        points_b[v].z += 1.0f;
-
     // Color A red and B blue so the two inputs are easy to tell apart in the top-left view.
     input_a->renderer()->get_triangles_drawable("faces")->set_uniform_coloring(vec4(0.90f, 0.30f, 0.25f, 1.0f));
     input_b->renderer()->get_triangles_drawable("faces")->set_uniform_coloring(vec4(0.25f, 0.45f, 0.90f, 1.0f));

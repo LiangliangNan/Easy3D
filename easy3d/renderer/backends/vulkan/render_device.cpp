@@ -609,6 +609,10 @@ namespace easy3d {
                     check(c.vkBindBufferMemory(c.device, handle, memory, 0), "bind buffer memory");
                 }
                 void transfer(void *data, size_t size, bool write) {
+                    if (!handle || size > this->size) {
+                        // the copy would run past the mapped buffer (or there is no buffer)
+                        throw std::invalid_argument("host transfer exceeds the buffer size");
+                    }
                     void *mapped = nullptr;
                     check(c.vkMapMemory(c.device, memory, 0, VK_WHOLE_SIZE, 0, &mapped), "map host buffer");
                     VkMappedMemoryRange range{};
@@ -787,13 +791,20 @@ namespace easy3d {
                 VkDeviceMemory memory = VK_NULL_HANDLE;
                 explicit GpuImage(Context &context) : c(context) {}
                 GpuImage(const GpuImage &) = delete;
-                ~GpuImage() {
+                ~GpuImage() { release(); }
+                // Frees the current image, view and memory. Needed before creating a new one:
+                // the targets call init() again when they are resized, and the previous
+                // handles used to be overwritten without being destroyed.
+                void release() {
                     if (view)
                         c.vkDestroyImageView(c.device, view, nullptr);
                     if (handle)
                         c.vkDestroyImage(c.device, handle, nullptr);
                     if (memory)
                         c.vkFreeMemory(c.device, memory, nullptr);
+                    view = VK_NULL_HANDLE;
+                    handle = VK_NULL_HANDLE;
+                    memory = VK_NULL_HANDLE;
                 }
                 void init(uint32_t width,
                           uint32_t height,
@@ -801,6 +812,7 @@ namespace easy3d {
                           VkImageUsageFlags usage,
                           VkImageAspectFlags aspect,
                           VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT) {
+                    release();
                     VkImageCreateInfo ii{};
                     ii.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
                     ii.imageType = VK_IMAGE_TYPE_2D;
@@ -2679,8 +2691,12 @@ namespace easy3d {
                     std::vector<VkSurfaceFormatKHR> formats(count);
                     check(c.vkGetPhysicalDeviceSurfaceFormatsKHR(c.physical, c.surface, &count, formats.data()),
                           "query surface formats");
-                    if (formats.size() == 1 && formats[0].format == VK_FORMAT_UNDEFINED)
+                    if (formats.size() == 1 && formats[0].format == VK_FORMAT_UNDEFINED) {
+                        // the surface has no preferred format: its colorSpace field is undefined
+                        // too, so it has to be filled in together with the format
                         formats[0].format = VK_FORMAT_B8G8R8A8_UNORM;
+                        formats[0].colorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
+                    }
                     VkSurfaceFormatKHR chosen{};
                     bool found = false;
                     const VkFormat preferred[] = {VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_R8G8B8A8_UNORM,
@@ -3236,7 +3252,13 @@ namespace easy3d {
                       oit_resolve_layout_(resolve_layout) {}
 
                 void ensure(uint32_t width, uint32_t height, unsigned max_fragments) {
-                    const uint32_t node_count = width * height * std::max(1u, max_fragments);
+                    // 64-bit: a large fragment budget on a large framebuffer would wrap the
+                    // 32-bit product and undersize the node pool that the build shader indexes
+                    const uint64_t wanted =
+                        uint64_t(width) * uint64_t(height) * uint64_t(std::max(1u, max_fragments));
+                    if (wanted == 0 || wanted > std::numeric_limits<uint32_t>::max())
+                        throw std::runtime_error("transparent fragment budget exceeds the linked-list node count");
+                    const uint32_t node_count = static_cast<uint32_t>(wanted);
                     if (lists_ && lists_->width == width && lists_->height == height &&
                         lists_->node_count == node_count)
                         return;
