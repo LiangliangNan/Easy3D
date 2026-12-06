@@ -84,19 +84,6 @@ This gives:
   dwell boundaries.
 - `CINEMATIC`-like behavior: every stretch between two stops eased in and out.
 
-### A pure orbit keeps its radius
-
-Position interpolation is a natural cubic spline through the keyframes, which cuts inside a
-circle: a 4-keyframe orbit 90° apart at radius 5 dips to 4.30 at the segment midpoints, and 10
-keyframes to 4.90, which reads as the camera breathing in and out of the scene. When the two
-keyframes of a travel segment look at the same point from the same distance — their view rays
-meet, the two centres agree within 1e-3 of the radius, and so do the two distances — that
-segment is a pure orbit, and its position is read from the arc instead: the offset from the
-shared point is swung by the eased fraction and the radius held, the rule
-kleinicke/ply-visualizer's `orbitPosition()` uses. A dolly (moving towards the point the
-camera looks at) and a pan (parallel views) fail that test and keep the spline, and the whole
-`FITTING` method is left alone.
-
 ### Timeline strip (`KeyframeTimeline`)
 
 A Mapple-owned ImGui control (`applications/Mapple/keyframe_timeline.{h,cpp}`, deliberately
@@ -926,3 +913,18 @@ arc rule does not hold a dolly out at its distance. The periodic-seam preconditi
 that the open path *stops* at its duplicated pose, because the seam is no longer tangent-broken
 (an orbit segment between two poses that look at one point follows the arc).
 - Validation: OpenGL **139/139**, Vulkan **167/167** CTest.
+
+### 2026-12-06 — Orbits follow the spline again
+
+- **The per-segment arc is gone.** Reading a travel segment's position from a circular arc broke
+the path's continuity: each segment got its own circle, inferred from that segment's two view
+rays alone, so neighbouring segments met at an angle — up to `15.2°` of heading change in one
+frame on `bug.kf`, against a path that otherwise turns `1.34°` per frame, which reads as a
+polyline next to the smooth stretches. Position interpolation is the natural cubic spline for
+every segment again, so the path is C2 wherever the keyframes are.
+- The radius a spline loses on a circle (4.30 of 5 for a 4-keyframe orbit) is the price of that
+continuity: arcs through hand-set keyframes cannot be joined smoothly unless they are
+co-circular. `KeyframeInterpolator_NEW` keeps its arc, which is where the reference scheme it
+reproduces has one.
+- Tests: the 4-keyframe orbit radius check and the dolly check go with the rule; the
+periodic-seam precondition still asserts that the open path stops at its duplicated pose.

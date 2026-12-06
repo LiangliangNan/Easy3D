@@ -653,56 +653,6 @@ namespace easy3d {
     }
 
 
-    namespace {
-        // The world-space direction a camera with this orientation looks in.
-        vec3 look_direction(const quat &orientation) {
-            return orientation.rotate(vec3(0.0f, 0.0f, -1.0f));
-        }
-
-        // A pure orbit: two keyframes that look at the same point from the same distance. Cut
-        // straight or splined, the path between them runs inside the circle (a 90-degree step
-        // of a four-keyframe orbit loses 14% of its radius), which reads as the camera breathing
-        // in and out of the scene. When the two poses are an orbit, this fills `position` with
-        // the pose at fraction t of the arc: the offset from the shared point swung by t, the
-        // radius kept. It returns false for anything else (a dolly, a pan, a cut) and the caller
-        // keeps its own position then.
-        bool orbit_position(const vec3 &from, const quat &orientation_from,
-                            const vec3 &to, const quat &orientation_to,
-                            float t, vec3 &position) {
-            const vec3 chord = to - from;
-            const vec3 view_from = look_direction(orientation_from);
-            const vec3 view_to = look_direction(orientation_to);
-            const float cosine = dot(view_from, view_to);
-            const float parallel = 1.0f - cosine * cosine;
-            if (parallel < 1e-4f)   // (nearly) parallel views: a pan or a dolly
-                return false;
-            // Where the two view rays come closest to each other: the point both cameras look at.
-            const float reach_from = (dot(chord, view_from) - cosine * dot(chord, view_to)) / parallel;
-            const float reach_to = (cosine * dot(chord, view_from) - dot(chord, view_to)) / parallel;
-            if (reach_from <= 0.0f || reach_to <= 0.0f)   // no shared point ahead of both
-                return false;
-            const vec3 center_from = from + reach_from * view_from;
-            const vec3 center_to = to + reach_to * view_to;
-            const float radius = 0.5f * (reach_from + reach_to);
-            // Both cameras must look at one point, from the same distance: a pure rotation.
-            if (distance(center_from, center_to) > 1e-3f * radius ||
-                std::abs(reach_from - reach_to) > 1e-3f * radius)
-                return false;
-            // Swing the offset direction from one pose to the other, keeping the radius.
-            const vec3 offset_from = (from - center_from) / reach_from;
-            const vec3 offset_to = (to - center_to) / reach_to;
-            const vec3 axis = cross(offset_from, offset_to);
-            const float sine = length(axis);
-            if (sine < 1e-6f)   // both cameras at the same place: nothing to swing
-                return false;
-            const quat swing(axis / sine, std::atan2(sine, dot(offset_from, offset_to)) * t);
-            position = (1.0f - t) * center_from + t * center_to +
-                       swing.rotate(offset_from) * (reach_from + (reach_to - reach_from) * t);
-            return true;
-        }
-    } // namespace
-
-
 // Cinematic speed profile within one travel segment.
 //
 // A segment starts at rest if it begins at an open path's first keyframe or at one that
@@ -829,11 +779,6 @@ float KeyframeInterpolator::segment_fraction(float w, bool stop_start, bool stop
                     const float w = std::min(1.0f, (t_k - seg0_end) / travel);
                     const float eased = segment_fraction(w, true, true, speed_profile_);
                     pos = (1.0f - eased) * keyframes_[0].position() + eased * keyframes_[1].position();
-                    // A pure orbit keeps the radius it was captured at.
-                    vec3 arc;
-                    if (orbit_position(keyframes_[0].position(), keyframes_[0].orientation(),
-                                       keyframes_[1].position(), keyframes_[1].orientation(), eased, arc))
-                        pos = arc;
                     orient = quat::slerp(keyframes_[0].orientation(), keyframes_[1].orientation(), eased);
                 } else {
                     pos = keyframes_[1].position();
@@ -981,15 +926,6 @@ float KeyframeInterpolator::segment_fraction(float w, bool stop_start, bool stop
                 vec3 pos;
                 if (interpolation_method_ == INTERPOLATION) {
                     pos = periodic ? periodic_pos_interp_fitter.eval(u) : pos_interp_fitter.eval_f(u);
-                    // A pure orbit keeps the radius it was captured at: the spline cuts inside
-                    // the circle, the arc does not. Read at the same fraction of the segment,
-                    // and at exactly 1 when the sample lands on its keyframe.
-                    vec3 arc;
-                    const float swing = (w >= 1.0f || 1.0f - w < 1e-3f || k + 1 == num_frames) ? 1.0f : eased;
-                    if (orbit_position(keyframes_[seg].position(), keyframes_[seg].orientation(),
-                                       keyframes_[seg + 1].position(), keyframes_[seg + 1].orientation(),
-                                       swing, arc))
-                        pos = arc;
                 } else {
                     pos = pos_fit_fitter.eval_f(u * static_cast<float>(n - 1));
                 }
