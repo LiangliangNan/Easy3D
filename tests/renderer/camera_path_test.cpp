@@ -1007,36 +1007,76 @@ int main() {
                     "an empty aim stroke turned the poses");
         }
         {
-            // Aiming measures the path the camera plays when it is given that curve: the same poses
-            // and the same stroke, but a curve that detours far out before the middle pose, put the
-            // middle pose's aim further along the stroke than the straight lines between the poses
-            // do. A bend counts for its length, as it does when the spacing is resampled.
+            // The aim follows the length of the path the camera plays, and not the density at which
+            // the interpolator samples it: one path with a sharp detour, aimed at 15 and at 240
+            // frames per second and at half and double speed, has to put every keyframe at the same
+            // point of the stroke - and not where the straight keyframe segments put it.
+            kfi.delete_path();
             const quat upright(vec3(0.0f, 1.0f, 0.0f), 0.0f);
-            std::vector<Frame> line;
-            for (int i = 0; i <= 2; ++i)
-                line.emplace_back(vec3(static_cast<float>(i), 0.0f, 0.0f), upright);
-            const std::vector<Frame> curved = {line[0],
-                                               Frame(vec3(0.5f, 3.0f, 0.0f), upright),
-                                               line[1],
-                                               Frame(vec3(1.5f, 0.2f, 0.0f), upright),
-                                               line[2]};
+            const std::vector<vec3> corners = {vec3(0.0f, 0.0f, 0.0f), vec3(1.0f, 0.0f, 0.0f),
+                                               vec3(2.0f, 1.0f, 0.0f), vec3(3.0f, 0.0f, 0.0f),
+                                               vec3(4.0f, 0.0f, 0.0f)};
+            for (std::size_t i = 0; i < corners.size(); ++i)
+                kfi.add_keyframe(Frame(corners[i], upright), static_cast<float>(i));
+            std::vector<Frame> poses;
+            for (std::size_t i = 0; i < kfi.number_of_keyframes(); ++i)
+                poses.push_back(kfi.keyframe(i));
             const std::vector<vec3> stroke = {vec3(0.0f, 0.0f, 10.0f), vec3(10.0f, 0.0f, 10.0f)};
-            std::vector<vec3> chords;
-            std::vector<vec3> played;
-            const std::vector<Frame> aimed_chords = builder.aim_frames(walk, line, stroke, chords);
-            const std::vector<Frame> aimed_curve = builder.aim_frames(walk, line, stroke, curved, played);
-            require(close_to(chords[1], vec3(5.0f, 0.0f, 10.0f)),
-                    "a straight path does not aim its middle pose half way along the stroke");
-            // The detour is 6.08 of the curve's 7.16 units, so the middle pose stands 0.85 of the
-            // way along it, not half.
-            require(played[1].x > 8.4f && played[1].x < 8.6f,
-                    "the aim does not follow the length of the curve the camera plays");
-            require(close_to(played.front(), stroke.front()) &&
-                            close_to(played.back(), stroke.back()),
-                    "the ends of the aim stroke are not the ends of the path");
-            for (std::size_t i = 0; i < line.size(); ++i)
-                require(close_to(aimed_curve[i].position(), line[i].position()),
-                        "aiming along the played curve moved a pose");
+
+            const int rates[] = {15, 30, 60, 120, 240, 60, 60};
+            const float speeds[] = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.5f, 2.0f};
+            std::vector<float> reference;
+            std::vector<vec3> reference_targets;
+            float drift = 0.0f;
+            float aim_drift = 0.0f;
+            for (std::size_t s = 0; s < 7; ++s) {
+                kfi.set_frame_rate(rates[s]);
+                kfi.set_interpolation_speed(speeds[s]);
+                const std::vector<float> fractions =
+                        builder.played_fractions(0, static_cast<int>(poses.size()) - 1);
+                require(fractions.size() == poses.size(),
+                        "the played fractions do not cover the path");
+                require(close_to(fractions.front(), 0.0f, 1e-5f) &&
+                                close_to(fractions.back(), 1.0f, 1e-5f),
+                        "the played fractions do not run from the path's start to its end");
+                for (std::size_t i = 1; i < fractions.size(); ++i)
+                    require(fractions[i] > fractions[i - 1],
+                            "the played fractions do not rise along the path");
+
+                std::vector<vec3> targets;
+                builder.aim_frames(walk, poses, stroke, fractions, targets);
+                require(targets.size() == poses.size(), "the aim dropped a pose");
+                if (reference.empty()) {
+                    reference = fractions;
+                    reference_targets = targets;
+                    continue;
+                }
+                for (std::size_t i = 0; i < targets.size(); ++i) {
+                    drift = std::max(drift, std::fabs(fractions[i] - reference[i]));
+                    aim_drift = std::max(aim_drift, distance(targets[i], reference_targets[i]));
+                }
+            }
+            // Measured: at worst 0.008 units of this 10-unit stroke between 15 and 240 frames per
+            // second, and under 0.003 from 60 up, which is a pixel on screen. What is left is the
+            // sampled curve cutting across its own bends - the finer the samples, the longer the
+            // curve they draw - and not the pose-to-sample matching the measurement used to do.
+            if (aim_drift >= 0.02f || drift >= 2e-3f)
+                LOG(WARNING) << "aim drift " << aim_drift << " units of the stroke, fraction drift "
+                             << drift;
+            require(aim_drift < 0.02f && drift < 2e-3f,
+                    "the aim follows the interpolator's sampling density");
+
+            // The measure is the driven curve and not the segments between the poses: the sharp
+            // detour makes the two disagree.
+            const std::vector<float> straight = CameraPath::path_fractions(poses);
+            float apart = 0.0f;
+            for (std::size_t i = 0; i < reference.size(); ++i)
+                apart = std::max(apart, std::fabs(reference[i] - straight[i]));
+            if (apart <= 5e-4f)
+                LOG(WARNING) << "the played and straight fractions differ by " << apart;
+            require(apart > 5e-4f,
+                    "the aim measured the straight keyframe segments, not the played curve");
+            kfi.delete_path();
         }
         {
             // A walk the user never aimed: looking along the route is the mode's default, so

@@ -543,9 +543,9 @@ private:
                           const std::vector<int> &old_to_new);
 
     // The Aim tool's release: one picked point aims every pose of the last path there, a traced
-    // stroke one point per pose at its fraction of the path length. The poses keep their places, so
-    // aiming samples nothing; the stroke is recorded on the block, so a later parameter change aims
-    // the poses it generates at the same points.
+    // stroke one point per pose at its fraction of the length the camera drives. The poses keep
+    // their places, so aiming samples nothing; the stroke is recorded on the block, so a later
+    // parameter change aims the poses it generates at the same points.
     void commit_aim_stroke();
 
     // Registers `source` as a block at the end of the path and samples it. Returns how many

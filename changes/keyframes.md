@@ -1026,10 +1026,11 @@ of the path behaves exactly as before.
   keyframe takes a point beside its neighbour's and an insertion never re-deals the others' aims.
   The stroke is recorded on the block, so a later parameter change aims the poses it generates at
   the same points; only that rebuild samples the source, as it must. The aim gesture measures the
-  length on the curve the camera plays (the interpolator's own samples), the measure a spacing
-  change uses, so a bend counts for its length rather than its chord; the poses a block generates
-  have no played curve yet, so they measure the segments between them, which are equally
-  spaced anyway.
+  length the camera drives, the measure a spacing change uses and not the straight segments between
+  the keyframes, and reads it at each keyframe's own moment on the interpolator's timeline
+  (`played_fractions()`), so neither the frame rate nor the speed a path is sampled at moves an aim:
+  a bend counts for its length rather than for its chord. The poses a block generates have no played
+  curve yet, so they measure the segments between them, which are equally spaced anyway.
 - **A block is its source, its settings and a range of keyframes.** `GeneratedPath` stores no
   state per keyframe: it holds the source, the settings it was built with, the scene it was built
   for, and the keyframes it covers (`first`, `last`). Everything else follows from those three

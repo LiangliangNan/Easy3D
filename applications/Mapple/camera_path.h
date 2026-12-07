@@ -553,44 +553,66 @@ public:
     /// \sa frames_of(const Source&), aim_targets(), KeyframeInterpolator::set_keyframe_target()
     std::vector<Frame> frames_of(const Source &source, std::vector<vec3> &targets) const;
 
+    /// \brief The fraction of the straight segments between \p poses that comes before each of them.
+    /// \details The first pose is 0 and the last 1, so a pose inserted beside another takes a
+    ///      fraction beside that pose's and an insertion never re-deals the fractions the poses
+    ///      already there hold. Poses that all stand in one place spread evenly, and a lone pose takes
+    ///      the middle. This is the measure of a path that is not played back - the poses a block
+    ///      generates included, which are equally spaced as it is; played_fractions() measures the
+    ///      curve the camera drives instead.
+    /// \param poses The poses to measure, in path order.
+    /// \return One fraction per pose, in path order.
+    static std::vector<float> path_fractions(const std::vector<Frame> &poses);
+
+    /// \brief The fraction of the path the camera plays that comes before each keyframe in
+    ///      [first, last], in path order.
+    /// \details The measure a spacing change resamples the path by (see resample_curve()): each
+    ///      keyframe's share of the driven length. The length is read at the keyframe's own moment on
+    ///      the interpolator's timeline, its dwells and travel times included, rather than at the
+    ///      sample of the curve nearest to the pose, so it does not move when the interpolator's
+    ///      frame rate or speed changes the density of its samples: the curve's shape counts, and it
+    ///      counts for its length rather than for the chord between the poses. The first keyframe of
+    ///      the range takes 0 and the last 1. A path whose timing the interpolator refuses is
+    ///      measured with path_fractions() instead, and a lone keyframe takes the middle.
+    /// \param first The index of the first keyframe to measure.
+    /// \param last The index of the last one.
+    /// \return One fraction per keyframe in [first, last]; empty when the range is empty.
+    std::vector<float> played_fractions(int first, int last) const;
+
     /// \brief \p frames aimed at the user's \p aims, every pose keeping its position, with the
     ///      target each pose reports.
     /// \details The step frames_of() ends with, for the poses a path already has: aiming changes
     ///      where the poses look, not where they are, so nothing is sampled, no pose is dropped, and
     ///      an aim never depends on the settings a block was built with. Each pose takes the point of
-    ///      the stroke at its own fraction of the straight segments between the poses - the curve
-    ///      overload below measures that fraction on a path the caller sampled through them - and a
-    ///      flight keeps the path's up as its roll reference while a walk or an orbit keeps each
-    ///      pose's own up, exactly as frames_of() aims the poses it generates.
+    ///      the stroke at its own fraction of the straight segments between the poses (see
+    ///      path_fractions()); pass fractions measured on the path the camera plays (see
+    ///      played_fractions()) to the overload below. A flight keeps the path's up as its roll
+    ///      reference while a walk or an orbit keeps each pose's own up, exactly as frames_of() aims
+    ///      the poses it generates.
     /// \param source The block's source, read for its mode only.
     /// \param frames The poses to aim, in path order.
     /// \param aims The aim stroke; one point for a click, more for a traced aim.
     /// \param targets Receives one aim point per pose, in path order; empty when there is no aim,
     ///      and when no pose was given.
     /// \return The aimed poses, in order; \p frames itself when either list is empty.
-    /// \sa frames_of(const Source&, std::vector<vec3>&), aim_targets(), aim_frames() along a curve
+    /// \sa frames_of(const Source&, std::vector<vec3>&), aim_targets(), played_fractions()
     std::vector<Frame> aim_frames(const Source &source, const std::vector<Frame> &frames,
                                   const std::vector<vec3> &aims, std::vector<vec3> &targets) const;
 
-    /// \brief The same, with each pose's fraction of the path measured along \p curve.
-    /// \details For a path the camera plays: pass the curve the interpolator samples (see
-    ///      KeyframeInterpolator::interpolate()) and a pose's fraction is how far the camera has
-    ///      travelled along the curve it plays by the time it reaches that pose, not the shorter
-    ///      straight distance between the poses. A bend therefore counts for its length, exactly as
-    ///      it does when a spacing change resamples the same curve (see resample_curve()), so aiming
-    ///      and spacing agree about where a keyframe stands on the path. The curve passes through
-    ///      every pose, so each is matched, in order, to the nearest curve sample, and the fractions
-    ///      are scaled to the poses' own stretch of the curve: the first pose is 0, the last 1. A
-    ///      \p curve of fewer than two poses, or of no length, leaves the straight measurement.
+    /// \brief The same, each pose taking the stroke's point at \p fractions[i].
+    /// \details For a path the camera plays, pass the fractions measured on the curve it plays (see
+    ///      played_fractions()); for a path measured between its poses, this is the overload above.
+    ///      \p fractions holds one entry per pose, in path order.
     /// \param source The block's source, read for its mode only.
     /// \param frames The poses to aim, in path order.
     /// \param aims The aim stroke; one point for a click, more for a traced aim.
-    /// \param curve The path the camera plays through \p frames, in path order.
+    /// \param fractions One fraction per pose: where on the stroke that pose aims.
     /// \param targets Receives one aim point per pose, in path order; empty when there is no aim.
-    /// \return The aimed poses, in order; \p frames itself when either list is empty.
-    /// \sa aim_frames() along the straight segments, resample_curve()
+    /// \return The aimed poses, in order; \p frames itself when the lists do not pair up or one of
+    ///      them is empty.
+    /// \sa played_fractions(), path_fractions()
     std::vector<Frame> aim_frames(const Source &source, const std::vector<Frame> &frames,
-                                  const std::vector<vec3> &aims, const std::vector<Frame> &curve,
+                                  const std::vector<vec3> &aims, const std::vector<float> &fractions,
                                   std::vector<vec3> &targets) const;
 
     /// \brief Whether a setting that \p source reads differs from \p built.

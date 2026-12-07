@@ -42,6 +42,14 @@ using namespace easy3d;
 namespace mapple {
 
     namespace {
+        // The length of the polyline through \p points up to each of them; the last is its total.
+        std::vector<float> cumulative_lengths(const std::vector<vec3> &points) {
+            std::vector<float> cumulative(points.size(), 0.0f);
+            for (std::size_t i = 1; i < points.size(); ++i)
+                cumulative[i] = cumulative[i - 1] + distance(points[i], points[i - 1]);
+            return cumulative;
+        }
+
         // A point along a polyline: \p segment - 1 to \p segment, \p t of the way;
         // segment 0 with t 0 is the first point.
         struct ArcSample {
@@ -89,9 +97,7 @@ namespace mapple {
             if (points.size() < 2)
                 return samples;
 
-            std::vector<float> cumulative(points.size(), 0.0f);
-            for (std::size_t i = 1; i < points.size(); ++i)
-                cumulative[i] = cumulative[i - 1] + distance(points[i], points[i - 1]);
+            const std::vector<float> cumulative = cumulative_lengths(points);
             const float total = cumulative.back();
             if (total <= 1e-6f)
                 return samples;
@@ -112,14 +118,6 @@ namespace mapple {
             return samples;
         }
 
-        // The length of the polyline through \p points up to each of them; the last is its total.
-        std::vector<float> cumulative_lengths(const std::vector<vec3> &points) {
-            std::vector<float> cumulative(points.size(), 0.0f);
-            for (std::size_t i = 1; i < points.size(); ++i)
-                cumulative[i] = cumulative[i - 1] + distance(points[i], points[i - 1]);
-            return cumulative;
-        }
-
         // The positions of \p path, in path order.
         std::vector<vec3> positions_of(const std::vector<Frame> &path) {
             std::vector<vec3> points;
@@ -127,49 +125,6 @@ namespace mapple {
             for (const Frame &pose : path)
                 points.push_back(pose.position());
             return points;
-        }
-
-        // The fraction of \p curve that comes before each pose of \p poses, measured along the
-        // curve's segments and scaled to the poses' own stretch of it, so the first pose is 0 and
-        // the last 1. The curve passes through every pose, so each is matched, in order, to the
-        // nearest curve sample at or after the one the pose before it took. A path of no length has
-        // no fractions to measure: its poses spread evenly, and a lone pose takes the middle.
-        std::vector<float> fractions_along(const std::vector<Frame> &curve,
-                                           const std::vector<Frame> &poses) {
-            std::vector<float> fractions(poses.size(), 0.0f);
-            if (poses.size() == 1) {
-                fractions.front() = 0.5f;
-                return fractions;
-            }
-            const std::vector<float> lengths = cumulative_lengths(positions_of(curve));
-            if (curve.size() < 2 || lengths.back() <= 1e-6f) {
-                for (std::size_t i = 0; i < poses.size(); ++i)
-                    fractions[i] = static_cast<float>(i) / static_cast<float>(poses.size() - 1);
-                return fractions;
-            }
-
-            std::vector<float> reached(poses.size(), 0.0f);
-            std::size_t from = 0;
-            for (std::size_t i = 0; i < poses.size(); ++i) {
-                float nearest = std::numeric_limits<float>::max();
-                for (std::size_t k = from; k < curve.size(); ++k) {
-                    const float d = distance2(curve[k].position(), poses[i].position());
-                    if (d <= nearest) {
-                        nearest = d;
-                        reached[i] = lengths[k];
-                        from = k;
-                    }
-                }
-            }
-            const float span = reached.back() - reached.front();
-            if (span <= 1e-6f) {
-                for (std::size_t i = 0; i < poses.size(); ++i)
-                    fractions[i] = static_cast<float>(i) / static_cast<float>(poses.size() - 1);
-                return fractions;
-            }
-            for (std::size_t i = 0; i < poses.size(); ++i)
-                fractions[i] = (reached[i] - reached.front()) / span;
-            return fractions;
         }
 
         // The point of \p stroke at \p fractions[i] of its length, 0 at its start and 1 at its end.
@@ -382,25 +337,103 @@ namespace mapple {
         return stations;
     }
 
-    std::vector<Frame> CameraPath::aim_frames(const Source &source,
-                                             const std::vector<Frame> &frames,
-                                             const std::vector<vec3> &aims,
-                                             std::vector<vec3> &targets) const {
-        return aim_frames(source, frames, aims, std::vector<Frame>(), targets);
+    std::vector<float> CameraPath::path_fractions(const std::vector<Frame> &poses) {
+        std::vector<float> fractions(poses.size(), 0.0f);
+        if (poses.size() == 1) {
+            fractions.front() = 0.5f;
+            return fractions;
+        }
+        const std::vector<float> lengths = cumulative_lengths(positions_of(poses));
+        const float total = poses.empty() ? 0.0f : lengths.back();
+        for (std::size_t i = 0; i < poses.size(); ++i)
+            fractions[i] = total > 1e-6f
+                           ? lengths[i] / total
+                           : static_cast<float>(i) / static_cast<float>(poses.size() - 1);
+        return fractions;
+    }
+
+    std::vector<float> CameraPath::played_fractions(int first, int last) const {
+        const int count = kfi_ ? static_cast<int>(kfi_->number_of_keyframes()) : 0;
+        const int stop = std::min(last, count - 1);
+        std::vector<Frame> poses;
+        for (int i = std::max(first, 0); i <= stop; ++i)
+            poses.push_back(kfi_->keyframe(static_cast<std::size_t>(i)));
+        if (poses.size() < 2)
+            return path_fractions(poses);
+
+        // The curve the interpolator plays, at the rate it samples it.
+        std::vector<Frame> curve;
+        try {
+            curve = kfi_->interpolate();
+        } catch (const std::exception &) {
+            return path_fractions(poses);
+        }
+        const float total = kfi_->total_duration();
+        const float step = kfi_->interpolation_speed() *
+                           static_cast<float>(kfi_->interpolation_period()) / 1000.0f;
+        if (curve.size() < 2 || total <= 1e-6f || step <= 0.0f)
+            return path_fractions(poses);
+
+        // The length of the curve at a moment of the timeline. The samples are equally spaced in
+        // time, so a moment falls between two of them, and the length there is read with a cubic
+        // through the two on either side: the camera eases in and out of a keyframe, so its speed
+        // changes across an interval and a straight reading between two samples would make the
+        // answer follow the rate the samples were taken at. Reading the keyframes' own moments,
+        // rather than the sample nearest to each pose, is the other half of that independence.
+        const std::vector<float> lengths = cumulative_lengths(positions_of(curve));
+        auto length_at = [&](float time) {
+            const float at = std::min(std::max(time, 0.0f), total) / step;
+            const auto index = static_cast<std::size_t>(at);
+            if (index + 1 >= lengths.size())
+                return lengths.back();
+            const float u = std::min(at - static_cast<float>(index), 1.0f);
+            const float p0 = lengths[index > 0 ? index - 1 : 0];
+            const float p1 = lengths[index];
+            const float p2 = lengths[index + 1];
+            const float p3 = lengths[index + 2 < lengths.size() ? index + 2 : index + 1];
+            return 0.5f * (2.0f * p1 + (p2 - p0) * u +
+                           (2.0f * p0 - 5.0f * p1 + 4.0f * p2 - p3) * u * u +
+                           (3.0f * p1 - p0 - 3.0f * p2 + p3) * u * u * u);
+        };
+
+        // A keyframe's moment is its dwell and the travel before it, counted from the path's start.
+        std::vector<float> reached(poses.size(), 0.0f);
+        const auto start = static_cast<std::size_t>(std::max(first, 0));
+        float time = 0.0f;
+        for (int i = 0; i <= stop; ++i) {
+            const auto index = static_cast<std::size_t>(i);
+            time += kfi_->keyframe_dwell(index);
+            if (i > 0)
+                time += kfi_->keyframe_time(index) - kfi_->keyframe_time(index - 1);
+            if (index >= start)
+                reached[index - start] = length_at(time);
+        }
+
+        const float span = reached.back() - reached.front();
+        if (span <= 1e-6f)
+            return path_fractions(poses);
+        std::vector<float> fractions(poses.size(), 0.0f);
+        for (std::size_t i = 0; i < poses.size(); ++i)
+            fractions[i] = (reached[i] - reached.front()) / span;
+        return fractions;
     }
 
     std::vector<Frame> CameraPath::aim_frames(const Source &source,
                                              const std::vector<Frame> &frames,
                                              const std::vector<vec3> &aims,
-                                             const std::vector<Frame> &curve,
+                                             std::vector<vec3> &targets) const {
+        return aim_frames(source, frames, aims, path_fractions(frames), targets);
+    }
+
+    std::vector<Frame> CameraPath::aim_frames(const Source &source,
+                                             const std::vector<Frame> &frames,
+                                             const std::vector<vec3> &aims,
+                                             const std::vector<float> &fractions,
                                              std::vector<vec3> &targets) const {
         targets.clear();
-        if (frames.empty() || aims.empty())
+        if (frames.empty() || aims.empty() || fractions.size() != frames.size())
             return frames;
-        // The path the camera plays when the caller sampled it, the segments between the poses
-        // otherwise, so a bend counts for its length rather than its chord.
-        const std::vector<Frame> &measured = curve.size() >= 2 ? curve : frames;
-        targets = points_along(aims, fractions_along(measured, frames));
+        targets = points_along(aims, fractions);
         if (targets.size() != frames.size())
             return frames;
         // A flight keeps the path's up as its roll reference, because its poses aim at the ground
@@ -415,9 +448,7 @@ namespace mapple {
                                               const std::vector<Frame> &poses) const {
         if (stroke.empty() || poses.empty())
             return {};
-        // The poses are their own path here, so each takes the stroke's point at its own fraction of
-        // the segments between them; aim_frames() measures the curve the camera plays instead.
-        return points_along(stroke, fractions_along(poses, poses));
+        return points_along(stroke, path_fractions(poses));
     }
 
     std::size_t CameraPath::generate_flight(const std::vector<FlightStation> &stations,
