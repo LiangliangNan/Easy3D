@@ -313,9 +313,8 @@ void MappleViewer::init() {
     Viewer::init();
 
     // The UI replaces the viewer's screen-space HUD: the information is shown in the panels
-    // and the status bar. The corner axes stay on, in the lower-left corner of the area those
-    // leave free, which draw_panels() tracks as the panels and the status bar come and go.
-    show_easy3d_logo_ = false;
+    // and the status bar. The Easy3D logo and the corner axes stay on, in the upper- and
+    // lower-left corners of the area those leave free, which draw_panels() tracks.
     show_frame_rate_ = false;
 
     imgui_.reset(new ImGuiLayer);

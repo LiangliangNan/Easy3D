@@ -305,6 +305,10 @@ void ViewerImGui::draw_gui() {
     }
     ImGui::PopStyleVar();
 
+    // The menu bar owns the top of the window, so the viewer's HUD (the Easy3D logo and the
+    // frame-rate readout) is inset below it, in framebuffer pixels.
+    set_hud_inset(0, static_cast<int>(std::lround(menu_height_ * dpi_scaling())), 0);
+
     ImGui::Render();
 }
 

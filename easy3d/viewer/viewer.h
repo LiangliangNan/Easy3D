@@ -797,15 +797,18 @@ namespace easy3d {
         void set_overlays(std::vector<graphics::DrawCommand> commands, bool foreground = false);
 
         /**
-         * \brief Offset the corner axes widget from the lower-left corner of the render target.
-         * \param x Left inset, in framebuffer pixels.
-         * \param y Bottom inset, in framebuffer pixels.
-         * \details Lets an application whose own panels or status bar cover part of the
-         *      window keep the widget in the corner of the region left free. The widget
-         *      keeps its size; an inset that would push it outside the target is clamped.
-         *      Defaults to (0, 0), the corner of the render target.
+         * \brief Inset the viewer's corner HUD from the render target's edges.
+         * \param left Left inset, in framebuffer pixels, shared by the Easy3D logo and the
+         *      corner axes.
+         * \param top Top inset, in framebuffer pixels, above the logo and the text lines
+         *      stacked under it.
+         * \param bottom Bottom inset, in framebuffer pixels, below the corner axes.
+         * \details Lets an application whose own menu bar, panels or status bar cover part
+         *      of the window keep the HUD in the region left free. The corner axes keep
+         *      their size; an inset that would push them outside the target is clamped.
+         *      Defaults to zero everywhere, the corners of the render target.
          */
-        void set_corner_axes_inset(int x, int y);
+        void set_hud_inset(int left, int top, int bottom);
 
         /**
          * \brief Return the effective world-space clipping planes.
@@ -1097,7 +1100,8 @@ namespace easy3d {
         void restore_scene_bounds();
 
         // Loads the bundled fonts once and rebuilds the cached HUD text commands
-        // when their text, visibility, DPI, or framebuffer size changes.
+        // when their text, visibility, DPI, or framebuffer size changes. A moved HUD inset
+        // invalidates the cache through set_hud_inset().
         void ensure_text_layout_engine() const;
         void update_hud_text(std::vector<graphics::DrawCommand> &commands) const;
         //@}

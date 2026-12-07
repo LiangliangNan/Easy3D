@@ -111,9 +111,10 @@ namespace easy3d {
         std::chrono::steady_clock::time_point pivot_expires;
         mutable std::shared_ptr<const graphics::Geometry> corner_axes_geometry;
         mutable std::vector<graphics::DrawCommand> corner_axes_commands;
-        // Insets of the corner axes widget from the lower-left corner, in framebuffer pixels.
-        int corner_axes_inset_x = 0;
-        int corner_axes_inset_y = 0;
+        // Insets of the corner HUD (the Easy3D logo and the corner axes), in framebuffer pixels.
+        int hud_inset_left = 0;
+        int hud_inset_top = 0;
+        int hud_inset_bottom = 0;
 
         RenderSettings render_settings;
         mutable std::vector<vec4> effective_planes;
@@ -612,70 +613,6 @@ namespace easy3d {
         }
     }
 
-    void Viewer::update_hud_text(std::vector<graphics::DrawCommand> &commands) const {
-        const float dpi = dpi_scaling();
-        int fw = 0, fh = 0;
-        framebuffer_size(fw, fh);
-        const bool viewport_changed = hint_dpi_ != dpi || fw != hint_width_ ||
-                                      fh != hint_height_ || rendered_show_logo_ != show_easy3d_logo_;
-        const bool hint_changed =
-            viewport_changed || rendered_hint_ != hint_ || rendered_show_frame_rate_ != show_frame_rate_;
-        const std::string frame_rate_text = show_frame_rate_ ? framerate_ : std::string();
-        const bool frame_rate_changed = viewport_changed || rendered_frame_rate_ != frame_rate_text;
-        const bool changed = hint_changed || frame_rate_changed;
-
-        if (changed) {
-            if (show_easy3d_logo_ || !hint_.empty() || !frame_rate_text.empty())
-                ensure_text_layout_engine();
-            if (viewport_changed) {
-                logo_commands_.clear();
-                if (text_layout_ && show_easy3d_logo_) {
-                    graphics::TextOptions options;
-                    options.size = 15 * dpi;
-                    options.x = 20 * dpi;
-                    options.y = 22.5f * dpi;
-                    logo_commands_ =
-                        text_layout_->layout("Easy3D", fw, fh, options).commands;
-                }
-                rendered_show_logo_ = show_easy3d_logo_;
-            }
-            if (hint_changed) {
-                hint_commands_.clear();
-                if (text_layout_ && !hint_.empty()) {
-                    graphics::TextOptions options;
-                    options.font = 1;
-                    options.size = 15 * dpi;
-                    options.x = 35 * dpi;
-                    options.y = 22.5f * (1 + int(show_frame_rate_) + int(show_easy3d_logo_)) * dpi;
-                    options.color = vec4(0, 0, 1, 1);
-                    hint_commands_ =
-                        text_layout_->layout(hint_, fw, fh, options).commands;
-                }
-                rendered_hint_ = hint_;
-                rendered_show_frame_rate_ = show_frame_rate_;
-            }
-            if (frame_rate_changed) {
-                frame_rate_commands_.clear();
-                if (text_layout_ && !frame_rate_text.empty()) {
-                    graphics::TextOptions options;
-                    options.font = 1;
-                    options.size = 15 * dpi;
-                    options.x = 20 * dpi;
-                    options.y = 22.5f * (1 + int(show_easy3d_logo_)) * dpi;
-                    frame_rate_commands_ =
-                        text_layout_->layout(frame_rate_text, fw, fh, options).commands;
-                }
-                rendered_frame_rate_ = frame_rate_text;
-            }
-            hint_width_ = fw;
-            hint_height_ = fh;
-            hint_dpi_ = dpi;
-        }
-
-        commands = logo_commands_;
-        commands.insert(commands.end(), frame_rate_commands_.begin(), frame_rate_commands_.end());
-        commands.insert(commands.end(), hint_commands_.begin(), hint_commands_.end());
-    }
 } // namespace easy3d
 
 #ifdef EASY3D_HAS_VULKAN
@@ -2038,9 +1975,84 @@ namespace easy3d {
         update();
     }
 
-    void Viewer::set_corner_axes_inset(int x, int y) {
-        impl_->corner_axes_inset_x = std::max(0, x);
-        impl_->corner_axes_inset_y = std::max(0, y);
+    void Viewer::set_hud_inset(int left, int top, int bottom) {
+        left = std::max(0, left);
+        top = std::max(0, top);
+        bottom = std::max(0, bottom);
+        // Applications call this whenever they lay out their UI, so an unchanged inset must not
+        // cost a text layout.
+        if (left == impl_->hud_inset_left && top == impl_->hud_inset_top && bottom == impl_->hud_inset_bottom)
+            return;
+        impl_->hud_inset_left = left;
+        impl_->hud_inset_top = top;
+        impl_->hud_inset_bottom = bottom;
+        hint_dpi_ = 0; // no real DPI: the cached HUD text was placed for the old inset
+    }
+
+    void Viewer::update_hud_text(std::vector<graphics::DrawCommand> &commands) const {
+        const float dpi = dpi_scaling();
+        int fw = 0, fh = 0;
+        framebuffer_size(fw, fh);
+        const bool viewport_changed = hint_dpi_ != dpi || fw != hint_width_ ||
+                                      fh != hint_height_ || rendered_show_logo_ != show_easy3d_logo_;
+        const bool hint_changed =
+            viewport_changed || rendered_hint_ != hint_ || rendered_show_frame_rate_ != show_frame_rate_;
+        const std::string frame_rate_text = show_frame_rate_ ? framerate_ : std::string();
+        const bool frame_rate_changed = viewport_changed || rendered_frame_rate_ != frame_rate_text;
+        const bool changed = hint_changed || frame_rate_changed;
+
+        if (changed) {
+            if (show_easy3d_logo_ || !hint_.empty() || !frame_rate_text.empty())
+                ensure_text_layout_engine();
+            if (viewport_changed) {
+                logo_commands_.clear();
+                if (text_layout_ && show_easy3d_logo_) {
+                    graphics::TextOptions options;
+                    options.size = 15 * dpi;
+                    options.x = impl_->hud_inset_left + 20 * dpi;
+                    options.y = impl_->hud_inset_top + 22.5f * dpi;
+                    logo_commands_ =
+                        text_layout_->layout("Easy3D", fw, fh, options).commands;
+                }
+                rendered_show_logo_ = show_easy3d_logo_;
+            }
+            if (hint_changed) {
+                hint_commands_.clear();
+                if (text_layout_ && !hint_.empty()) {
+                    graphics::TextOptions options;
+                    options.font = 1;
+                    options.size = 15 * dpi;
+                    options.x = impl_->hud_inset_left + 35 * dpi;
+                    options.y = impl_->hud_inset_top +
+                                22.5f * (1 + int(show_frame_rate_) + int(show_easy3d_logo_)) * dpi;
+                    options.color = vec4(0, 0, 1, 1);
+                    hint_commands_ =
+                        text_layout_->layout(hint_, fw, fh, options).commands;
+                }
+                rendered_hint_ = hint_;
+                rendered_show_frame_rate_ = show_frame_rate_;
+            }
+            if (frame_rate_changed) {
+                frame_rate_commands_.clear();
+                if (text_layout_ && !frame_rate_text.empty()) {
+                    graphics::TextOptions options;
+                    options.font = 1;
+                    options.size = 15 * dpi;
+                    options.x = impl_->hud_inset_left + 20 * dpi;
+                    options.y = impl_->hud_inset_top + 22.5f * (1 + int(show_easy3d_logo_)) * dpi;
+                    frame_rate_commands_ =
+                        text_layout_->layout(frame_rate_text, fw, fh, options).commands;
+                }
+                rendered_frame_rate_ = frame_rate_text;
+            }
+            hint_width_ = fw;
+            hint_height_ = fh;
+            hint_dpi_ = dpi;
+        }
+
+        commands = logo_commands_;
+        commands.insert(commands.end(), frame_rate_commands_.begin(), frame_rate_commands_.end());
+        commands.insert(commands.end(), hint_commands_.begin(), hint_commands_.end());
     }
 
     void Viewer::draw_corner_axes() const {
@@ -2091,8 +2103,8 @@ namespace easy3d {
         int w = 0, h = 0;
         framebuffer_size(w, h);
         const int size = std::max(1, std::min({static_cast<int>(100 * dpi_scaling()), w, h}));
-        const int x = std::max(0, std::min(impl_->corner_axes_inset_x, w - size));
-        const int y = std::max(0, std::min(impl_->corner_axes_inset_y, h - size));
+        const int x = std::max(0, std::min(impl_->hud_inset_left, w - size));
+        const int y = std::max(0, std::min(impl_->hud_inset_bottom, h - size));
         axes.viewport = ivec4(x, h - size - y, size, size);
         axes.set_depth_range(vec2(0.0f, 0.01f));
         axes.overlay = true;

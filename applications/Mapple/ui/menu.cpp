@@ -611,6 +611,8 @@ void MappleViewer::draw_menu_bar() {
         ImGui::MenuItem("Rendering Panel", nullptr, &show_rendering_panel_);
         ImGui::MenuItem("Models Panel", nullptr, &show_models_panel_);
         ImGui::MenuItem("Log Panel", nullptr, &show_log_panel_);
+        ImGui::Separator();
+        ImGui::MenuItem("Frame Rate", nullptr, &show_frame_rate_);
         ImGui::EndMenu();
     }
 

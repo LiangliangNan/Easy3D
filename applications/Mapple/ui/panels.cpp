@@ -403,12 +403,14 @@ void MappleViewer::draw_panels(float x, float y, float w, float h) {
     scene_w_ = std::max(0, static_cast<int>(std::lround(right)) - scene_x_);
     scene_h_ = static_cast<int>(std::lround(content_h));
 
-    // The corner axes keep to the lower-left corner of the scene area, so hiding or resizing
-    // the panels and the status bar moves the widget rather than letting them cover it.
-    // The scene rectangle is in logical units; the widget is placed in framebuffer pixels.
+    // The corner HUD keeps to the scene area: the Easy3D logo in its upper-left corner, below
+    // the menu and the toolbar, and the corner axes in its lower-left corner, above the status
+    // bar. Hiding or resizing the panels moves them rather than letting them cover the HUD.
+    // The scene rectangle is in logical units; the HUD is placed in framebuffer pixels.
     const float ratio = pixel_ratio();
-    set_corner_axes_inset(static_cast<int>(std::lround(static_cast<float>(scene_x_) * ratio)),
-                          static_cast<int>(std::lround(static_cast<float>(height() - scene_y_ - scene_h_) * ratio)));
+    set_hud_inset(static_cast<int>(std::lround(static_cast<float>(scene_x_) * ratio)),
+                  static_cast<int>(std::lround(static_cast<float>(scene_y_) * ratio)),
+                  static_cast<int>(std::lround(static_cast<float>(height() - scene_y_ - scene_h_) * ratio)));
 }
 
 void MappleViewer::draw_rendering_panel(float x, float y, float w, float h) {
