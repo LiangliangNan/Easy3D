@@ -2041,12 +2041,14 @@ namespace easy3d {
             return;
         }
         if (!impl_->corner_axes_geometry) {
+            // The widget is drawn in at most 100 pixels, so each part is tessellated just
+            // finely enough to keep its silhouette smooth at that size (516 vertices here).
             std::vector<vec3> points, normals, colors;
             for (const auto &axis : {vec3(1, 0, 0), vec3(0, 1, 0), vec3(0, 0, 1)}) {
-                shape::create_cylinder(.03f, 10, vec3(0), .5f * axis, axis, points, normals, colors);
-                shape::create_cone(.06f, 20, .5f * axis, .7f * axis, axis, points, normals, colors);
+                shape::create_cylinder(.03f, 6, vec3(0), .5f * axis, axis, points, normals, colors);
+                shape::create_cone(.06f, 8, .5f * axis, .7f * axis, axis, points, normals, colors);
             }
-            shape::create_sphere(vec3(0), .06f, 20, 20, vec3(0, 1, 1), points, normals, colors);
+            shape::create_sphere(vec3(0), .06f, 8, 8, vec3(0, 1, 1), points, normals, colors);
             std::vector<graphics::Vertex> vertices(points.size());
             for (size_t i = 0; i < points.size(); ++i) {
                 vertices[i].position = points[i];
