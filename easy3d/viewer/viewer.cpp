@@ -111,6 +111,9 @@ namespace easy3d {
         std::chrono::steady_clock::time_point pivot_expires;
         mutable std::shared_ptr<const graphics::Geometry> corner_axes_geometry;
         mutable std::vector<graphics::DrawCommand> corner_axes_commands;
+        // Insets of the corner axes widget from the lower-left corner, in framebuffer pixels.
+        int corner_axes_inset_x = 0;
+        int corner_axes_inset_y = 0;
 
         RenderSettings render_settings;
         mutable std::vector<vec4> effective_planes;
@@ -2035,6 +2038,11 @@ namespace easy3d {
         update();
     }
 
+    void Viewer::set_corner_axes_inset(int x, int y) {
+        impl_->corner_axes_inset_x = std::max(0, x);
+        impl_->corner_axes_inset_y = std::max(0, y);
+    }
+
     void Viewer::draw_corner_axes() const {
         if (!show_corner_axes_) {
             impl_->viewer_3d_overlays.clear();
@@ -2083,7 +2091,9 @@ namespace easy3d {
         int w = 0, h = 0;
         framebuffer_size(w, h);
         const int size = std::max(1, std::min({static_cast<int>(100 * dpi_scaling()), w, h}));
-        axes.viewport = ivec4(0, h - size, size, size);
+        const int x = std::max(0, std::min(impl_->corner_axes_inset_x, w - size));
+        const int y = std::max(0, std::min(impl_->corner_axes_inset_y, h - size));
+        axes.viewport = ivec4(x, h - size - y, size, size);
         axes.set_depth_range(vec2(0.0f, 0.01f));
         axes.overlay = true;
         axes.overlay_depth_test = false;

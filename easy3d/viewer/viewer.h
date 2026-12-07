@@ -797,6 +797,17 @@ namespace easy3d {
         void set_overlays(std::vector<graphics::DrawCommand> commands, bool foreground = false);
 
         /**
+         * \brief Offset the corner axes widget from the lower-left corner of the render target.
+         * \param x Left inset, in framebuffer pixels.
+         * \param y Bottom inset, in framebuffer pixels.
+         * \details Lets an application whose own panels or status bar cover part of the
+         *      window keep the widget in the corner of the region left free. The widget
+         *      keeps its size; an inset that would push it outside the target is clamped.
+         *      Defaults to (0, 0), the corner of the render target.
+         */
+        void set_corner_axes_inset(int x, int y);
+
+        /**
          * \brief Return the effective world-space clipping planes.
          * \details An enabled shared ClippingPlane takes precedence over the
          *      explicitly configured planes from set_clipping_planes() or

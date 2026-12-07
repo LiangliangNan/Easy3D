@@ -312,11 +312,11 @@ float MappleViewer::pixel_ratio() const {
 void MappleViewer::init() {
     Viewer::init();
 
-    // The UI replaces the viewer's screen-space HUD: panels cover the framebuffer's
-    // corners, and the information is shown in the panels and the status bar.
+    // The UI replaces the viewer's screen-space HUD: the information is shown in the panels
+    // and the status bar. The corner axes stay on, in the lower-left corner of the area those
+    // leave free, which draw_panels() tracks as the panels and the status bar come and go.
     show_easy3d_logo_ = false;
     show_frame_rate_ = false;
-    show_corner_axes_ = false;
 
     imgui_.reset(new ImGuiLayer);
     if (!imgui_->init(window(), dpi_scaling(), pixel_ratio()))
