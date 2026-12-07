@@ -662,15 +662,32 @@ int main() {
         require(builder.flight_stations({vec3(0.0f)}).empty(), "a single-point flight track was accepted");
 
         const std::vector<vec3> aim_stroke = {vec3(0.0f, 0.0f, 10.0f), vec3(10.0f, 0.0f, 10.0f)};
-        require(builder.aim_targets({}, 3).empty() && builder.aim_targets(aim_stroke, 0).empty(),
+        require(builder.aim_targets({}, std::vector<Frame>(3)).empty() &&
+                builder.aim_targets(aim_stroke, {}).empty(),
                 "an empty aim produced targets");
-        const std::vector<vec3> spaced = builder.aim_targets(aim_stroke, 5);
+        // A pose takes the stroke's point at its own fraction of the poses' path length: poses
+        // equally far apart take equally spaced points.
+        const quat upright(vec3(0.0f, 1.0f, 0.0f), 0.0f);
+        std::vector<Frame> evenly;
+        for (int i = 0; i <= 4; ++i)
+            evenly.emplace_back(vec3(static_cast<float>(i), 0.0f, 0.0f), upright);
+        const std::vector<vec3> spaced = builder.aim_targets(aim_stroke, evenly);
         require(spaced.size() == 5 && close_to(spaced.front(), aim_stroke.front()) &&
                 close_to(spaced.back(), aim_stroke.back()) && close_to(spaced[2], vec3(5.0f, 0.0f, 10.0f)),
-                "the aim targets are not evenly spaced along the aim stroke");
-        const std::vector<vec3> clicked = builder.aim_targets({vec3(1.0f, 2.0f, 3.0f)}, 4);
-        require(clicked.size() == 4 && close_to(clicked[3], vec3(1.0f, 2.0f, 3.0f)),
-                "a clicked aim does not repeat its point for every station");
+                "the aim targets are not spaced along the aim stroke");
+        // A pose that moves further along the path spreads the poses before it over less of the
+        // stroke: 1, 1, 5 and 3 unit steps along the path put the second pose a tenth of the way
+        // along it and the fourth seven tenths.
+        std::vector<Frame> uneven = evenly;
+        uneven[3].set_position(vec3(7.0f, 0.0f, 0.0f));
+        const std::vector<vec3> uneven_targets = builder.aim_targets(aim_stroke, uneven);
+        require(close_to(uneven_targets[1], vec3(1.0f, 0.0f, 10.0f)) &&
+                close_to(uneven_targets[2], vec3(2.0f, 0.0f, 10.0f)) &&
+                close_to(uneven_targets[3], vec3(7.0f, 0.0f, 10.0f)),
+                "an aim target does not follow the poses' own path length");
+        const std::vector<vec3> clicked = builder.aim_targets({vec3(1.0f, 2.0f, 3.0f)}, evenly);
+        require(clicked.size() == 5 && close_to(clicked[3], vec3(1.0f, 2.0f, 3.0f)),
+                "a clicked aim does not repeat its point for every pose");
 
         kfi.delete_path();
         // A level flight: the outer stations look across the path's up (+Y), so the roll
@@ -804,14 +821,14 @@ int main() {
         CameraPath::Source aimed_walk = walk;
         aimed_walk.aims = {vec3(0.0f, 0.0f, 3.0f)};
         const std::vector<vec3> walk_targets =
-                builder.aim_targets(aimed_walk.aims, rebuilt_walk.size());
+                builder.aim_targets(aimed_walk.aims, rebuilt_walk);
         require(same_frames(builder.frames_of(aimed_walk),
                             builder.aimed_frames(rebuilt_walk, walk_targets)),
                 "frames_of did not keep the walk's raw aim");
         CameraPath::Source aimed_flight = flight_source;
         aimed_flight.aims = {vec3(0.0f, 0.0f, 10.0f), vec3(10.0f, 0.0f, 10.0f)};
         const std::vector<vec3> flight_targets =
-                builder.aim_targets(aimed_flight.aims, expected_flight.size());
+                builder.aim_targets(aimed_flight.aims, expected_flight);
         const std::vector<vec3> flight_roll_ups(expected_flight.size(), builder.ground_up_direction());
         require(same_frames(builder.frames_of(aimed_flight),
                             builder.aimed_frames(expected_flight, flight_targets, flight_roll_ups)),
@@ -819,7 +836,7 @@ int main() {
         CameraPath::Source aimed_orbit = orbit_source;
         aimed_orbit.aims = {vec3(-2.0f, 0.0f, 3.0f), vec3(2.0f, 0.0f, 3.0f)};
         const std::vector<vec3> orbit_aims =
-                builder.aim_targets(aimed_orbit.aims, expected_orbit.size());
+                builder.aim_targets(aimed_orbit.aims, expected_orbit);
         require(same_frames(builder.frames_of(aimed_orbit),
                             builder.aimed_frames(expected_orbit, orbit_aims)),
                 "frames_of did not keep the orbit's raw aim over its stored poses");
@@ -919,7 +936,7 @@ int main() {
                 same_frames(orbit_built, builder.frames_of(orbit_source)),
                 "changing spacing did not regenerate exactly the ground-track poses");
         const std::vector<vec3> respaced_aims =
-                builder.aim_targets(aimed_walk.aims, respaced_walk.size());
+                builder.aim_targets(aimed_walk.aims, respaced_walk);
         require(same_frames(builder.frames_of(aimed_walk),
                             builder.aimed_frames(respaced_walk, respaced_aims)),
                 "raw aims were not resampled after the generated pose count changed");
@@ -932,7 +949,7 @@ int main() {
                 !same_frames(orbit_built, respaced_orbit),
                 "changing orbit density did not regenerate exactly the Orbit poses");
         const std::vector<vec3> respaced_orbit_aims =
-                builder.aim_targets(aimed_orbit.aims, respaced_orbit.size());
+                builder.aim_targets(aimed_orbit.aims, respaced_orbit);
         require(same_frames(builder.frames_of(aimed_orbit),
                             builder.aimed_frames(respaced_orbit, respaced_orbit_aims)),
                 "raw orbit aims were not resampled after the generated pose count changed");
@@ -955,24 +972,38 @@ int main() {
         };
 
         {
-            // Re-aiming changes where the poses look and nothing else: every pose keeps its
-            // position - the ones an insertion or a respacing added included - and is turned onto
-            // its point of the aim stroke, so no keyframe is dropped and none moves.
-            std::vector<Frame> inserted = builder.frames_of(walk);
-            require(inserted.size() >= 3, "the walk path is too short for the re-aim test");
-            const auto middle = static_cast<std::ptrdiff_t>(inserted.size() / 2);
-            inserted.insert(inserted.begin() + middle, inserted[static_cast<std::size_t>(middle)]);
+            // Aiming changes where the poses look and nothing else: every pose keeps its position -
+            // the ones an insertion or a respacing added included - and is turned onto the point of
+            // the aim stroke its own path length reaches, so no keyframe is dropped and none moves.
+            const std::vector<Frame> base = builder.frames_of(walk);
+            require(base.size() >= 3, "the walk path is too short for the aim test");
+            const auto middle = base.size() / 2;
+            std::vector<Frame> inserted = base;
+            inserted.insert(inserted.begin() + static_cast<std::ptrdiff_t>(middle), base[middle]);
             const std::vector<vec3> stroke = {vec3(0.0f, 0.0f, 30.0f), vec3(30.0f, 0.0f, 30.0f)};
-            const std::vector<Frame> reaimed = builder.reaim_frames(walk, inserted, stroke);
-            require(reaimed.size() == inserted.size(),
-                    "re-aiming dropped a keyframe of the path");
-            for (std::size_t i = 0; i < inserted.size(); ++i) {
-                require(close_to(reaimed[i].position(), inserted[i].position()),
-                        "re-aiming moved a pose");
+            std::vector<vec3> targets;
+            std::vector<vec3> grown_targets;
+            const std::vector<Frame> aimed = builder.aim_frames(walk, base, stroke, targets);
+            const std::vector<Frame> grown = builder.aim_frames(walk, inserted, stroke, grown_targets);
+            require(aimed.size() == base.size() && grown.size() == inserted.size(),
+                    "aiming dropped a keyframe of the path");
+            for (std::size_t i = 0; i < base.size(); ++i) {
+                require(close_to(aimed[i].position(), base[i].position()), "aiming moved a pose");
             }
-            require(on_its_ray(reaimed, builder.aim_targets(stroke, reaimed.size())),
-                    "a re-aimed pose does not look at its point of the aim stroke");
-            require(same_frames(builder.reaim_frames(walk, inserted, {}), inserted),
+            require(on_its_ray(aimed, targets) && close_to(targets.front(), stroke.front()) &&
+                            close_to(targets.back(), stroke.back()),
+                    "an aimed pose does not look at the point its path length reaches");
+            // The inserted pose stands where its neighbour did, so it takes the same point, and the
+            // poses after it keep the points they had: an insertion re-deals nothing.
+            require(close_to(grown_targets[middle], targets[middle]) &&
+                            close_to(grown_targets[middle + 1], targets[middle]),
+                    "an inserted keyframe re-dealt the aims");
+            for (std::size_t i = middle + 1; i < base.size(); ++i)
+                require(close_to(grown_targets[i + 1], targets[i]),
+                        "an insertion re-dealt the aim of a later keyframe");
+            std::vector<vec3> empty_targets;
+            require(same_frames(builder.aim_frames(walk, base, {}, empty_targets), base) &&
+                            empty_targets.empty(),
                     "an empty aim stroke turned the poses");
         }
         {

@@ -1016,15 +1016,16 @@ of the path behaves exactly as before.
   edits keyframes in place, so the path is always what one of those three produced.
 - **A picked aim survives the edits.** An aim picked on a few keyframes is the keyframe's, not the
   block's: a pose that replaces the old one adopts the nearest picked point and is turned onto it,
-  so the picked points stay.
+  so the picked points stay. The match is per pose, so with a large spacing change two neighbouring
+  poses can adopt the same point, which keeps the aim in place on the route. A block aimed as a
+  whole (a click or a stroke) keeps that aim across the same rebuilds.
 - **Aiming never resamples the path.** A click or a sketched stroke applied to a path re-aims the
   keyframes it has - the ones inserted by hand included - and changes nothing else: they keep their
-  positions, times, pauses and their number, and `CameraPath::reaim_frames()` turns each onto its
-  point of the stroke. The stroke is recorded on the block, so a later parameter change aims the
-  poses it generates at the same points; only that rebuild samples the source, as it must. The match is per pose, so with a large
-  spacing change two neighbouring poses can adopt the same point, which keeps the aim in place on
-  the route. A block aimed as a whole (a click or a stroke) keeps that aim across the same
-  rebuilds.
+  positions, times, pauses and their number, and `CameraPath::aim_frames()` turns each onto the
+  stroke point its own fraction of the path length reaches (`aim_targets()`), so an inserted
+  keyframe takes a point beside its neighbour's and an insertion never re-deals the others' aims.
+  The stroke is recorded on the block, so a later parameter change aims the poses it generates at
+  the same points; only that rebuild samples the source, as it must.
 - **A block is its source, its settings and a range of keyframes.** `GeneratedPath` stores no
   state per keyframe: it holds the source, the settings it was built with, the scene it was built
   for, and the keyframes it covers (`first`, `last`). Everything else follows from those three

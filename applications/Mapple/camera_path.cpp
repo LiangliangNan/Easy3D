@@ -294,25 +294,31 @@ namespace mapple {
         return stations;
     }
 
-    std::vector<Frame> CameraPath::reaim_frames(const Source &source,
-                                                const std::vector<Frame> &frames,
-                                                const std::vector<vec3> &aims) const {
+    std::vector<Frame> CameraPath::aim_frames(const Source &source,
+                                             const std::vector<Frame> &frames,
+                                             const std::vector<vec3> &aims,
+                                             std::vector<vec3> &targets) const {
+        targets.clear();
         if (frames.empty() || aims.empty())
             return frames;
-        const std::vector<vec3> targets = aim_targets(aims, frames.size());
+        targets = aim_targets(aims, frames);
         if (targets.size() != frames.size())
             return frames;
-        // A flight's poses roll against the world up; a walk's and an orbit's keep their own up.
+        // A flight keeps the path's up as its roll reference, because its poses aim at the ground
+        // rather than stand on it; a walk and an orbit keep each pose's own up, which is what makes
+        // a walked pose stay upright.
         if (source.kind == Source::Kind::Flight)
             return aimed_frames(frames, targets, std::vector<vec3>(frames.size(), ground_up_direction()));
         return aimed_frames(frames, targets);
     }
 
-    std::vector<vec3> CameraPath::aim_targets(const std::vector<vec3> &stroke, std::size_t count) const {
+    std::vector<vec3> CameraPath::aim_targets(const std::vector<vec3> &stroke,
+                                              const std::vector<Frame> &poses) const {
         std::vector<vec3> targets;
-        if (stroke.empty() || count == 0)
+        if (stroke.empty() || poses.empty())
             return targets;
-        targets.assign(count, stroke.front());
+        // A click, or a stroke of no length, aims every pose at the one point it picked.
+        targets.assign(poses.size(), stroke.front());
 
         std::vector<float> cumulative(stroke.size(), 0.0f);
         for (std::size_t i = 1; i < stroke.size(); ++i)
@@ -321,10 +327,30 @@ namespace mapple {
         if (stroke.size() < 2 || total <= 1e-6f)
             return targets;
 
+        // Each pose's fraction of the path length: how far along the poses' own path it stands.
+        // A pose inserted beside another therefore takes a point beside that pose's, and inserting
+        // one never re-deals the points the poses already there hold.
+        std::vector<float> fractions(poses.size(), 0.0f);
+        float walked = 0.0f;
+        for (std::size_t i = 1; i < poses.size(); ++i) {
+            walked += distance(poses[i].position(), poses[i - 1].position());
+            fractions[i] = walked;
+        }
+        // Poses that all stand in one place are equally far along a path of no length: they split
+        // the stroke evenly, and a lone pose takes its midpoint.
+        if (walked <= 1e-6f) {
+            for (std::size_t i = 0; i < poses.size(); ++i)
+                fractions[i] = poses.size() == 1
+                               ? 0.5f
+                               : static_cast<float>(i) / static_cast<float>(poses.size() - 1);
+        } else {
+            for (float &fraction : fractions)
+                fraction /= walked;
+        }
+
         std::size_t segment = 1;
-        for (std::size_t i = 0; i < count; ++i) {
-            const float fraction = count == 1 ? 0.5f : static_cast<float>(i) / static_cast<float>(count - 1);
-            const float s = fraction * total;
+        for (std::size_t i = 0; i < poses.size(); ++i) {
+            const float s = fractions[i] * total;
             while (segment < stroke.size() && cumulative[segment] < s)
                 ++segment;
             if (segment >= stroke.size())
@@ -438,18 +464,7 @@ namespace mapple {
         // Only an aim the user defined - a point clicked on an object's surface, or a stroke
         // sketched across it - is a target. A pose that was never aimed has none: the mode's
         // own look direction is not an aim, and the interpolator derives its own subject there.
-        if (frames.empty() || source.aims.empty()) {
-            targets.clear();
-            return frames;
-        }
-
-        // One target per pose, sampled along the aim stroke. A flight keeps the path's up as its
-        // roll reference, because its poses aim at the ground rather than stand on it; a walk
-        // and an orbit keep each pose's own up, which is what makes a walked pose stay upright.
-        targets = aim_targets(source.aims, frames.size());
-        if (source.kind == Source::Kind::Flight)
-            return aimed_frames(frames, targets, std::vector<vec3>(frames.size(), ground_up_direction()));
-        return aimed_frames(frames, targets);
+        return aim_frames(source, frames, source.aims, targets);
     }
 
     std::vector<Frame> CameraPath::resample_curve(const std::vector<Frame> &curve, float spacing) {

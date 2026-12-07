@@ -542,9 +542,15 @@ private:
     void finish_path_edit(const std::vector<easy3d::Frame> &frames,
                           const std::vector<int> &old_to_new);
 
-    // The Aim tool's release: one picked point aims every generated pose there, a traced
-    // stroke supplies the raw aims that are sampled along the path whenever it rebuilds.
+    // The Aim tool's release: one picked point aims every pose of the last path there, a traced
+    // stroke one point per pose at its fraction of the path length. The poses keep their places, so
+    // aiming samples nothing; the stroke is recorded on the block, so a later parameter change aims
+    // the poses it generates at the same points.
     void commit_aim_stroke();
+
+    // Registers `source` as a block at the end of the path and samples it. Returns how many
+    // keyframes it added, or -1 when it builds nothing, the path then left as it was.
+    int append_generated_path(mapple::CameraPath::Source source);
 
     // The path as it was before the last path tool was armed or keyframe edit, for
     // Ctrl+Z. One level: restoring it consumes the snapshot.

@@ -538,6 +538,25 @@ bool MappleViewer::rebuild_generated_paths(bool force, bool record_undo) {
         return true;
     return rebuild_blocks(settings);
 }
+int MappleViewer::append_generated_path(mapple::CameraPath::Source source) {
+    const auto before = kfi_->number_of_keyframes();
+    GeneratedPath path;
+    path.source = std::move(source);
+    path.built_settings = camera_path_->settings();
+    capture_build_context(path, *camera_path_, *camera());
+    path.first = static_cast<int>(before);
+    path.last = static_cast<int>(before) - 1;
+    generated_paths_.push_back(std::move(path));
+    if (!rebuild_generated_paths(true, false) || kfi_->number_of_keyframes() <= before) {
+        generated_paths_.pop_back();
+        return -1;
+    }
+    path_tool_ = PathTool::Off;
+    keyframe_editor_->set_selected(static_cast<int>(kfi_->number_of_keyframes()) - 1);
+    update();
+    return static_cast<int>(kfi_->number_of_keyframes() - before);
+}
+
 void MappleViewer::commit_ground_route() {
     if (!camera_path_)
         return;
@@ -556,25 +575,12 @@ void MappleViewer::commit_ground_route() {
         return;
     }
 
-    const int before = static_cast<int>(kfi_->number_of_keyframes());
-    GeneratedPath path;
-    path.source = std::move(source);
-    path.built_settings = camera_path_->settings();
-    capture_build_context(path, *camera_path_, *camera());
-    path.first = before;
-    path.last = before - 1;
-    generated_paths_.push_back(std::move(path));
-    if (!rebuild_generated_paths(true, false) || kfi_->number_of_keyframes() <= static_cast<std::size_t>(before)) {
-        generated_paths_.pop_back();
+    const int added = append_generated_path(std::move(source));
+    if (added < 0) {
         LOG(WARNING) << "the stroke is too short to generate walking keyframes";
         return;
     }
-
-    path_tool_ = PathTool::Off;
-    keyframe_editor_->set_selected(static_cast<int>(kfi_->number_of_keyframes()) - 1);
-    LOG(INFO) << kfi_->number_of_keyframes() - static_cast<std::size_t>(before)
-              << " walking keyframes added to the camera path (aiming along the route)";
-    update();
+    LOG(INFO) << added << " walking keyframes added to the camera path (aiming along the route)";
 }
 
 void MappleViewer::commit_flight_track() {
@@ -601,25 +607,12 @@ void MappleViewer::commit_flight_track() {
         return;
     }
 
-    const int before = static_cast<int>(kfi_->number_of_keyframes());
-    GeneratedPath path;
-    path.source = std::move(source);
-    path.built_settings = camera_path_->settings();
-    capture_build_context(path, *camera_path_, *camera());
-    path.first = before;
-    path.last = before - 1;
-    generated_paths_.push_back(std::move(path));
-    if (!rebuild_generated_paths(true, false) || kfi_->number_of_keyframes() <= static_cast<std::size_t>(before)) {
-        generated_paths_.pop_back();
+    const int added = append_generated_path(std::move(source));
+    if (added < 0) {
         LOG(WARNING) << "the flight track could not be turned into keyframes";
         return;
     }
-
-    path_tool_ = PathTool::Off;
-    keyframe_editor_->set_selected(static_cast<int>(kfi_->number_of_keyframes()) - 1);
-    LOG(INFO) << kfi_->number_of_keyframes() - static_cast<std::size_t>(before)
-              << " flight keyframes added to the camera path (aiming at the ground ahead)";
-    update();
+    LOG(INFO) << added << " flight keyframes added to the camera path (aiming at the ground ahead)";
 }
 
 void MappleViewer::apply_orbit_gesture(const vec2 &anchor) {
@@ -667,8 +660,8 @@ void MappleViewer::commit_aim_stroke() {
     if (!camera_path_)
         return;
 
-    // Keep the last segment even when it holds only the click's single sample: one point
-    // aims every generated pose there; more points are sampled along the aim stroke.
+    // Keep the last segment even when it holds only the click's single sample: one point aims every
+    // pose of the path there, more points give each pose its own point of the stroke.
     std::vector<vec3> points;
     for (const auto &segment : route_segments_)
         points.insert(points.end(), segment.begin(), segment.end());
@@ -689,18 +682,19 @@ void MappleViewer::commit_aim_stroke() {
     }
 
     // Aiming changes where the poses look, not where they are: the keyframes the block covers are
-    // re-aimed as they stand - the ones a hand insertion added included - so nothing is sampled and
-    // no keyframe is dropped. The stroke is recorded on the block, so a later parameter change aims
-    // the poses it generates at the same points.
+    // aimed as they stand - the ones a hand insertion added included - so nothing is sampled and no
+    // keyframe is dropped. Each pose takes the point of the stroke at its own fraction of the path
+    // length, so an inserted keyframe takes a point beside its neighbour's and the keyframes already
+    // there keep the points they had. The stroke is still recorded on the block, so a later
+    // parameter change aims the poses it generates at the same points.
     camera_path_->set_scene(models());
-    const auto span = static_cast<std::size_t>(path->span());
-    const std::vector<vec3> targets = camera_path_->aim_targets(points, span);
     std::vector<Frame> covered;
-    covered.reserve(span);
+    covered.reserve(static_cast<std::size_t>(path->span()));
     for (int i = path->first; i <= path->last; ++i)
         covered.push_back(kfi_->keyframe(static_cast<std::size_t>(i)));
-    const std::vector<Frame> aimed = camera_path_->reaim_frames(path->source, covered, points);
-    if (targets.size() != span || aimed.size() != span) {
+    std::vector<vec3> targets;
+    const std::vector<Frame> aimed = camera_path_->aim_frames(path->source, covered, points, targets);
+    if (targets.size() != covered.size()) {
         LOG(WARNING) << "the aim stroke gives no point for every keyframe to look at";
         return;
     }
@@ -708,7 +702,7 @@ void MappleViewer::commit_aim_stroke() {
     PathEdit edit(kfi_->number_of_keyframes());
     for (int i = 0; i < path->first; ++i)
         edit.carry(*kfi_, static_cast<std::size_t>(i), kfi_->keyframe_time(static_cast<std::size_t>(i)));
-    for (std::size_t i = 0; i < span; ++i) {
+    for (std::size_t i = 0; i < covered.size(); ++i) {
         const auto index = static_cast<std::size_t>(path->first) + i;
         edit.keep(index, aimed[i], kfi_->keyframe_time(index), kfi_->keyframe_dwell(index),
                   mapple::KeyframeAim(targets[i], true));

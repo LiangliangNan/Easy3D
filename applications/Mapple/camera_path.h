@@ -66,8 +66,9 @@ namespace mapple {
  *      - recording a flight: flight_stations() lifts a traced ground stroke to camera
  *        stations at the flight height and generate_flight() appends the poses aiming
  *        at the ground ahead by default, or at one target per station when a target
- *        list is given (aim_targets() turns an aim stroke into such a list; a clicked
- *        target is a repeated aim_targets() value),
+ *        list is given (aim_targets() turns an aim stroke into such a list, one point
+ *        per pose at its fraction of the path length; a clicked target is the one
+ *        point repeated),
  *      - pure builders for previewing or editing a path before it is inserted:
  *        orbit_frames(), ground_frames() (eye poses over ground-contact points) and
  *        flight_frames() (stations with a separate aim track), and
@@ -399,16 +400,18 @@ public:
     ///      fewer than two points or the flight height's world value is at most 1e-4.
     std::vector<FlightStation> flight_stations(const std::vector<vec3> &stroke) const;
 
-    /// \brief One aim point per station, sampled along \p stroke.
-    /// \details The stroke is sampled at \p count equal arc-length fractions, so the
-    ///      first station aims at the stroke's start and the last at its end, and the
-    ///      aim progresses with the flight. A single stroke point (or a zero-length
-    ///      stroke) aims every station at that point, and \p count 1 aims at the
-    ///      stroke's midpoint.
+    /// \brief One aim point per pose, at each pose's fraction of the path length.
+    /// \details A pose takes the point of \p stroke that its own share of the poses' path length
+    ///      reaches: the first pose takes the stroke's start, the last its end, and a pose inserted
+    ///      beside another takes a point beside that pose's, so inserting one never re-deals the
+    ///      points the poses already there hold. A single stroke point (or a stroke of no length)
+    ///      aims every pose at that point; poses that all stand in one place split a real stroke
+    ///      evenly, and a lone pose takes its midpoint.
     /// \param stroke The aim path; an empty vector yields no targets.
-    /// \param count The number of stations to aim; zero yields no targets.
-    /// \return \p count aim points in path order.
-    std::vector<vec3> aim_targets(const std::vector<vec3> &stroke, std::size_t count) const;
+    /// \param poses The poses to aim, in path order; an empty vector yields no targets.
+    /// \return One aim point per pose, in path order.
+    std::vector<vec3> aim_targets(const std::vector<vec3> &stroke,
+                                  const std::vector<Frame> &poses) const;
 
     /// \brief Appends flight poses over \p stations aimed at the matching \p targets,
     ///      with roll referenced to ground_up_direction(). Nothing is replaced:
@@ -550,20 +553,23 @@ public:
     /// \sa frames_of(const Source&), aim_targets(), KeyframeInterpolator::set_keyframe_target()
     std::vector<Frame> frames_of(const Source &source, std::vector<vec3> &targets) const;
 
-    /// \brief \p frames re-aimed at the user's \p aims, every pose keeping its position.
-    /// \details Aiming changes where the poses look, not where they are, so it never samples a
-    ///      source: the poses a path already has are turned onto the stroke, the ones a hand
-    ///      insertion added included, and none is dropped. The stroke is sampled at one point per
-    ///      pose exactly as frames_of() samples it for the poses it generates, so the same stroke
-    ///      aims a path the same way whichever poses are its keyframes. A flight keeps the path's
-    ///      up as its roll reference and a walk or an orbit keeps each pose's own up, as frames_of()
-    ///      aims the poses it generates.
+    /// \brief \p frames aimed at the user's \p aims, every pose keeping its position, with the
+    ///      target each pose reports.
+    /// \details The step frames_of() ends with, for the poses a path already has: aiming changes
+    ///      where the poses look, not where they are, so nothing is sampled, no pose is dropped, and
+    ///      an aim never depends on the settings a block was built with. Each pose is turned onto
+    ///      its point of the stroke (see aim_targets()), a flight keeping the path's up as its roll
+    ///      reference and a walk or an orbit each pose's own up, exactly as frames_of() aims the
+    ///      poses it generates.
     /// \param source The block's source, read for its mode only.
-    /// \param frames The poses to re-aim, in path order.
+    /// \param frames The poses to aim, in path order.
     /// \param aims The aim stroke; one point for a click, more for a traced aim.
-    /// \return The re-aimed poses, in order; \p frames itself when either list is empty.
-    std::vector<Frame> reaim_frames(const Source &source, const std::vector<Frame> &frames,
-                                    const std::vector<vec3> &aims) const;
+    /// \param targets Receives one aim point per pose, in path order; empty when there is no aim,
+    ///      and when no pose was given.
+    /// \return The aimed poses, in order; \p frames itself when either list is empty.
+    /// \sa frames_of(const Source&, std::vector<vec3>&), aim_targets()
+    std::vector<Frame> aim_frames(const Source &source, const std::vector<Frame> &frames,
+                                  const std::vector<vec3> &aims, std::vector<vec3> &targets) const;
 
     /// \brief Whether a setting that \p source reads differs from \p built.
     /// \details Only the settings of the source's mode count: an orbit ignores the eye
