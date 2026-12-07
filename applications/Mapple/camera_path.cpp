@@ -28,6 +28,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <utility>
 
 #include <easy3d/core/model.h>
@@ -109,6 +110,93 @@ namespace mapple {
             }
             samples.push_back({points.size() - 1, 1.0f});
             return samples;
+        }
+
+        // The length of the polyline through \p points up to each of them; the last is its total.
+        std::vector<float> cumulative_lengths(const std::vector<vec3> &points) {
+            std::vector<float> cumulative(points.size(), 0.0f);
+            for (std::size_t i = 1; i < points.size(); ++i)
+                cumulative[i] = cumulative[i - 1] + distance(points[i], points[i - 1]);
+            return cumulative;
+        }
+
+        // The positions of \p path, in path order.
+        std::vector<vec3> positions_of(const std::vector<Frame> &path) {
+            std::vector<vec3> points;
+            points.reserve(path.size());
+            for (const Frame &pose : path)
+                points.push_back(pose.position());
+            return points;
+        }
+
+        // The fraction of \p curve that comes before each pose of \p poses, measured along the
+        // curve's segments and scaled to the poses' own stretch of it, so the first pose is 0 and
+        // the last 1. The curve passes through every pose, so each is matched, in order, to the
+        // nearest curve sample at or after the one the pose before it took. A path of no length has
+        // no fractions to measure: its poses spread evenly, and a lone pose takes the middle.
+        std::vector<float> fractions_along(const std::vector<Frame> &curve,
+                                           const std::vector<Frame> &poses) {
+            std::vector<float> fractions(poses.size(), 0.0f);
+            if (poses.size() == 1) {
+                fractions.front() = 0.5f;
+                return fractions;
+            }
+            const std::vector<float> lengths = cumulative_lengths(positions_of(curve));
+            if (curve.size() < 2 || lengths.back() <= 1e-6f) {
+                for (std::size_t i = 0; i < poses.size(); ++i)
+                    fractions[i] = static_cast<float>(i) / static_cast<float>(poses.size() - 1);
+                return fractions;
+            }
+
+            std::vector<float> reached(poses.size(), 0.0f);
+            std::size_t from = 0;
+            for (std::size_t i = 0; i < poses.size(); ++i) {
+                float nearest = std::numeric_limits<float>::max();
+                for (std::size_t k = from; k < curve.size(); ++k) {
+                    const float d = distance2(curve[k].position(), poses[i].position());
+                    if (d <= nearest) {
+                        nearest = d;
+                        reached[i] = lengths[k];
+                        from = k;
+                    }
+                }
+            }
+            const float span = reached.back() - reached.front();
+            if (span <= 1e-6f) {
+                for (std::size_t i = 0; i < poses.size(); ++i)
+                    fractions[i] = static_cast<float>(i) / static_cast<float>(poses.size() - 1);
+                return fractions;
+            }
+            for (std::size_t i = 0; i < poses.size(); ++i)
+                fractions[i] = (reached[i] - reached.front()) / span;
+            return fractions;
+        }
+
+        // The point of \p stroke at \p fractions[i] of its length, 0 at its start and 1 at its end.
+        // A stroke of one point, or of no length, aims every fraction at that point.
+        std::vector<vec3> points_along(const std::vector<vec3> &stroke,
+                                       const std::vector<float> &fractions) {
+            std::vector<vec3> points;
+            if (stroke.empty())
+                return points;
+            points.assign(fractions.size(), stroke.front());
+            const std::vector<float> lengths = cumulative_lengths(stroke);
+            const float total = lengths.back();
+            if (stroke.size() < 2 || total <= 1e-6f)
+                return points;
+
+            std::size_t segment = 1;
+            for (std::size_t i = 0; i < fractions.size(); ++i) {
+                const float s = std::min(std::max(fractions[i], 0.0f), 1.0f) * total;
+                while (segment < stroke.size() && lengths[segment] < s)
+                    ++segment;
+                if (segment >= stroke.size())
+                    segment = stroke.size() - 1;
+                const float length = lengths[segment] - lengths[segment - 1];
+                const float t = length > 0.0f ? (s - lengths[segment - 1]) / length : 0.0f;
+                points[i] = stroke[segment - 1] + (stroke[segment] - stroke[segment - 1]) * t;
+            }
+            return points;
         }
 
         // The value of a per-stroke-point quantity at a sample: linearly interpolated,
@@ -298,10 +386,21 @@ namespace mapple {
                                              const std::vector<Frame> &frames,
                                              const std::vector<vec3> &aims,
                                              std::vector<vec3> &targets) const {
+        return aim_frames(source, frames, aims, std::vector<Frame>(), targets);
+    }
+
+    std::vector<Frame> CameraPath::aim_frames(const Source &source,
+                                             const std::vector<Frame> &frames,
+                                             const std::vector<vec3> &aims,
+                                             const std::vector<Frame> &curve,
+                                             std::vector<vec3> &targets) const {
         targets.clear();
         if (frames.empty() || aims.empty())
             return frames;
-        targets = aim_targets(aims, frames);
+        // The path the camera plays when the caller sampled it, the segments between the poses
+        // otherwise, so a bend counts for its length rather than its chord.
+        const std::vector<Frame> &measured = curve.size() >= 2 ? curve : frames;
+        targets = points_along(aims, fractions_along(measured, frames));
         if (targets.size() != frames.size())
             return frames;
         // A flight keeps the path's up as its roll reference, because its poses aim at the ground
@@ -314,52 +413,11 @@ namespace mapple {
 
     std::vector<vec3> CameraPath::aim_targets(const std::vector<vec3> &stroke,
                                               const std::vector<Frame> &poses) const {
-        std::vector<vec3> targets;
         if (stroke.empty() || poses.empty())
-            return targets;
-        // A click, or a stroke of no length, aims every pose at the one point it picked.
-        targets.assign(poses.size(), stroke.front());
-
-        std::vector<float> cumulative(stroke.size(), 0.0f);
-        for (std::size_t i = 1; i < stroke.size(); ++i)
-            cumulative[i] = cumulative[i - 1] + distance(stroke[i], stroke[i - 1]);
-        const float total = cumulative.back();
-        if (stroke.size() < 2 || total <= 1e-6f)
-            return targets;
-
-        // Each pose's fraction of the path length: how far along the poses' own path it stands.
-        // A pose inserted beside another therefore takes a point beside that pose's, and inserting
-        // one never re-deals the points the poses already there hold.
-        std::vector<float> fractions(poses.size(), 0.0f);
-        float walked = 0.0f;
-        for (std::size_t i = 1; i < poses.size(); ++i) {
-            walked += distance(poses[i].position(), poses[i - 1].position());
-            fractions[i] = walked;
-        }
-        // Poses that all stand in one place are equally far along a path of no length: they split
-        // the stroke evenly, and a lone pose takes its midpoint.
-        if (walked <= 1e-6f) {
-            for (std::size_t i = 0; i < poses.size(); ++i)
-                fractions[i] = poses.size() == 1
-                               ? 0.5f
-                               : static_cast<float>(i) / static_cast<float>(poses.size() - 1);
-        } else {
-            for (float &fraction : fractions)
-                fraction /= walked;
-        }
-
-        std::size_t segment = 1;
-        for (std::size_t i = 0; i < poses.size(); ++i) {
-            const float s = fractions[i] * total;
-            while (segment < stroke.size() && cumulative[segment] < s)
-                ++segment;
-            if (segment >= stroke.size())
-                segment = stroke.size() - 1;
-            const float length = cumulative[segment] - cumulative[segment - 1];
-            const float t = length > 0.0f ? (s - cumulative[segment - 1]) / length : 0.0f;
-            targets[i] = stroke[segment - 1] + (stroke[segment] - stroke[segment - 1]) * t;
-        }
-        return targets;
+            return {};
+        // The poses are their own path here, so each takes the stroke's point at its own fraction of
+        // the segments between them; aim_frames() measures the curve the camera plays instead.
+        return points_along(stroke, fractions_along(poses, poses));
     }
 
     std::size_t CameraPath::generate_flight(const std::vector<FlightStation> &stations,

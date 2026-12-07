@@ -557,19 +557,41 @@ public:
     ///      target each pose reports.
     /// \details The step frames_of() ends with, for the poses a path already has: aiming changes
     ///      where the poses look, not where they are, so nothing is sampled, no pose is dropped, and
-    ///      an aim never depends on the settings a block was built with. Each pose is turned onto
-    ///      its point of the stroke (see aim_targets()), a flight keeping the path's up as its roll
-    ///      reference and a walk or an orbit each pose's own up, exactly as frames_of() aims the
-    ///      poses it generates.
+    ///      an aim never depends on the settings a block was built with. Each pose takes the point of
+    ///      the stroke at its own fraction of the straight segments between the poses - the curve
+    ///      overload below measures that fraction on a path the caller sampled through them - and a
+    ///      flight keeps the path's up as its roll reference while a walk or an orbit keeps each
+    ///      pose's own up, exactly as frames_of() aims the poses it generates.
     /// \param source The block's source, read for its mode only.
     /// \param frames The poses to aim, in path order.
     /// \param aims The aim stroke; one point for a click, more for a traced aim.
     /// \param targets Receives one aim point per pose, in path order; empty when there is no aim,
     ///      and when no pose was given.
     /// \return The aimed poses, in order; \p frames itself when either list is empty.
-    /// \sa frames_of(const Source&, std::vector<vec3>&), aim_targets()
+    /// \sa frames_of(const Source&, std::vector<vec3>&), aim_targets(), aim_frames() along a curve
     std::vector<Frame> aim_frames(const Source &source, const std::vector<Frame> &frames,
                                   const std::vector<vec3> &aims, std::vector<vec3> &targets) const;
+
+    /// \brief The same, with each pose's fraction of the path measured along \p curve.
+    /// \details For a path the camera plays: pass the curve the interpolator samples (see
+    ///      KeyframeInterpolator::interpolate()) and a pose's fraction is how far the camera has
+    ///      travelled along the curve it plays by the time it reaches that pose, not the shorter
+    ///      straight distance between the poses. A bend therefore counts for its length, exactly as
+    ///      it does when a spacing change resamples the same curve (see resample_curve()), so aiming
+    ///      and spacing agree about where a keyframe stands on the path. The curve passes through
+    ///      every pose, so each is matched, in order, to the nearest curve sample, and the fractions
+    ///      are scaled to the poses' own stretch of the curve: the first pose is 0, the last 1. A
+    ///      \p curve of fewer than two poses, or of no length, leaves the straight measurement.
+    /// \param source The block's source, read for its mode only.
+    /// \param frames The poses to aim, in path order.
+    /// \param aims The aim stroke; one point for a click, more for a traced aim.
+    /// \param curve The path the camera plays through \p frames, in path order.
+    /// \param targets Receives one aim point per pose, in path order; empty when there is no aim.
+    /// \return The aimed poses, in order; \p frames itself when either list is empty.
+    /// \sa aim_frames() along the straight segments, resample_curve()
+    std::vector<Frame> aim_frames(const Source &source, const std::vector<Frame> &frames,
+                                  const std::vector<vec3> &aims, const std::vector<Frame> &curve,
+                                  std::vector<vec3> &targets) const;
 
     /// \brief Whether a setting that \p source reads differs from \p built.
     /// \details Only the settings of the source's mode count: an orbit ignores the eye

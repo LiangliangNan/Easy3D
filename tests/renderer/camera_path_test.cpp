@@ -1007,6 +1007,38 @@ int main() {
                     "an empty aim stroke turned the poses");
         }
         {
+            // Aiming measures the path the camera plays when it is given that curve: the same poses
+            // and the same stroke, but a curve that detours far out before the middle pose, put the
+            // middle pose's aim further along the stroke than the straight lines between the poses
+            // do. A bend counts for its length, as it does when the spacing is resampled.
+            const quat upright(vec3(0.0f, 1.0f, 0.0f), 0.0f);
+            std::vector<Frame> line;
+            for (int i = 0; i <= 2; ++i)
+                line.emplace_back(vec3(static_cast<float>(i), 0.0f, 0.0f), upright);
+            const std::vector<Frame> curved = {line[0],
+                                               Frame(vec3(0.5f, 3.0f, 0.0f), upright),
+                                               line[1],
+                                               Frame(vec3(1.5f, 0.2f, 0.0f), upright),
+                                               line[2]};
+            const std::vector<vec3> stroke = {vec3(0.0f, 0.0f, 10.0f), vec3(10.0f, 0.0f, 10.0f)};
+            std::vector<vec3> chords;
+            std::vector<vec3> played;
+            const std::vector<Frame> aimed_chords = builder.aim_frames(walk, line, stroke, chords);
+            const std::vector<Frame> aimed_curve = builder.aim_frames(walk, line, stroke, curved, played);
+            require(close_to(chords[1], vec3(5.0f, 0.0f, 10.0f)),
+                    "a straight path does not aim its middle pose half way along the stroke");
+            // The detour is 6.08 of the curve's 7.16 units, so the middle pose stands 0.85 of the
+            // way along it, not half.
+            require(played[1].x > 8.4f && played[1].x < 8.6f,
+                    "the aim does not follow the length of the curve the camera plays");
+            require(close_to(played.front(), stroke.front()) &&
+                            close_to(played.back(), stroke.back()),
+                    "the ends of the aim stroke are not the ends of the path");
+            for (std::size_t i = 0; i < line.size(); ++i)
+                require(close_to(aimed_curve[i].position(), line[i].position()),
+                        "aiming along the played curve moved a pose");
+        }
+        {
             // A walk the user never aimed: looking along the route is the mode's default, so
             // its poses keep no target and the interpolator derives their subject.
             std::vector<vec3> aims;

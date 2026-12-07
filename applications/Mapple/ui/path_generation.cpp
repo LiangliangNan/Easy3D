@@ -692,8 +692,18 @@ void MappleViewer::commit_aim_stroke() {
     covered.reserve(static_cast<std::size_t>(path->span()));
     for (int i = path->first; i <= path->last; ++i)
         covered.push_back(kfi_->keyframe(static_cast<std::size_t>(i)));
+    // The length is measured on the curve the camera plays, not on the straight lines between the
+    // keyframes, so aiming and a spacing change agree about where a keyframe stands. A path whose
+    // timing cannot be sampled falls back to the keyframes' own segments.
+    std::vector<Frame> curve;
+    try {
+        curve = kfi_->interpolate();
+    } catch (const std::exception &error) {
+        LOG(WARNING) << "the camera path could not be sampled for the aim: " << error.what();
+    }
     std::vector<vec3> targets;
-    const std::vector<Frame> aimed = camera_path_->aim_frames(path->source, covered, points, targets);
+    const std::vector<Frame> aimed =
+            camera_path_->aim_frames(path->source, covered, points, curve, targets);
     if (targets.size() != covered.size()) {
         LOG(WARNING) << "the aim stroke gives no point for every keyframe to look at";
         return;
