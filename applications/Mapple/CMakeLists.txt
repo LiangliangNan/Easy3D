@@ -8,17 +8,17 @@ add_executable(${name}
         settings.cpp
         imgui_layer.h
         imgui_layer.cpp
-        keyframe_timeline.h
-        keyframe_timeline.cpp
-        camera_path_io.h
-        camera_path_io.cpp
-        camera_path.h
-        camera_path.cpp
-        keyframe_editor.h
-        keyframe_editor.cpp
-        keyframe_gizmo.h
-        keyframe_gizmo.cpp
-        generated_path.h
+        camera_path/keyframe_timeline.h
+        camera_path/keyframe_timeline.cpp
+        camera_path/camera_path_io.h
+        camera_path/camera_path_io.cpp
+        camera_path/camera_path.h
+        camera_path/camera_path.cpp
+        camera_path/keyframe_editor.h
+        camera_path/keyframe_editor.cpp
+        camera_path/keyframe_gizmo.h
+        camera_path/keyframe_gizmo.cpp
+        camera_path/generated_path.h
         ui/menu.cpp
         ui/panels.cpp
         ui/process.cpp

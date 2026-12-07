@@ -66,7 +66,7 @@ struct KeyframeAim {
 };
 
 /**
- * \class KeyframeEditor applications/Mapple/keyframe_editor.h
+ * \class KeyframeEditor applications/Mapple/camera_path/keyframe_editor.h
  * \brief Interactive editing of the keyframe poses stored in a KeyframeInterpolator.
  * \details The editor owns the selection of a keyframe and the gestures that edit it:
  *

@@ -25,7 +25,7 @@
  \endcond */
 
 #include "mapple_viewer.h"
-#include "keyframe_timeline.h"
+#include "camera_path/keyframe_timeline.h"
 #include "imgui_layer.h"
 
 #include <algorithm>

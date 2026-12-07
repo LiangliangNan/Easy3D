@@ -35,7 +35,7 @@ endif()
 # test runs unchanged in both builds.
 add_executable(easy3d_camera_path_test
         camera_path_test.cpp
-        ../../applications/Mapple/camera_path.cpp)
+        ../../applications/Mapple/camera_path/camera_path.cpp)
 target_include_directories(easy3d_camera_path_test PRIVATE ../../applications/Mapple)
 target_link_libraries(easy3d_camera_path_test PRIVATE easy3d::renderer)
 if(Easy3D_ENABLE_VULKAN)
@@ -71,8 +71,8 @@ endif()
 # Mapple's .kf composition adds generated-source provenance to the library stream.
 add_executable(easy3d_camera_path_io_test
         camera_path_io_test.cpp
-        ../../applications/Mapple/camera_path_io.cpp
-        ../../applications/Mapple/camera_path.cpp)
+        ../../applications/Mapple/camera_path/camera_path_io.cpp
+        ../../applications/Mapple/camera_path/camera_path.cpp)
 target_include_directories(easy3d_camera_path_io_test PRIVATE ../../applications/Mapple)
 target_link_libraries(easy3d_camera_path_io_test PRIVATE easy3d::renderer)
 if(Easy3D_ENABLE_VULKAN)
@@ -87,8 +87,8 @@ endif()
 # poses, times and dwell pauses either survive the rebuild or they do not.
 add_executable(easy3d_keyframe_editor_test
         keyframe_editor_test.cpp
-        ../../applications/Mapple/keyframe_editor.cpp
-        ../../applications/Mapple/keyframe_gizmo.cpp)
+        ../../applications/Mapple/camera_path/keyframe_editor.cpp
+        ../../applications/Mapple/camera_path/keyframe_gizmo.cpp)
 target_include_directories(easy3d_keyframe_editor_test PRIVATE ../../applications/Mapple)
 target_link_libraries(easy3d_keyframe_editor_test PRIVATE easy3d::renderer)
 if(Easy3D_ENABLE_VULKAN)

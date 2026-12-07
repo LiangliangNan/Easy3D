@@ -15,10 +15,10 @@
  * it under the terms of the GNU General Public License Version 3
  * as published by the Free Software Foundation.
  *
- * Easy3D is distributed in the hope that it will be useful in your
- * research/work, but WITHOUT ANY WARRANTY; without even the implied
- * warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
- * See the GNU General Public License for more details.
+ * Easy3D is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
@@ -34,7 +34,7 @@
 
 /**
  * \brief Mapple's ImGui timeline strip for a KeyframeInterpolator path.
- * \class KeyframeTimeline applications/Mapple/keyframe_timeline.h
+ * \class KeyframeTimeline applications/Mapple/camera_path/keyframe_timeline.h
  *
  * \details Draws a horizontal timeline strip showing each keyframe as a marker
  *      and each travel/dwell segment as a bar proportional to its duration.

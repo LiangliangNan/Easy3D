@@ -25,7 +25,7 @@
  \endcond */
 
 #include "../mapple_viewer.h"
-#include "../keyframe_timeline.h"
+#include "../camera_path/keyframe_timeline.h"
 
 #include <algorithm>
 #include <cmath>
@@ -34,7 +34,7 @@
 #include <vector>
 
 #include <easy3d/renderer/camera.h>
-#include "../camera_path.h"
+#include "../camera_path/camera_path.h"
 #include <easy3d/renderer/keyframe_interpolator.h>
 #include <easy3d/util/logging.h>
 

@@ -10,14 +10,14 @@
 
 #include <easy3d/core/types.h>
 #include <easy3d/renderer/camera.h>
-#include "../../applications/Mapple/camera_path.h"
+#include "../../applications/Mapple/camera_path/camera_path.h"
 #include <easy3d/renderer/frame.h>
 #include <easy3d/renderer/keyframe_interpolator.h>
 #include <easy3d/renderer/manipulated_camera_frame.h>
 
 #include <3rd_party/nlohmann/json.hpp>
 
-#include "../../applications/Mapple/camera_path_io.h"
+#include "../../applications/Mapple/camera_path/camera_path_io.h"
 #include "../test.h"
 
 using namespace easy3d;

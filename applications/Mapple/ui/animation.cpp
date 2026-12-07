@@ -25,9 +25,9 @@
  \endcond */
 
 #include "../mapple_viewer.h"
-#include "../camera_path_io.h"
-#include "../keyframe_timeline.h"
-#include "../camera_path.h"
+#include "../camera_path/camera_path_io.h"
+#include "../camera_path/keyframe_timeline.h"
+#include "../camera_path/camera_path.h"
 
 #include <algorithm>
 #include <cstdio>

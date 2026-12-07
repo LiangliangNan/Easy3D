@@ -9,7 +9,7 @@
 #include <easy3d/renderer/camera.h>
 #include <easy3d/renderer/frame.h>
 #include <easy3d/renderer/keyframe_interpolator.h>
-#include "../../applications/Mapple/keyframe_editor.h"
+#include "../../applications/Mapple/camera_path/keyframe_editor.h"
 #include <easy3d/renderer/manipulated_camera_frame.h>
 
 #include "../test.h"

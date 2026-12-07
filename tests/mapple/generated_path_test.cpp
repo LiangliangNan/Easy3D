@@ -5,7 +5,7 @@
 #include <easy3d/renderer/camera.h>
 #include <easy3d/renderer/keyframe_interpolator.h>
 
-#include "../../applications/Mapple/generated_path.h"
+#include "../../applications/Mapple/camera_path/generated_path.h"
 #include "../test.h"
 
 using namespace easy3d;

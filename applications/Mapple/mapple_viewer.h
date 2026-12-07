@@ -42,15 +42,15 @@
 
 #include <easy3d/core/types.h>
 #include <easy3d/fileio/translator.h>
-#include "camera_path.h"
+#include "camera_path/camera_path.h"
 #include <easy3d/renderer/frame.h>
-#include "keyframe_editor.h"
+#include "camera_path/keyframe_editor.h"
 #include <easy3d/renderer/state.h>
 #include <easy3d/util/logging.h>
 #include <easy3d/util/progress.h>
 #include <easy3d/viewer/viewer.h>
 
-#include "generated_path.h"
+#include "camera_path/generated_path.h"
 #include "settings.h"
 
 class KeyframeTimeline;
@@ -599,7 +599,7 @@ private:
     // The path's duration (travel + dwell), read from the keyframes as the strip draws it.
     float camera_path_duration() const;
 
-    // Keyframe editing lives in KeyframeEditor (applications/Mapple/keyframe_editor.h):
+    // Keyframe editing lives in KeyframeEditor (applications/Mapple/camera_path/keyframe_editor.h):
     // the selected keyframe, its gizmo (sized to the camera glyph, see
     // camera_marker_width()), the handle and glyph drags, aiming at a clicked point,
     // and the insert/delete edits on the path. With editing on, the selected keyframe

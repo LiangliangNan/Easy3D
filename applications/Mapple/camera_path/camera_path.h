@@ -53,7 +53,7 @@ namespace mapple {
     using easy3d::vec3;
 
 /**
- * \class CameraPath applications/Mapple/camera_path.h
+ * \class CameraPath applications/Mapple/camera_path/camera_path.h
  * \brief Camera-path authoring for demonstrating a 3D scene or object in a video.
  * \details A path is a sequence of keyframe poses that an app hands to a
  *      KeyframeInterpolator for preview, playback and recording. This class covers

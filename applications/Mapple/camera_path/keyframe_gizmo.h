@@ -45,7 +45,7 @@ namespace mapple {
     using easy3d::vec3;
 
 /**
- * \class KeyframeGizmo applications/Mapple/keyframe_gizmo.h
+ * \class KeyframeGizmo applications/Mapple/camera_path/keyframe_gizmo.h
  * \brief The manipulation handles of one keyframe pose: three axis arrows and three
  *      turn rings.
  * \details The handles are real world-space geometry centered on the pose, sized
