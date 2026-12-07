@@ -186,5 +186,36 @@ int main() {
                             masked != mapple::KeyframeGizmo::Handle::turn_y,
                     "an aimed pose still offered a turn that would break its aim");
         }
+
+        // --- a regenerated pose inherits the aim picked on the old one -----------------
+        // Changing a generated block's eye height, flight height or spacing rebuilds its poses;
+        // a point the user picked on a few of them belongs to the keyframe, not to the pose that
+        // held it, so the pose that takes the old one's place keeps looking there.
+        {
+            KeyframeInterpolator path(camera.frame());
+            make_path(path, 4);
+            const vec3 picked(-2.0f, 1.0f, 3.0f);
+            path.set_keyframe_target(2, picked);
+            const std::vector<int> old{0, 1, 2, 3};
+            // The pose regenerated where the third keyframe was, a little higher, takes the aim.
+            const vec3 raised = path.keyframe_position(2) + vec3(0.0f, 1.0f, 0.0f);
+            const mapple::KeyframeAim inherited = KeyframeEditor::inherited_aim(path, old, raised);
+            require(inherited.set && distance(inherited.point, picked) <= kTolerance,
+                    "a regenerated pose did not inherit the aim picked on the old one");
+            // A keyframe the user never aimed lends nothing, and an empty block inherits nothing.
+            require(!KeyframeEditor::inherited_aim(path, {0, 1}, raised).set,
+                    "a regenerated pose took an aim from a keyframe the user never aimed");
+            require(!KeyframeEditor::inherited_aim(path, {}, raised).set,
+                    "an empty block inherited an aim");
+            // The inherited pose is turned onto the point it records, keeping its roll, so the
+            // stored pose looks where it plays instead of along the mode's default.
+            const Frame turned = KeyframeEditor::aimed_at(path.keyframe(0), picked);
+            require(dot(turned.orientation().rotate(vec3(0.0f, 0.0f, -1.0f)),
+                        normalize(picked - turned.position())) > 0.9999f,
+                    "an inherited aim did not turn its pose onto the point");
+            require(dot(turned.orientation().rotate(vec3(0.0f, 1.0f, 0.0f)),
+                        path.keyframe(0).orientation().rotate(vec3(0.0f, 1.0f, 0.0f))) > 0.0f,
+                    "turning a pose onto an inherited aim rolled it over");
+        }
     });
 }

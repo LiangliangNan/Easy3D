@@ -1005,6 +1005,11 @@ of the path behaves exactly as before.
   between two aimed ones takes the aim halfway between them, and a keyframe aimed on its own
   with Alt+click keeps its point. A block that was never aimed has no targets, and its keyframes
   show no aim segment.
+- **A picked aim survives the block's controls.** Moving the eye height, the flight height or the
+  keyframe spacing regenerates a block's poses, and an aim picked on a few of its keyframes is the
+  keyframe's, not the block's: the pose that takes the old one's place adopts the nearest picked
+  point and is turned onto it, so the picked points stay. A block aimed as a whole (a click or a
+  stroke) keeps that aim across the same rebuilds.
 - **What a target constrains.** Moving a keyframe still works: the interpolator turns the pose
   back onto its target, so the camera keeps looking at the point from wherever it moved to, and
   the editor re-aims the stored pose as it drags (`keep_aim()`), so the glyph, the path drawn in
@@ -1012,16 +1017,18 @@ of the path behaves exactly as before.
   (`KeyframeEditor::aim_locked()`): a turn about any other axis would be undone at sampling
   time, so the gizmo neither draws nor grabs those rings (the new `turn_axis` of
   `KeyframeGizmo::handle_at()` and `append_overlay()`).
-- **The aims are visible.** Mapple draws a yellow segment from every keyframe that records a
+- **The aims are visible.** Mapple draws a cyan segment from every keyframe that records a
   target to the point it must keep looking at, as scene geometry beside the glyphs and the
-  interpolated polyline: it is depth tested, appears and disappears with the glyphs, and
-  refreshes when a target is set, moved or dropped.
+  interpolated polyline: it is depth tested, appears and disappears with the glyphs, is hidden
+  with them while the path plays and while a video records (a recording captures the scene
+  alone), and refreshes when a target is set, moved or dropped.
 - **New API:** `KeyframeInterpolator::keyframe_has_target(index)` tells a recorded target -
-  a user aim, a look-ahead default, or a point set through the API - from one the
-  interpolator derives, which is what the editor and the path writers branch on.
+  a user aim, or a point set through the API - from one the interpolator derives, which is what
+  the editor and the path writers branch on.
 - Tests: `camera_path_test` checks that only an aimed source reports points (a clicked aim, and
   a flight's supplied aims), that each lies on its pose's view ray, that reporting them changes
   no pose, and that an unaimed walk, an unaimed flight and an orbit report none - including the
   keyframes the generating functions append; `keyframe_editor_test` checks that aiming records
   the target, that a moved pose is sampled looking at it, that only the roll ring is offered on
-  an aimed pose, and that an insert or a delete keeps the aims of the poses that stay.
+  an aimed pose, that an insert or a delete keeps the aims of the poses that stay, and that a
+  regenerated pose inherits the nearest picked aim and is turned onto it.

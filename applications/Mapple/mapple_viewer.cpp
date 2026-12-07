@@ -370,7 +370,8 @@ void MappleViewer::pre_draw() {
     // A video frame renders the scene on its own inside capture(), so it runs
     // between the UI build and the overlay submission: the freshly built UI
     // commands are installed afterwards and stay out of the captured frame.
-    // The guides are scene drawables, so the capture includes them as drawn above.
+    // The guides are scene drawables, so they are hidden above while a video records
+    // and the capture shows the scene alone.
     if (recording_video())
         advance_video_recording();
 
@@ -406,8 +407,10 @@ void MappleViewer::update_camera_path_guides() {
     const float width = camera_marker_width();
     if (keyframe_editor_)
         keyframe_editor_->set_glyph_width(width);
-    const bool show = show_camera_path_ && kfi_ && !kfi_->is_interpolation_started() && width > 0 &&
-                      kfi_->number_of_keyframes() > 0;
+    // Replaying and recording show the scene alone: the glyphs, the polyline and the aim
+    // segments are editing guides, so they are hidden while the path plays or a video records.
+    const bool show = show_camera_path_ && kfi_ && !kfi_->is_interpolation_started() &&
+                      !recording_video() && width > 0 && kfi_->number_of_keyframes() > 0;
     if (!show) {
         if (camera_markers_)
             camera_markers_->set_visible(false);
@@ -419,8 +422,8 @@ void MappleViewer::update_camera_path_guides() {
     }
 
     const std::size_t count = kfi_->number_of_keyframes();
-    bool same = camera_markers_ && camera_markers_width_ == width && camera_markers_frames_.size() == count &&
-                camera_markers_targets_.size() == count && camera_markers_aims_.size() == count;
+    bool same = camera_markers_ && camera_markers_width_ == width &&
+                camera_markers_frames_.size() == count && camera_markers_aims_.size() == count;
     for (std::size_t i = 0; same && i < count; ++i) {
         const Frame frame = kfi_->keyframe(i);
         same = camera_markers_frames_[i].position() == frame.position();
@@ -428,10 +431,10 @@ void MappleViewer::update_camera_path_guides() {
             same = camera_markers_frames_[i].orientation()[j] == frame.orientation()[j];
         // An aim line hangs off the glyph, so a recorded, moved or dropped target must
         // redraw the guides even when every pose stayed where it was.
+        const mapple::KeyframeAim &cached = camera_markers_aims_[i];
         const bool aimed = kfi_->keyframe_has_target(i);
-        same = same && camera_markers_aims_[i] == (aimed ? 1 : 0);
-        if (same && aimed)
-            same = camera_markers_targets_[i] == kfi_->keyframe_target(i);
+        same = same && cached.set == aimed &&
+               (!aimed || cached.point == kfi_->keyframe_target(i));
     }
     if (same) {
         camera_markers_->set_visible(true);
@@ -462,19 +465,17 @@ void MappleViewer::update_camera_path_guides() {
     camera_markers_->set_visible(true);
     camera_markers_width_ = width;
 
-    // The aims the path records: a yellow segment from an aimed camera to the point it must
+    // The aims the path records: a cyan segment from an aimed camera to the point it must
     // keep looking at. It is ordinary scene geometry, so the depth test hides the part of it
     // behind the scene, and it appears and disappears with the glyphs.
     std::vector<vec3> aim_segments;
-    camera_markers_targets_.assign(count, vec3(0.0f));
-    camera_markers_aims_.assign(count, 0);
+    camera_markers_aims_.assign(count, mapple::KeyframeAim());
     for (std::size_t i = 0; i < count; ++i) {
         if (!kfi_->keyframe_has_target(i))
             continue;
-        camera_markers_targets_[i] = kfi_->keyframe_target(i);
-        camera_markers_aims_[i] = 1;
+        camera_markers_aims_[i] = mapple::KeyframeAim(kfi_->keyframe_target(i), true);
         aim_segments.push_back(kfi_->keyframe_position(i));
-        aim_segments.push_back(camera_markers_targets_[i]);
+        aim_segments.push_back(camera_markers_aims_[i].point);
     }
     if (aim_segments.empty()) {
         if (camera_aim_lines_)
@@ -485,7 +486,7 @@ void MappleViewer::update_camera_path_guides() {
             add_drawable(camera_aim_lines_);
         }
         camera_aim_lines_->update_vertex_buffer(aim_segments);
-        camera_aim_lines_->set_uniform_coloring(vec4(1.0f, 1.0f, 0.0f, 1.0f));
+        camera_aim_lines_->set_uniform_coloring(vec4(0.0f, 1.0f, 1.0f, 1.0f));
         camera_aim_lines_->set_line_width(2.0f);
         camera_aim_lines_->set_visible(true);
     }
@@ -505,7 +506,6 @@ void MappleViewer::release_camera_path_guides() {
         camera_markers_.reset();
     }
     camera_markers_frames_.clear();
-    camera_markers_targets_.clear();
     camera_markers_aims_.clear();
     camera_markers_width_ = 0;
     camera_markers_faces_per_glyph_ = 0;

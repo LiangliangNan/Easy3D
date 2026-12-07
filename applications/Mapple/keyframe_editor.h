@@ -49,6 +49,22 @@ namespace mapple {
     using easy3d::vec2;
     using easy3d::vec3;
 
+/// \brief The aim recorded for one keyframe, if it has one.
+/// \details A whole-path write goes through KeyframeInterpolator::replace_keyframes(), which
+///      keeps poses, times and pauses only, so the aims travel beside the poses: one entry per
+///      keyframe, \c set where that keyframe records a target. Only an aim the user defined -
+///      a point clicked on an object's surface, or a stroke sketched across it - is a target.
+struct KeyframeAim {
+    vec3 point; ///< The point the keyframe must keep looking at.
+    bool set;   ///< Whether the keyframe records \c point as its target.
+    /// \brief An aim that records no point: the keyframe's aim stays derived from its pose.
+    KeyframeAim() : point(0.0f), set(false) {}
+    /// \brief The aim of \p p, recorded when \p recorded is \c true.
+    /// \param p The point the keyframe must keep looking at.
+    /// \param recorded Whether the keyframe records it as a target.
+    KeyframeAim(const vec3 &p, bool recorded) : point(p), set(recorded) {}
+};
+
 /**
  * \class KeyframeEditor applications/Mapple/keyframe_editor.h
  * \brief Interactive editing of the keyframe poses stored in a KeyframeInterpolator.
@@ -219,6 +235,32 @@ public:
     /// \sa aim_at(), KeyframeInterpolator::keyframe_has_target()
     bool aim_locked() const;
 
+    /// \brief The pose in \p frame turned to look at \p point, keeping its roll.
+    /// \details The least turn about the axis perpendicular to both directions, the same turn
+    ///      the interpolator gives a sampled pose at its recorded target. A point coinciding with
+    ///      the pose's position leaves \p frame unchanged.
+    /// \param frame The pose to turn.
+    /// \param point The world point to look at.
+    /// \return The turned pose.
+    static Frame aimed_at(const Frame &frame, const vec3 &point);
+
+    /// \brief The aim a regenerated pose inherits from the keyframes it replaces.
+    /// \details Rebuilding a generated block - a new eye height, flight height, spacing or route
+    ///      shape - replaces its poses, so an aim the user picked on a few of those keyframes
+    ///      would otherwise be lost with the pose that held it. Such an aim is the keyframe's,
+    ///      not the block's, so a regenerated pose adopts the recorded target of the nearest of
+    ///      \p old that has one. A block the user aimed as a whole (a click or a stroke) keeps
+    ///      that aim instead: its poses report their own, and a host asks here only when they
+    ///      report none. The match is by position, which is the only correspondence a
+    ///      regenerated pose has with the old ones; where the path runs close to itself, the
+    ///      nearest old pose can therefore be one from the other stretch.
+    /// \param kfi The path being rebuilt; read, not changed.
+    /// \param old The block's old keyframe indices, in path order.
+    /// \param position The position of the regenerated pose.
+    /// \return The inherited aim; unset when none of \p old records a target.
+    static KeyframeAim inherited_aim(const KeyframeInterpolator &kfi,
+                                     const std::vector<int> &old, const vec3 &position);
+
     /// \brief Inserts a keyframe after the selected one; returns its index, or -1.
     /// \details The pose is interpolated halfway to the next keyframe, with the same
     ///      timing; past the last keyframe the last segment is extended so the new
@@ -250,13 +292,11 @@ private:
     bool editable() const;
     /// \brief Replaces the path by \p frames at \p times, each with its dwell from
     ///     \p dwells (a list one shorter than the poses simply leaves the last pause at
-    ///     0, which is what an inserted keyframe gets) and its aim from \p targets when
-    ///     its \p has_target entry is non-zero. Both aim lists are either empty (derived
-    ///     aims only) or one entry per pose; the interpolator drops recorded targets on a
-    ///     whole-path replacement, so they are written back here.
+    ///     0, which is what an inserted keyframe gets) and, where \p aims records one, its
+    ///     aim. \p aims is either empty or one entry per pose; the interpolator drops
+    ///     recorded targets on a whole-path replacement, so they are written back here.
     bool rebuild(const std::vector<Frame> &frames, const std::vector<float> &times,
-                 const std::vector<float> &dwells, const std::vector<vec3> &targets,
-                 const std::vector<char> &has_target);
+                 const std::vector<float> &dwells, const std::vector<KeyframeAim> &aims);
     /// \brief Turns the \p index-th pose onto its recorded target, keeping its roll, so a
     ///     moved pose is stored - and drawn - as it plays. Does nothing for a pose without
     ///     a target.

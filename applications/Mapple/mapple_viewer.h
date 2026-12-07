@@ -530,8 +530,7 @@ private:
         std::vector<float> dwells;
         // The recorded aim of each keyframe, one entry per pose: a restored path keeps the
         // points its poses were built - or aimed - to look at, not only the poses.
-        std::vector<easy3d::vec3> targets;
-        std::vector<char> has_target;
+        std::vector<mapple::KeyframeAim> aims;
         bool periodic = false;
         std::vector<GeneratedPath> generated_paths;
         int keyframe_index = -1;
@@ -548,15 +547,14 @@ private:
     // The one writer for a whole-path replacement. Matching pose/time sizes and dwell
     // counts are checked before touching the active path; the replacement is atomic.
     // Like file loading, it accepts coincident poses and nonmonotone timestamps.
-    // replace_keyframes() drops recorded targets, so the aim points travel beside the
-    // poses here: a keyframe whose has_target entry is non-zero gets its target recorded
-    // again. Both aim lists are either empty (a path of derived aims only) or one entry
-    // per pose; anything else is refused before the path is touched.
+    // replace_keyframes() drops recorded targets, so each pose's aim travels beside it:
+    // \p aims is either empty (a path whose aims are all derived from the poses) or one
+    // entry per pose, and a recorded entry gets its point written back. Anything else is
+    // refused before the path is touched.
     bool write_camera_path(const std::vector<easy3d::Frame> &frames,
                            const std::vector<float> &times,
                            const std::vector<float> &dwells,
-                           const std::vector<easy3d::vec3> &targets,
-                           const std::vector<char> &has_target,
+                           const std::vector<mapple::KeyframeAim> &aims,
                            bool periodic);
     // Widens the view to cover the authored poses without ever shrinking it.
     void grow_scene_radius_over_path();
@@ -609,10 +607,11 @@ private:
     float camera_marker_width() const;
 
     // Rebuilds the path and the keyframe camera glyphs in the scene: one camera glyph
-    // per keyframe, the interpolated polyline, and a yellow segment from every keyframe
+    // per keyframe, the interpolated polyline, and a cyan segment from every keyframe
     // that records an aim to the point it must keep looking at. They are ordinary
     // drawables, so the scene occludes them and the pivot gesture lands on the glyphs;
-    // all of them are hidden while the path plays and removed when it is hidden.
+    // all of them are hidden while the path plays or a video records, and removed when
+    // the path is hidden.
     void update_camera_path_guides();
 
     // Removes the guide drawables so the scene bounds no longer include them; the
@@ -913,13 +912,12 @@ private:
     // scene. The stored poses and width are the ones the glyph buffers were built with.
     std::shared_ptr<easy3d::TrianglesDrawable> camera_markers_;
     std::shared_ptr<easy3d::LinesDrawable> camera_path_line_;
-    // The yellow segment from an aimed keyframe's camera to the point it must keep looking
+    // The cyan segment from an aimed keyframe's camera to the point it must keep looking
     // at, one segment per keyframe that records a target; shown with the glyphs.
     std::shared_ptr<easy3d::LinesDrawable> camera_aim_lines_;
     std::vector<easy3d::Frame> camera_markers_frames_;
     // The aim each glyph was built with, so a changed or removed target redraws the segment.
-    std::vector<easy3d::vec3> camera_markers_targets_;
-    std::vector<char> camera_markers_aims_;
+    std::vector<mapple::KeyframeAim> camera_markers_aims_;
     float camera_markers_width_ = 0;
     std::size_t camera_markers_faces_per_glyph_ = 0; // maps a picked triangle to its keyframe
     // Whether Alt is currently held. In Camera Path editing mode (the Camera Path window is
