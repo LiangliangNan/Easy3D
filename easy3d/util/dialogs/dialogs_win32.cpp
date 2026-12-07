@@ -417,7 +417,12 @@ namespace easy3d {
             data.hWnd = window;
             data.uID = notify_message;
             data.uFlags = NIF_ICON | NIF_TIP | NIF_INFO;
-            data.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+            // The generic LoadIcon/IDI_APPLICATION pair is used deliberately: both are
+            // #defined from UNICODE in <winuser.h>, so they always agree. Spelling out
+            // LoadIconW here fails to compile in a non-UNICODE build such as this one,
+            // where IDI_APPLICATION expands to MAKEINTRESOURCEA() (an LPSTR). The icon
+            // handle itself is encoding-independent.
+            data.hIcon = LoadIcon(nullptr, IDI_APPLICATION);
             data.uTimeout = 5000;
             switch (type) {
                 case Type::warning:
