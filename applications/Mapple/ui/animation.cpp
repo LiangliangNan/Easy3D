@@ -145,12 +145,13 @@ void MappleViewer::draw_animation_window() {
         ImGui::TextDisabled("Add keyframes (Alt+K), or choose a mode.");
         // A generated path keeps its raw input after the one-shot tool disarms, so its
         // default or user aims and its mode's parameters remain available for editing.
-        if (generated && generated->size() > 0 && count > 0) {
+        if (generated && generated->span() > 0 && count > 0) {
             ImGui::TextDisabled("Aims of the generated path: %s.", generated_path_aims());
             if (ImGui::Button("Aim...", ImVec2(80, 0)))
                 arm_camera_path_tool(PathTool::Aim);
-            ImGui::SetItemTooltip("Click a point to aim every generated keyframe there, or drag to trace "
-                                  "the aims along the path. The aims survive parameter edits; "
+            ImGui::SetItemTooltip("Click a point to aim every keyframe of the path there, or drag to "
+                                  "trace the aims along it. The keyframes keep their positions, "
+                                  "inserted ones included, and the aims survive parameter edits; "
                                   "Ctrl+Z restores the previous path.");
             ImGui::SameLine();
             ImGui::TextDisabled("Not satisfied with the aims?");
@@ -185,9 +186,10 @@ void MappleViewer::draw_animation_window() {
                 parameters_changed = true;
             }
             ImGui::SetItemTooltip("Eye height above the ground, as a fraction of the scene\n"
-                                  "extent along the up direction. Changing it rebuilds the\n"
-                                  "stored route; with Follow slopes on, poses keep this height\n"
-                                  "above their own contact point.");
+                                  "extent along the up direction. Changing it moves every keyframe\n"
+                                  "of the path by the same vector, so the path only shifts up or\n"
+                                  "down and nothing is resampled; with Follow slopes on, poses\n"
+                                  "keep this height above their own contact point.");
             parameters_changed |= draw_keyframe_spacing();
         } else if (parameters_tool == PathTool::Orbit) {
             ImGui::TextDisabled("Orbit axis has the Up direction through the clicked point");
@@ -224,9 +226,8 @@ void MappleViewer::draw_animation_window() {
                 parameters_changed = true;
             }
             ImGui::SetItemTooltip("Height above the traced ground, as a fraction of the scene extent\n"
-                                  "along the up direction. Changing it rebuilds the stored track;\n"
-                                  "with Follow slopes on, poses keep this height above their own\n"
-                                  "contact point.");
+                                  "along the up direction. Changing it moves every keyframe of the\n"
+                                  "path by the same vector, so the path only shifts up or down and\n"                                  "nothing is resampled; with Follow slopes on, poses keep this\n"                                  "height above their own contact point.");
             parameters_changed |= draw_keyframe_spacing();
         }
     }
@@ -432,7 +433,7 @@ void MappleViewer::add_camera_keyframe() {
         camera_path_snapshot_.valid = false;
         return;
     }
-    generated_path_keyframe_inserted(index);
+    generated_path_keyframes_changed(index, 1);
     keyframe_editor_->set_selected(static_cast<int>(kfi_->number_of_keyframes()) - 1);
     if (show_camera_path_)
         set_camera_path_visible(true);
@@ -446,7 +447,7 @@ void MappleViewer::remove_last_camera_keyframe() {
     const int index = static_cast<int>(kfi_->number_of_keyframes()) - 1;
     snapshot_camera_path();
     kfi_->delete_last_keyframe();
-    generated_path_keyframe_removed(index);
+    generated_path_keyframes_changed(index, -1);
     keyframe_editor_->set_selected(static_cast<int>(kfi_->number_of_keyframes()) - 1);
     LOG(INFO) << "last keyframe removed (" << kfi_->number_of_keyframes() << " remaining)";
     update();
@@ -473,7 +474,11 @@ void MappleViewer::insert_camera_keyframe() {
         LOG(ERROR) << "failed to insert a keyframe";
         return;
     }
-    generated_path_keyframe_inserted(index);
+    // The inserted pose is an ordinary keyframe: the blocks only keep their ranges over the
+    // keyframes they cover, so nothing is rebuilt and the path is not lengthened. A later change of
+    // a parameter rebuilds the range it lands in, and a later spacing change resamples the whole
+    // path between its front and back keyframe.
+    generated_path_keyframes_changed(index, 1);
     if (keyframe_timeline_)
         keyframe_timeline_->invalidate(); // one more keyframe: one more segment
     if (!show_camera_path_)
@@ -487,7 +492,7 @@ void MappleViewer::delete_camera_keyframe() {
     const int index = keyframe_editor_->delete_selected();
     if (index < 0)
         return;
-    generated_path_keyframe_removed(index);
+    generated_path_keyframes_changed(index, -1);
     if (keyframe_timeline_)
         keyframe_timeline_->invalidate(); // the segment it opened is gone
     if (kfi_->number_of_keyframes() == 0 && show_camera_path_) {
@@ -678,7 +683,7 @@ void MappleViewer::arm_camera_path_tool(PathTool tool) {
         else if (tool == PathTool::Flight)
             mapple::prepare_new_path_settings(*camera_path_, mapple::CameraPath::Source::Kind::Flight);
     }
-    if (tool == PathTool::Aim && (!latest_generated_path() || latest_generated_path()->size() == 0)) {
+    if (tool == PathTool::Aim && (!latest_generated_path() || latest_generated_path()->span() == 0)) {
         LOG(WARNING) << "there is no generated path to re-aim";
         return;
     }
@@ -733,8 +738,8 @@ bool MappleViewer::draw_keyframe_spacing() {
     camera_path_->set_keyframe_spacing_in_scene_heights(spacing);
     ImGui::SetItemTooltip("Distance between consecutive keyframes along the track, as a fraction\n"
                           "of the scene extent along the up direction. Changing it resamples the\n"
-                          "stored stroke. The walk and the flight share it, so the eye and flight\n"
-                          "heights do not change it; both stroke ends are included.");
+                          "whole path, so every gap is this long and only the front and back\n"
+                          "keyframe keep their positions. The walk and the flight share it, so the\n"                                 "eye and flight heights do not change it.");
     return true;
 }
 
@@ -758,7 +763,8 @@ bool MappleViewer::draw_ground_up_rule() {
     ImGui::SameLine();
     ImGui::TextDisabled("( %.2f, %.2f, %.2f )", up.x, up.y, up.z);
     ImGui::SetItemTooltip("The up direction the rule above resolves to right now. The scene's\n"
-                          "three axes are drawn through its center while the path is shown.");
+                          "three axes are drawn through its center while the path is shown, but\n"
+                          "not while it plays or a video records.");
     return changed;
 }
 

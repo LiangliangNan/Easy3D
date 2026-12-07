@@ -247,21 +247,8 @@ namespace {
                 {"scene_radius", path.scene_radius},
                 {"view_up", write_vec3(path.view_up)},
                 {"first", path.first},
-                {"last", path.last},
-                {"manual_before", path.manual_before}
+                {"last", path.last}
         };
-    }
-
-    bool valid_manual_gaps(const GeneratedPath &path) {
-        if (static_cast<int>(path.manual_before.size()) >= path.span() ||
-            !std::is_sorted(path.manual_before.begin(), path.manual_before.end()))
-            return false;
-        for (std::size_t i = 0; i < path.manual_before.size(); ++i) {
-            if (path.manual_before[i] < 0 || path.manual_before[i] > path.size() ||
-                path.manual_position(i) > path.last)
-                return false;
-        }
-        return true;
     }
 
     bool read_generated_path(const json &value, GeneratedPath &path, int keyframe_count, int &cursor) {
@@ -288,9 +275,6 @@ namespace {
         path.last = value.at("last").get<int>();
         if (path.first < cursor || path.last < path.first || path.last >= keyframe_count)
             return false;
-        path.manual_before = value.at("manual_before").get<std::vector<int>>();
-        if (!valid_manual_gaps(path))
-            return false;
         path.pending = false;
         cursor = path.last + 1;
         return true;
@@ -310,37 +294,27 @@ namespace {
         return camera_path.frames_of(path.source);
     }
 
+    // Whether the source of \p path still reproduces its keyframes: the poses it generates appear
+    // among them, in order. A keyframe the user moved or inserted matches nothing and is passed;
+    // a block whose keyframes were replaced by an unrelated path has no pose in common with it, so
+    // its provenance is dropped and the keyframes are kept as they are.
     bool matches_generated_path(const GeneratedPath &path, const KeyframeInterpolator &interpolator,
                                 const std::vector<Frame> &generated) {
-        std::vector<int> manual_positions;
-        for (std::size_t i = 0; i < path.manual_before.size(); ++i)
-            manual_positions.push_back(path.manual_position(i));
-        std::vector<int> old_generated;
+        if (path.span() <= 0 || generated.empty())
+            return false;
+        std::size_t next = 0;
+        int matched = 0;
         for (int i = path.first; i <= path.last; ++i) {
-            if (!std::binary_search(manual_positions.begin(), manual_positions.end(), i))
-                old_generated.push_back(i);
-        }
-
-        std::size_t manual = 0;
-        std::size_t accepted = 0;
-        int previous = path.first - 1;
-        for (std::size_t i = 0; i <= generated.size(); ++i) {
-            while (manual < path.manual_before.size() && path.manual_before[manual] <= static_cast<int>(i)) {
-                previous = path.manual_position(manual);
-                ++manual;
-            }
-            if (i == generated.size())
-                break;
-            if (previous >= 0 && distance2(interpolator.keyframe(static_cast<std::size_t>(previous)).position(),
-                                           generated[i].position()) < epsilon_sqr<float>())
+            const vec3 position = interpolator.keyframe_position(static_cast<std::size_t>(i));
+            std::size_t at = next;
+            while (at < generated.size() && !same_position(position, generated[at].position()))
+                ++at;
+            if (at == generated.size())
                 continue;
-            if (accepted >= old_generated.size() ||
-                !same_position(interpolator.keyframe_position(static_cast<std::size_t>(old_generated[accepted])),
-                               generated[i].position()))
-                return false;
-            previous = old_generated[accepted++];
+            next = at + 1;
+            ++matched;
         }
-        return accepted == old_generated.size();
+        return matched > 0;
     }
 
     bool restore_generated_paths(const json &provenance, KeyframeInterpolator *interpolator,
@@ -389,7 +363,7 @@ namespace {
             if (!path.has_build_context || path.pending || path.build_failed ||
                 path.source.kind == CameraPath::Source::Kind::None ||
                 path.first < cursor || path.last < path.first || path.last >= count ||
-                !valid_manual_gaps(path) || !finite(path.scene_radius) ||
+                !finite(path.scene_radius) ||
                 path.scene_radius <= 0.0f || path.view_up.length2() <= std::numeric_limits<float>::epsilon())
                 return false;
             cursor = path.last + 1;

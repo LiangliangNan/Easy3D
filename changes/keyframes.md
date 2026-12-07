@@ -755,19 +755,21 @@ from the settings that shape it:
   that mode reads. Up affects all three modes; eye height only Walk; flight height only Flight;
   spacing and Follow slopes only Walk/Flight; radius, vertical offset, pitch and loop counts
   only Orbit. A setting moved away and back compares equal.
-- `frames_of(source)` is the pure regeneration entry point. Walk resamples each stroke
-  separately, Flight joins its strokes before resampling, and Orbit re-derives its axis from
+- `frames_of(source)` is the pure regeneration entry point. Walk and Flight join their
+  strokes into one route before resampling, so the spacing runs along the whole path between
+  its first and last pose, and Orbit re-derives its axis from
   the anchor and current Up rule. Raw aims are sampled again from the source rather than kept
   as stale per-keyframe targets. Orbit's closing duplicate is removed before aim sampling,
   because the interpolator cannot store two coincident positions.
 - Mapple owns the editable-path policy in `applications/Mapple/ui/path_generation.cpp`, not
   the renderer. Its `GeneratedPath` records pair a source and build-time settings with the
-  keyframe range they own. Add/insert/remove/delete operations shift those ranges instead of
-  discarding them. Insertions inside a range become manual gaps anchored by generated-pose
-  ordinal; deleting a generated pose decrements later anchors, while deleting a manual pose
-  removes only its gap. Rebuilding splices newly generated blocks around unowned keyframes and
-  preserves manual poses, their times and dwells; the application's UI, aims and one-level undo
-  are described in `changes/mapple.md`.
+  keyframe range they cover (`first`, `last`), and store nothing else: a keyframe inserted into a
+  range extends it, one deleted shrinks it, and a keyframe the user moves leaves no trace at all,
+  so a rebuild samples the source and replaces the whole range with the poses it gives. A change
+  of eye or flight height alone moves the range by the same vector instead of sampling it again
+  (`CameraPath::height_only_changed_for()`). Rebuilding splices newly generated blocks around
+  keyframes no block owns; the application's UI, aims and one-level undo are described in
+  `changes/mapple.md`.
 
 Measured: `easy3d_camera_path_builder_test`, `easy3d_keyframe_interpolator_test` and
 `easy3d_generated_path_test` pass in both the Vulkan Debug and OpenGL RelWithDebInfo trees,
@@ -1005,11 +1007,57 @@ of the path behaves exactly as before.
   between two aimed ones takes the aim halfway between them, and a keyframe aimed on its own
   with Alt+click keeps its point. A block that was never aimed has no targets, and its keyframes
   show no aim segment.
-- **A picked aim survives the block's controls.** Moving the eye height, the flight height or the
-  keyframe spacing regenerates a block's poses, and an aim picked on a few of its keyframes is the
-  keyframe's, not the block's: the pose that takes the old one's place adopts the nearest picked
-  point and is turned onto it, so the picked points stay. A block aimed as a whole (a click or a
-  stroke) keeps that aim across the same rebuilds.
+- **Three edits, one shape.** Every camera path edit builds one keyframe list from the path as it
+  was and writes it whole, and there are exactly three of them: a parameter change samples the
+  blocks again from their sources (`rebuild_blocks()`), a change of eye or flight height moves
+  every keyframe by one vector (`translate_path_height()`) and a change of spacing samples the
+  curve the camera plays again (`respace_path()`). `rebuild_generated_paths()` picks the one the
+  change calls for, and each edit reports false when the change was not theirs alone. Nothing else
+  edits keyframes in place, so the path is always what one of those three produced.
+- **A picked aim survives the edits.** An aim picked on a few keyframes is the keyframe's, not the
+  block's: a pose that replaces the old one adopts the nearest picked point and is turned onto it,
+  so the picked points stay.
+- **Aiming never resamples the path.** A click or a sketched stroke applied to a path re-aims the
+  keyframes it has - the ones inserted by hand included - and changes nothing else: they keep their
+  positions, times, pauses and their number, and `CameraPath::reaim_frames()` turns each onto its
+  point of the stroke. The stroke is recorded on the block, so a later parameter change aims the
+  poses it generates at the same points; only that rebuild samples the source, as it must. The match is per pose, so with a large
+  spacing change two neighbouring poses can adopt the same point, which keeps the aim in place on
+  the route. A block aimed as a whole (a click or a stroke) keeps that aim across the same
+  rebuilds.
+- **A block is its source, its settings and a range of keyframes.** `GeneratedPath` stores no
+  state per keyframe: it holds the source, the settings it was built with, the scene it was built
+  for, and the keyframes it covers (`first`, `last`). Everything else follows from those three
+  controls, so each of them behaves the same way every time:
+  - *Moving a keyframe does not lock it.* The pose stays where the user put it until the block is
+    sampled again; the rebuild then replaces the whole range with the poses of the source, so a
+    moved pose is handled exactly like the ones around it. Nothing is recorded when a pose is
+    moved, which is why there is no state on the keyframe to fall out of step.
+  - *Tuning the spacing resamples the whole path as it is now.*
+    `MappleViewer::respace_path()` takes the curve the interpolator plays between the path's
+    first and last keyframe and spreads the poses along it at the spacing
+    (`CameraPath::resample_curve()` measures arc length and slerps the orientation between the two
+    poses a sample falls between), when `CameraPath::spacing_change_only()` says nothing else
+    changed. Every gap between consecutive keyframes is then the spacing measured along that
+    curve, how many keyframes there are follows it, and only the **front and back keyframe** keep
+    their poses: everything between them - generated, moved, inserted or hand-made - is replaced.
+    The travel time is kept, so the camera runs at one speed along the evenly spaced path.
+  - *Changing the eye or flight height moves the whole path instead of sampling it.*
+    `CameraPath::height_change_offset()` measures it - it reports a change that touches nothing but
+    the height and gives the distance the new height makes along `ground_up_direction()` - and the
+    rebuild then moves **every keyframe of the path** by that one vector
+    (`MappleViewer::rebuild_generated_paths()` keeps each block's keyframes moved instead of
+    sampling them). No keyframe stays where it was, and every pose keeps its own place in the
+    path, a pose the user moved included, so the path only shifts up or down.
+- **Inserting or deleting a keyframe records nothing about it.** `GeneratedPath::keyframes_changed()`
+  is the one thing an edit does to a block: index arithmetic that keeps its range over the
+  keyframes it covers - an entry that appears inside the range makes it count one more, one that
+  appears before it moves both ends, one that disappears from it makes it count one fewer. It
+  stores no flag, no anchor and no list of which poses were inserted or moved, so a keyframe the
+  user inserts, moves or deletes is an ordinary keyframe of the path: a parameter change replaces
+  it with the poses of the source like every other pose in the range, and a spacing change respaces
+  it with them, keeping only the path's front and back keyframe fixed. Nothing lengthens a source
+  or marks a block dirty, and the order of the keyframes is the order of the path.
 - **What a target constrains.** Moving a keyframe still works: the interpolator turns the pose
   back onto its target, so the camera keeps looking at the point from wherever it moved to, and
   the editor re-aims the stored pose as it drags (`keep_aim()`), so the glyph, the path drawn in
@@ -1017,11 +1065,13 @@ of the path behaves exactly as before.
   (`KeyframeEditor::aim_locked()`): a turn about any other axis would be undone at sampling
   time, so the gizmo neither draws nor grabs those rings (the new `turn_axis` of
   `KeyframeGizmo::handle_at()` and `append_overlay()`).
-- **The aims are visible.** Mapple draws a cyan segment from every keyframe that records a
+- **The aims are visible.** Mapple draws a purple segment from every keyframe that records a
   target to the point it must keep looking at, as scene geometry beside the glyphs and the
   interpolated polyline: it is depth tested, appears and disappears with the glyphs, is hidden
   with them while the path plays and while a video records (a recording captures the scene
-  alone), and refreshes when a target is set, moved or dropped.
+  alone), and refreshes when a target is set, moved or dropped. The three world axes drawn
+  through the scene's center while the path is shown are hidden the same way and come back when
+  playback or the recording ends.
 - **New API:** `KeyframeInterpolator::keyframe_has_target(index)` tells a recorded target -
   a user aim, or a point set through the API - from one the interpolator derives, which is what
   the editor and the path writers branch on.

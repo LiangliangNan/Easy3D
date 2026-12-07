@@ -493,8 +493,20 @@ private:
     // the path (Ctrl+Z restores it).
     void apply_orbit_gesture(const easy3d::vec2 &anchor);
 
-    // Generated-source provenance, its build context, and its keyframe span. Manually
-    // inserted poses inside the span stay unowned when the source is regenerated.
+    // ---- Camera path editing ------------------------------------------------
+    // Every edit produces one keyframe list from the path as it was and writes it whole
+    // (write_camera_path). There are exactly three, and rebuild_generated_paths() picks one:
+    //
+    //   rebuild_blocks()         a setting a block reads changed: every block is sampled again from
+    //                            its source, so its range becomes the poses the source gives.
+    //   translate_path_height()  only the eye or flight height changed: every keyframe of the path
+    //                            moves by one vector, nothing is sampled, nothing stays put.
+    //   respace_path()           only the keyframe spacing changed: the curve the interpolator plays
+    //                            is sampled again at the spacing, between its first and last pose.
+    //
+    // A block records only what a path is generated from - its source, the settings it was built
+    // with, the scene it was built for - and the range of keyframes it covers. No keyframe records
+    // where it came from, so a generated, inserted or moved pose is one kind of thing.
     using GeneratedPath = mapple::GeneratedPath;
 
     const GeneratedPath *latest_generated_path() const;
@@ -503,20 +515,32 @@ private:
     PathTool generated_path_tool() const;
     const char *generated_path_aims() const;
     void clear_generated_paths();
-    void generated_path_keyframe_inserted(int index);
-    void generated_path_keyframe_removed(int index);
+
+    // The keyframe list gained (delta +1) or lost (-1) an entry at index: each block keeps its
+    // range over the keyframes it covers. Nothing records where that keyframe came from.
+    void generated_path_keyframes_changed(int index, int delta);
 
     bool load_camera_path(const std::string &file_name);
     bool save_camera_path(const std::string &file_name) const;
 
-    // Replaces every generated block with frames_of(source) under the current settings,
-    // keeping keyframes outside those blocks and manually inserted poses inside them,
-    // with their timing and dwell. A refused (empty) rebuild keeps the block's existing
-    // keyframes. Returns false only when the resulting path cannot be written. Parameter
-    // drags share one undo point: the first rebuild snapshots, subsequent rebuilds in the
-    // same interaction do not. A gesture already snapshotted when its tool was armed passes
-    // record_undo = false so committing it cannot replace that undo point.
+    // The one entry point of an edit: brings the generated blocks up to date with the current
+    // settings by picking the edit the change calls for (every block when force is set). Returns
+    // false only when the path cannot be written or its blocks no longer fit it. Parameter drags
+    // share one undo point: the first rebuild snapshots and later ones in the same interaction do
+    // not, and a gesture that already snapshotted when its tool was armed passes record_undo false.
     bool rebuild_generated_paths(bool force = false, bool record_undo = true);
+
+    // The three edits. Each reports false when the change is not one it handles, so
+    // rebuild_generated_paths() moves on to the next; none of them snapshots undo itself.
+    bool rebuild_blocks(const mapple::CameraPath::Settings &settings);
+    bool translate_path_height(const mapple::CameraPath::Settings &settings);
+    bool respace_path(const mapple::CameraPath::Settings &settings);
+    // Whether every block's range still fits the path as it is.
+    bool block_ranges_valid() const;
+    // The bookkeeping every edit ends with: the selection follows the pose it pointed at, the
+    // timeline is invalidated, the view covers the new path and the drag keeps its first undo point.
+    void finish_path_edit(const std::vector<easy3d::Frame> &frames,
+                          const std::vector<int> &old_to_new);
 
     // The Aim tool's release: one picked point aims every generated pose there, a traced
     // stroke supplies the raw aims that are sampled along the path whenever it rebuilds.
@@ -607,7 +631,7 @@ private:
     float camera_marker_width() const;
 
     // Rebuilds the path and the keyframe camera glyphs in the scene: one camera glyph
-    // per keyframe, the interpolated polyline, and a cyan segment from every keyframe
+    // per keyframe, the interpolated polyline, and a purple segment from every keyframe
     // that records an aim to the point it must keep looking at. They are ordinary
     // drawables, so the scene occludes them and the pivot gesture lands on the glyphs;
     // all of them are hidden while the path plays or a video records, and removed when
@@ -863,7 +887,9 @@ private:
     void append_measure_overlay(std::vector<easy3d::graphics::DrawCommand> &commands) const;
 
     // Appends the three world axes through the scene's center while the camera path is on
-    // screen: the reference for the up direction the path modes ask the user to choose.
+    // screen: the reference for the up direction the path modes ask the user to choose. They are
+    // editing guides like the glyphs and the path, so they are left out while the path plays or a
+    // video records, and come back when it stops.
     void append_scene_axes_overlay(std::vector<easy3d::graphics::DrawCommand> &commands) const;
 
     // Appends the current model's manipulated-frame box while Alt is held (the
@@ -912,7 +938,7 @@ private:
     // scene. The stored poses and width are the ones the glyph buffers were built with.
     std::shared_ptr<easy3d::TrianglesDrawable> camera_markers_;
     std::shared_ptr<easy3d::LinesDrawable> camera_path_line_;
-    // The cyan segment from an aimed keyframe's camera to the point it must keep looking
+    // The purple segment from an aimed keyframe's camera to the point it must keep looking
     // at, one segment per keyframe that records a target; shown with the glyphs.
     std::shared_ptr<easy3d::LinesDrawable> camera_aim_lines_;
     std::vector<easy3d::Frame> camera_markers_frames_;
@@ -942,9 +968,9 @@ private:
     std::vector<easy3d::vec3> route_segment_;                 // points of the current segment
     std::vector<std::vector<easy3d::vec3>> route_segments_;   // segments completed by a missed pick
 
-    // Every generated block still represented in the current keyframe path, in path
-    // order. Keyframe edits update the ranges and manual gaps; importing or clearing the
-    // path discards provenance because the remaining poses are free keyframes.
+    // Every generated block still represented in the current keyframe path, in path order: each
+    // keeps the source and the settings it was built from and the range of keyframes it covers.
+    // Importing or clearing the path discards them, because the remaining poses have no source.
     std::vector<GeneratedPath> generated_paths_;
     CameraPathSnapshot camera_path_snapshot_;
 

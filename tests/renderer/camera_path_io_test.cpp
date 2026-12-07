@@ -257,7 +257,7 @@ namespace {
             require(std::abs(std::abs(quat::dot(replayed[i].orientation(), generated[i].orientation())) - 1.0f) < 1e-6f,
                     "the captured build context changed an orientation");
         }
-        path.keyframe_inserted(2);
+        path.keyframes_changed(2, 1);
         for (int i = 0; i < static_cast<int>(generated.size()); ++i) {
             if (i == 2) {
                 const Frame manual((generated[1].position() + generated[2].position()) * 0.5f,
@@ -278,8 +278,6 @@ namespace {
         require(result.generated_paths.size() == 1, "the walk provenance was not restored");
         require(result.generated_paths.front().source.kind == CameraPath::Source::Kind::Walk,
                 "the walk mode was not restored");
-        require(result.generated_paths.front().manual_before == std::vector<int>{2},
-                "the manual gap was not restored");
         require_same_path(source, loaded);
         require(!loaded.is_path_periodic(), "a loaded walk became periodic");
 
@@ -291,6 +289,117 @@ namespace {
         const std::vector<Frame> rebuilt = builder.frames_of(result.generated_paths.front().source);
         require(!rebuilt.empty() && distance(rebuilt.front().position(), generated.front().position()) > 0.1f,
                 "the restored provenance did not drive regeneration");
+    }
+
+    void test_replaced_generated_pose_provenance() {
+        TestFile file("mapple-replaced-pose-provenance.kf");
+        Camera camera;
+        camera.set_scene_radius(12.0f);
+        KeyframeInterpolator source(camera.frame());
+        CameraPath builder(&camera, &source);
+        builder.set_scene_box(Box3(vec3(-5.0f, -1.0f, -5.0f), vec3(5.0f, 1.0f, 5.0f)));
+        CameraPath::Settings settings;
+        settings.ground_up_axis = CameraPath::GroundUpAxis::Y;
+        builder.set_settings(settings);
+        const CameraPath::Source input = CameraPath::Source::walk({
+                {vec3(-2.0f, 0.0f, 0.0f), vec3(0.0f, 0.0f, 0.0f), vec3(2.0f, 0.0f, 0.0f)}
+        });
+        const std::vector<Frame> generated = builder.frames_of(input);
+        require(generated.size() >= 4, "the replaced-pose fixture produced too few poses");
+
+        mapple::GeneratedPath path;
+        path.pending = false;
+        path.source = input;
+        path.built_settings = settings;
+        path.first = 0;
+        path.last = static_cast<int>(generated.size()) - 1;
+        capture_context(path, builder, camera);
+        // The user moved the third pose away from the pose the block generates there: the block
+        // still holds one keyframe, so the provenance must not be mistaken for a stale one.
+
+        float time = 1.0f;
+        for (std::size_t i = 0; i < generated.size(); ++i) {
+            const Frame pose = i == 2 ? Frame(generated[2].position() + vec3(0.0f, 0.5f, 0.0f),
+                                              generated[2].orientation())
+                                      : generated[i];
+            require(source.add_keyframe(pose, time), "a replaced-pose keyframe was rejected");
+            time += 1.75f;
+        }
+        require(source.number_of_keyframes() == generated.size(),
+                "the replaced-pose fixture has the wrong keyframe count");
+        require(mapple::save_camera_path(file.name, source, {path}),
+                "saving replaced-pose provenance failed");
+
+        KeyframeInterpolator loaded(camera.frame());
+        mapple::LoadedCameraPath result;
+        require(mapple::read_camera_path(file.name, &loaded, result),
+                "loading replaced-pose provenance failed");
+        require(result.generated_paths.size() == 1,
+                "a moved generated pose discarded the path's provenance");
+        // A pose the user moved keeps the block's provenance: the source still describes it, so a
+        // spacing change samples it again.
+        require(result.generated_paths.front().first == 0 &&
+                        result.generated_paths.front().last == static_cast<int>(generated.size()) - 1,
+                "a moved pose was not restored as part of its block");
+        require_same_path(source, loaded);
+    }
+
+    void test_inserted_end_keyframe_provenance() {
+        TestFile file("mapple-inserted-end-provenance.kf");
+        Camera camera;
+        camera.set_scene_radius(12.0f);
+        KeyframeInterpolator source(camera.frame());
+        CameraPath builder(&camera, &source);
+        builder.set_scene_box(Box3(vec3(-5.0f, -1.0f, -5.0f), vec3(5.0f, 1.0f, 5.0f)));
+        CameraPath::Settings settings;
+        settings.ground_up_axis = CameraPath::GroundUpAxis::Y;
+        builder.set_settings(settings);
+        const CameraPath::Source input = CameraPath::Source::walk({
+                {vec3(-2.0f, 0.0f, 0.0f), vec3(0.0f, 0.0f, 0.0f), vec3(2.0f, 0.0f, 0.0f)}
+        });
+        const std::vector<Frame> generated = builder.frames_of(input);
+        const int count = static_cast<int>(generated.size());
+        require(count >= 4, "the inserted-end fixture produced too few poses");
+
+        mapple::GeneratedPath path;
+        path.pending = false;
+        path.source = input;
+        path.built_settings = settings;
+        path.first = 0;
+        path.last = count - 1;
+        capture_context(path, builder, camera);
+        // The user inserted one keyframe after the block's last pose: the insertion lengthens the
+        // block, so the file has to restore the longer range.
+        path.keyframes_changed(count, 1);
+        require(path.last == count && path.span() == count + 1,
+                "an insertion after the block's last pose did not lengthen its range");
+
+        float time = 1.0f;
+        for (int i = 0; i < count; ++i) {
+            const Frame pose = i == 2 ? Frame(generated[2].position() + vec3(0.0f, 0.5f, 0.0f),
+                                              generated[2].orientation())
+                                      : generated[static_cast<std::size_t>(i)];
+            require(source.add_keyframe(pose, time), "an inserted-end keyframe was rejected");
+            time += 1.75f;
+        }
+        const Frame extended(generated[count - 1].position() +
+                                     (generated[count - 1].position() - generated[count - 2].position()),
+                             generated[count - 1].orientation());
+        require(source.add_keyframe(extended, time), "the inserted end keyframe was rejected");
+        require(source.number_of_keyframes() == static_cast<std::size_t>(count) + 1,
+                "the inserted-end fixture has the wrong keyframe count");
+        require(mapple::save_camera_path(file.name, source, {path}),
+                "saving inserted-end provenance failed");
+
+        KeyframeInterpolator loaded(camera.frame());
+        mapple::LoadedCameraPath result;
+        require(mapple::read_camera_path(file.name, &loaded, result),
+                "loading inserted-end provenance failed");
+        require(result.generated_paths.size() == 1,
+                "a keyframe inserted after a block's end discarded its provenance");
+        require(result.generated_paths.front().last == count,
+                "the keyframe inserted at the end was not restored");
+        require_same_path(source, loaded);
     }
 
     void test_duplicate_manual_anchors_and_provenance_periodicity() {
@@ -316,10 +425,10 @@ namespace {
         path.first = 0;
         path.last = static_cast<int>(generated.size()) - 1;
         capture_context(path, builder, camera);
-        path.keyframe_inserted(2);
-        path.keyframe_inserted(2);
-        require(path.manual_before == std::vector<int>{2, 2} && path.size() == generated.size(),
-                "two insertions at one generated boundary lost their anchors");
+        path.keyframes_changed(2, 1);
+        path.keyframes_changed(2, 1);
+        require(path.last == static_cast<int>(generated.size()) + 1,
+                "two insertions at one generated boundary did not lengthen the block");
 
         float time = 1.0f;
         for (std::size_t i = 0; i < generated.size(); ++i) {
@@ -341,8 +450,8 @@ namespace {
         mapple::LoadedCameraPath result;
         require(mapple::read_camera_path(file.name, &loaded, result), "loading duplicate-anchor provenance failed");
         require(result.generated_paths.size() == 1 &&
-                        result.generated_paths.front().manual_before == std::vector<int>{2, 2},
-                "duplicate manual anchors were not restored");
+                        result.generated_paths.front().last == static_cast<int>(generated.size()) + 1,
+                "the two inserted keyframes were not restored");
         require(!loaded.is_path_periodic(), "provenance enabled periodic interpolation for a Walk path");
         require_same_path(source, loaded);
     }
@@ -592,7 +701,7 @@ namespace {
         require_same_path(source, loaded);
         require(loaded.is_path_periodic(), "the loaded orbit did not restore periodic interpolation");
 
-        path.keyframe_inserted(6);
+        path.keyframes_changed(6, 1);
         KeyframeInterpolator manual_source(camera.frame());
         for (int i = 0; i < static_cast<int>(generated.size()); ++i) {
             if (i == 6) {
@@ -610,8 +719,8 @@ namespace {
         KeyframeInterpolator manual_loaded(camera.frame());
         require(mapple::read_camera_path(file.name, &manual_loaded, result), "loading an orbit manual gap failed");
         require(result.generated_paths.size() == 1 &&
-                        result.generated_paths.front().manual_before == std::vector<int>{6},
-                "the orbit manual gap was not restored");
+                        result.generated_paths.front().last == path.last,
+                "the orbit block with an inserted keyframe was not restored");
         require_same_path(manual_source, manual_loaded);
         require(manual_loaded.is_path_periodic(), "an orbit manual gap disabled periodic interpolation on load");
     }
@@ -718,8 +827,12 @@ namespace {
         require(mapple::save_camera_path(edited.name, source, {path}), "saving edited provenance failed");
         KeyframeInterpolator edited_loaded(camera.frame());
         require(mapple::read_camera_path(edited.name, &edited_loaded, result), "edited provenance blocked keyframe loading");
-        require(result.generated_paths.empty(), "provenance overwrote a manually edited generated pose");
+        // A keyframe the user moved is an edit the next rebuild does not keep, so it does not
+        // discard the block's provenance: the source still describes the block.
+        require(result.generated_paths.size() == 1,
+                "a manually edited generated pose discarded the block's provenance");
         require_same_path(source, edited_loaded);
+        result.generated_paths.clear();
 
         TestFile distant_edit("mapple-distant-edit-provenance.kf");
         const vec3 offset(1000000.0f, 0.0f, 0.0f);
@@ -745,7 +858,8 @@ namespace {
         KeyframeInterpolator distant_loaded(camera.frame());
         require(mapple::read_camera_path(distant_edit.name, &distant_loaded, result),
                 "the distant-edit fixture blocked keyframe loading");
-        require(result.generated_paths.empty(), "a large world coordinate hid a manually edited generated pose");
+        require(result.generated_paths.size() == 1,
+                "a large world coordinate discarded the block's provenance");
         require_same_path(source, distant_loaded);
     }
 
@@ -781,6 +895,8 @@ int main() {
         test_orientation_edits_preserve_provenance();
         test_edited_keyframe_round_trip();
         test_walk_and_manual_gap();
+        test_replaced_generated_pose_provenance();
+        test_inserted_end_keyframe_provenance();
         test_duplicate_manual_anchors_and_provenance_periodicity();
         test_view_up_without_scene_box();
         test_flight();

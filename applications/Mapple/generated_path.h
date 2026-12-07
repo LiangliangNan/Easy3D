@@ -1,14 +1,18 @@
 #ifndef EASY3D_MAPPLE_GENERATED_PATH_H
 #define EASY3D_MAPPLE_GENERATED_PATH_H
 
-#include <algorithm>
-#include <cstddef>
-#include <vector>
-
 #include "camera_path.h"
 
 namespace mapple {
-
+    /// \brief A stretch of the camera path that is generated from a source.
+    /// \details The block stores only its input: the source (a drawn stroke, a flight track or an
+    ///      orbit), the settings it was built with, the scene it was built for, and the range of
+    ///      keyframes it covers (\ref first, \ref last). Nothing is stored per keyframe and nothing
+    ///      records where a keyframe came from: a keyframe the user inserts, moves or deletes is an
+    ///      ordinary keyframe of the path, and the block merely keeps its range over the ones it
+    ///      covers (\ref keyframes_changed). A rebuild samples the source and replaces the whole
+    ///      range with the poses it gives, evenly spaced at the spacing in the settings, so an edit
+    ///      inside the range is replaced like any other pose there.
     struct GeneratedPath {
         CameraPath::Source source;
         CameraPath::Settings built_settings;
@@ -16,84 +20,55 @@ namespace mapple {
         float scene_radius = 0.0f;
         easy3d::vec3 view_up = easy3d::vec3(0.0f, 0.0f, 1.0f);
         bool has_build_context = false;
-        int first = 0;
-        int last = -1;
-        // For each manual gap, the number of generated poses before it in path order.
-        std::vector<int> manual_before;
-        bool pending = true;
-        bool build_failed = false;
+        int first = 0; ///< The index of the block's first keyframe.
+        int last = -1; ///< The index of its last keyframe, below \ref first while it holds none.
+        bool pending = true; ///< Whether the block has not been built yet.
+        bool build_failed = false; ///< Whether its last build was refused (e.g. a zero height).
 
+        /// \brief The number of keyframes the block covers.
         int span() const { return last >= first ? last - first + 1 : 0; }
-        int size() const { return span() - static_cast<int>(manual_before.size()); }
-        int manual_position(std::size_t i) const {
-            return first + manual_before[i] + static_cast<int>(i);
+
+        /// \brief Whether the block has to be sampled again for \p camera_path's current input.
+        /// \details True while it was never built and when a setting its mode reads changed. A
+        ///      change of eye or flight height alone is not a re-sampling: the whole path follows it
+        ///      by moving by one vector (see CameraPath::height_change_offset()).
+        bool stale(const CameraPath &camera_path) const {
+            return pending || camera_path.settings_changed_for(source, built_settings);
         }
 
-        int generated_before(int index) const {
-            int count = index - first;
-            for (std::size_t i = 0; i < manual_before.size(); ++i) {
-                if (manual_position(i) >= index)
-                    break;
-                --count;
-            }
-            return count;
-        }
-
-        void keyframe_inserted(int index) {
+        /// \brief Keeps the range over the keyframes it covers when the keyframe list changes.
+        /// \details This is index arithmetic on the range and nothing else. It records neither what
+        ///      the keyframe is nor where it came from, so an inserted or deleted keyframe is an
+        ///      ordinary one: an entry that appears or disappears inside the range makes it count
+        ///      one more or one fewer, one that appears before it moves both ends along with the
+        ///      list, and one that appears after it at the next index joins the range like any
+        ///      other keyframe there. A keyframe the user moves never comes through here.
+        /// \param index The index the keyframe list changed at.
+        /// \param delta 1 for an entry added there, -1 for one removed there.
+        void keyframes_changed(int index, int delta) {
+            if (delta == 0)
+                return;
             if (span() == 0) {
+                // An empty block covers nothing yet: it moves with the list, or takes the keyframe
+                // that appears where it stands.
                 if (index < first) {
-                    ++first;
-                    ++last;
-                } else if (index == first) {
-                    manual_before.push_back(0);
+                    first += delta;
+                    last += delta;
+                } else if (index == first && delta > 0) {
                     last = first;
                 }
                 return;
             }
-            if (index <= first) {
-                ++first;
-                ++last;
-            } else if (index <= last) {
-                manual_before.push_back(generated_before(index));
-                std::sort(manual_before.begin(), manual_before.end());
-                ++last;
-            }
-        }
-
-        void keyframe_removed(int index) {
-            if (span() == 0) {
-                if (index < first) {
-                    --first;
-                    --last;
-                }
+            // An entry added before the block, or right where it starts, leaves the block over the
+            // same keyframes; one removed from its first keyframe was one of its own, so the block
+            // loses only that pose and stays where it is.
+            if (delta > 0 ? index <= first : index < first) {
+                first += delta;
+                last += delta;
                 return;
             }
-            if (index < first) {
-                --first;
-                --last;
-                return;
-            }
-            if (index > last)
-                return;
-
-            for (std::size_t i = 0; i < manual_before.size(); ++i) {
-                if (manual_position(i) == index) {
-                    manual_before.erase(manual_before.begin() + static_cast<std::ptrdiff_t>(i));
-                    --last;
-                    return;
-                }
-            }
-
-            const int generated = generated_before(index);
-            for (int &anchor : manual_before) {
-                if (anchor > generated)
-                    --anchor;
-            }
-            --last;
-        }
-
-        bool stale(const CameraPath &camera_path) const {
-            return pending || camera_path.settings_changed_for(source, built_settings);
+            if (index <= (delta > 0 ? last + 1 : last))
+                last += delta;
         }
     };
 

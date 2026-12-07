@@ -245,15 +245,18 @@ public:
     static Frame aimed_at(const Frame &frame, const vec3 &point);
 
     /// \brief The aim a regenerated pose inherits from the keyframes it replaces.
-    /// \details Rebuilding a generated block - a new eye height, flight height, spacing or route
-    ///      shape - replaces its poses, so an aim the user picked on a few of those keyframes
+    /// \details An edit that replaces poses - a new eye or flight height, spacing or route shape -
+    ///      samples the path again, so an aim the user picked on a few of those keyframes
     ///      would otherwise be lost with the pose that held it. Such an aim is the keyframe's,
     ///      not the block's, so a regenerated pose adopts the recorded target of the nearest of
-    ///      \p old that has one. A block the user aimed as a whole (a click or a stroke) keeps
-    ///      that aim instead: its poses report their own, and a host asks here only when they
-    ///      report none. The match is by position, which is the only correspondence a
-    ///      regenerated pose has with the old ones; where the path runs close to itself, the
-    ///      nearest old pose can therefore be one from the other stretch.
+    ///      \p old that has one. The match is per pose, so two neighbouring poses can adopt the
+    ///      same point: that keeps an aim in place along the route when the spacing changes,
+    ///      whereas a one-to-one match would move it onto a single pose. A block the user aimed
+    ///      as a whole (a click or a stroke) keeps that aim instead: its poses report their own,
+    ///      and a host asks here only when they report none. The match is by position, which is
+    ///      the only correspondence a regenerated pose has with the old ones; where the path
+    ///      runs close to itself, the nearest old pose can therefore be one from the other
+    ///      stretch.
     /// \param kfi The path being rebuilt; read, not changed.
     /// \param old The block's old keyframe indices, in path order.
     /// \param position The position of the regenerated pose.

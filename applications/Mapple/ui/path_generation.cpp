@@ -53,7 +53,167 @@ namespace {
         return kfi.keyframe_has_target(index)
                ? mapple::KeyframeAim(kfi.keyframe_target(index), true) : mapple::KeyframeAim();
     }
-}
+
+    // ---- Building the keyframe list of one edit -----------------------------
+    // A path edit never edits the interpolator in place: it builds the whole list from the path as
+    // it was and writes it in one go (write_camera_path). PathEdit is that list.
+    struct PathEdit {
+        explicit PathEdit(std::size_t old_count) : old_to_new(old_count, -1) {
+            frames.reserve(old_count);
+            times.reserve(old_count);
+            dwells.reserve(old_count);
+            aims.reserve(old_count);
+        }
+
+        std::vector<Frame> frames;
+        std::vector<float> times;
+        std::vector<float> dwells;
+        std::vector<mapple::KeyframeAim> aims;
+        std::vector<int> old_to_new; ///< Old index to new index, -1 when the pose was dropped.
+
+        // Adds a pose the edit generates. The interpolator needs strictly increasing times, so one
+        // that does not advance is nudged past the pose before it.
+        int add(const Frame &frame, float time, float dwell, const mapple::KeyframeAim &aim) {
+            if (!frames.empty() && time <= times.back())
+                time = std::nextafter(times.back(), std::numeric_limits<float>::infinity());
+            const int index = static_cast<int>(frames.size());
+            frames.push_back(frame);
+            times.push_back(time);
+            dwells.push_back(dwell);
+            aims.push_back(aim);
+            return index;
+        }
+
+        // Adds `pose` in the place of keyframe `index`, which maps to it. A pose that would repeat
+        // the one before it is dropped - the interpolator drops it too - and its index maps to that
+        // pose.
+        void keep(std::size_t index, const Frame &pose, float time, float dwell,
+                  const mapple::KeyframeAim &aim) {
+            if (!frames.empty() &&
+                distance2(frames.back().position(), pose.position()) < epsilon_sqr<float>()) {
+                old_to_new[index] = static_cast<int>(frames.size()) - 1;
+                return;
+            }
+            old_to_new[index] = add(pose, time, dwell, aim);
+        }
+
+        // Carries keyframe `index` of the path as it was over as it is, moved by `shift`: its pose,
+        // its time, its pause and the aim it records.
+        void carry(const KeyframeInterpolator &kfi, std::size_t index, float time,
+                   const vec3 &shift = vec3(0.0f)) {
+            Frame pose = kfi.keyframe(index);
+            if (shift.length2() > 0.0f)
+                pose.set_position(pose.position() + shift);
+            keep(index, pose, time, kfi.keyframe_dwell(index), recorded_aim(kfi, index));
+        }
+    };
+
+    // Carries every keyframe a block covers over as it is: this block is not sampled.
+    void keep_block(PathEdit &edit, const KeyframeInterpolator &kfi,
+                    const mapple::GeneratedPath &path, float time_shift) {
+        for (int i = path.first; i <= path.last; ++i) {
+            const auto index = static_cast<std::size_t>(i);
+            edit.carry(kfi, index, kfi.keyframe_time(index) + time_shift);
+        }
+    }
+
+    // Samples `path` again from its source, writes the poses it generates into `edit` and points
+    // the block at the range they cover. The keyframes the block held - the ones the user inserted
+    // or moved included - are absorbed rather than carried over, which is what makes the block's
+    // poses evenly spaced. `time_change` receives how much its span changed, so the keyframes after
+    // it keep their travel intervals and pauses.
+    // Returns false when the source builds nothing, i.e. when the settings refuse it.
+    bool sample_block(PathEdit &edit, mapple::GeneratedPath &path,
+                      const mapple::CameraPath &camera_path, const KeyframeInterpolator &kfi,
+                      const mapple::CameraPath::Settings &settings, float time_shift,
+                      float &time_change) {
+        const int old_first = path.first;
+        const int old_last = path.last;
+        const int new_first = static_cast<int>(edit.frames.size());
+        // A block that was never built covers no keyframe yet, so it has no pose time to read.
+        const bool covers_keyframes = path.span() > 0;
+
+        std::vector<vec3> source_targets;
+        const std::vector<Frame> generated = camera_path.frames_of(path.source, source_targets);
+        if (generated.empty())
+            return false;
+
+        // The aim a generated pose gets: the block's own (a clicked point or a traced stroke), or
+        // else the nearest aim one of the block's keyframes recorded, so a picked point survives.
+        std::vector<int> aimed_old;
+        if (source_targets.empty()) {
+            for (int i = old_first; i <= old_last; ++i) {
+                if (kfi.keyframe_has_target(static_cast<std::size_t>(i)))
+                    aimed_old.push_back(i);
+            }
+        }
+
+        // The block's pauses carry over to the poses written in place of its keyframes.
+        const bool carries_dwells = !path.pending;
+        const auto dwell_count = static_cast<std::size_t>(old_last - old_first + 1);
+        float base_time = covers_keyframes
+                          ? kfi.keyframe_time(static_cast<std::size_t>(old_first)) + time_shift
+                          : edit.frames.empty() ? 0.0f : edit.times.back() + 1.0f;
+        if (!edit.frames.empty())
+            base_time = std::max(base_time, edit.times.back() + 1.0f);
+
+        // Which pose of the result each generated pose became, -1 for one that was dropped.
+        std::vector<int> generated_output(generated.size(), -1);
+        int first_output = -1;
+        int emitted = 0;
+        for (std::size_t i = 0; i < generated.size(); ++i) {
+            Frame frame = generated[i];
+            if (!edit.frames.empty() &&
+                distance2(edit.frames.back().position(), frame.position()) < epsilon_sqr<float>()) {
+                generated_output[i] = i > 0 ? generated_output[i - 1] : -1;
+                continue;
+            }
+            const float dwell = carries_dwells && i < dwell_count
+                                ? kfi.keyframe_dwell(static_cast<std::size_t>(old_first) + i) : 0.0f;
+            const mapple::KeyframeAim aim =
+                    source_targets.empty()
+                    ? mapple::KeyframeEditor::inherited_aim(kfi, aimed_old, frame.position())
+                    : mapple::KeyframeAim(source_targets[i], true);
+            if (aim.set)
+                frame = mapple::KeyframeEditor::aimed_at(frame, aim.point);
+            generated_output[i] = edit.add(frame, base_time + static_cast<float>(emitted), dwell, aim);
+            if (first_output < 0)
+                first_output = generated_output[i];
+            ++emitted;
+        }
+
+        // Every keyframe the block covered now points at the pose the block generates at the same
+        // place of it, so the selection and the undo step keep pointing at the same part of the path.
+        const int old_span = old_last - old_first;
+        const int last_generated = static_cast<int>(generated.size()) - 1;
+        for (int i = old_first; i <= old_last; ++i) {
+            const float fraction = old_span > 0
+                                   ? static_cast<float>(i - old_first) / static_cast<float>(old_span)
+                                   : 0.0f;
+            const int source = std::min(std::max(static_cast<int>(std::lround(
+                    fraction * static_cast<float>(last_generated))), 0), last_generated);
+            int output = generated_output[static_cast<std::size_t>(source)];
+            if (output < 0)
+                output = first_output;
+            edit.old_to_new[static_cast<std::size_t>(i)] = output;
+        }
+
+        const float old_end = covers_keyframes
+                              ? kfi.keyframe_time(static_cast<std::size_t>(old_last))
+                              : base_time - 1.0f;
+        const int block_size = static_cast<int>(edit.frames.size()) - new_first;
+        const float new_end = block_size > 0 ? edit.times.back() : base_time - 1.0f;
+        time_change = new_end - old_end;
+
+        path.first = new_first;
+        path.last = new_first + block_size - 1;
+        path.pending = false;
+        path.build_failed = false;
+        path.built_settings = settings;
+        return true;
+    }
+
+} // namespace
 
 const MappleViewer::GeneratedPath *MappleViewer::latest_generated_path() const {
     return generated_paths_.empty() ? nullptr : &generated_paths_.back();
@@ -105,14 +265,12 @@ void MappleViewer::clear_generated_paths() {
     generated_paths_.clear();
 }
 
-void MappleViewer::generated_path_keyframe_inserted(int index) {
+void MappleViewer::generated_path_keyframes_changed(int index, int delta) {
+    // An inserted or deleted keyframe is an ordinary keyframe: the blocks only keep their ranges
+    // over the keyframes they cover. Neither a source nor a block records that one appeared or
+    // disappeared, so every later edit - rebuild, height, respacing - treats it like any other.
     for (GeneratedPath &path : generated_paths_)
-        path.keyframe_inserted(index);
-}
-
-void MappleViewer::generated_path_keyframe_removed(int index) {
-    for (GeneratedPath &path : generated_paths_)
-        path.keyframe_removed(index);
+        path.keyframes_changed(index, delta);
 }
 
 bool MappleViewer::write_camera_path(const std::vector<Frame> &frames,
@@ -145,247 +303,25 @@ void MappleViewer::grow_scene_radius_over_path() {
     camera()->set_scene_radius(radius);
 }
 
-bool MappleViewer::rebuild_generated_paths(bool force, bool record_undo) {
-    if (!camera_path_ || !kfi_ || generated_paths_.empty())
-        return true;
-
-    bool stale = force;
-    for (const GeneratedPath &path : generated_paths_)
-        stale = stale || path.stale(*camera_path_);
-    if (!stale)
-        return true;
-
-    const int old_count = static_cast<int>(kfi_->number_of_keyframes());
+bool MappleViewer::block_ranges_valid() const {
+    const int count = static_cast<int>(kfi_->number_of_keyframes());
     int cursor = 0;
     for (const GeneratedPath &path : generated_paths_) {
-        if (path.first < cursor || path.first > old_count || path.last >= old_count ||
-            path.last < path.first - 1 || path.size() < 0) {
+        if (path.first < cursor || path.first > count || path.last >= count ||
+            path.last < path.first - 1) {
             LOG(ERROR) << "generated path range is no longer valid";
             return false;
         }
-        int previous_anchor = -1;
-        for (std::size_t i = 0; i < path.manual_before.size(); ++i) {
-            const int anchor = path.manual_before[i];
-            if (anchor < previous_anchor || anchor > path.size() ||
-                path.manual_position(i) < path.first || path.manual_position(i) > path.last) {
-                LOG(ERROR) << "generated path's manual keyframe range is no longer valid";
-                return false;
-            }
-            previous_anchor = anchor;
-        }
         cursor = path.last + 1;
     }
+    return true;
+}
 
-    // A parameter drag produces one rebuild per changed frame. Keep the first one's undo
-    // point until an unrelated edit calls snapshot_camera_path() and clears this flag.
-    if (record_undo && (!camera_path_snapshot_.valid || !camera_path_snapshot_.from_rebuild))
-        snapshot_camera_path();
-
-    camera_path_->set_scene(models());
-    const mapple::CameraPath::Settings settings = camera_path_->settings();
-
-    std::vector<Frame> frames;
-    std::vector<float> times;
-    std::vector<float> dwells;
-    // The recorded aim of every pose, written back beside the poses: replace_keyframes()
-    // keeps poses only, so a rebuild would otherwise drop every target the path had.
-    std::vector<mapple::KeyframeAim> aims;
-    frames.reserve(static_cast<std::size_t>(old_count));
-    times.reserve(static_cast<std::size_t>(old_count));
-    dwells.reserve(static_cast<std::size_t>(old_count));
-    aims.reserve(static_cast<std::size_t>(old_count));
-    std::vector<int> old_to_new(static_cast<std::size_t>(old_count), -1);
-    std::vector<GeneratedPath> rebuilt = generated_paths_;
-
-    auto append = [&](const Frame &frame, float time, float dwell, int old_index,
-                      const mapple::KeyframeAim &aim) {
-        // Preserved manual poses keep their timestamps; only a real collision needs a nudge.
-        if (!frames.empty() && time <= times.back())
-            time = std::nextafter(times.back(), std::numeric_limits<float>::infinity());
-        const int new_index = static_cast<int>(frames.size());
-        frames.push_back(frame);
-        times.push_back(time);
-        dwells.push_back(dwell);
-        aims.push_back(aim);
-        if (old_index >= 0)
-            old_to_new[static_cast<std::size_t>(old_index)] = new_index;
-        return new_index;
-    };
-
-    // A keyframe outside the rebuilt blocks keeps its pose, time, pause and recorded aim.
-    auto keep = [&](std::size_t index, float time) {
-        old_to_new[index] = static_cast<int>(frames.size());
-        frames.push_back(kfi_->keyframe(index));
-        times.push_back(time);
-        dwells.push_back(kfi_->keyframe_dwell(index));
-        aims.push_back(recorded_aim(*kfi_, index));
-    };
-
-    // A replaced block shifts the times of all later keyframes by its change in span. Thus
-    // an untouched keyframe keeps its original travel interval and dwell, even when an
-    // earlier orbit changes density or a traced track gains stations.
-    float time_shift = 0.0f;
-    cursor = 0;
-
-    // A manual pose inside a block keeps its aim, so a rebuild cannot un-look a pose the
-    // user aimed at a point of the scene.
-    auto append_manual = [&](int old_index) {
-        const auto kept = static_cast<std::size_t>(old_index);
-        append(kfi_->keyframe(kept), kfi_->keyframe_time(kept) + time_shift,
-               kfi_->keyframe_dwell(kept), old_index, recorded_aim(*kfi_, kept));
-    };
-
-    for (GeneratedPath &path : rebuilt) {
-        const int old_first = path.first;
-        const int old_last = path.last;
-        for (int i = cursor; i < old_first; ++i) {
-            const auto index = static_cast<std::size_t>(i);
-            keep(index, kfi_->keyframe_time(index) + time_shift);
-        }
-
-        std::vector<int> old_generated;
-        std::vector<int> old_manual;
-        std::size_t manual_cursor = 0;
-        for (int i = old_first; i <= old_last; ++i) {
-            if (manual_cursor < path.manual_before.size() && path.manual_position(manual_cursor) == i) {
-                old_manual.push_back(i);
-                ++manual_cursor;
-            } else {
-                old_generated.push_back(i);
-            }
-        }
-
-        const int new_first = static_cast<int>(frames.size());
-        // The block's poses come with the aim of each one, so the keyframes it becomes keep
-        // looking at what the mode (or the user's aim) set.
-        std::vector<vec3> block_targets;
-        const std::vector<Frame> generated = camera_path_->frames_of(path.source, block_targets);
-        // A block has the user's stroke aim or none at all: its poses report every point or no
-        // point. Without one, the aims the user picked keyframe by keyframe still live on the old
-        // keyframes, and each regenerated pose adopts the nearest of them.
-        const bool block_aimed = !block_targets.empty();
-        std::vector<int> aimed_old;
-        if (!block_aimed) {
-            for (const int index : old_generated) {
-                if (kfi_->keyframe_has_target(static_cast<std::size_t>(index)))
-                    aimed_old.push_back(index);
-            }
-        }
-
-        // Zero eye/flight height and fewer than two orbit keyframes refuse a rebuild.
-        // Keep the last accepted poses, but remember the refused settings so moving an
-        // unrelated control does not retry (and warn) on every frame.
-        if (generated.empty() && !path.pending) {
-            for (int i = old_first; i <= old_last; ++i) {
-                const auto index = static_cast<std::size_t>(i);
-                keep(index, kfi_->keyframe_time(index) + time_shift);
-            }
-            path.first = new_first;
-            path.last = new_first + path.span() - 1;
-            path.built_settings = settings;
-            path.build_failed = true;
-            cursor = old_last + 1;
-            continue;
-        }
-        if (generated.empty())
-            return false;
-
-        float base_time = old_first < old_count
-                          ? kfi_->keyframe_time(static_cast<std::size_t>(old_first)) + time_shift
-                          : frames.empty() ? 0.0f : times.back() + 1.0f;
-        if (!frames.empty())
-            base_time = std::max(base_time, times.back() + 1.0f);
-
-        std::vector<int> accepted_before(generated.size() + 1, 0);
-        std::vector<int> source_output(generated.size(), -1);
-        int accepted = 0;
-        int first_generated_output = -1;
-        manual_cursor = 0;
-        for (std::size_t i = 0; i < generated.size(); ++i) {
-            accepted_before[i] = accepted;
-            while (manual_cursor < path.manual_before.size() &&
-                   path.manual_before[manual_cursor] <= static_cast<int>(i)) {
-                append_manual(old_manual[manual_cursor]);
-                ++manual_cursor;
-            }
-
-            Frame frame = generated[i];
-            // The interpolator drops a pose coinciding with its predecessor. Do the same
-            // before writing, including at a stroke boundary, a manual pose or a block's start.
-            if (!frames.empty() &&
-                distance2(frames.back().position(), frame.position()) < epsilon_sqr<float>()) {
-                source_output[i] = i > 0 ? source_output[i - 1] : -1;
-                continue;
-            }
-            const float dwell = !path.pending && i < old_generated.size()
-                                ? kfi_->keyframe_dwell(static_cast<std::size_t>(old_generated[i])) : 0.0f;
-            // The pose comes with the block's aim, on its own view ray, or inherits the aim of
-            // the old keyframe it replaces and is turned onto it, so a picked point survives a
-            // change of eye height, flight height or spacing. Either way the stored pose looks
-            // at the point it records.
-            const mapple::KeyframeAim aim =
-                    block_aimed ? mapple::KeyframeAim(block_targets[i], true)
-                                : mapple::KeyframeEditor::inherited_aim(*kfi_, aimed_old,
-                                                                        frame.position());
-            if (aim.set)
-                frame = mapple::KeyframeEditor::aimed_at(frame, aim.point);
-            const int output = append(frame, base_time + static_cast<float>(accepted), dwell, -1,
-                                      aim);
-            source_output[i] = output;
-            if (first_generated_output < 0)
-                first_generated_output = output;
-            ++accepted;
-        }
-        accepted_before.back() = accepted;
-        while (manual_cursor < path.manual_before.size()) {
-            append_manual(old_manual[manual_cursor]);
-            ++manual_cursor;
-        }
-
-        for (std::size_t i = 0; i < old_generated.size(); ++i) {
-            const int source = static_cast<int>(std::min(i, generated.size() - 1));
-            int output = source_output[static_cast<std::size_t>(source)];
-            if (output < 0 && first_generated_output >= 0)
-                output = first_generated_output;
-            old_to_new[static_cast<std::size_t>(old_generated[i])] = output;
-        }
-        for (int &anchor : path.manual_before)
-            anchor = accepted_before[static_cast<std::size_t>(anchor)];
-
-        const float old_end = path.span() > 0
-                              ? kfi_->keyframe_time(static_cast<std::size_t>(old_last)) : base_time - 1.0f;
-        const int block_size = static_cast<int>(frames.size()) - new_first;
-        const float new_end = block_size > 0 ? times.back() : base_time - 1.0f;
-        time_shift += new_end - old_end;
-        path.first = new_first;
-        path.last = new_first + block_size - 1;
-        path.pending = false;
-        path.built_settings = settings;
-        path.build_failed = false;
-        capture_build_context(path, *camera_path_, *camera());
-        cursor = old_last + 1;
-    }
-
-    for (int i = cursor; i < old_count; ++i) {
-        const auto index = static_cast<std::size_t>(i);
-        keep(index, kfi_->keyframe_time(index) + time_shift);
-    }
-
-    const bool periodic = rebuilt.size() == 1 &&
-                          rebuilt.front().source.kind == mapple::CameraPath::Source::Kind::Orbit &&
-                          rebuilt.front().first == 0 &&
-                          rebuilt.front().last == static_cast<int>(frames.size()) - 1;
-    if (!write_camera_path(frames, times, dwells, aims, periodic)) {
-        LOG(ERROR) << "the regenerated camera path could not be written";
-        return false;
-    }
-    generated_paths_ = std::move(rebuilt);
-
+void MappleViewer::finish_path_edit(const std::vector<Frame> &frames,
+                                    const std::vector<int> &old_to_new) {
     const int old_selected = keyframe_editor_->selected();
-    int selected = old_selected >= 0 && old_selected < old_count
-                   ? old_to_new[static_cast<std::size_t>(old_selected)] : -1;
-    keyframe_editor_->set_selected(selected);
-
+    keyframe_editor_->set_selected(old_selected >= 0 && old_selected < static_cast<int>(old_to_new.size())
+                                   ? old_to_new[static_cast<std::size_t>(old_selected)] : -1);
     if (keyframe_timeline_)
         keyframe_timeline_->invalidate();
     if (!frames.empty() && !show_camera_path_)
@@ -395,9 +331,213 @@ bool MappleViewer::rebuild_generated_paths(bool force, bool record_undo) {
         update_camera_path_guides();
     camera_path_snapshot_.from_rebuild = true;
     update();
+}
+
+bool MappleViewer::translate_path_height(const mapple::CameraPath::Settings &settings) {
+    // Only a change of the eye or flight height, measured from what a built block was last given.
+    float offset = 0.0f;
+    bool measured = false;
+    for (const GeneratedPath &path : generated_paths_) {
+        // A block that was never built has no poses to move: it has to be sampled at the new
+        // height, so the whole path is rebuilt instead.
+        if (path.pending)
+            return false;
+        if (path.build_failed)
+            continue;
+        measured = camera_path_->height_change_offset(path.built_settings, offset);
+        break;
+    }
+    if (!measured || kfi_->number_of_keyframes() == 0)
+        return false;
+
+    // The path moves and nothing else does: every keyframe - generated, inserted or moved - shifts
+    // by the same vector along the up direction, so none stays where it was and no shape changes.
+    const vec3 shift = camera_path_->ground_up_direction() * offset;
+    PathEdit edit(kfi_->number_of_keyframes());
+    for (std::size_t i = 0; i < kfi_->number_of_keyframes(); ++i)
+        edit.carry(*kfi_, i, kfi_->keyframe_time(i), shift);
+    if (!write_camera_path(edit.frames, edit.times, edit.dwells, edit.aims,
+                           kfi_->is_path_periodic())) {
+        LOG(ERROR) << "the moved camera path could not be written";
+        return false;
+    }
+    for (GeneratedPath &path : generated_paths_) {
+        path.built_settings = settings;
+        path.build_failed = false;
+    }
+    finish_path_edit(edit.frames, edit.old_to_new);
     return true;
 }
 
+bool MappleViewer::respace_path(const mapple::CameraPath::Settings &settings) {
+    const std::size_t old_count = kfi_->number_of_keyframes();
+    // Only a change of the keyframe spacing, on a path every block has already been built for.
+    for (const GeneratedPath &path : generated_paths_) {
+        if (path.pending || !camera_path_->spacing_change_only(path.built_settings))
+            return false;
+    }
+    if (old_count < 2)
+        return false;
+
+    // The curve the interpolator plays: the path as it moves, the bends a spline adds included,
+    // not the strokes the blocks were built from. A path whose timing cannot be sampled is left to
+    // the blocks.
+    std::vector<Frame> curve;
+    try {
+        curve = kfi_->interpolate();
+    } catch (const std::exception &error) {
+        LOG(WARNING) << "the camera path could not be sampled for a spacing change: " << error.what();
+        return false;
+    }
+    std::vector<Frame> poses = mapple::CameraPath::resample_curve(
+            curve, camera_path_->keyframe_spacing_in_world_units());
+    if (poses.size() < 2)
+        return false;
+    // The path's front and back keyframe are the first and the last of the interpolator's
+    // keyframes, exactly as the first and last element of a vector are its ends: they are the two
+    // a respacing leaves exactly where they are, whatever was inserted or deleted around them.
+    poses.front() = kfi_->keyframe(0);
+    poses.back() = kfi_->keyframe(old_count - 1);
+
+    // A point the user picked stays with the pose nearest to it, so an aim is not lost.
+    std::vector<int> aimed_old;
+    for (std::size_t i = 0; i < old_count; ++i) {
+        if (kfi_->keyframe_has_target(i))
+            aimed_old.push_back(static_cast<int>(i));
+    }
+
+    // The path keeps its travel time and runs at one speed: the poses are equally far apart, so
+    // equal intervals of time carry the camera the same distance. A pause belonged to the keyframe
+    // that is gone, so the new poses have none.
+    const float first_time = kfi_->first_time();
+    const float span = kfi_->duration();
+    const float intervals = static_cast<float>(poses.size() - 1);
+    PathEdit edit(old_count);
+    for (std::size_t i = 0; i < poses.size(); ++i) {
+        Frame pose = poses[i];
+        const mapple::KeyframeAim aim =
+                mapple::KeyframeEditor::inherited_aim(*kfi_, aimed_old, pose.position());
+        if (aim.set)
+            pose = mapple::KeyframeEditor::aimed_at(pose, aim.point);
+        edit.add(pose, first_time + span * static_cast<float>(i) / intervals, 0.0f, aim);
+    }
+    edit.times.front() = first_time;
+    edit.times.back() = first_time + span;
+    if (!write_camera_path(edit.frames, edit.times, edit.dwells, edit.aims,
+                           kfi_->is_path_periodic())) {
+        LOG(ERROR) << "the resampled camera path could not be written";
+        return false;
+    }
+
+    // The blocks keep their place on the path, in proportion to how much of it they covered, so a
+    // later height change still moves the path and a parameter change still rebuilds its stretch.
+    const int old_last = static_cast<int>(old_count) - 1;
+    const int new_last = static_cast<int>(edit.frames.size()) - 1;
+    auto scale = [old_last, new_last](int index) {
+        const double scaled = static_cast<double>(index) * new_last / old_last;
+        return std::max(0, std::min(new_last, static_cast<int>(std::lround(scaled))));
+    };
+    for (GeneratedPath &path : generated_paths_) {
+        const int first = scale(path.first);
+        const int last = scale(path.last);
+        path.first = std::min(first, last);
+        path.last = std::max(first, last);
+        path.pending = false;
+        path.build_failed = false;
+        path.built_settings = settings;
+    }
+    for (std::size_t i = 0; i < old_count; ++i)
+        edit.old_to_new[i] = scale(static_cast<int>(i));
+    finish_path_edit(edit.frames, edit.old_to_new);
+    return true;
+}
+
+bool MappleViewer::rebuild_blocks(const mapple::CameraPath::Settings &settings) {
+    const std::size_t old_count = kfi_->number_of_keyframes();
+    PathEdit edit(old_count);
+    std::vector<GeneratedPath> rebuilt = generated_paths_;
+    // A block whose span changes shifts the times of every keyframe after it, so an untouched
+    // keyframe keeps its travel interval and pause.
+    float time_shift = 0.0f;
+    int cursor = 0;
+
+    for (GeneratedPath &path : rebuilt) {
+        const int old_first = path.first;
+        const int old_last = path.last;
+        for (int i = cursor; i < old_first; ++i) {
+            const auto index = static_cast<std::size_t>(i);
+            edit.carry(*kfi_, index, kfi_->keyframe_time(index) + time_shift);
+        }
+
+        float time_change = 0.0f;
+        if (sample_block(edit, path, *camera_path_, *kfi_, settings, time_shift, time_change)) {
+            time_shift += time_change;
+            capture_build_context(path, *camera_path_, *camera());
+        } else if (path.pending) {
+            // A block that was never built and cannot be built now is an error, not a refusal.
+            LOG(ERROR) << "the generated camera path could not be built";
+            return false;
+        } else {
+            // The settings were refused (a zero height, too few orbit poses): the block keeps the
+            // keyframes it has and remembers the refusal, so moving an unrelated control does not
+            // retry - and warn - on every frame.
+            keep_block(edit, *kfi_, path, time_shift);
+            path.first = static_cast<int>(edit.frames.size()) - (old_last - old_first + 1);
+            path.last = static_cast<int>(edit.frames.size()) - 1;
+            path.built_settings = settings;
+            path.build_failed = true;
+        }
+        cursor = old_last + 1;
+    }
+
+    for (int i = cursor; i < static_cast<int>(old_count); ++i) {
+        const auto index = static_cast<std::size_t>(i);
+        edit.carry(*kfi_, index, kfi_->keyframe_time(index) + time_shift);
+    }
+
+    // One orbit that covers the whole path is a closed loop: its last pose repeats its first.
+    const bool periodic = rebuilt.size() == 1 &&
+                          rebuilt.front().source.kind == mapple::CameraPath::Source::Kind::Orbit &&
+                          rebuilt.front().first == 0 &&
+                          rebuilt.front().last == static_cast<int>(edit.frames.size()) - 1;
+    if (!write_camera_path(edit.frames, edit.times, edit.dwells, edit.aims, periodic)) {
+        LOG(ERROR) << "the regenerated camera path could not be written";
+        return false;
+    }
+    generated_paths_ = std::move(rebuilt);
+    finish_path_edit(edit.frames, edit.old_to_new);
+    return true;
+}
+
+bool MappleViewer::rebuild_generated_paths(bool force, bool record_undo) {
+    if (!camera_path_ || !kfi_ || generated_paths_.empty())
+        return true;
+
+    bool stale = force;
+    for (const GeneratedPath &path : generated_paths_)
+        stale = stale || path.stale(*camera_path_);
+    if (!stale)
+        return true;
+    if (!block_ranges_valid())
+        return false;
+
+    // A parameter drag produces one rebuild per changed frame. Keep the first one's undo point
+    // until an unrelated edit calls snapshot_camera_path() and clears this flag.
+    if (record_undo && (!camera_path_snapshot_.valid || !camera_path_snapshot_.from_rebuild))
+        snapshot_camera_path();
+
+    camera_path_->set_scene(models());
+    const mapple::CameraPath::Settings settings = camera_path_->settings();
+
+    // A single frame can move more than one control, so each edit says whether the change was
+    // theirs alone: a height change moves every keyframe by one vector, a spacing change resamples
+    // the curve the camera plays, and anything else is sampled from the blocks' sources.
+    if (translate_path_height(settings))
+        return true;
+    if (respace_path(settings))
+        return true;
+    return rebuild_blocks(settings);
+}
 void MappleViewer::commit_ground_route() {
     if (!camera_path_)
         return;
@@ -541,29 +681,49 @@ void MappleViewer::commit_aim_stroke() {
     }
 
     GeneratedPath *path = generated_paths_.empty() ? nullptr : &generated_paths_.back();
-    if (!path || path->size() == 0) {
+    if (!path || path->span() == 0) {
         LOG(WARNING) << "the path to re-aim is gone (it was edited or replaced)";
         path_tool_ = PathTool::Off;
         update();
         return;
     }
 
-    const std::vector<vec3> previous_aims = path->source.aims;
+    // Aiming changes where the poses look, not where they are: the keyframes the block covers are
+    // re-aimed as they stand - the ones a hand insertion added included - so nothing is sampled and
+    // no keyframe is dropped. The stroke is recorded on the block, so a later parameter change aims
+    // the poses it generates at the same points.
     camera_path_->set_scene(models());
-    mapple::CameraPath::Source aimed = path->source;
-    aimed.aims = points;
-    if (camera_path_->frames_of(aimed).empty()) {
-        LOG(WARNING) << "the current path settings cannot generate poses to re-aim";
+    const auto span = static_cast<std::size_t>(path->span());
+    const std::vector<vec3> targets = camera_path_->aim_targets(points, span);
+    std::vector<Frame> covered;
+    covered.reserve(span);
+    for (int i = path->first; i <= path->last; ++i)
+        covered.push_back(kfi_->keyframe(static_cast<std::size_t>(i)));
+    const std::vector<Frame> aimed = camera_path_->reaim_frames(path->source, covered, points);
+    if (targets.size() != span || aimed.size() != span) {
+        LOG(WARNING) << "the aim stroke gives no point for every keyframe to look at";
+        return;
+    }
+
+    PathEdit edit(kfi_->number_of_keyframes());
+    for (int i = 0; i < path->first; ++i)
+        edit.carry(*kfi_, static_cast<std::size_t>(i), kfi_->keyframe_time(static_cast<std::size_t>(i)));
+    for (std::size_t i = 0; i < span; ++i) {
+        const auto index = static_cast<std::size_t>(path->first) + i;
+        edit.keep(index, aimed[i], kfi_->keyframe_time(index), kfi_->keyframe_dwell(index),
+                  mapple::KeyframeAim(targets[i], true));
+    }
+    for (auto i = static_cast<std::size_t>(path->last) + 1; i < kfi_->number_of_keyframes(); ++i)
+        edit.carry(*kfi_, i, kfi_->keyframe_time(i));
+    if (!write_camera_path(edit.frames, edit.times, edit.dwells, edit.aims,
+                           kfi_->is_path_periodic())) {
+        LOG(ERROR) << "the re-aimed camera path could not be written";
         return;
     }
     path->source.aims = std::move(points);
-    if (!rebuild_generated_paths(true, false)) {
-        path->source.aims = std::move(previous_aims);
-        return;
-    }
+    finish_path_edit(edit.frames, edit.old_to_new);
     path_tool_ = PathTool::Off;
-    LOG(INFO) << latest_generated_path()->size() << " keyframe"
-              << (latest_generated_path()->size() == 1 ? "" : "s")
+    LOG(INFO) << path->span() << " keyframe" << (path->span() == 1 ? "" : "s")
               << " re-aimed (Ctrl+Z restores their poses)";
     update();
 }

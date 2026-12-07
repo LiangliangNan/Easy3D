@@ -372,6 +372,8 @@ public:
     /// \return The flight height in world units.
     float flight_height_in_world_units() const;
 
+
+
     /// \brief A flight camera station: the position its ground-stroke foot was lifted to.
     /// \details The pair keeps the lift, so the default aim can look ahead at the ground
     ///      along the track (see flight_frames()).
@@ -498,7 +500,7 @@ public:
 
         Kind kind = Kind::None;
 
-        /// \brief A walking route made of \p strokes, one route per stroke.
+        /// \brief A walking route made of \p strokes, joined into one route.
         static Source walk(std::vector<std::vector<vec3>> strokes);
         /// \brief A flight over one track made of \p stroke.
         static Source flight(std::vector<vec3> stroke);
@@ -517,8 +519,9 @@ public:
     ///      aim with aim points sampled along the stroke (see aim_targets() and
     ///      aimed_frames()). The exact closing pose is retained, so traced aims include
     ///      both ends of the closed path.
-    ///      A Walk builds one route per stroke and concatenates them, exactly as calling
-    ///      generate_ground_route() per stroke would; a stroke too short to build a route
+    ///      A Walk joins its strokes into one route before the resampling, so the spacing
+    ///      runs along the whole path between its first and last foot and only those two
+    ///      poses stay put when it changes; a stroke too short to build a route
     ///      contributes nothing, as the generating function returns 0 for it.
     /// \param source The input to derive from. A Source::Kind of None produces no poses.
     /// \return The poses in path order, or an empty vector when the settings refuse the
@@ -547,6 +550,21 @@ public:
     /// \sa frames_of(const Source&), aim_targets(), KeyframeInterpolator::set_keyframe_target()
     std::vector<Frame> frames_of(const Source &source, std::vector<vec3> &targets) const;
 
+    /// \brief \p frames re-aimed at the user's \p aims, every pose keeping its position.
+    /// \details Aiming changes where the poses look, not where they are, so it never samples a
+    ///      source: the poses a path already has are turned onto the stroke, the ones a hand
+    ///      insertion added included, and none is dropped. The stroke is sampled at one point per
+    ///      pose exactly as frames_of() samples it for the poses it generates, so the same stroke
+    ///      aims a path the same way whichever poses are its keyframes. A flight keeps the path's
+    ///      up as its roll reference and a walk or an orbit keeps each pose's own up, as frames_of()
+    ///      aims the poses it generates.
+    /// \param source The block's source, read for its mode only.
+    /// \param frames The poses to re-aim, in path order.
+    /// \param aims The aim stroke; one point for a click, more for a traced aim.
+    /// \return The re-aimed poses, in order; \p frames itself when either list is empty.
+    std::vector<Frame> reaim_frames(const Source &source, const std::vector<Frame> &frames,
+                                    const std::vector<vec3> &aims) const;
+
     /// \brief Whether a setting that \p source reads differs from \p built.
     /// \details Only the settings of the source's mode count: an orbit ignores the eye
     ///      height and the slope rule, a walk ignores the loop counts. Comparison is
@@ -559,6 +577,26 @@ public:
     /// \return True if a setting read by \p source differs, and false for a source with
     ///      no mode (Kind of None), which reads no setting at all.
     bool settings_changed_for(const Source &source, const Settings &built) const;
+
+    /// \brief Measures a change that moves the whole path and touches nothing else.
+    /// \details Tuning the eye or flight height is a global edit: it does not change how the path
+    ///      is sampled, it moves every keyframe of it by the same vector along
+    ///      ground_up_direction(). Every other setting is compared first, so a frame that also
+    ///      changed the spacing or a mode parameter reports false: that change has to be sampled.
+    /// \param built The settings the path was last built or moved with.
+    /// \param offset Receives the signed distance along ground_up_direction(), in world units,
+    ///      that the current settings move the path by.
+    /// \return True if the eye or flight height is the only setting that differs, and false
+    ///      otherwise (including when no height changed at all).
+    bool height_change_offset(const Settings &built, float &offset) const;
+
+    /// \brief Whether \p built differs from the current settings only in the keyframe spacing.
+    /// \details Tuning the spacing is a global edit: the whole path is sampled again, so no block
+    ///      has to be rebuilt from its source and every other setting has to be untouched.
+    /// \param built The settings the path was last built or sampled with.
+    /// \return True if the keyframe spacing is the only setting that differs.
+    bool spacing_change_only(const Settings &built) const;
+
     //@}
 
     /// \name Path builders
@@ -651,6 +689,18 @@ public:
     std::vector<Frame> aimed_frames(const std::vector<Frame> &frames,
                                     const std::vector<vec3> &targets,
                                     const std::vector<vec3> &roll_ups = {}) const;
+
+    /// \brief Poses of \p curve resampled at \p spacing along it, its two ends kept.
+    /// \details The curve is the path as it is played: the poses are spread at constant arc
+    ///      length along the polyline through \p curve, so whatever shape the path has
+    ///      now - including the bends a spline adds between its keyframes - is kept, and only the
+    ///      first and the last pose stay exactly where they are. Orientations are slerped between
+    ///      the poses a sample falls between, so the camera keeps turning the way it travelled.
+    /// \param curve The poses of the path, in order, at least two of them and not all equal.
+    /// \param spacing The distance between consecutive poses along the curve, in world units.
+    /// \return The resampled poses, starting on \p curve's first pose and ending on its last. A
+    ///      curve that is too short or a non-positive spacing returns \p curve unchanged.
+    static std::vector<Frame> resample_curve(const std::vector<Frame> &curve, float spacing);
     //@}
 
 protected:

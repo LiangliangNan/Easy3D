@@ -465,7 +465,7 @@ void MappleViewer::update_camera_path_guides() {
     camera_markers_->set_visible(true);
     camera_markers_width_ = width;
 
-    // The aims the path records: a cyan segment from an aimed camera to the point it must
+    // The aims the path records: a purple segment from an aimed camera to the point it must
     // keep looking at. It is ordinary scene geometry, so the depth test hides the part of it
     // behind the scene, and it appears and disappears with the glyphs.
     std::vector<vec3> aim_segments;
@@ -486,7 +486,7 @@ void MappleViewer::update_camera_path_guides() {
             add_drawable(camera_aim_lines_);
         }
         camera_aim_lines_->update_vertex_buffer(aim_segments);
-        camera_aim_lines_->set_uniform_coloring(vec4(0.0f, 1.0f, 1.0f, 1.0f));
+        camera_aim_lines_->set_uniform_coloring(vec4(0.6f, 0.2f, 1.0f, 1.0f));
         camera_aim_lines_->set_line_width(2.0f);
         camera_aim_lines_->set_visible(true);
     }
@@ -836,9 +836,13 @@ bool MappleViewer::mouse_release_event(int x, int y, int button, int modifiers) 
 
     if (button == BUTTON_LEFT && keyframe_editor_ && keyframe_editor_->dragging()) {
         const mapple::KeyframeEditor::DragResult result = keyframe_editor_->release();
-        if (result.moved)
+        if (result.moved) {
+            // Nothing is recorded for the pose: it stays where the user put it, it takes part in a
+            // spacing change like every other keyframe between the path's two ends, and a rebuild
+            // of the block's settings replaces it like any other pose in its range.
             LOG(INFO) << "keyframe " << result.keyframe + 1
                       << (result.turned ? " turned" : " moved") << " (Ctrl+Z restores it)";
+        }
         return true;
     }
 
@@ -1851,7 +1855,10 @@ void MappleViewer::append_scene_axes_overlay(std::vector<graphics::DrawCommand> 
     // A path on screen is a path being planned or edited, and one of its choices is which
     // way its up points: the reference for that answer is the three world axes through the
     // scene's center, the in-scene counterpart of the corner triad the Viewer draws elsewhere.
-    if (!show_camera_path_)
+    // Replaying and recording show the scene alone, as they do with the glyphs, the polyline and
+    // the aim segments: the triad is drawn again by itself once the path stops or the recording
+    // ends, because it is rebuilt here every frame rather than switched off.
+    if (!show_camera_path_ || (kfi_ && (kfi_->is_interpolation_started() || recording_video())))
         return;
     int fw_px = 0, fh_px = 0;
     framebuffer_size(fw_px, fh_px);

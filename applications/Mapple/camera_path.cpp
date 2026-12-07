@@ -48,6 +48,33 @@ namespace mapple {
             float t;
         };
 
+        // Whether the two settings snapshots agree in every field but the eye and flight heights.
+        bool same_except_heights(const CameraPath::Settings &lhs, const CameraPath::Settings &rhs) {
+            return lhs.ground_up_axis == rhs.ground_up_axis &&
+                   lhs.keyframe_spacing_in_scene_heights == rhs.keyframe_spacing_in_scene_heights &&
+                   lhs.follow_ground_slopes == rhs.follow_ground_slopes &&
+                   lhs.orbit_radius_offset_in_object_heights ==
+                           rhs.orbit_radius_offset_in_object_heights &&
+                   lhs.orbit_vertical_offset_in_object_heights ==
+                           rhs.orbit_vertical_offset_in_object_heights &&
+                   lhs.pitch_degrees == rhs.pitch_degrees &&
+                   lhs.keyframes_per_loop == rhs.keyframes_per_loop;
+        }
+
+        // Whether the two settings snapshots agree in every field but the keyframe spacing.
+        bool same_except_spacing(const CameraPath::Settings &lhs, const CameraPath::Settings &rhs) {
+            return lhs.ground_up_axis == rhs.ground_up_axis &&
+                   lhs.eye_height_in_scene_heights == rhs.eye_height_in_scene_heights &&
+                   lhs.flight_height_in_scene_heights == rhs.flight_height_in_scene_heights &&
+                   lhs.follow_ground_slopes == rhs.follow_ground_slopes &&
+                   lhs.orbit_radius_offset_in_object_heights ==
+                           rhs.orbit_radius_offset_in_object_heights &&
+                   lhs.orbit_vertical_offset_in_object_heights ==
+                           rhs.orbit_vertical_offset_in_object_heights &&
+                   lhs.pitch_degrees == rhs.pitch_degrees &&
+                   lhs.keyframes_per_loop == rhs.keyframes_per_loop;
+        }
+
         // Samples a polyline at constant arc length, both ends included: the requested
         // spacing decides how many intervals the stroke has (rounded to the nearest
         // whole one) and the samples share the stroke evenly. A stroke whose length is
@@ -267,6 +294,20 @@ namespace mapple {
         return stations;
     }
 
+    std::vector<Frame> CameraPath::reaim_frames(const Source &source,
+                                                const std::vector<Frame> &frames,
+                                                const std::vector<vec3> &aims) const {
+        if (frames.empty() || aims.empty())
+            return frames;
+        const std::vector<vec3> targets = aim_targets(aims, frames.size());
+        if (targets.size() != frames.size())
+            return frames;
+        // A flight's poses roll against the world up; a walk's and an orbit's keep their own up.
+        if (source.kind == Source::Kind::Flight)
+            return aimed_frames(frames, targets, std::vector<vec3>(frames.size(), ground_up_direction()));
+        return aimed_frames(frames, targets);
+    }
+
     std::vector<vec3> CameraPath::aim_targets(const std::vector<vec3> &stroke, std::size_t count) const {
         std::vector<vec3> targets;
         if (stroke.empty() || count == 0)
@@ -352,22 +393,25 @@ namespace mapple {
             case Source::Kind::None:
                 break;
             case Source::Kind::Walk: {
-                // One route per stroke, concatenated in stroke order: exactly the poses of
-                // generate_ground_route() called once per stroke. A stroke too short for a
-                // route adds nothing, as that function returns 0 for it, and a refusal of the
-                // eye height takes the whole walk, since it is the same for every stroke.
+                // The strokes are one route, joined before the resampling: the spacing is spread
+                // along the whole path between its first and last foot, so the gaps are equal
+                // across a stroke boundary and only the front and back pose keep their places.
+                // A stroke too short for a route adds nothing, as generate_ground_route()
+                // returns 0 for it, and a refusal of the eye height takes the whole walk, since
+                // it is the same for every stroke.
                 const float eye = eye_height_in_world_units();
                 const float spacing = keyframe_spacing_in_world_units();
                 if (eye > 1e-4f) {
+                    std::vector<vec3> track;
                     for (const auto &stroke : source.strokes) {
-                        std::vector<vec3> feet;
-                        std::vector<vec3> positions;
-                        if (!resample_track(stroke, eye, spacing, feet, positions))
+                        if (stroke.size() < 2)
                             continue;
-                        const std::vector<Frame> route =
-                                ground_frames(positions, ground_up_direction(), 0.0f);
-                        frames.insert(frames.end(), route.begin(), route.end());
+                        track.insert(track.end(), stroke.begin(), stroke.end());
                     }
+                    std::vector<vec3> feet;
+                    std::vector<vec3> positions;
+                    if (resample_track(track, eye, spacing, feet, positions))
+                        frames = ground_frames(positions, ground_up_direction(), 0.0f);
                 }
                 break;
             }
@@ -406,6 +450,55 @@ namespace mapple {
         if (source.kind == Source::Kind::Flight)
             return aimed_frames(frames, targets, std::vector<vec3>(frames.size(), ground_up_direction()));
         return aimed_frames(frames, targets);
+    }
+
+    std::vector<Frame> CameraPath::resample_curve(const std::vector<Frame> &curve, float spacing) {
+        std::vector<Frame> poses;
+        if (curve.size() < 2 || spacing <= 1e-6f) {
+            poses.assign(curve.begin(), curve.end());
+            return poses;
+        }
+        std::vector<vec3> points;
+        points.reserve(curve.size());
+        for (const Frame &pose : curve)
+            points.push_back(pose.position());
+        const std::vector<ArcSample> samples = arc_length_samples(points, spacing);
+        poses.reserve(samples.size());
+        for (const ArcSample &sample : samples) {
+            if (sample.segment == 0 || sample.segment >= curve.size()) {
+                // The curve's own ends, which a respacing leaves alone.
+                poses.push_back(sample.segment == 0 ? curve.front() : curve.back());
+                continue;
+            }
+            const Frame &before = curve[sample.segment - 1];
+            const Frame &after = curve[sample.segment];
+            poses.emplace_back(before.position() +
+                                       (after.position() - before.position()) * sample.t,
+                               quat::slerp(before.orientation(), after.orientation(), sample.t));
+        }
+        if (poses.size() >= 2) {
+            poses.front() = curve.front();
+            poses.back() = curve.back();
+        }
+        return poses;
+    }
+
+    bool CameraPath::spacing_change_only(const Settings &built) const {
+        return settings_.keyframe_spacing_in_scene_heights !=
+                       built.keyframe_spacing_in_scene_heights &&
+               same_except_spacing(settings_, built);
+    }
+
+    bool CameraPath::height_change_offset(const Settings &built, float &offset) const {
+        const float eye = settings_.eye_height_in_scene_heights - built.eye_height_in_scene_heights;
+        const float flight =
+                settings_.flight_height_in_scene_heights - built.flight_height_in_scene_heights;
+        // Exactly one height moved, and nothing else did: two heights moving at once are not one
+        // translation, and a changed mode parameter has to be sampled.
+        if ((eye == 0.0f) == (flight == 0.0f) || !same_except_heights(settings_, built))
+            return false;
+        offset = scene_height_in_world_units() * (eye != 0.0f ? eye : flight);
+        return true;
     }
 
     bool CameraPath::settings_changed_for(const Source &source, const Settings &built) const {

@@ -155,6 +155,30 @@ int main() {
                     "a flat route pose does not aim along the route");
         }
 
+        // --- a height change lifts every pose by one distance along the up ---
+        // An app that rebuilds a block after an eye height change places the poses the user moved
+        // against the rebuilt route, so a moved pose rises by exactly what the regenerated ones
+        // do: raising the height by a fraction of the scene height moves every pose of the block
+        // by that fraction of the scene height, along the up.
+        {
+            const vec3 up = builder.ground_up_direction();
+            const std::vector<vec3> feet{vec3(-2.0f, -5.0f, 0.0f), vec3(2.0f, -5.0f, 0.0f)};
+            const float built = builder.eye_height_in_scene_heights();
+            const float low_height = builder.eye_height_in_world_units();
+            const std::vector<Frame> low = builder.ground_frames(feet, up, low_height);
+            builder.set_eye_height_in_scene_heights(built + 0.3f);
+            const float high_height = builder.eye_height_in_world_units();
+            const std::vector<Frame> high = builder.ground_frames(feet, up, high_height);
+            builder.set_eye_height_in_scene_heights(built);
+            const vec3 lift = up * (high_height - low_height);
+            require(!low.empty() && low.size() == high.size(),
+                    "the height-change fixture produced no poses");
+            for (std::size_t i = 0; i < low.size(); ++i) {
+                require(close_to(high[i].position() - low[i].position(), lift, 1e-4f),
+                        "a changed eye height did not lift every pose by the same distance");
+            }
+        }
+
         // --- a diagonal route: the heading follows it, nothing tilts -------
         // The stroke climbs in Z, one of the two axes across the path's +Y up, so the ground
         // under it never rises. The stroke further down climbs along +Y itself, which is
@@ -725,10 +749,13 @@ int main() {
         builder.set_follow_ground_slopes(true);
         builder.set_flight_height_in_scene_heights(0.5f);
 
-        // A Walk keeps its strokes separate and concatenates one generated route per stroke.
+        // A Walk is resampled as one route: its strokes are joined before the sampling, so the
+        // spacing runs along the whole path between its first and last foot instead of restarting
+        // at every stroke.
         kfi.delete_path();
-        builder.generate_ground_route(flat_stroke);
-        builder.generate_ground_route(diagonal_stroke);
+        std::vector<vec3> joined_stroke = flat_stroke;
+        joined_stroke.insert(joined_stroke.end(), diagonal_stroke.begin(), diagonal_stroke.end());
+        builder.generate_ground_route(joined_stroke);
         std::vector<Frame> expected_walk;
         for (std::size_t i = 0; i < kfi.number_of_keyframes(); ++i)
             expected_walk.push_back(kfi.keyframe(i));
@@ -928,6 +955,27 @@ int main() {
         };
 
         {
+            // Re-aiming changes where the poses look and nothing else: every pose keeps its
+            // position - the ones an insertion or a respacing added included - and is turned onto
+            // its point of the aim stroke, so no keyframe is dropped and none moves.
+            std::vector<Frame> inserted = builder.frames_of(walk);
+            require(inserted.size() >= 3, "the walk path is too short for the re-aim test");
+            const auto middle = static_cast<std::ptrdiff_t>(inserted.size() / 2);
+            inserted.insert(inserted.begin() + middle, inserted[static_cast<std::size_t>(middle)]);
+            const std::vector<vec3> stroke = {vec3(0.0f, 0.0f, 30.0f), vec3(30.0f, 0.0f, 30.0f)};
+            const std::vector<Frame> reaimed = builder.reaim_frames(walk, inserted, stroke);
+            require(reaimed.size() == inserted.size(),
+                    "re-aiming dropped a keyframe of the path");
+            for (std::size_t i = 0; i < inserted.size(); ++i) {
+                require(close_to(reaimed[i].position(), inserted[i].position()),
+                        "re-aiming moved a pose");
+            }
+            require(on_its_ray(reaimed, builder.aim_targets(stroke, reaimed.size())),
+                    "a re-aimed pose does not look at its point of the aim stroke");
+            require(same_frames(builder.reaim_frames(walk, inserted, {}), inserted),
+                    "an empty aim stroke turned the poses");
+        }
+        {
             // A walk the user never aimed: looking along the route is the mode's default, so
             // its poses keep no target and the interpolator derives their subject.
             std::vector<vec3> aims;
@@ -951,6 +999,63 @@ int main() {
             const std::vector<Frame> poses = builder.frames_of(orbit_source, aims);
             require(!poses.empty() && aims.empty(),
                     "an orbit without traced aims reported targets it does not need");
+        }
+        {
+            // Tuning the spacing resamples the path as it is played: the poses are spread at equal
+            // distance along the curve between its first and last pose, and those two stay put.
+            const quat upright(vec3(0.0f, 1.0f, 0.0f), 0.0f);
+            std::vector<Frame> straight;
+            for (int i = 0; i <= 10; ++i)
+                straight.emplace_back(vec3(static_cast<float>(i) * 0.5f, 0.0f, 0.0f), upright);
+            const std::vector<Frame> respaced = CameraPath::resample_curve(straight, 1.0f);
+            require(respaced.size() == 6,
+                    "a 5-unit path at a 1-unit spacing did not give six poses");
+            require(close_to(respaced.front().position(), straight.front().position()) &&
+                            close_to(respaced.back().position(), straight.back().position()),
+                    "a respacing moved an end of the path");
+            for (std::size_t i = 1; i < respaced.size(); ++i) {
+                require(close_to(distance(respaced[i].position(), respaced[i - 1].position()),
+                                 1.0f, 1e-4f),
+                        "a respaced path is not equally spaced");
+            }
+
+            // The distance is measured along the curve, so a bend is followed instead of cut and
+            // the path still ends where it ended.
+            const std::vector<Frame> corner = {Frame(vec3(0, 0, 0), upright),
+                                               Frame(vec3(2, 0, 0), upright),
+                                               Frame(vec3(2, 2, 0), upright)};
+            const std::vector<Frame> bent = CameraPath::resample_curve(corner, 1.0f);
+            require(bent.size() == 5, "a bent path was not measured along its length");
+            require(close_to(bent.front().position(), vec3(0, 0, 0)) &&
+                            close_to(bent.back().position(), vec3(2, 2, 0)),
+                    "a respacing moved an end of the bent path");
+            require(close_to(bent[2].position(), vec3(2, 0, 0)),
+                    "the pose at the bend did not stay on the path");
+
+            // The two poses a respacing keeps are the first and last element of the path: appending
+            // one makes it the new back keyframe, exactly as a vector's last element is the one
+            // appended.
+            std::vector<Frame> extended = straight;
+            extended.emplace_back(vec3(5.0f, 3.0f, 0.0f), upright);
+            const std::vector<Frame> respaced_extended =
+                    CameraPath::resample_curve(extended, 1.0f);
+            require(close_to(respaced_extended.front().position(), extended.front().position()) &&
+                            close_to(respaced_extended.back().position(), extended.back().position()),
+                    "a respacing did not keep the first and last pose of the path");
+            require(respaced_extended.size() > 2 &&
+                            close_to(respaced_extended.back().position(), vec3(5.0f, 3.0f, 0.0f)),
+                    "the appended pose is not the back keyframe the respacing keeps");
+
+            // The camera keeps turning the way it travelled: a pose between two others carries the
+            // orientation between theirs.
+            const std::vector<Frame> turning = {
+                    Frame(vec3(0, 0, 0), upright),
+                    Frame(vec3(4, 0, 0), quat(vec3(0, 1, 0), 1.57079633f))};
+            const std::vector<Frame> half_turned = CameraPath::resample_curve(turning, 2.0f);
+            require(half_turned.size() == 3, "a two-pose path at half its length gave no middle pose");
+            require(close_to(half_turned[1].orientation() * vec3(0, 0, 1),
+                             vec3(0.7071068f, 0.0f, 0.7071068f), 1e-3f),
+                    "a respaced pose did not keep the orientation the curve had there");
         }
         {
             std::vector<vec3> aims;
