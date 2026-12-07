@@ -37,7 +37,7 @@
 #include <easy3d/renderer/render_settings.h>
 #include <easy3d/renderer/shape.h>
 #include <easy3d/util/file_system.h>
-#include <easy3d/util/dialog.h>
+#include <easy3d/util/dialogs.h>
 #include <easy3d/util/logging.h>
 #include <easy3d/fileio/image_io.h>
 #include <algorithm>
@@ -370,8 +370,7 @@ bool GridViewer::snapshot() const {
     std::string name = current_model() ? file_system::replace_extension(current_model()->name(), "png")
                                        : "untitled.png";
     const auto file = dialog::save("Please choose a file name", name,
-                                   {"Image Files (*.png *.jpg *.bmp *.tga)", "*.png *.jpg *.bmp *.tga",
-                                    "All Files (*.*)", "*"}, true);
+                                   {"Image Files (*.png *.jpg *.bmp *.tga)", "All Files (*.*)"}, true);
     return !file.empty() && snapshot(file, 1, samples(), 0);
 }
 

@@ -739,7 +739,7 @@ namespace easy3d {
         // path's start, the last one landing exactly on its end. The default is the library's
         // own scheme: ramp-cruise-ramp timing, natural cubic positions, squad orientations.
         // A subclass can replace the scheme while keeping the timeline, the playback and the
-        // editors (see KeyframeInterpolator_NEW). \p samples is empty on entry.
+        // editors. \p samples is empty on entry.
         virtual void compute_interpolated_path(std::vector<Frame> &samples, int num_frames, float interval);
 
     private:

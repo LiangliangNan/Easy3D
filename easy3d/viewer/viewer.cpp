@@ -67,7 +67,7 @@
 #include <easy3d/fileio/ply_reader_writer.h>
 #include <easy3d/fileio/image_io.h>
 #include <easy3d/util/setting.h>
-#include <easy3d/util/dialog.h>
+#include <easy3d/util/dialogs.h>
 #include <easy3d/util/file_system.h>
 #include <easy3d/util/logging.h>
 #include <easy3d/util/resource.h>
@@ -1373,15 +1373,10 @@ namespace easy3d {
         const std::string &default_path = resource::directory() + "/data/";
         const std::vector<std::string> &filters = {
             "Surface Mesh (*.obj *.ply *.off *.stl *.sm *.geojson *.trilist)",
-            "*.obj *.ply *.off *.stl *.sm *.geojson *.trilist",
             "Point Cloud (*.bin *.ply *.xyz *.bxyz *.las *.laz *.vg *.bvg *.ptx)",
-            "*.bin *.ply *.xyz *.bxyz *.las *.laz *.vg *.bvg *.ptx",
             "Polyhedral Mesh (*.plm *.pm *.mesh)",
-            "*.plm *.pm *.mesh",
             "Graph (*.ply)",
-            "*.ply",
-            "All Files (*.*)",
-            "*"};
+            "All Files (*.*)"};
         const std::vector<std::string> &file_names = dialog::open(title, default_path, filters, true);
 
         int count = 0;
@@ -1406,15 +1401,10 @@ namespace easy3d {
 
         const std::string &title = "Please choose a file name";
         const std::vector<std::string> &filters = {"Surface Mesh (*.obj *.ply *.off *.stl *.sm)",
-                                                   "*.obj *.ply *.off *.stl *.sm",
                                                    "Point Cloud (*.bin *.ply *.xyz *.bxyz *.las *.laz *.vg *.bvg)",
-                                                   "*.bin *.ply *.xyz *.bxyz *.las *.laz *.vg *.bvg",
                                                    "Polyhedral Mesh (*.plm *.pm *.mesh)",
-                                                   "*.plm *.pm *.mesh",
                                                    "Graph (*.ply)",
-                                                   "*.ply",
-                                                   "All Files (*.*)",
-                                                   "*"};
+                                                   "All Files (*.*)"};
 
         std::string default_file_name = m->name();
         if (file_system::extension(default_file_name).empty()) // no extension?
@@ -1444,8 +1434,8 @@ namespace easy3d {
         std::string default_file_name("untitled.png");
         if (current_model())
             default_file_name = file_system::replace_extension(current_model()->name(), "png");
-        const std::vector<std::string> &filters = {"Image Files (*.png *.jpg *.bmp *.tga)", "*.png *.jpg *.bmp *.tga",
-                                                   "All Files (*.*)", "*"};
+        const std::vector<std::string> &filters = {"Image Files (*.png *.jpg *.bmp *.tga)",
+                                                   "All Files (*.*)"};
 
         const bool warn_overwrite = true;
         const std::string &file_name = dialog::save(title, default_file_name, filters, warn_overwrite);

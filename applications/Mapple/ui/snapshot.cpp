@@ -31,7 +31,7 @@
 #include <string>
 
 #include <easy3d/core/model.h>
-#include <easy3d/util/dialog.h>
+#include <easy3d/util/dialogs.h>
 #include <easy3d/util/file_system.h>
 #include <easy3d/util/logging.h>
 
@@ -116,8 +116,7 @@ void MappleViewer::draw_snapshot_dialog() {
             default_name = file_system::replace_extension(model->name(), "png");
         const std::string file_name = dialog::save(
                 "Save snapshot", default_name,
-                {"Image files (*.png *.jpg *.bmp *.tga)", "*.png *.jpg *.bmp *.tga",
-                 "All files (*.*)", "*"});
+                {"Image files (*.png *.jpg *.bmp *.tga)", "All files (*.*)"});
         if (!file_name.empty()) {
             const std::string ext = file_system::extension(file_name, true);
             if (ext != "png" && ext != "jpg" && ext != "bmp" && ext != "tga") {

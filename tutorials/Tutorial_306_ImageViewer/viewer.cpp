@@ -26,7 +26,7 @@
 
 #include "viewer.h"
 #include <easy3d/fileio/image_io.h>
-#include <easy3d/util/dialog.h>
+#include <easy3d/util/dialogs.h>
 #include <easy3d/util/resource.h>
 #include <algorithm>
 #include <cmath>
@@ -67,7 +67,7 @@ bool TutorialImageViewer::key_press_event(int key, int modifiers) {
         // Ctrl+O: pick another image with a native file dialog (filtered to common formats).
         const auto file =
             dialog::open("Please choose an image file", resource::directory() + "/data/",
-                         {"Image Files (*.png *.jpg *.bmp *.ppm *.tga)", "*.png *.jpg *.bmp *.ppm *.tga"});
+                         {"Image Files (*.png *.jpg *.bmp *.ppm *.tga)"});
         if (!file.empty() && load_image(file)) {
             fit_screen();
             return true;

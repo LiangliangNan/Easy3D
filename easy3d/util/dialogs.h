@@ -24,8 +24,8 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  \endcond */
 
-#ifndef EASY3D_UTIL_DIALOG_H
-#define EASY3D_UTIL_DIALOG_H
+#ifndef EASY3D_UTIL_DIALOGS_H
+#define EASY3D_UTIL_DIALOGS_H
 
 #include <string>
 #include <vector>
@@ -39,15 +39,16 @@ namespace easy3d
         /**
          * \brief Open a native file open dialog.
          * \param title The title of the dialog, e.g., "Please choose the file(s) to open".
-         * \param default_path The default file path, e.g., resource::directory() + "/data/".
-         * \param filters The accepted file filters, e.g.,
+         * \param default_directory The default directory, e.g., resource::directory() + "/data/".
+         * \param filters The accepted file filters. A filter lists the patterns it accepts in
+         *              parentheses, e.g.,
          *              const std::vector<std::string> filters = {
-         *                  "Mesh Files (*.obj *.ply)", "*.obj *.ply",
-         *                  "Point Cloud Files (*.bin *.xyz *.ply)", "*.bin *.xyz *.ply",
-         *                  "All Files (*.*)", "*"
+         *                  "Mesh Files (*.obj *.ply)",
+         *                  "Point Cloud Files (*.bin *.xyz *.ply)",
+         *                  "All Files (*.*)"
          *              };
-         * \param multiple Allow choosing multiple files if it is true.
-         * \returns The selected file names.
+         * \param multiple Allow choosing multiple files when true.
+         * \return The chosen file names (empty if the dialog was cancelled).
          */
         std::vector<std::string> open(
                 const std::string& title,
@@ -59,21 +60,20 @@ namespace easy3d
         /**
          * \brief Open a native file open dialog.
          * \param title The title of the dialog, e.g., "Please choose a file to open".
-         * \param default_path The default file path, e.g., resource::directory() + "/data/".
-         * \param filters The accepted file filters. For each filter, the string you see in the file
-         *                dialog and the actual filter always come in pairs, e.g.,
+         * \param default_directory The default directory, e.g., resource::directory() + "/data/".
+         * \param filters The accepted file filters, each listing the patterns it accepts in
+         *                parentheses, e.g.,
          *                      const std::vector<std::string> filters = {
-         *                          "Mesh Files (*.obj *.ply)", "*.obj *.ply",
-         *                          "Point Cloud Files (*.bin *.xyz *.ply)", "*.bin *.xyz *.ply",
-         *                          "All Files (*.*)", "*"
+         *                          "Mesh Files (*.obj *.ply)",
+         *                          "Point Cloud Files (*.bin *.xyz *.ply)",
+         *                          "All Files (*.*)"
          *                      };
          * \return The selected file name (empty if no file was selected).
-         * \todo   A filter needs only one string (the filter can be extracted from the string).
          */
         std::string open(
                 const std::string& title = "Please choose a file to open",
                 const std::string& default_directory = "",
-                const std::vector<std::string>& filters = { "All Files (*.*)", "*" }
+                const std::vector<std::string>& filters = { "All Files (*.*)" }
                 );
 
         // -----------------------------------------------------------------------------
@@ -82,20 +82,22 @@ namespace easy3d
          * \brief Open a native file save dialog.
          * \param title The title of the dialog, e.g., "Please choose a file name".
          * \param default_file_name The suggested file name, e.g., /project/data/bunny.ply
-         * \param filters The accepted file filters, e.g.,
+         * \param filters The accepted file filters, each listing the patterns it accepts in
+         *              parentheses, e.g.,
          *              const std::vector<std::string> filters = {
-         *                  "Mesh Files (*.obj *.ply)", "*.obj *.ply",
-         *                  "Point Cloud Files (*.bin *.xyz *.ply)", "*.bin *.xyz *.ply",
-         *                  "All Files (*.*)", "*.*"
+         *                  "Mesh Files (*.obj *.ply)",
+         *                  "Point Cloud Files (*.bin *.xyz *.ply)",
+         *                  "All Files (*.*)"
          *              };
-         * \param confirm_overwrite If set true (default value), prompt a confirmation dialog if a
-		 *						    file with the same name already exists.
+         * \param confirm_overwrite Ask before replacing a file of the same name. macOS always asks and
+         *                         the Linux dialogs ignore the flag, so only Windows can turn the question
+         *                         off.
          * \return The chosen file name (empty if no file name was chosen).
          */
         std::string save(
                 const std::string& title = "Please choose a file name",
                 const std::string& default_file_name = "",
-                const std::vector<std::string>& filters = { "All Files (*.*)", "*" },
+                const std::vector<std::string>& filters = { "All Files (*.*)" },
                 bool confirm_overwrite = true
                 );
 
@@ -104,7 +106,7 @@ namespace easy3d
         /**
          * \brief Open a folder dialog.
          * \param title The title of the dialog, e.g., "Please choose a folder".
-         * \param default_path The suggested file path, e.g., /project/data/
+         * \param default_directory The suggested directory, e.g., /project/data/
          * \return The chosen folder (empty if no folder was chosen).
          */
         std::string open_folder(
@@ -114,13 +116,19 @@ namespace easy3d
 
         // -----------------------------------------------------------------------------
 
+        /**
+         * \brief The kind of a message or a notification. See 'message' and 'notify'.
+         */
         enum class Type {
-             info = 0,
-             warning,
-             error,
-             question
+            info = 0,
+            warning,
+            error,
+            question,
         };
 
+        /**
+         * \brief The button the user pressed in a message box.
+         */
         enum class Response {
             cancel = -1,
             ok,
@@ -131,6 +139,9 @@ namespace easy3d
             ignore,
         };
 
+        /**
+         * \brief The buttons a message box offers, the first of them being the default button.
+         */
         enum class Choice {
             ok = 0,
             ok_cancel,
@@ -141,7 +152,7 @@ namespace easy3d
         };
 
         /**
-         * \brief Notification.
+         * \brief Show a notification.
          * \param title The title of the notification dialog.
          * \param message The message string.
          * \param type The notification type. Default is 'info'. See 'Type'.
@@ -156,7 +167,7 @@ namespace easy3d
         // -----------------------------------------------------------------------------
 
         /**
-         * \brief Message box.
+         * \brief Show a message box and wait for the user's response.
          * \param title The title of the message box.
          * \param message The message string.
          * \param choice The options for the user. Default is 'ok_cancel'. See 'Choice'.
@@ -170,65 +181,8 @@ namespace easy3d
                 Type type = Type::info
                 );
 
-
-#ifdef HAS_OSDIALOG
-        // usage
-        //        const std::string filters =
-        //                "Source:off,obj,ply;"
-        //                "Header:xyz,ply";
-        //        const std::string& file_name = FileDialog::open("", filters);
-        static std::string open(const std::string& file_name, const std::string& filters) ;
-#endif
-
-#ifdef HAS_TINY_FILE_DIALOG
-
-        /**
-         * \brief Open a native file open dialog.
-         * \param filetypes The accepted file extensions, e.g., {"*.jpg", "*.png"}
-         * \param default_path The default file path.
-         */
-        static std::string open(
-                const std::vector<std::string> & filetypes,
-                const std::string& default_path = ""
-                );
-
-        /**
-         * \brief Open a native file open dialog, which allows multiple selection.
-         * \param filetypes The accepted file extensions, e.g., {"*.jpg", "*.png"}
-         * \param default_path The default file path.
-         * \param multiple Set to ``true`` if you would like to be able to select multiple
-         *     files at once.
-         */
-        static std::vector<std::string> open(
-                const std::vector<std::string>& filetypes,
-                bool multiple,
-                const std::string& default_path = ""
-                );
-
-
-        /**
-         * \brief Open a native file save dialog.
-         * \param default_file_name The suggested file name, e.g., the file's original name.
-         */
-        static std::string save(
-                const std::vector<std::string>& filetypes,
-                const std::string& default_file_name = ""
-                );  
-#endif
-
     }
-
-#ifdef HAS_TINY_FILE_DIALOG
-
-    class ColorDialog {
-    public:
-        // c is the current color
-        static vec3 pick(const vec3& c);
-    };
-
-#endif
 
 }
 
-#endif	// EASY3D_UTIL_DIALOG_H
-
+#endif // EASY3D_UTIL_DIALOGS_H

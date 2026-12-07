@@ -53,7 +53,7 @@
 #include <easy3d/renderer/renderer.h>
 #include <easy3d/renderer/texture.h>
 #include <easy3d/renderer/texture_manager.h>
-#include <easy3d/util/dialog.h>
+#include <easy3d/util/dialogs.h>
 #include <easy3d/util/file_system.h>
 #include <easy3d/util/resource.h>
 #include <easy3d/util/setting.h>
@@ -1119,8 +1119,7 @@ void MappleViewer::draw_texture_controls(Model *model, Drawable *drawable) {
     if (ImGui::Button("Choose...")) {
         const std::string file = dialog::open(
                 "Choose a texture image", resource::directory() + "/textures/",
-                {"Image Files (*.png *.jpg *.jpeg *.bmp *.tga)", "*.png *.jpg *.jpeg *.bmp *.tga",
-                 "All Files (*.*)", "*"});
+                {"Image Files (*.png *.jpg *.jpeg *.bmp *.tga)", "All Files (*.*)"});
         if (!file.empty()) {
             style.file = file;
             changed = true;
@@ -1921,7 +1920,7 @@ void MappleViewer::draw_log_panel(float x, float y, float w, float h) {
     if (ImGui::Button("Export...")) {
         const std::string file_name = dialog::save(
                 "Export log", "mapple-log.txt",
-                {"Text files (*.txt)", "*.txt", "All files (*.*)", "*"});
+                {"Text files (*.txt)", "All files (*.*)"});
         if (!file_name.empty()) {
             std::ofstream output(file_name);
             if (output)

@@ -5,7 +5,7 @@ set(private_dependencies)
 set(public_dependencies Threads::Threads)
 
 set(${module}_headers
-        dialog.h
+        dialogs.h
         file_system.h
         initializer.h
         line_stream.h
@@ -22,7 +22,6 @@ set(${module}_headers
         )
 
 set(${module}_sources
-        dialog.cpp
         file_system.cpp
         initializer.cpp
         logging.cpp
@@ -33,6 +32,39 @@ set(${module}_sources
         string.cpp
         version.cpp
         )
+
+# The dialogs are implemented once per platform: the build compiles that platform's implementation and
+# later applies what it needs (see the end of this file).
+set(dialog_source)
+set(dialog_definitions)
+set(dialog_includes)
+set(dialog_libraries)
+if (APPLE)      # guaranteed to have
+    set(dialog_source dialogs/dialogs_macos.cpp)
+    # Objective-C++, which the compiler accepts when told the language.
+    set_source_files_properties(${dialog_source} PROPERTIES COMPILE_OPTIONS "-x;objective-c++")
+    set(dialog_libraries "-framework Cocoa" "-framework UniformTypeIdentifiers")
+elseif (WIN32)  # guaranteed to have
+    set(dialog_source dialogs/dialogs_win32.cpp)
+    set(dialog_libraries ole32 comctl32 shell32 uuid)
+else ()
+    set(dialog_source dialogs/dialogs_linux.cpp)
+    # GTK draws the dialogs when its development files are installed, otherwise the desktop's helper
+    # programs do (zenity or kdialog), so a build machine without a GUI toolkit still configures.
+    find_package(PkgConfig QUIET)
+    if (PkgConfig_FOUND)
+        pkg_check_modules(GTK3 QUIET gtk+-3.0 gio-2.0)
+    endif ()
+    if (GTK3_FOUND)
+        set(dialog_definitions EASY3D_WITH_GTK)
+        set(dialog_includes ${GTK3_INCLUDE_DIRS})
+        set(dialog_libraries ${GTK3_LIBRARIES})
+        message(STATUS "Easy3D dialogs: using GTK3")
+    else ()
+        message(STATUS "Easy3D dialogs: GTK3 not found, using zenity or kdialog")
+    endif ()
+endif ()
+list(APPEND ${module}_sources ${dialog_source})
 
 add_module(${module} "${${module}_headers}" "${${module}_sources}" "${private_dependencies}" "${public_dependencies}")
 if(NOT Easy3D_ENABLE_VULKAN)
@@ -74,3 +106,14 @@ install_module(${module})
 # Install easylogging++.h to the installation directory
 install(FILES "${Easy3D_THIRD_PARTY}/easyloggingpp/easylogging++.h"
         DESTINATION "${Easy3D_INSTALL_INCLUDE_DIR}/3rd_party/easyloggingpp")
+
+# What the platform's implementation chosen above needs from the build.
+if (dialog_definitions)
+    target_compile_definitions(easy3d_${module} PRIVATE ${dialog_definitions})
+endif ()
+if (dialog_includes)
+    target_include_directories(easy3d_${module} PRIVATE ${dialog_includes})
+endif ()
+if (dialog_libraries)
+    target_link_libraries(easy3d_${module} PRIVATE ${dialog_libraries})
+endif ()

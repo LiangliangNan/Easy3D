@@ -79,7 +79,7 @@ set(BINDING_SOURCES
         "bindings/easy3d/renderer/renderer.cpp"
         "bindings/easy3d/renderer/state.cpp"
 
-        "bindings/easy3d/util/dialog.cpp"
+        "bindings/easy3d/util/dialogs.cpp"
         "bindings/easy3d/util/file_system.cpp"
         "bindings/easy3d/util/initializer.cpp"
         "bindings/easy3d/util/logging.cpp"

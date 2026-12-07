@@ -51,7 +51,7 @@
 #include <easy3d/renderer/manipulator.h>
 #include <easy3d/renderer/renderer.h>
 #include <easy3d/renderer/transform.h>
-#include <easy3d/util/dialog.h>
+#include <easy3d/util/dialogs.h>
 #include <easy3d/util/file_system.h>
 #include <easy3d/util/resource.h>
 #include <easy3d/util/string.h>
@@ -67,36 +67,25 @@ using namespace easy3d;
 namespace {
 
     // Mapple's own list: the aggregate line first, then one entry per model type,
-    // matching the Qt app's dialogs. Pairs of description and pattern.
+    // matching the Qt app's dialogs. Each filter lists its patterns in parentheses.
     const std::vector<std::string> &model_open_filters() {
         static const std::vector<std::string> filters = {
                 "Supported formats (*.ply *.obj *.off *.stl *.sm *.geojson *.trilist *.bin *.las *.laz *.xyz *.bxyz *.vg *.bvg *.ptx *.plm *.pm *.mesh)",
-                "*.ply *.obj *.off *.stl *.sm *.geojson *.trilist *.bin *.las *.laz *.xyz *.bxyz *.vg *.bvg *.ptx *.plm *.pm *.mesh",
                 "Surface Mesh (*.obj *.ply *.off *.stl *.sm *.geojson *.trilist)",
-                "*.obj *.ply *.off *.stl *.sm *.geojson *.trilist",
                 "Point Cloud (*.bin *.ply *.xyz *.bxyz *.las *.laz *.vg *.bvg *.ptx)",
-                "*.bin *.ply *.xyz *.bxyz *.las *.laz *.vg *.bvg *.ptx",
                 "Polyhedral Mesh (*.plm *.pm *.mesh)",
-                "*.plm *.pm *.mesh",
                 "Graph (*.ply)",
-                "*.ply",
-                "All Files (*.*)",
-                "*"};
+                "All Files (*.*)"};
         return filters;
     }
 
     const std::vector<std::string> &model_save_filters() {
         static const std::vector<std::string> filters = {
                 "Surface Mesh (*.obj *.ply *.off *.stl *.sm)",
-                "*.obj *.ply *.off *.stl *.sm",
                 "Point Cloud (*.bin *.ply *.xyz *.bxyz *.las *.laz *.vg *.bvg)",
-                "*.bin *.ply *.xyz *.bxyz *.las *.laz *.vg *.bvg",
                 "Polyhedral Mesh (*.plm *.pm *.mesh)",
-                "*.plm *.pm *.mesh",
                 "Graph (*.ply)",
-                "*.ply",
-                "All Files (*.*)",
-                "*"};
+                "All Files (*.*)"};
         return filters;
     }
 
@@ -185,8 +174,8 @@ namespace {
 
     const std::vector<std::string> &view_state_filters() {
         static const std::vector<std::string> filters = {
-                "Viewer state (*.view)", "*.view",
-                "All Files (*.*)", "*"};
+                "Viewer state (*.view)",
+                "All Files (*.*)"};
         return filters;
     }
 

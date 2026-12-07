@@ -10,7 +10,7 @@
 
 #include <easy3d/renderer/camera.h>
 #include <easy3d/renderer/shape.h>
-#include <easy3d/util/dialog.h>
+#include <easy3d/util/dialogs.h>
 
 #include "lod.h"
 
@@ -263,8 +263,8 @@ bool CloudViewer::key_press_event(int key, int modifiers) {
     if (modifiers == MODIF_CTRL && key == KEY_O) {
         const auto path = easy3d::dialog::open(
             "Open a point cloud", "",
-            {"Point Cloud Files (*.bin *.xyz *.ply *.las *.laz *.cex)", "*.bin *.xyz *.ply *.las *.laz *.cex",
-             "Potree Metadata (metadata.json)", "metadata.json", "All Files (*.*)", "*"});
+            {"Point Cloud Files (*.bin *.xyz *.ply *.las *.laz *.cex)",
+             "Potree Metadata (metadata.json)", "All Files (*.*)"});
         if (!path.empty()) {
             try {
                 open_document(path);
@@ -300,7 +300,7 @@ bool CloudViewer::key_press_event(int key, int modifiers) {
         if (document_ && document_->selected_count() != 0) {
             const auto path = easy3d::dialog::save(
                 "Export the selection", "selection.cex",
-                {"CloudExpert Document (*.cex)", "*.cex", "All Files (*.*)", "*"});
+                {"CloudExpert Document (*.cex)", "All Files (*.*)"});
             if (!path.empty()) {
                 try {
                     export_selection(path);

@@ -43,7 +43,7 @@
 #include <easy3d/renderer/keyframe_interpolator.h>
 #include <easy3d/renderer/manipulated_camera_frame.h>
 #include <easy3d/renderer/drawable_lines_2D.h>
-#include <easy3d/util/dialog.h>
+#include <easy3d/util/dialogs.h>
 #include <easy3d/util/file_system.h>
 #include <easy3d/util/logging.h>
 #ifdef HAS_FFMPEG
@@ -56,7 +56,7 @@ using namespace easy3d;
 
 namespace {
     std::vector<std::string> keyframe_filters() {
-        return {"Keyframe files (*.kf)", "*.kf", "All files (*.*)", "*"};
+        return {"Keyframe files (*.kf)", "All files (*.*)"};
     }
 
     // The Camera Path window's fixed width (logical pixels): wide enough for the
@@ -840,7 +840,7 @@ void MappleViewer::record_camera_path() {
         default_name = file_system::replace_extension(model->name(), "mp4");
     const std::string file_name = dialog::save(
             "Record the camera path into a video", default_name,
-            {"Video files (*.mp4 *.mov *.avi)", "*.mp4 *.mov *.avi", "All files (*.*)", "*"});
+            {"Video files (*.mp4 *.mov *.avi)", "All files (*.*)"});
     if (file_name.empty())
         return;
 

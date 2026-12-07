@@ -77,7 +77,7 @@
 #include <easy3d/renderer/manipulator.h>
 #include <easy3d/renderer/renderer.h>
 #include <easy3d/renderer/texture.h>
-#include <easy3d/util/dialog.h>
+#include <easy3d/util/dialogs.h>
 #include <easy3d/util/file_system.h>
 #include <easy3d/util/logging.h>
 #include <easy3d/util/resource.h>
@@ -450,7 +450,7 @@ void MappleViewer::draw_process_dialog() {
                 if (ImGui::Button("Font...")) {
                     const std::string file = dialog::open(
                             "Choose a font file", file_system::parent_directory(p.font_file),
-                            {"True Type Font (*.ttf)", "*.ttf", "All Files (*.*)", "*"});
+                            {"True Type Font (*.ttf)", "All Files (*.*)"});
                     if (!file.empty())
                         p.font_file = file;
                 }

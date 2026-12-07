@@ -107,7 +107,7 @@
 //#include <easy3d/renderer/transform.h>
 //#include <easy3d/renderer/transform_decompose.h>
 //#include <easy3d/util/console_style.h>
-//#include <easy3d/util/dialog.h>
+//#include <easy3d/util/dialogs.h>
 //#include <easy3d/util/file_system.h>
 //#include <easy3d/util/initializer.h>
 //#include <easy3d/util/line_stream.h>
