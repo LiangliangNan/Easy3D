@@ -82,7 +82,7 @@
  * The source file of the viewer class:
  * \include{lineno} Tutorial_506_DepthMap/viewer.cpp
  *
- * \see Viewer, PointCloud, DrawablePoints, Tutorial_204_Offscreen, Tutorial_505_EyeDomeLighting
+ * \see Viewer, PointCloud, DrawablePoints, \ref tutorial_204, \ref tutorial_505
  */
 
 using namespace easy3d;

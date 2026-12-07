@@ -79,7 +79,7 @@
  *
  * \include{lineno} Tutorial_808_Mesh_Parameterization/main.cpp
  *
- * \see SurfaceMeshParameterization, SurfaceMesh, DrawableTriangles, Tutorial_801_Mesh_Curvature
+ * \see SurfaceMeshParameterization, SurfaceMesh, DrawableTriangles, \ref tutorial_801
  */
 
 using namespace easy3d;

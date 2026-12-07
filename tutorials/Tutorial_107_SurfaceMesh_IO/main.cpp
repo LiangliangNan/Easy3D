@@ -36,7 +36,7 @@
  *
  * <b>Overview</b>
  *
- * The mesh counterpart of Tutorial_103_PointCloud_IO. This console program loads the bundled
+ * The mesh counterpart of \ref tutorial_103. This console program loads the bundled
  * "sphere.obj", reports its vertex/edge/face counts, leaves a placeholder where you would process
  * the mesh, and writes it back out as "sphere-copy.obj". It shows the standard load -> use -> save
  * -> free lifecycle for a surface mesh.
@@ -47,7 +47,7 @@
  * off, stl, poly), in ASCII or binary as the format allows. The Wavefront OBJ used here lists
  * vertex positions and face indices (and optionally normals/texture coordinates). On load, Easy3D
  * reconstructs the halfedge connectivity from those faces — building a consistent, orientable
- * 2-manifold — so the result is immediately ready for the adjacency queries of Tutorial_105.
+ * 2-manifold — so the result is immediately ready for the adjacency queries of \ref tutorial_105.
  * Two ownership/return conventions matter: load() returns std::shared_ptr<SurfaceMesh> (nullptr
  * on failure), and save() returns a bool telling you whether the write succeeded. The output
  * extension determines the format written.
@@ -66,7 +66,7 @@
  *
  * \include{lineno} Tutorial_107_SurfaceMesh_IO/main.cpp
  *
- * \see SurfaceMesh, SurfaceMeshIO, Tutorial_103_PointCloud_IO, Tutorial_111_Graph_IO, Tutorial_115_PolyMesh_IO
+ * \see SurfaceMesh, SurfaceMeshIO, \ref tutorial_103, \ref tutorial_111, \ref tutorial_115
  */
 
 using namespace easy3d;

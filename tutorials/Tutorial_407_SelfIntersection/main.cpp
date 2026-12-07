@@ -44,7 +44,7 @@
  * <b>The technique</b>
  *
  * A self-intersection is the collision of a mesh with itself, so the collision machinery of
- * Tutorial_406_CollisionDetection applies: both meshes are simply the same mesh seen with an
+ * \ref tutorial_406 applies: both meshes are simply the same mesh seen with an
  * identity transformation. Collider::detect_self_intersection() does exactly that and then filters
  * the result, because a mesh collides with itself everywhere: every face is reported against
  * itself, and every pair of faces sharing an edge touches along that edge by construction. Both
@@ -80,7 +80,7 @@
  * The source file of the viewer class:
  * \include{lineno} Tutorial_407_SelfIntersection/viewer.cpp
  *
- * \see Collider, SurfaceMesh, Tutorial_406_CollisionDetection
+ * \see Collider, SurfaceMesh, \ref tutorial_406
  */
 
 using namespace easy3d;

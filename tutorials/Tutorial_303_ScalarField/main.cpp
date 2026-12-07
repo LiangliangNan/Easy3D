@@ -78,7 +78,7 @@
  *
  * \include{lineno} Tutorial_303_ScalarField/main.cpp
  *
- * \see DrawableTriangles, SurfaceMesh, Texture, TextureManager, Tutorial_304_VectorField, Tutorial_305_Texture
+ * \see DrawableTriangles, SurfaceMesh, Texture, TextureManager, \ref tutorial_304, \ref tutorial_305
  */
 
 using namespace easy3d;

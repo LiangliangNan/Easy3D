@@ -40,7 +40,7 @@
  *
  * This tutorial renders a raw point cloud that has no normal information, yet still conveys
  * shape and depth clearly, by adding Eye Dome Lighting to the standard Easy3D Viewer. It uses
- * the familiar effect pattern (see Tutorial_501_AmbientOcclusion): subclass Viewer, install a
+ * the familiar effect pattern (see \ref tutorial_501): subclass Viewer, install a
  * RenderSettings in init(), and replace it to toggle the effect. The entry point loads the
  * bunny point cloud, gives it a uniform color and a visible point size, and runs the custom
  * viewer; the EDL logic lives in the TutorialEyeDomeLighting class (shown after this file).
@@ -58,7 +58,7 @@
  * regions stay bright. The darkened contours act like a shading cue and make silhouettes,
  * overlaps, and surface relief pop out, even though no surface or normal was ever computed.
  * It is cheap (one extra pass), works on any point set, and complements ambient occlusion
- * for meshes (Tutorial_501). See the renderer's EDL pass for the implementation.
+ * for meshes (\ref tutorial_501). See the renderer's EDL pass for the implementation.
  *
  * <b>Easy3D API</b>
  *
@@ -84,7 +84,7 @@
  * The source file of the viewer class:
  * \include{lineno} Tutorial_505_EyeDomeLighting/viewer.cpp
  *
- * \see RenderSettings, Viewer, PointCloud, DrawablePoints, Tutorial_501_AmbientOcclusion
+ * \see RenderSettings, Viewer, PointCloud, DrawablePoints, \ref tutorial_501
  */
 
 using namespace easy3d;

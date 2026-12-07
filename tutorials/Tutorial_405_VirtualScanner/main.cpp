@@ -81,7 +81,7 @@
  * The source file of the viewer class:
  * \include{lineno} Tutorial_405_VirtualScanner/viewer.cpp
  *
- * \see Viewer, PointCloud, Camera, GaussianNoise, Tutorial_403_PointSelection
+ * \see Viewer, PointCloud, Camera, GaussianNoise, \ref tutorial_403
  */
 
 using namespace easy3d;

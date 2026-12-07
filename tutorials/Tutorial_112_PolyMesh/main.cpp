@@ -37,7 +37,7 @@
  * This console tutorial builds the simplest polyhedral mesh: one tetrahedral cell from four
  * vertices. It then prints the element counts, the position of every vertex, and the corner
  * indices of the cell. It is the entry point to the PolyMesh series (113 connectivity, 114
- * properties, 115 I/O) and the 3D analogue of Tutorial_104_SurfaceMesh.
+ * properties, 115 I/O) and the 3D analogue of \ref tutorial_104.
  *
  * <b>The technique</b>
  *
@@ -67,7 +67,7 @@
  *
  * \include{lineno} Tutorial_112_PolyMesh/main.cpp
  *
- * \see PolyMesh, Tutorial_113_PolyMesh_Connectivity, Tutorial_114_PolyMesh_Property, Tutorial_104_SurfaceMesh
+ * \see PolyMesh, \ref tutorial_113, \ref tutorial_114, \ref tutorial_104
  */
 
 using namespace easy3d;

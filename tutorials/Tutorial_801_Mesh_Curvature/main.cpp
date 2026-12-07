@@ -81,7 +81,7 @@
  *
  * \include{lineno} Tutorial_801_Mesh_Curvature/main.cpp
  *
- * \see SurfaceMeshCurvature, SurfaceMesh, DrawableTriangles, Tutorial_802_Mesh_Smoothing
+ * \see SurfaceMeshCurvature, SurfaceMesh, DrawableTriangles, \ref tutorial_802
  */
 
 using namespace easy3d;

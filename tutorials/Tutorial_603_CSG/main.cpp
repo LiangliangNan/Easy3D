@@ -57,7 +57,7 @@
  * The csg operators accept polygons of unknown structure (e.g., self-intersecting or overlapping contours)
  * and return simple contours: counter-clockwise contours define the outer boundary and clockwise contours
  * define holes. Internally they reuse the same sweep-line + winding-number machinery as the Tessellator
- * (see Tutorial_601_Tessellator): each operation corresponds to a different winding rule for classifying
+ * (see \ref tutorial_601): each operation corresponds to a different winding rule for classifying
  * the interior of the combined contours — union keeps regions with non-zero winding, intersection keeps
  * regions covered by both inputs, and difference subtracts one region's winding from the other's. The
  * returned simple contours are then filled into a triangle mesh with the Tessellator for display.
@@ -74,12 +74,12 @@
  * <b>Running it</b>
  *
  * A 2 x 2 window opens comparing the inputs (top-left) with union (top-right), intersection (bottom-left),
- * and difference (bottom-right). All views share navigation. See Tutorial_602_ConvexPartition for
+ * and difference (bottom-right). All views share navigation. See \ref tutorial_602 for
  * partitioning the resulting simple polygons into convex pieces.
  *
  * \include{lineno} Tutorial_603_CSG/main.cpp
  *
- * \see Tessellator, GridViewer, SurfaceMesh, Tutorial_601_Tessellator, Tutorial_602_ConvexPartition
+ * \see Tessellator, GridViewer, SurfaceMesh, \ref tutorial_601, \ref tutorial_602
  */
 
 using namespace easy3d;

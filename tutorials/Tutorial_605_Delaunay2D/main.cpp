@@ -76,7 +76,7 @@
  *
  * \include{lineno} Tutorial_605_Delaunay2D/main.cpp
  *
- * \see Delaunay2, SurfaceMesh, Viewer, Tutorial_601_Tessellator
+ * \see Delaunay2, SurfaceMesh, Viewer, \ref tutorial_601
  */
 
 using namespace easy3d;

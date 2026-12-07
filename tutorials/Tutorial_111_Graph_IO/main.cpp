@@ -36,7 +36,7 @@
  *
  * <b>Overview</b>
  *
- * The graph counterpart of Tutorial_103 (point clouds) and Tutorial_107 (surface meshes). This
+ * The graph counterpart of \ref tutorial_103 (point clouds) and \ref tutorial_107 (surface meshes). This
  * console program loads the bundled "graph.ply", prints its vertex and edge counts, leaves a
  * placeholder for processing, and writes a copy "graph-copy.ply". It follows the same
  * load -> use -> save -> free lifecycle as the other I/O tutorials.
@@ -64,7 +64,7 @@
  *
  * \include{lineno} Tutorial_111_Graph_IO/main.cpp
  *
- * \see Graph, GraphIO, Tutorial_107_SurfaceMesh_IO, Tutorial_103_PointCloud_IO, Tutorial_115_PolyMesh_IO
+ * \see Graph, GraphIO, \ref tutorial_107, \ref tutorial_103, \ref tutorial_115
  */
 
 using namespace easy3d;

@@ -76,7 +76,7 @@
  *
  * \include{lineno} Tutorial_806_Mesh_Simplification/main.cpp
  *
- * \see SurfaceMeshSimplification, SurfaceMesh, DrawableLines, Tutorial_805_Mesh_Remeshing, Tutorial_807_Mesh_Subdivision
+ * \see SurfaceMeshSimplification, SurfaceMesh, DrawableLines, \ref tutorial_805, \ref tutorial_807
  */
 
 using namespace easy3d;

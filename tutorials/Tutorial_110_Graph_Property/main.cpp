@@ -34,8 +34,8 @@
  *
  * <b>Overview</b>
  *
- * This console tutorial extends the property lessons of Tutorial_102 and Tutorial_106 to graphs.
- * On the graph from Tutorial_108 it creates a per-vertex color property "v:color" and a per-edge
+ * This console tutorial extends the property lessons of \ref tutorial_102 and \ref tutorial_106 to graphs.
+ * On the graph from \ref tutorial_108 it creates a per-vertex color property "v:color" and a per-edge
  * length property "e:length", fills them, and prints each vertex's position/color and each edge's
  * length. It demonstrates that graphs support both vertex and edge properties.
  *
@@ -63,7 +63,7 @@
  *
  * \include{lineno} Tutorial_110_Graph_Property/main.cpp
  *
- * \see Graph, Tutorial_102_PointCloud_Property, Tutorial_106_SurfaceMesh_Property, Tutorial_108_Graph
+ * \see Graph, \ref tutorial_102, \ref tutorial_106, \ref tutorial_108
  */
 
 using namespace easy3d;

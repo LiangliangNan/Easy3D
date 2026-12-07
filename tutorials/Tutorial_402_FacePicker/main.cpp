@@ -35,14 +35,14 @@
  *
  * <b>Overview</b>
  *
- * This tutorial refines the model-level picking of Tutorial_401_ModelPicker down to a single
+ * This tutorial refines the model-level picking of \ref tutorial_401 down to a single
  * face: clicking a face highlights it and prints its index. The loaded model (P.off) is a
  * quad mesh, which makes the tutorial more interesting — the GPU can only rasterize
  * triangles, so picking must map the hit triangle back to the original polygonal face.
  *
  * <b>The technique</b>
  *
- * Easy3D picks with a GPU primitive-ID pass (see Tutorial_401_ModelPicker): the scene is
+ * Easy3D picks with a GPU primitive-ID pass (see \ref tutorial_401): the scene is
  * re-rendered off screen with each triangle writing an encoded index instead of a color,
  * and the pixel under the cursor is read back. Viewer::pick() returns that triangle index
  * and, when provenance is available, the original face index. The subtlety here is that a
@@ -77,7 +77,7 @@
  * The source file of the viewer class:
  * \include{lineno} Tutorial_402_FacePicker/viewer.cpp
  *
- * \see Viewer, SurfaceMesh, TrianglesDrawable, Tutorial_401_ModelPicker
+ * \see Viewer, SurfaceMesh, TrianglesDrawable, \ref tutorial_401
  */
 
 using namespace easy3d;

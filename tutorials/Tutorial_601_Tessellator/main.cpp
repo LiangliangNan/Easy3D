@@ -79,7 +79,7 @@
  *
  * \include{lineno} Tutorial_601_Tessellator/main.cpp
  *
- * \see Tessellator, SurfaceMesh, Viewer, Tutorial_602_ConvexPartition, Tutorial_603_CSG
+ * \see Tessellator, SurfaceMesh, Viewer, \ref tutorial_602, \ref tutorial_603
  */
 
 using namespace easy3d;

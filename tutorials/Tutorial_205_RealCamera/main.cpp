@@ -75,7 +75,7 @@
  * The source file of the viewer class:
  * \include{lineno} Tutorial_205_RealCamera/viewer.cpp
  *
- * \see Camera, TutorialRealCamera, LinesDrawable, Tutorial_206_CameraInterpolation
+ * \see Camera, TutorialRealCamera, LinesDrawable, \ref tutorial_206
  */
 
 using namespace easy3d;

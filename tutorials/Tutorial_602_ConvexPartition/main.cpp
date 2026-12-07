@@ -80,7 +80,7 @@
  *
  * \include{lineno} Tutorial_602_ConvexPartition/main.cpp
  *
- * \see PolygonPartition, SurfaceMesh, Viewer, Tutorial_601_Tessellator, Tutorial_603_CSG
+ * \see PolygonPartition, SurfaceMesh, Viewer, \ref tutorial_601, \ref tutorial_603
  */
 
 using namespace easy3d;

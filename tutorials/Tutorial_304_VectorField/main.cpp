@@ -57,7 +57,7 @@
  * centroid (average of its vertices), which places the glyph on the surface it describes.
  * The same pattern works for any vector data — velocities, displacements, gradients — by
  * substituting your own vectors for the normals. For thicker, arrow-like glyphs, the segments
- * can be rendered as cone imposters instead (see Tutorial_302_Imposters).
+ * can be rendered as cone imposters instead (see \ref tutorial_302).
  *
  * <b>Easy3D API</b>
  *
@@ -78,7 +78,7 @@
  *
  * \include{lineno} Tutorial_304_VectorField/main.cpp
  *
- * \see LinesDrawable, SurfaceMesh, Renderer, Tutorial_302_Imposters, Tutorial_303_ScalarField
+ * \see LinesDrawable, SurfaceMesh, Renderer, \ref tutorial_302, \ref tutorial_303
  */
 
 using namespace easy3d;

@@ -35,7 +35,7 @@
  * <b>Overview</b>
  *
  * This console tutorial attaches a custom attribute to every face of a polyhedral mesh and reads
- * it back. It reuses the single-tetrahedron mesh built in Tutorial_112_PolyMesh and computes the
+ * it back. It reuses the single-tetrahedron mesh built in \ref tutorial_112 and computes the
  * centroid (geometric center) of each of its four triangular faces. The same pattern works for
  * per-vertex, per-edge, and per-cell properties — only the element type and the "v:" / "e:" /
  * "f:" / "c:" name prefix change.
@@ -66,7 +66,7 @@
  *
  * \include{lineno} Tutorial_114_PolyMesh_Property/main.cpp
  *
- * \see PolyMesh, Tutorial_112_PolyMesh, Tutorial_113_PolyMesh_Connectivity, Tutorial_106_SurfaceMesh_Property
+ * \see PolyMesh, \ref tutorial_112, \ref tutorial_113, \ref tutorial_106
  */
 
 using namespace easy3d;

@@ -43,7 +43,7 @@
  *
  * This interactive tutorial loads the polyhedron point cloud (which already carries normals) and,
  * on Ctrl+R, reconstructs a continuous surface from it. The point cloud is then replaced by the
- * resulting triangle mesh in the viewer. It builds directly on Tutorial_701_Cloud_NormalEstimation:
+ * resulting triangle mesh in the viewer. It builds directly on \ref tutorial_701, because
  * Poisson reconstruction needs consistently oriented normals as input.
  *
  * <b>The technique</b>
@@ -68,11 +68,11 @@
  *
  * Press Ctrl+R to run the reconstruction (depth 6, printed to the console). The point cloud is
  * removed and the reconstructed surface is shown in its place. If the cloud has no normals, an
- * error message points you to Tutorial_701 for estimating them first.
+ * error message points you to \ref tutorial_701 for estimating them first.
  *
  * \include{lineno} Tutorial_702_Cloud_SurfaceReconstruction/main.cpp
  *
- * \see PoissonReconstruction, SurfaceMesh, Tutorial_701_Cloud_NormalEstimation
+ * \see PoissonReconstruction, SurfaceMesh, \ref tutorial_701
  */
 
 using namespace easy3d;

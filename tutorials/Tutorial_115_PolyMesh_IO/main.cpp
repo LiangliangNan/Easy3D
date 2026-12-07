@@ -65,7 +65,7 @@
  *
  * \include{lineno} Tutorial_115_PolyMesh_IO/main.cpp
  *
- * \see PolyMesh, PolyMeshIO, Tutorial_112_PolyMesh, Tutorial_107_SurfaceMesh_IO
+ * \see PolyMesh, PolyMeshIO, \ref tutorial_112, \ref tutorial_107
  */
 
 using namespace easy3d;

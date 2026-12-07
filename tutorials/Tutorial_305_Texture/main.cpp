@@ -56,8 +56,8 @@
  * exactly once. To avoid distortion, the quad's world-space width/height are set to the
  * image's pixel dimensions, preserving its aspect ratio. The camera is aimed straight at the
  * XY plane (looking down -Z with Y up) so the quad is seen face-on, like an image viewer.
- * This is the same mechanism used for full 3D texture mapping (see Tutorial_308_TexturedMesh)
- * and for the colormap trick in Tutorial_303_ScalarField.
+ * This is the same mechanism used for full 3D texture mapping (see \ref tutorial_308)
+ * and for the colormap trick in \ref tutorial_303.
  *
  * <b>Easy3D API</b>
  *
@@ -76,7 +76,7 @@
  *
  * \include{lineno} Tutorial_305_Texture/main.cpp
  *
- * \see Texture, TextureManager, DrawableTriangles, SurfaceMesh, Tutorial_303_ScalarField, Tutorial_308_TexturedMesh
+ * \see Texture, TextureManager, DrawableTriangles, SurfaceMesh, \ref tutorial_303, \ref tutorial_308
  */
 
 using namespace easy3d;

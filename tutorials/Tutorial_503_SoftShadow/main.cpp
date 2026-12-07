@@ -38,7 +38,7 @@
  *
  * <b>Overview</b>
  *
- * This tutorial upgrades the hard shadow mapping of Tutorial_502_HardShadow to soft shadows.
+ * This tutorial upgrades the hard shadow mapping of \ref tutorial_502 to soft shadows.
  * The program structure is identical — subclass Viewer and install RenderSettings in init() —
  * only the shadow softness changes from 0 to a positive value. The entry point loads the same
  * indoor scene (room.obj) with a neutral gray material; all shadow logic lives in the
@@ -74,7 +74,7 @@
  *
  * Press 'space' to toggle shadowing on/off. Look at where objects meet the floor: the shadow
  * is sharp at contact and softens with distance — compare with the uniformly hard edges of
- * Tutorial_502_HardShadow. Standard Viewer navigation (mouse drag, wheel) applies.
+ * \ref tutorial_502. Standard Viewer navigation (mouse drag, wheel) applies.
  *
  * \include{lineno} Tutorial_503_SoftShadow/main.cpp
  * The header file of the viewer class:
@@ -82,7 +82,7 @@
  * The source file of the viewer class:
  * \include{lineno} Tutorial_503_SoftShadow/viewer.cpp
  *
- * \see RenderSettings, Viewer, DrawableTriangles, Tutorial_502_HardShadow
+ * \see RenderSettings, Viewer, DrawableTriangles, \ref tutorial_502
  */
 
 using namespace easy3d;

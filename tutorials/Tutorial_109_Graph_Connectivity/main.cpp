@@ -34,12 +34,12 @@
  *
  * <b>Overview</b>
  *
- * Using the four-vertex / five-edge graph from Tutorial_108_Graph, this console tutorial prints
+ * Using the four-vertex / five-edge graph from \ref tutorial_108, this console tutorial prints
  * the three basic graph adjacency relationships:
  *      - the incident vertices (neighbors) of each vertex
  *      - the incident edges of each vertex
  *      - the two end points of each edge
- * As in Tutorial_105_SurfaceMesh_Connectivity, each traversal is written both as a range-based for
+ * As in \ref tutorial_105, each traversal is written both as a range-based for
  * loop and as an explicit circulator, chosen with the USE_FOR_LOOP macro.
  *
  * <b>The technique</b>
@@ -68,7 +68,7 @@
  *
  * \include{lineno} Tutorial_109_Graph_Connectivity/main.cpp
  *
- * \see Graph, Tutorial_108_Graph, Tutorial_105_SurfaceMesh_Connectivity, Tutorial_113_PolyMesh_Connectivity
+ * \see Graph, \ref tutorial_108, \ref tutorial_105, \ref tutorial_113
  */
 
 using namespace easy3d;

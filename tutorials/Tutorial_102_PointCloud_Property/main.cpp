@@ -35,7 +35,7 @@
  *
  * <b>Overview</b>
  *
- * Building on Tutorial_101_PointCloud, this console tutorial shows how to store extra data
+ * Building on \ref tutorial_101, this console tutorial shows how to store extra data
  * alongside each point. We synthesize the same 10 x 10 grid of points, give every point a random
  * color, then read back both the coordinates and the colors and print them. No viewer is opened;
  * the goal is to understand Easy3D's property system, which underpins almost all geometry
@@ -69,7 +69,7 @@
  *
  * \include{lineno} Tutorial_102_PointCloud_Property/main.cpp
  *
- * \see PointCloud, vec3, Tutorial_101_PointCloud, Tutorial_106_SurfaceMesh_Property
+ * \see PointCloud, vec3, \ref tutorial_101, \ref tutorial_106
  */
 
 using namespace easy3d;

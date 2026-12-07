@@ -34,8 +34,8 @@
  *
  * <b>Overview</b>
  *
- * This console tutorial applies the property system from Tutorial_102_PointCloud_Property to a
- * surface mesh, using faces instead of points. On the tetrahedron from Tutorial_104 we create a
+ * This console tutorial applies the property system from \ref tutorial_102 to a
+ * surface mesh, using faces instead of points. On the tetrahedron from \ref tutorial_104 we create a
  * per-face property "f:normal", fill it with each face's normal, and print the results. The same
  * pattern works for per-vertex ("v:") and per-edge ("e:") properties — only the add_*_property /
  * handle type changes.
@@ -65,7 +65,7 @@
  *
  * \include{lineno} Tutorial_106_SurfaceMesh_Property/main.cpp
  *
- * \see SurfaceMesh, Tutorial_102_PointCloud_Property, Tutorial_104_SurfaceMesh, Tutorial_114_PolyMesh_Property
+ * \see SurfaceMesh, \ref tutorial_102, \ref tutorial_104, \ref tutorial_114
  */
 
 using namespace easy3d;

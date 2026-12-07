@@ -40,7 +40,7 @@
  * The default Viewer already offers a rich interaction model, but applications often need
  * their own menus, buttons, and dialogs. This tutorial shows how to layer a Dear ImGui GUI on
  * top of the Viewer by subclassing it (ViewerImGui, shown after this file). The entry point is
- * identical to Tutorial_201 except that it instantiates ViewerImGui instead of Viewer; all of
+ * identical to \ref tutorial_201 except that it instantiates ViewerImGui instead of Viewer; all of
  * the GUI logic lives in the subclass.
  *
  * <b>The technique</b>
@@ -61,7 +61,7 @@
  * - Viewer: the base interactive viewer; subclass it and override init(), pre_draw(), and
  *   post_resize() to inject the GUI.
  * - ViewerImGui: this tutorial's subclass that owns an ImGuiContext and draws File/View/Help menus.
- * - Camera: oriented here exactly as in Tutorial_201 (view along -Z, +Y up).
+ * - Camera: oriented here exactly as in \ref tutorial_201 (view along -Z, +Y up).
  *
  * <b>Running it</b>
  *
@@ -75,7 +75,7 @@
  * The source file of viewer class:
  * \include{lineno} Tutorial_202_Viewer_imgui/viewer.cpp
  *
- * \see Viewer, ViewerImGui, Tutorial_201_Viewer_default
+ * \see Viewer, ViewerImGui, \ref tutorial_201
  */
 
 using namespace easy3d;

@@ -86,7 +86,7 @@
  *
  * \include{lineno} Tutorial_204_Offscreen/main.cpp
  *
- * \see OffScreen, RenderDevice, Geometry, DrawCommand, FrameImage, Viewer, TrianglesDrawable, Tutorial_201_Viewer_default
+ * \see OffScreen, RenderDevice, Geometry, DrawCommand, FrameImage, Viewer, TrianglesDrawable, \ref tutorial_201
  */
 
 int main(int argc, char **argv) {

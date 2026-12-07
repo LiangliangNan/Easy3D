@@ -81,7 +81,7 @@
  * The worker helper (producer/consumer implementation):
  * \include{lineno} Tutorial_312_MultiThread/point_worker.h
  *
- * \see Viewer, PointCloud, Renderer, PointsDrawable, Tutorial_311_Animation
+ * \see Viewer, PointCloud, Renderer, PointsDrawable, \ref tutorial_311
  */
 
 using namespace easy3d;

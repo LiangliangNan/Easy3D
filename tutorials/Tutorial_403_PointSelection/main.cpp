@@ -41,7 +41,8 @@
  * This tutorial implements region selection on a point cloud: while holding Shift, the user
  * drags out a rectangle (key 'R') or a free-form lasso (key 'L'), and every point projecting
  * inside the region becomes selected (colored red). Dragging with the right button instead
- * deselects. Where Tutorial_401/402 pick a single element under the cursor, this tutorial
+ * deselects. Where \ref tutorial_401 and \ref tutorial_402 pick a single element under the
+ * cursor, this tutorial
  * selects many elements at once — the standard "marquee/lasso" interaction of 3D editors.
  *
  * <b>The technique</b>
@@ -83,7 +84,7 @@
  * The source file of the viewer class:
  * \include{lineno} Tutorial_403_PointSelection/viewer.cpp
  *
- * \see Viewer, PointCloud, PointsDrawable, Tessellator, Tutorial_401_ModelPicker
+ * \see Viewer, PointCloud, PointsDrawable, Tessellator, \ref tutorial_401
  */
 
 using namespace easy3d;

@@ -35,11 +35,11 @@
  *
  * <b>Overview</b>
  *
- * This tutorial combines picking (Tutorial_401_ModelPicker) with interactive object
+ * This tutorial combines picking (\ref tutorial_401) with interactive object
  * manipulation: click a letter of the "easy3d" logo to select it, then drag with Alt held to
  * rotate or translate that model while the camera stays put. It is the standard "select and
  * transform" interaction of 3D editors and games, and the same machinery drives the
- * interactive collision demo in Tutorial_406_CollisionDetection.
+ * interactive collision demo in \ref tutorial_406.
  *
  * <b>The technique</b>
  *
@@ -54,7 +54,7 @@
  * the motion to a horizontal, vertical, or view-orthogonal screen axis. The action_start() /
  * action_end() pair brackets a drag so the frame can snapshot its state and apply incremental
  * updates consistently. Which object receives the gestures is decided by GPU picking
- * (Viewer::pick(), see Tutorial_401_ModelPicker), and a visual gizmo (the manipulated frame's
+ * (Viewer::pick(), see \ref tutorial_401), and a visual gizmo (the manipulated frame's
  * axes) is drawn as a screen overlay so the user sees what is being manipulated.
  *
  * <b>Easy3D API</b>
@@ -79,7 +79,7 @@
  * The source file of the viewer class:
  * \include{lineno} Tutorial_404_ObjectManipulation/viewer.cpp
  *
- * \see Manipulator, ManipulatedFrame, Viewer, Tutorial_401_ModelPicker, Tutorial_406_CollisionDetection
+ * \see Manipulator, ManipulatedFrame, Viewer, \ref tutorial_401, \ref tutorial_406
  */
 
 using namespace easy3d;

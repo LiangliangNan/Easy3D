@@ -38,8 +38,8 @@
  * This tutorial loads six letter meshes (spelling "easy3d") and lets the user click a letter
  * to toggle its selection, shown by coloring it red. It is the first of the interaction
  * tutorials: the pattern is to subclass Viewer, override a mouse event handler, and ask the
- * viewer what lies under the cursor. The same pattern is refined in Tutorial_402_FacePicker
- * (picking a single face) and reused in Tutorial_404_ObjectManipulation (picking, then moving
+ * viewer what lies under the cursor. The same pattern is refined in \ref tutorial_402
+ * (picking a single face) and reused in \ref tutorial_404 (picking, then moving
  * the picked model).
  *
  * <b>The technique</b>
@@ -58,7 +58,7 @@
  * Easy3D's Viewer::pick() implements the GPU approach for the whole scene in one call: it
  * returns the nearest model, drawable, and primitive under a pixel, together with the depth
  * and the world-space surface point. For model-level selection we only need the model field
- * of the result; the primitive/face fields are used in Tutorial_402_FacePicker.
+ * of the result; the primitive/face fields are used in \ref tutorial_402.
  *
  * <b>Easy3D API</b>
  *
@@ -82,7 +82,7 @@
  * The source file of the viewer class:
  * \include{lineno} Tutorial_401_ModelPicker/viewer.cpp
  *
- * \see Viewer, Renderer, Tutorial_402_FacePicker, Tutorial_404_ObjectManipulation
+ * \see Viewer, Renderer, \ref tutorial_402, \ref tutorial_404
  */
 
 using namespace easy3d;

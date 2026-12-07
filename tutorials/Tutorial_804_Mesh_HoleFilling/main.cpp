@@ -74,7 +74,7 @@
  *
  * \include{lineno} Tutorial_804_Mesh_HoleFilling/main.cpp
  *
- * \see SurfaceMeshHoleFilling, SurfaceMesh, DrawableLines, Tutorial_803_Mesh_Fairing, Tutorial_805_Mesh_Remeshing
+ * \see SurfaceMeshHoleFilling, SurfaceMesh, DrawableLines, \ref tutorial_803, \ref tutorial_805
  */
 
 using namespace easy3d;

@@ -34,7 +34,7 @@
  *
  * <b>Overview</b>
  *
- * Using the single-tetrahedron mesh from Tutorial_112_PolyMesh, this console tutorial prints every
+ * Using the single-tetrahedron mesh from \ref tutorial_112, this console tutorial prints every
  * adjacency relationship of a polyhedral mesh:
  *      - the incident vertices of each vertex
  *      - the incident edges of each vertex
@@ -51,7 +51,7 @@
  *      - the incident edges of each cell
  *      - the incident halffaces of each cell
  *      - the two halffaces of each face
- * It is the volumetric counterpart of Tutorial_105_SurfaceMesh_Connectivity.
+ * It is the volumetric counterpart of \ref tutorial_105.
  *
  * <b>The technique</b>
  *
@@ -82,7 +82,7 @@
  *
  * \include{lineno} Tutorial_113_PolyMesh_Connectivity/main.cpp
  *
- * \see PolyMesh, Tutorial_112_PolyMesh, Tutorial_105_SurfaceMesh_Connectivity, Tutorial_109_Graph_Connectivity
+ * \see PolyMesh, \ref tutorial_112, \ref tutorial_105, \ref tutorial_109
  */
 
 using namespace easy3d;

@@ -76,7 +76,7 @@
  *
  * \include{lineno} Tutorial_803_Mesh_Fairing/main.cpp
  *
- * \see SurfaceMeshFairing, GaussianNoise, SurfaceMesh, Tutorial_802_Mesh_Smoothing, Tutorial_804_Mesh_HoleFilling
+ * \see SurfaceMeshFairing, GaussianNoise, SurfaceMesh, \ref tutorial_802, \ref tutorial_804
  */
 
 using namespace easy3d;

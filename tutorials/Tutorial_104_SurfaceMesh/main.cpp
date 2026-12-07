@@ -47,7 +47,7 @@
  * edge is split into two oppositely oriented halfedges, and each halfedge stores links to its
  * target vertex, its opposite twin, the next halfedge around the face, and the face it bounds.
  * Those pointers make adjacency queries (neighbors of a vertex, faces around an edge, ...) cheap
- * and local — see Tutorial_105_SurfaceMesh_Connectivity. The structure assumes a manifold: each
+ * and local — see \ref tutorial_105. The structure assumes a manifold: each
  * edge is shared by exactly two faces (a boundary edge pairs with a null face) and the faces
  * around a vertex form a single fan. Because of that assumption there are two ways to build a
  * mesh: (1) call SurfaceMesh::add_vertex()/add_triangle() directly, which is only safe when you
@@ -73,7 +73,7 @@
  *
  * \include{lineno} Tutorial_104_SurfaceMesh/main.cpp
  *
- * \see SurfaceMesh, SurfaceMeshBuilder, Tutorial_105_SurfaceMesh_Connectivity, Tutorial_106_SurfaceMesh_Property
+ * \see SurfaceMesh, SurfaceMeshBuilder, \ref tutorial_105, \ref tutorial_106
  */
 
 using namespace easy3d;

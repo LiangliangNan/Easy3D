@@ -39,11 +39,11 @@
  * <b>Overview</b>
  *
  * This tutorial adds hard shadows to the standard Easy3D Viewer. It follows the same pattern
- * as the other rendering-effect tutorials (e.g. Tutorial_501_AmbientOcclusion): subclass Viewer,
+ * as the other rendering-effect tutorials (e.g. \ref tutorial_501): subclass Viewer,
  * install a RenderSettings in init(), and replace those settings to control the effect. The
  * entry point below loads an indoor scene (room.obj), gives it a neutral gray material, and runs
  * the custom viewer; all shadow logic lives in the TutorialHardShadow class (shown after this
- * file). Compare with Tutorial_503_SoftShadow, which uses the same scene but produces physically
+ * file). Compare with \ref tutorial_503, which uses the same scene but produces physically
  * more plausible soft shadow edges.
  *
  * <b>The technique</b>
@@ -57,7 +57,7 @@
  * the light than the recorded nearest depth, something blocks the light and the point lies in
  * shadow. Because the test is a single binary comparison per pixel, the resulting shadow edges
  * are razor sharp ("hard") and show aliasing at the shadow-map resolution — real light sources
- * have area and produce soft penumbras (see Tutorial_503_SoftShadow). Easy3D's shadow settings
+ * have area and produce soft penumbras (see \ref tutorial_503). Easy3D's shadow settings
  * also support a virtual background plane, perpendicular to the light direction at the far plane
  * of the light frustum, that acts as an extra shadow receiver so the object casts a visible
  * ground shadow even when the model has no floor.
@@ -82,7 +82,7 @@
  * The source file of the viewer class:
  * \include{lineno} Tutorial_502_HardShadow/viewer.cpp
  *
- * \see RenderSettings, Viewer, DrawableTriangles, Tutorial_503_SoftShadow
+ * \see RenderSettings, Viewer, DrawableTriangles, \ref tutorial_503
  */
 
 using namespace easy3d;

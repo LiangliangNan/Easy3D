@@ -62,11 +62,11 @@
  * This example is console-only: it prints "point cloud has 100 points" and exits. No window
  * appears because no Viewer is created. The cloud is a local object here, so it is destroyed
  * automatically when main returns. (When a model is added to a Viewer instead, the Viewer
- * takes ownership of it — see Tutorial_201_Viewer_default.)
+ * takes ownership of it — see \ref tutorial_201.)
  *
  * \include{lineno} Tutorial_101_PointCloud/main.cpp
  *
- * \see PointCloud, vec3, Tutorial_102_PointCloud_Property
+ * \see PointCloud, vec3, \ref tutorial_102
  */
 
 using namespace easy3d;

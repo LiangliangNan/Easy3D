@@ -52,7 +52,7 @@
  * image inside the window (the minimum of the width and height ratios, preserving aspect
  * ratio). The quad is rebuilt only when something changes (new image, zoom, resize) — a
  * "dirty" flag avoids redundant geometry-snapshot updates every frame. This is the same textured-quad idea
- * as Tutorial_305_Texture, but driven in pixel coordinates instead of world coordinates.
+ * as \ref tutorial_305, but driven in pixel coordinates instead of world coordinates.
  *
  * <b>Easy3D API</b>
  *
@@ -77,7 +77,7 @@
  * The source file of the viewer class:
  * \include{lineno} Tutorial_306_ImageViewer/viewer.cpp
  *
- * \see Viewer, Tutorial_305_Texture
+ * \see Viewer, \ref tutorial_305
  */
 
 using namespace easy3d;

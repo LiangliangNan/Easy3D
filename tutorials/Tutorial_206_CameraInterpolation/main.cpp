@@ -48,7 +48,7 @@
  * The source file of the class:
  * \include{lineno} Tutorial_206_CameraInterpolation/viewer.cpp
  *
- * \see KeyframeInterpolator, Camera, Frame, Viewer, Tutorial_205_RealCamera
+ * \see KeyframeInterpolator, Camera, Frame, Viewer, \ref tutorial_205
  */
 
 using namespace easy3d;

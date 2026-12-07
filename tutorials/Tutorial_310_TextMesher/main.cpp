@@ -42,7 +42,7 @@
  *
  * This tutorial converts the strings "Easy3D" and "Makes 3D Easy!" — in two different fonts —
  * into real geometry that can be rendered, processed, or exported like any other mesh. Unlike
- * Tutorial_309_TextRendering, which draws text as 2D image overlays, here the letters become
+ * \ref tutorial_309, which draws text as 2D image overlays, here the letters become
  * actual triangles in a SurfaceMesh. A compile-time switch (\#if 1 / \#else) selects between the
  * extruded 3D meshes and the flat 2D glyph contours drawn as colored lines.
  *
@@ -80,7 +80,7 @@
  *
  * \include{lineno} Tutorial_310_TextMesher/main.cpp
  *
- * \see TextMesher, SurfaceMesh, LinesDrawable, Polygon2, Tutorial_309_TextRendering
+ * \see TextMesher, SurfaceMesh, LinesDrawable, Polygon2, \ref tutorial_309
  */
 
 using namespace easy3d;

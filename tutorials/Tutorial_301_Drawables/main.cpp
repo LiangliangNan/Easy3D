@@ -56,7 +56,7 @@
  * - TrianglesDrawable renders indexed triangles — the standard way to display a surface. Each
  *   consecutive triple of indices selects three vertices from the vertex data to form one triangle.
  * - PointsDrawable renders each vertex as a point. Its style can be PLAIN (a screen-space
- *   square), SPHERE (a sphere imposter — see Tutorial_302_Imposters), or SURFEL (an oriented
+ *   square), SPHERE (a sphere imposter — see \ref tutorial_302), or SURFEL (an oriented
  *   disk). Here the vertices are shown as 10-pixel spheres so the sampling of the surface is
  *   visible on top of it.
  * - LinesDrawable renders indexed line segments (each consecutive pair of indices is one
@@ -86,7 +86,7 @@
  *
  * \include{lineno} Tutorial_301_Drawables/main.cpp
  *
- * \see TrianglesDrawable, PointsDrawable, LinesDrawable, LinesDrawable2D, Viewer, Tutorial_302_Imposters
+ * \see TrianglesDrawable, PointsDrawable, LinesDrawable, LinesDrawable2D, Viewer, \ref tutorial_302
  */
 
 using namespace easy3d;

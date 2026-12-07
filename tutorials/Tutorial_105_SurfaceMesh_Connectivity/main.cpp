@@ -34,7 +34,7 @@
  *
  * <b>Overview</b>
  *
- * Using the tetrahedron from Tutorial_104_SurfaceMesh, this console tutorial prints every common
+ * Using the tetrahedron from \ref tutorial_104, this console tutorial prints every common
  * adjacency relationship a geometry algorithm needs:
  *      - the incident vertices of each vertex
  *      - the incident outgoing/ingoing edges (halfedges) of each vertex
@@ -75,7 +75,7 @@
  *
  * \include{lineno} Tutorial_105_SurfaceMesh_Connectivity/main.cpp
  *
- * \see SurfaceMesh, Tutorial_104_SurfaceMesh, Tutorial_109_Graph_Connectivity, Tutorial_113_PolyMesh_Connectivity
+ * \see SurfaceMesh, \ref tutorial_104, \ref tutorial_109, \ref tutorial_113
  */
 
 using namespace easy3d;

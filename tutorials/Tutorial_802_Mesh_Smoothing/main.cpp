@@ -77,7 +77,7 @@
  *
  * \include{lineno} Tutorial_802_Mesh_Smoothing/main.cpp
  *
- * \see SurfaceMeshSmoothing, GaussianNoise, SurfaceMesh, Tutorial_803_Mesh_Fairing
+ * \see SurfaceMeshSmoothing, GaussianNoise, SurfaceMesh, \ref tutorial_803
  */
 
 using namespace easy3d;

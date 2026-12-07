@@ -36,7 +36,7 @@
  *
  * This console tutorial creates the simplest Graph: four vertices positioned in 3D and five edges
  * joining them, then prints the vertex and edge counts. It is the starting point for the graph
- * series (109 connectivity, 110 properties, 111 I/O), just as Tutorial_104 was for surface meshes.
+ * series (109 connectivity, 110 properties, 111 I/O), just as \ref tutorial_104 was for surface meshes.
  *
  * <b>The technique</b>
  *
@@ -45,7 +45,7 @@
  * Each vertex still carries a 3D position (the built-in "v:point" property) so the graph can be
  * laid out and drawn in space, and each edge simply records the pair of vertices it joins.
  * Internally the structure keeps per-vertex adjacency so incident edges/neighbors can be queried
- * efficiently (Tutorial_109). Compare the three core structures: PointCloud has points only,
+ * efficiently (\ref tutorial_109). Compare the three core structures: PointCloud has points only,
  * Graph adds 1D edges, SurfaceMesh adds 2D faces (halfedges), and PolyMesh adds 3D cells
  * (halffaces). The five edges here form a 4-cycle (v0-v1-v2-v3-v0) plus one diagonal (v1-v3).
  *
@@ -63,7 +63,7 @@
  *
  * \include{lineno} Tutorial_108_Graph/main.cpp
  *
- * \see Graph, Tutorial_109_Graph_Connectivity, Tutorial_110_Graph_Property, Tutorial_104_SurfaceMesh
+ * \see Graph, \ref tutorial_109, \ref tutorial_110, \ref tutorial_104
  */
 
 using namespace easy3d;

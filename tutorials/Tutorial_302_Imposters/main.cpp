@@ -81,7 +81,7 @@
  *
  * \include{lineno} Tutorial_302_Imposters/main.cpp
  *
- * \see PointsDrawable, LinesDrawable, Renderer, SurfaceMesh, Tutorial_301_Drawables, Tutorial_304_VectorField
+ * \see PointsDrawable, LinesDrawable, Renderer, SurfaceMesh, \ref tutorial_301, \ref tutorial_304
  */
 
 using namespace easy3d;

@@ -75,7 +75,7 @@
  *
  * \include{lineno} Tutorial_203_GridView/main.cpp
  *
- * \see GridViewer, Renderer, LinesDrawable, PointsDrawable, Tutorial_201_Viewer_default
+ * \see GridViewer, Renderer, LinesDrawable, PointsDrawable, \ref tutorial_201
  */
 
 using namespace easy3d;

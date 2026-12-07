@@ -70,7 +70,7 @@
  *
  * \include{lineno} Tutorial_201_Viewer_default/main.cpp
  *
- * \see Viewer, Camera, Tutorial_202_Viewer_imgui, Tutorial_203_GridView
+ * \see Viewer, Camera, \ref tutorial_202, \ref tutorial_203
  */
 
 using namespace easy3d;

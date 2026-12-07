@@ -42,7 +42,7 @@
  *
  * This interactive tutorial loads the polyhedron point cloud and, on Ctrl+E, extracts its planar
  * faces automatically. Each detected plane is assigned a distinct color so the segmentation is
- * visible. Like Tutorial_702, it requires per-point normals (see Tutorial_701 for estimating them).
+ * visible. Like \ref tutorial_702, it requires per-point normals (see \ref tutorial_701 for estimating them).
  *
  * <b>The technique</b>
  *
@@ -72,7 +72,7 @@
  *
  * \include{lineno} Tutorial_703_Cloud_PlaneExtraction/main.cpp
  *
- * \see PrimitivesRansac, Renderer, Tutorial_701_Cloud_NormalEstimation
+ * \see PrimitivesRansac, Renderer, \ref tutorial_701
  */
 
 using namespace easy3d;

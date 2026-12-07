@@ -45,8 +45,8 @@
  * estimate a normal at every point (Ctrl+E), then reorient the normals so they all point the same
  * way (Ctrl+R). The resulting normals are copied into the drawable's portable snapshot so the
  * points can be shaded. Normal estimation is a prerequisite for many downstream tasks, notably
- * Poisson surface reconstruction (Tutorial_702_Cloud_SurfaceReconstruction) and RANSAC plane
- * extraction (Tutorial_703).
+ * Poisson surface reconstruction (\ref tutorial_702) and RANSAC plane
+ * extraction (\ref tutorial_703).
  *
  * <b>The technique</b>
  *
@@ -74,7 +74,7 @@
  *
  * \include{lineno} Tutorial_701_Cloud_NormalEstimation/main.cpp
  *
- * \see PointCloudNormals, PointCloud, PointsDrawable, Tutorial_702_Cloud_SurfaceReconstruction, Tutorial_703_Cloud_PlaneExtraction
+ * \see PointCloudNormals, PointCloud, PointsDrawable, \ref tutorial_702, \ref tutorial_703
  */
 
 using namespace easy3d;

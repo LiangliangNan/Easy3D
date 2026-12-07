@@ -38,7 +38,7 @@
  *
  * This console tutorial covers file input/output for PointCloud. It loads the bundled "bunny"
  * cloud, reports how many points it contains, and then exports the data to a plain-text file,
- * one point per line. It complements Tutorial_102_PointCloud_Property by showing that the same
+ * one point per line. It complements \ref tutorial_102 by showing that the same
  * named properties used to store attributes are also what get read from and written to files.
  *
  * <b>The technique</b>
@@ -69,7 +69,7 @@
  *
  * \include{lineno} Tutorial_103_PointCloud_IO/main.cpp
  *
- * \see PointCloud, PointCloudIO, Tutorial_102_PointCloud_Property, Tutorial_107_SurfaceMesh_IO
+ * \see PointCloud, PointCloudIO, \ref tutorial_102, \ref tutorial_107
  */
 
 using namespace easy3d;

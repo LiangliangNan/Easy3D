@@ -78,7 +78,7 @@
  * The animation helper class:
  * \include{lineno} Tutorial_311_Animation/animation.h
  *
- * \see Viewer, TrianglesDrawable, Tutorial_312_MultiThread
+ * \see Viewer, TrianglesDrawable, \ref tutorial_312
  */
 
 using namespace easy3d;
