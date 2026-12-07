@@ -33,7 +33,7 @@
 #include "point_worker.h"
 
 /**
- * \example Tutorial_312_MultiThread
+ * \page tutorial_312 Tutorial 312: Multi-threaded Loading
  *
  * Streaming data from a worker thread into a live viewer with a safe producer/consumer handoff.
  *

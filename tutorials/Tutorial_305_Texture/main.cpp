@@ -34,7 +34,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_305_Texture
+ * \page tutorial_305 Tutorial 305: Texture
  *
  * Loading an image as a texture and displaying it on a textured quad with UV coordinates.
  *

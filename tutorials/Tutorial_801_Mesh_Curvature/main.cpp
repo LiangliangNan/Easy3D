@@ -34,7 +34,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_801_Mesh_Curvature
+ * \page tutorial_801 Tutorial 801: Mesh Curvature
  *
  * Estimating per-vertex curvature on a triangle mesh and visualizing it as a color-mapped scalar field.
  *

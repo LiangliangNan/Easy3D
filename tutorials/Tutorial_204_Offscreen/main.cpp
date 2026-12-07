@@ -39,7 +39,7 @@
 #include <vector>
 
 /**
- * \example Tutorial_204_Offscreen
+ * \page tutorial_204 Tutorial 204: Offscreen Rendering
  *
  * Rendering a model straight to an image file with no window, using the OffScreen renderer.
  *

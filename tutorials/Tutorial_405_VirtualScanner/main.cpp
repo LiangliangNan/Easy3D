@@ -32,7 +32,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_405_VirtualScanner
+ * \page tutorial_405 Tutorial 405: Virtual Scanner
  *
  * Simulating a 3D scanner: capturing the currently visible surface of a model as a point cloud.
  *

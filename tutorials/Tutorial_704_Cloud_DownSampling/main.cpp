@@ -34,7 +34,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_704_Cloud_DownSampling
+ * \page tutorial_704 Tutorial 704: Down Sampling
  *
  * Reducing a point cloud's size (downsampling) with two complementary strategies.
  *

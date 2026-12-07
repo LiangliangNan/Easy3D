@@ -28,7 +28,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_101_PointCloud
+ * \page tutorial_101 Tutorial 101: Point Cloud
  *
  * Creating a point cloud from raw 3D points — the simplest possible Easy3D program.
  *

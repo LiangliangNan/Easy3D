@@ -31,7 +31,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_311_Animation
+ * \page tutorial_311 Tutorial 311: Animation
  *
  * Animating a mesh with per-frame dynamic vertex-buffer updates, portable across Vulkan and OpenGL.
  *

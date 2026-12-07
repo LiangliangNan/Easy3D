@@ -29,7 +29,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_104_SurfaceMesh
+ * \page tutorial_104 Tutorial 104: Surface Mesh
  *
  * Constructing a SurfaceMesh (a tetrahedron) from vertices and face connectivity, two ways.
  *

@@ -32,7 +32,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_403_PointSelection
+ * \page tutorial_403 Tutorial 403: Point Selection
  *
  * Selecting a subset of a point cloud by sketching a rectangle or a lasso with the mouse.
  *

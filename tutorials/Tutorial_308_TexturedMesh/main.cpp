@@ -29,7 +29,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_308_TexturedMesh
+ * \page tutorial_308 Tutorial 308: Textured Mesh
  *
  * Visualizing textured meshes by overriding the viewer's model-loading function.
  *

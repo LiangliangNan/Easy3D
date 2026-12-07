@@ -34,7 +34,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_203_GridView
+ * \page tutorial_203 Tutorial 203: Grid View
  *
  * Showing several models (or several drawables of one model) side by side in a grid of views.
  *

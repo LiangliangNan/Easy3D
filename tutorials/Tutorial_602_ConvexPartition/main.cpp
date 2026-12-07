@@ -34,7 +34,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_602_ConvexPartition
+ * \page tutorial_602 Tutorial 602: Convex Partition
  *
  * Partitioning a simple polygon with holes into convex pieces using PolygonPartition.
  *

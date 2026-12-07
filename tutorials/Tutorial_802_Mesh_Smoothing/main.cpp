@@ -34,7 +34,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_802_Mesh_Smoothing
+ * \page tutorial_802 Tutorial 802: Mesh Smoothing
  *
  * Removing noise from a triangle mesh with explicit and implicit Laplacian smoothing.
  *

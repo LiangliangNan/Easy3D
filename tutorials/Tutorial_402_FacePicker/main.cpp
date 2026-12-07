@@ -29,7 +29,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_402_FacePicker
+ * \page tutorial_402 Tutorial 402: Face Picker
  *
  * Selecting an individual face of a surface mesh by clicking on it with the mouse.
  *

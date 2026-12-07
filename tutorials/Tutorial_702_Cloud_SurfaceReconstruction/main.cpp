@@ -35,7 +35,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_702_Cloud_SurfaceReconstruction
+ * \page tutorial_702 Tutorial 702: Surface Reconstruction
  *
  * Reconstructing a smooth surface mesh from an oriented point cloud (Poisson reconstruction).
  *

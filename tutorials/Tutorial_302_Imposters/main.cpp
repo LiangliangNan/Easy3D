@@ -34,7 +34,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_302_Imposters
+ * \page tutorial_302 Tutorial 302: Imposters
  *
  * Rendering points as spheres/surfels and lines as cylinders/cones using imposters.
  *

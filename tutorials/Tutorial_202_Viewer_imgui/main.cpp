@@ -31,7 +31,7 @@
 #include "viewer.h"
 
 /**
- * \example Tutorial_202_Viewer_imgui
+ * \page tutorial_202 Tutorial 202: Viewer with Dear ImGui
  *
  * Adding a custom menu bar and widgets to the Easy3D Viewer with Dear ImGui.
  *

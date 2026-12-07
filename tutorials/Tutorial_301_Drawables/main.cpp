@@ -33,7 +33,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_301_Drawables
+ * \page tutorial_301 Tutorial 301: Drawables
  *
  * Rendering points, triangles, and lines directly as stand-alone drawables, without a model.
  *

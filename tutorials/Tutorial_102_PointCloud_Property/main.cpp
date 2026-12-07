@@ -29,7 +29,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_102_PointCloud_Property
+ * \page tutorial_102 Tutorial 102: Point Cloud Properties
  *
  * Attaching per-point attributes (here, colors) to a PointCloud using named properties.
  *

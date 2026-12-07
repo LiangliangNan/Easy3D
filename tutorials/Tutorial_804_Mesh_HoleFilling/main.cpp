@@ -34,7 +34,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_804_Mesh_HoleFilling
+ * \page tutorial_804 Tutorial 804: Mesh Hole Filling
  *
  * Closing the boundary loops (holes) of an open triangle mesh with a smooth filled patch.
  *

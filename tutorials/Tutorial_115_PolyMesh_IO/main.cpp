@@ -30,7 +30,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_115_PolyMesh_IO
+ * \page tutorial_115 Tutorial 115: Polyhedral Mesh I/O
  *
  * Loading a polyhedral mesh from a file and saving it back out.
  *

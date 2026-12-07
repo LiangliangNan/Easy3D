@@ -34,7 +34,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_601_Tessellator
+ * \page tutorial_601 Tutorial 601: Tessellator
  *
  * Triangulating general polygonal faces (concave, self-intersecting, and with holes) using the Tessellator.
  *

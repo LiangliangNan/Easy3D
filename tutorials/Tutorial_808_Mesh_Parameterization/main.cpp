@@ -34,7 +34,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_808_Mesh_Parameterization
+ * \page tutorial_808 Tutorial 808: Mesh Parameterization
  *
  * Computing a 2D texture parameterization of an open surface and visualizing it with a checkerboard.
  *

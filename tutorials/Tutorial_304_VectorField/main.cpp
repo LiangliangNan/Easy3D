@@ -33,7 +33,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_304_VectorField
+ * \page tutorial_304 Tutorial 304: Vector Field
  *
  * Visualizing a vector field on a surface mesh as line-segment glyphs (face normals).
  *

@@ -32,7 +32,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_506_DepthMap
+ * \page tutorial_506 Tutorial 506: Depth Map
  *
  * Visualizing the scene's depth buffer as an inset depth image.
  *

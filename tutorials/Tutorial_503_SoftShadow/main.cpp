@@ -32,7 +32,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_503_SoftShadow
+ * \page tutorial_503 Tutorial 503: Soft Shadow
  *
  * Rendering a scene with soft shadows using Percentage-Closer Soft Shadows (PCSS).
  *

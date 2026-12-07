@@ -34,7 +34,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_303_ScalarField
+ * \page tutorial_303 Tutorial 303: Scalar Field
  *
  * Visualizing a scalar field on a mesh by mapping values to colors with a colormap.
  *

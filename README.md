@@ -57,7 +57,7 @@ Few visualization libraries ship a native Vulkan renderer. Easy3D does, and keep
 * **Mapple**, an ImGui application built on Easy3D for rendering and processing 3D data, running on either backend.
 * **Python bindings** for either backend.
 * **Easy to use as a library**: usually a few lines of code, with 60+ documented
-  [C++ tutorials](https://liangliangnan.github.io/Easy3D/examples.html) and
+  [C++ tutorials](https://liangliangnan.github.io/Easy3D/tutorials.html) and
   [Python tutorials](https://liangliangnan.github.io/Easy3D/python/tutorials/).
 
 <div align="center">
@@ -177,7 +177,7 @@ viewer.run()
 ```
 
 ### Documentation
-* [Easy3D documentation](https://liangliangnan.github.io/Easy3D/) and [C++ tutorials](https://liangliangnan.github.io/Easy3D/examples.html)
+* [Easy3D documentation](https://liangliangnan.github.io/Easy3D/) and [C++ tutorials](https://liangliangnan.github.io/Easy3D/tutorials.html)
 * [Python documentation](https://liangliangnan.github.io/Easy3D/python) and [tutorials](https://liangliangnan.github.io/Easy3D/python/tutorials/)
 
 ### Contributing

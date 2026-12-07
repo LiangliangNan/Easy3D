@@ -30,7 +30,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_107_SurfaceMesh_IO
+ * \page tutorial_107 Tutorial 107: Surface Mesh I/O
  *
  * Loading a SurfaceMesh from a file and saving it to another with SurfaceMeshIO.
  *

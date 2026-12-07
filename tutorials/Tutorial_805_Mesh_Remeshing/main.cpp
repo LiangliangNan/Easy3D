@@ -34,7 +34,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_805_Mesh_Remeshing
+ * \page tutorial_805 Tutorial 805: Mesh Remeshing
  *
  * Improving triangle quality with uniform and curvature-adaptive incremental remeshing.
  *

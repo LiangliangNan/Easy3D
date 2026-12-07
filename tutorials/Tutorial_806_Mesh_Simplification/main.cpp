@@ -36,7 +36,7 @@
 #include <algorithm>
 
 /**
- * \example Tutorial_806_Mesh_Simplification
+ * \page tutorial_806 Tutorial 806: Mesh Simplification
  *
  * Reducing a mesh's vertex count with quadric-error-metric edge collapse (decimation).
  *

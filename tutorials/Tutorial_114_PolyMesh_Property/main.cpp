@@ -28,7 +28,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_114_PolyMesh_Property
+ * \page tutorial_114 Tutorial 114: Polyhedral Mesh Properties
  *
  * Storing per-element attributes on a PolyMesh (a polyhedral / volumetric mesh).
  *

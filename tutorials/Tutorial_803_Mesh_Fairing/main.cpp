@@ -34,7 +34,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_803_Mesh_Fairing
+ * \page tutorial_803 Tutorial 803: Mesh Fairing
  *
  * Fairing a noisy open surface by minimizing area (degree 1) or curvature (degree 2).
  *

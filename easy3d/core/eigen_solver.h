@@ -59,6 +59,8 @@ namespace easy3d
          * \brief Computes the eigenvalues and eigenvectors of the specified input matrix.
          * \param mat The input matrix.
          * \param sm The sorting method for the eigenvalues and eigenvectors (default is NO_SORTING).
+         * \return \c true if the QL iteration converged, \c false otherwise (the eigenvalues and
+         *      eigenvectors are then approximate).
          */
         bool solve(const MAT& mat, SortingMethod sm = NO_SORTING);
 

@@ -28,7 +28,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_112_PolyMesh
+ * \page tutorial_112 Tutorial 112: Polyhedral Mesh
  *
  * Constructing a PolyMesh (a single tetrahedron) — a volumetric mesh made of 3D cells.
  *

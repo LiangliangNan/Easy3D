@@ -28,7 +28,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_110_Graph_Property
+ * \page tutorial_110 Tutorial 110: Graph Properties
  *
  * Adding per-vertex and per-edge properties (colors, lengths) to a Graph and reading them back.
  *

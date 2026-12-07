@@ -31,7 +31,7 @@
 #include "viewer.h"
 
 /**
- * \example Tutorial_307_CrossSection
+ * \page tutorial_307 Tutorial 307: Cross Section
  *
  * Inspecting a model's interior with an interactively movable clipping plane and cross-sections.
  *

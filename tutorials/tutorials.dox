@@ -1,0 +1,94 @@
+/** \page tutorials Tutorials
+ *
+ * \brief A guided tour of Easy3D, one small program at a time.
+ *
+ * Every tutorial is self-contained: it describes an idea, the Easy3D API that implements it,
+ * and lists the complete code at the end of its page.
+ *
+ * <b>Core data structures</b>
+ *
+ * - \subpage tutorial_101
+ * - \subpage tutorial_102
+ * - \subpage tutorial_103
+ * - \subpage tutorial_104
+ * - \subpage tutorial_105
+ * - \subpage tutorial_106
+ * - \subpage tutorial_107
+ * - \subpage tutorial_108
+ * - \subpage tutorial_109
+ * - \subpage tutorial_110
+ * - \subpage tutorial_111
+ * - \subpage tutorial_112
+ * - \subpage tutorial_113
+ * - \subpage tutorial_114
+ * - \subpage tutorial_115
+ *
+ * <b>Viewers and interaction</b>
+ *
+ * - \subpage tutorial_201
+ * - \subpage tutorial_202
+ * - \subpage tutorial_203
+ * - \subpage tutorial_204
+ * - \subpage tutorial_205
+ * - \subpage tutorial_206
+ *
+ * <b>Visualization</b>
+ *
+ * - \subpage tutorial_301
+ * - \subpage tutorial_302
+ * - \subpage tutorial_303
+ * - \subpage tutorial_304
+ * - \subpage tutorial_305
+ * - \subpage tutorial_306
+ * - \subpage tutorial_307
+ * - \subpage tutorial_308
+ * - \subpage tutorial_309
+ * - \subpage tutorial_310
+ * - \subpage tutorial_311
+ * - \subpage tutorial_312
+ *
+ * <b>Picking and manipulation</b>
+ *
+ * - \subpage tutorial_401
+ * - \subpage tutorial_402
+ * - \subpage tutorial_403
+ * - \subpage tutorial_404
+ * - \subpage tutorial_405
+ * - \subpage tutorial_406
+ * - \subpage tutorial_407
+ *
+ * <b>Rendering effects</b>
+ *
+ * - \subpage tutorial_501
+ * - \subpage tutorial_502
+ * - \subpage tutorial_503
+ * - \subpage tutorial_504
+ * - \subpage tutorial_505
+ * - \subpage tutorial_506
+ *
+ * <b>Geometry processing</b>
+ *
+ * - \subpage tutorial_601
+ * - \subpage tutorial_602
+ * - \subpage tutorial_603
+ * - \subpage tutorial_604
+ * - \subpage tutorial_605
+ *
+ * <b>Point cloud processing</b>
+ *
+ * - \subpage tutorial_701
+ * - \subpage tutorial_702
+ * - \subpage tutorial_703
+ * - \subpage tutorial_704
+ *
+ * <b>Mesh processing</b>
+ *
+ * - \subpage tutorial_801
+ * - \subpage tutorial_802
+ * - \subpage tutorial_803
+ * - \subpage tutorial_804
+ * - \subpage tutorial_805
+ * - \subpage tutorial_806
+ * - \subpage tutorial_807
+ * - \subpage tutorial_808
+ */

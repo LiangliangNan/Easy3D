@@ -33,7 +33,7 @@
 #include "easy3d/renderer/renderer.h"
 
 /**
- * \example Tutorial_206_CameraInterpolation
+ * \page tutorial_206 Tutorial 206: Camera Path Interpolation
  * This example shows how to
  *      - create an exploration path using the keyframe interpolator,
  *      - play the path as an animation.

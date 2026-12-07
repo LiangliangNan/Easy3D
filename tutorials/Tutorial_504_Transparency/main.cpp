@@ -32,7 +32,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_504_Transparency
+ * \page tutorial_504 Tutorial 504: Transparency
  *
  * Rendering a surface mesh with order-independent transparency (OIT).
  *

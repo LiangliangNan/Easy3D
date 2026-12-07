@@ -29,7 +29,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_404_ObjectManipulation
+ * \page tutorial_404 Tutorial 404: Object Manipulation
  *
  * Moving and rotating an individual model in 3D with the mouse, using the Manipulator class.
  *

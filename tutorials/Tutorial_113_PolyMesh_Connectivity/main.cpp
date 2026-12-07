@@ -28,7 +28,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_113_PolyMesh_Connectivity
+ * \page tutorial_113 Tutorial 113: Polyhedral Mesh Connectivity
  *
  * Walking the full adjacency of a PolyMesh through its half-face links.
  *

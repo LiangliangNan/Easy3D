@@ -29,7 +29,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_205_RealCamera
+ * \page tutorial_205 Tutorial 205: Real Camera
  *
  * Rendering a scene through a real calibrated camera and converting between pixels and 3D rays.
  *

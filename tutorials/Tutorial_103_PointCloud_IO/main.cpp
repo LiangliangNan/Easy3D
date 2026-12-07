@@ -30,7 +30,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_103_PointCloud_IO
+ * \page tutorial_103 Tutorial 103: Point Cloud I/O
  *
  * Loading a point cloud from disk and writing it back out, including a hand-rolled text export.
  *

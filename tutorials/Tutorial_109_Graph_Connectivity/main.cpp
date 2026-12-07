@@ -28,7 +28,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_109_Graph_Connectivity
+ * \page tutorial_109 Tutorial 109: Graph Connectivity
  *
  * Querying the adjacency of a Graph: neighbors, incident edges, and edge endpoints.
  *

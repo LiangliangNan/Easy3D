@@ -35,7 +35,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_701_Cloud_NormalEstimation
+ * \page tutorial_701 Tutorial 701: Normal Estimation
  *
  * Estimating per-point normals for a point cloud, then making their orientations consistent.
  *

@@ -32,7 +32,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_501_AmbientOcclusion
+ * \page tutorial_501 Tutorial 501: Ambient Occlusion
  *
  * Rendering a surface mesh with screen-space ambient occlusion (AO) to improve depth perception.
  *

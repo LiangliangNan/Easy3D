@@ -34,7 +34,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_703_Cloud_PlaneExtraction
+ * \page tutorial_703 Tutorial 703: Plane Extraction
  *
  * Detecting planar regions in a point cloud with RANSAC and coloring each detected plane.
  *

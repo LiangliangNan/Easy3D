@@ -32,7 +32,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_505_EyeDomeLighting
+ * \page tutorial_505 Tutorial 505: Eye-dome Lighting
  *
  * Rendering a point cloud without normals using Eye Dome Lighting (EDL) for depth perception.
  *

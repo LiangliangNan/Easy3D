@@ -30,7 +30,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_201_Viewer_default
+ * \page tutorial_201 Tutorial 201: The Default Viewer
  *
  * Opening the default Easy3D Viewer to interactively inspect a 3D model.
  *

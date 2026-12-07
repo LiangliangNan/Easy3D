@@ -28,7 +28,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_407_SelfIntersection
+ * \page tutorial_407 Tutorial 407: Self Intersection
  *
  * Detecting the self-intersections of a single mesh, with the intersecting faces highlighted.
  *

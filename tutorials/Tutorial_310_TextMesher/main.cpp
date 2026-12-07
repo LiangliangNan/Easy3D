@@ -34,7 +34,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_310_TextMesher
+ * \page tutorial_310 Tutorial 310: Text Mesher
  *
  * Turning text strings into 3D surface meshes (or 2D outline contours) with TextMesher.
  *

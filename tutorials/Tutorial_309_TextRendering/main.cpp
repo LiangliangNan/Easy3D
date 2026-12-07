@@ -33,7 +33,7 @@
 #include "easy3d/renderer/renderer.h"
 
 /**
- * \example Tutorial_309_TextRendering
+ * \page tutorial_309 Tutorial 309: Text Rendering
  *
  * Rendering 2D strings (labels, HUDs, annotations) with Easy3D's text layout engine.
  *

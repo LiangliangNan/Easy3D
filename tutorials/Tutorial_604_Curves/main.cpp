@@ -34,7 +34,7 @@
 #include <algorithm>
 
 /**
- * \example Tutorial_604_Curves
+ * \page tutorial_604 Tutorial 604: Curves
  *
  * Creating and evaluating Bezier, B-spline, and Catmull-Rom curves, plus spline fitting and interpolation.
  *

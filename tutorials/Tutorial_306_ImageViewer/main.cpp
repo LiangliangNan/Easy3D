@@ -29,7 +29,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_306_ImageViewer
+ * \page tutorial_306 Tutorial 306: Image Viewer
  *
  * A minimal 2D image viewer built on the Easy3D Viewer, with zoom, fit, and file loading.
  *

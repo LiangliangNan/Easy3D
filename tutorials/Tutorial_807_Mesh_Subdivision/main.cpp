@@ -34,7 +34,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_807_Mesh_Subdivision
+ * \page tutorial_807 Tutorial 807: Mesh Subdivision
  *
  * Refining a coarse mesh into a smooth surface with Catmull-Clark, Loop, and sqrt(3) subdivision.
  *

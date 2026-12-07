@@ -35,7 +35,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_603_CSG
+ * \page tutorial_603 Tutorial 603: Constructive Solid Geometry
  *
  * Computing 2D constructive solid geometry (union, intersection, difference) on polygons with the csg operators.
  *

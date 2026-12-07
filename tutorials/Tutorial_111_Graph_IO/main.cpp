@@ -30,7 +30,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_111_Graph_IO
+ * \page tutorial_111 Tutorial 111: Graph I/O
  *
  * Loading a Graph from a PLY file and saving it back out with GraphIO.
  *

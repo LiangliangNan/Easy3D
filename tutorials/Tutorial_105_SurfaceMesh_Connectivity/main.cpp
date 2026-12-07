@@ -28,7 +28,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_105_SurfaceMesh_Connectivity
+ * \page tutorial_105 Tutorial 105: Surface Mesh Connectivity
  *
  * Walking the adjacency (connectivity) of a SurfaceMesh through its halfedge links.
  *

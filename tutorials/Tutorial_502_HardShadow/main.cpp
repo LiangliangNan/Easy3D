@@ -32,7 +32,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_502_HardShadow
+ * \page tutorial_502 Tutorial 502: Hard Shadow
  *
  * Rendering a scene with hard shadows using the shadow mapping technique.
  *

@@ -28,7 +28,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_108_Graph
+ * \page tutorial_108 Tutorial 108: Graph
  *
  * Building a Graph from vertices and edges — the 1D connectivity counterpart of a mesh.
  *

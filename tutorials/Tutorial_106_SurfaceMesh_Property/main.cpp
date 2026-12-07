@@ -28,7 +28,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_106_SurfaceMesh_Property
+ * \page tutorial_106 Tutorial 106: Surface Mesh Properties
  *
  * Storing a per-face attribute (the face normal) on a SurfaceMesh through a named property.
  *

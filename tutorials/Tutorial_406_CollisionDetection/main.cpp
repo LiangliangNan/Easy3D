@@ -30,7 +30,7 @@
 #include <iostream>
 
 /**
- * \example Tutorial_406_CollisionDetection
+ * \page tutorial_406 Tutorial 406: Collision Detection
  *
  * Real-time collision detection between two meshes, with intersecting faces highlighted.
  *

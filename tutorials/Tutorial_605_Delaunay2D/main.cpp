@@ -36,7 +36,7 @@
 #include <random>
 
 /**
- * \example Tutorial_605_Delaunay2D
+ * \page tutorial_605 Tutorial 605: 2D Delaunay Triangulation
  *
  * Computing and visualizing the 2D Delaunay triangulation of a point set with Delaunay2.
  *

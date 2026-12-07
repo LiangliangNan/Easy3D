@@ -29,7 +29,7 @@
 #include <easy3d/util/initializer.h>
 
 /**
- * \example Tutorial_401_ModelPicker
+ * \page tutorial_401 Tutorial 401: Model Picker
  *
  * Selecting (and deselecting) one of several models by clicking on it with the mouse.
  *
