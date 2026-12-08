@@ -198,6 +198,43 @@ void rendered_tests() {
             "detached region selection failed");
     require(picker.pick_faces(&detached,detached_polygon).empty(),
             "detached mesh visible region selected faces");
+
+    // A mesh may draw its faces with several triangles drawables (one per OBJ material part),
+    // each numbering its own triangles from zero. A pick must resolve the primitive through
+    // the drawable that produced the pixel, not through the first face drawable.
+    viewer.clear_scene();
+    auto parts=std::make_shared<SurfaceMesh>();
+    const auto left=face(*parts,{vec3(-3,-1,0),vec3(-1,-1,0),vec3(-2,1,0)});
+    const auto right=face(*parts,{vec3(1,-1,0),vec3(3,-1,0),vec3(2,1,0)});
+    viewer.add_model(parts,false);
+    auto* part_left=parts->renderer()->add_triangles_drawable("part_left");
+    auto* part_right=parts->renderer()->add_triangles_drawable("part_right");
+    // Provenance belongs to the drawable, so each triangle is one primitive of its own part.
+    auto upload=[](TrianglesDrawable* drawable,const std::vector<vec3>& points,SurfaceMesh::Face source) {
+        drawable->update_vertex_buffer(points);
+        drawable->update_normal_buffer(std::vector<vec3>(points.size(),vec3(0,0,1)));
+        drawable->update_element_buffer(std::vector<unsigned int>({0,1,2}));
+        drawable->set_source_faces({source.idx()});
+    };
+    require(part_left && part_right,"cannot create a second face drawable");
+    upload(part_left,{vec3(-3,-1,0),vec3(-1,-1,0),vec3(-2,1,0)},left);
+    upload(part_right,{vec3(1,-1,0),vec3(3,-1,0),vec3(2,1,0)},right);
+    viewer.fit_screen();
+    require(viewer.run_frames(1)==0,"multi-drawable picker frame failed");
+    const auto left_pixel=camera->projected_coordinates_of(vec3(-2,0,0));
+    const auto right_pixel=camera->projected_coordinates_of(vec3(2,0,0));
+    require(picker.pick_face(parts.get(),int(left_pixel.x),int(left_pixel.y))==left,
+            "a click did not resolve the face through the drawable that drew it");
+    require(picker.pick_face(parts.get(),int(right_pixel.x),int(right_pixel.y))==right,
+            "a click on the second face drawable used the first drawable's provenance");
+    const Rect both(0,camera->screen_width()-1,0,camera->screen_height()-1);
+    require(picker.pick_faces(parts.get(),both)==std::vector<SurfaceMesh::Face>({left,right}),
+            "visible region selection missed a face of the second face drawable");
+    part_right->set_visible(false);
+    require(!picker.pick_face(parts.get(),int(right_pixel.x),int(right_pixel.y)).is_valid(),
+            "a hidden face drawable still won a click");
+    require(picker.pick_faces(parts.get(),both)==std::vector<SurfaceMesh::Face>({left}),
+            "visible region kept a face of a hidden drawable");
 }
 int main(int argc,char**) {return test::run("GUI mesh picking and geometric regions",[&]{
     if(argc>1){rendered_tests();return;}

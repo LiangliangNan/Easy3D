@@ -3170,5 +3170,6 @@ history was found and filled during the ToDo review.
   follows a moved vertex, that an emptied part uploads no geometry and no provenance, that the
   missing-property fallback draws the whole mesh once, that the loader's translation moves the mesh
   and the part geometry, and that a two-part model picks each part's own face and a region spanning
-  both parts returns both. The ImGui panels and interactive picking in the running app were not
-  visually checked.
+  both parts returns both. `opengl.meshpicker` keeps the last case as a regression: a mesh drawn by
+  two triangles drawables is clicked over each part and region-selected across both. The ImGui panels
+  and interactive picking in the running app were not visually checked.

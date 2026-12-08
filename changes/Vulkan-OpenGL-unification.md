@@ -2621,3 +2621,8 @@ run before release.
   on either part resolves that part's own face, that a region spanning both parts returns both, and
   that a single-`"faces"` model is picked only through its own drawable. Interactive picking in
   Mapple was not visually checked.
+- `opengl.meshpicker` now holds that case as a regression: a mesh drawn by two triangles drawables
+  (`part_left`/`part_right`, each one primitive and its own provenance) is clicked over each part and
+  region-selected across both, and a hidden part takes no part in either query. With the picker
+  reduced to a single face drawable the click resolves the wrong untouched face, so the case fails
+  without the per-drawable object ID.
