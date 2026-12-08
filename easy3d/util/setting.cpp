@@ -183,7 +183,7 @@ namespace easy3d {
     template <template <size_t, class> class Vector, size_t N, typename T>
     void from_json(const nlohmann::json &j, Vector<N, T> &v) {
         assert(v.size() == j.size());
-        for (int i = 0; i < v.size(); ++i) v[i] = j.at(i);
+        for (std::size_t i = 0; i < v.size(); ++i) v[i] = j.at(i);
     }
 
     namespace {

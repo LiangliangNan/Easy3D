@@ -1178,7 +1178,7 @@ namespace easy3d {
     template <size_t N, class T>
     Vec<N, T> comp_product(const Vec<N, T> &v1, const Vec<N, T> &v2) {
         Vec<N, T> result;
-        for (int i = 0; i < N; ++i)
+        for (size_t i = 0; i < N; ++i)
             result[i] = v1[i] * v2[i];
         return result;
     }
@@ -1190,7 +1190,7 @@ namespace easy3d {
     template <size_t N, class T>
     Vec<N, T> comp_min(const Vec<N, T> &v1, const Vec<N, T> &v2) {
         Vec<N, T> result;
-        for (int i = 0; i < N; ++i)
+        for (size_t i = 0; i < N; ++i)
             result[i] = std::min(v1[i], v2[i]);
         return result;
     }
@@ -1202,7 +1202,7 @@ namespace easy3d {
     template <size_t N, class T>
     Vec<N, T> comp_max(const Vec<N, T> &v1, const Vec<N, T> &v2) {
         Vec<N, T> result;
-        for (int i = 0; i < N; ++i)
+        for (size_t i = 0; i < N; ++i)
             result[i] = std::max(v1[i], v2[i]);
         return result;
     }

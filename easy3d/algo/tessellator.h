@@ -101,7 +101,7 @@ namespace easy3d {
              */
             template<typename Vec>
             void append(const Vec &v) {
-                for (int i = 0; i < v.size(); ++i)
+                for (std::size_t i = 0; i < v.size(); ++i)
                     push_back(v[i]);
             }
 

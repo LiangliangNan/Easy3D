@@ -156,7 +156,7 @@ namespace easy3d {
         float min_sd = squared_dist_threshold;
         SurfaceMesh::Halfedge best_match;
 
-        for (int i = 0; i < neighbors.size(); ++i) {
+        for (std::size_t i = 0; i < neighbors.size(); ++i) {
             auto h2 = neighbors[i];
             float sd = squared_distance(h, h2);
             if (sd < min_sd) {

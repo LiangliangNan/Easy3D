@@ -56,7 +56,7 @@ namespace easy3d {
                 std::vector<double> results;
                 double cur_x = 0;
                 double cur_y = 0;
-                for (auto i = 0; i < coordinates.size(); i += 2) {
+                for (std::size_t i = 0; i < coordinates.size(); i += 2) {
                     if (i + 1 >= coordinates.size())
                         continue;
                     if (i == 0) {

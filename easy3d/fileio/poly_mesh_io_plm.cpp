@@ -66,7 +66,7 @@ namespace easy3d {
 
             if (Translator::instance()->status() == Translator::DISABLED) {
                 vec3 p;
-                for (std::size_t v = 0; v < num_vertices; ++v) {
+                for (int v = 0; v < num_vertices; ++v) {
                     input >> p;
                     if (input.fail()) {
                         LOG(ERROR) << "failed reading a vertex: " << file_name;
@@ -77,7 +77,7 @@ namespace easy3d {
                 }
             } else if (Translator::instance()->status() == Translator::TRANSLATE_USE_FIRST_POINT) {
                 dvec3 p, origin;
-                for (std::size_t v = 0; v < num_vertices; ++v) {
+                for (int v = 0; v < num_vertices; ++v) {
                     input >> p;
                     if (input.fail()) {
                         LOG(ERROR) << "failed reading a vertex: " << file_name;
@@ -97,7 +97,7 @@ namespace easy3d {
             } else if (Translator::instance()->status() == Translator::TRANSLATE_USE_LAST_KNOWN_OFFSET) {
                 const dvec3 &origin = Translator::instance()->translation();
                 dvec3 p;
-                for (std::size_t v = 0; v < num_vertices; ++v) {
+                for (int v = 0; v < num_vertices; ++v) {
                     input >> p;
                     if (input.fail()) {
                         LOG(ERROR) << "failed reading a vertex: " << file_name;
@@ -113,7 +113,7 @@ namespace easy3d {
             }
 
             int num_halffaces(0), num_valence(0), idx(0);
-            for (std::size_t c = 0; c < num_cells; ++c) {
+            for (int c = 0; c < num_cells; ++c) {
                 input >> num_halffaces;
                 if (input.fail() || num_halffaces < 0) {
                     LOG(ERROR) << "failed reading the number of half-faces of cell " << c << ": " << file_name;

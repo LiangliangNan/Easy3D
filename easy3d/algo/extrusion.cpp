@@ -76,7 +76,7 @@ namespace easy3d {
 #if 1 // generate the side faces
         for (std::size_t index = 0; index < contours.size(); ++index) {
             const Polygon2 &contour = contours[index];
-            for (int j = 0; j < contour.size(); ++j) {
+            for (std::size_t j = 0; j < contour.size(); ++j) {
                 const vec3 a = vec3(contour[j], 0);
                 const vec3 b = vec3(contour[(j + 1 + contour.size()) % contour.size()], 0);
                 const vec3 c = a + vec3(0, 0, height);

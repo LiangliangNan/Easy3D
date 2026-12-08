@@ -51,3 +51,4 @@ tests/cross_backend/__pycache__/image_diff.cpython-312.pyc
 /build-vk
 /build-tut
 /build-py
+/build-warn
