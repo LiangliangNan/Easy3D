@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -47,6 +48,17 @@ namespace {
     std::vector<std::string> icon_directories() {
         const std::string exe_dir = easy3d::file_system::executable_directory();
         return {exe_dir + "/icons", exe_dir + "/../Resources/icons"};
+    }
+
+    // True when a cached overlay snapshot describes exactly the vertex stream built
+    // for the current frame. Snapshots created by this layer carry vertices only (no
+    // indices, primitive ids or point data), so equal vertices mean an equal draw.
+    bool same_vertices(const std::vector<easy3d::graphics::Vertex> &snapshot,
+                       const std::vector<easy3d::graphics::Vertex> &current) {
+        return snapshot.size() == current.size() &&
+               (current.empty() ||
+                std::memcmp(snapshot.data(), current.data(),
+                            current.size() * sizeof(easy3d::graphics::Vertex)) == 0);
     }
 
 } // namespace
@@ -248,15 +260,34 @@ std::vector<easy3d::graphics::DrawCommand> ImGuiLayer::render(int framebuffer_wi
                 vertices.push_back(vertex);
             }
 
+            // Reuse what this command emitted last frame while its vertices are unchanged: a
+            // new snapshot is a cache miss in the render device, which re-allocates and
+            // re-uploads the whole buffer in its own blocking submission, and the ~52 overlay
+            // commands of a Mapple frame made that dominate the frame on Vulkan.
+            const std::size_t slot = commands.size();
+            std::shared_ptr<const easy3d::graphics::Geometry> geometry;
+            if (slot < overlay_geometry_.size() && overlay_geometry_[slot] &&
+                same_vertices(overlay_geometry_[slot]->vertices(), vertices))
+                geometry = overlay_geometry_[slot];
+            else {
+                geometry = std::make_shared<easy3d::graphics::Geometry>(std::move(vertices));
+                if (overlay_geometry_.size() <= slot)
+                    overlay_geometry_.resize(slot + 1);
+                overlay_geometry_[slot] = geometry;
+            }
+
             easy3d::graphics::DrawCommand command;
             command.overlay = true;
             command.texture = texture;
             command.viewport = easy3d::ivec4(x, y, right - x, bottom - y);
             command.model_view_projection =
                     easy3d::graphics::screen_space_projection(std::uint32_t(right - x), std::uint32_t(bottom - y));
-            command.geometry = std::make_shared<easy3d::graphics::Geometry>(std::move(vertices));
+            command.geometry = geometry;
             commands.push_back(std::move(command));
         }
     }
+    // Commands that disappeared release the snapshots they held.
+    if (overlay_geometry_.size() > commands.size())
+        overlay_geometry_.resize(commands.size());
     return commands;
 }

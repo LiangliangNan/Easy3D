@@ -101,6 +101,10 @@ public:
 private:
     void reload_font();
 
+    // One entry per emitted overlay command, holding the snapshot render() submitted for
+    // it in the previous frame; reused while the command's vertices are unchanged.
+    std::vector<std::shared_ptr<const easy3d::graphics::Geometry>> overlay_geometry_;
+
     ImGuiContext *context_ = nullptr;
     std::shared_ptr<const easy3d::graphics::Image> font_image_;
     // Icon textures by file base name (0 marks a failed load) and by the texture ID that
