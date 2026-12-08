@@ -78,19 +78,19 @@ drawable->set_point_size(3.0f);
 ```
 
 ### Repository layout
-* [`3rd_party`](3rd_party) - third-party libraries.
-* [`applications`](applications) - applications built on Easy3D (e.g., Mapple).
-* [`cmake`](cmake) - CMake configuration files.
-* [`docs`](docs) - documentation sources (Doxygen).
-* [`easy3d`](easy3d) - the library:
-  [`util`](easy3d/util), [`core`](easy3d/core), [`fileio`](easy3d/fileio), [`kdtree`](easy3d/kdtree),
-  [`algo`](easy3d/algo), [`algo_ext`](easy3d/algo_ext) (CGAL-based), [`video`](easy3d/video),
-  [`renderer`](easy3d/renderer) (Vulkan and OpenGL backends), [`gui`](easy3d/gui) (picking and interaction), and
-  [`viewer`](easy3d/viewer).
-* [`python`](python) - Python bindings, documentation, and tutorials.
-* [`resources`](resources) - data, images, shaders, textures.
-* [`tests`](tests) - test cases.
-* [`tutorials`](tutorials) - examples with detailed explanations in code.
+* [3rd_party](https://github.com/LiangliangNan/Easy3D/tree/main/3rd_party) - third-party libraries.
+* [applications](https://github.com/LiangliangNan/Easy3D/tree/main/applications) - applications built on Easy3D (e.g., Mapple).
+* [cmake](https://github.com/LiangliangNan/Easy3D/tree/main/cmake) - CMake configuration files.
+* [docs](https://github.com/LiangliangNan/Easy3D/tree/main/docs) - documentation sources (Doxygen).
+* [easy3d](https://github.com/LiangliangNan/Easy3D/tree/main/easy3d) - the library:
+  [util](https://github.com/LiangliangNan/Easy3D/tree/main/easy3d/util), [core](https://github.com/LiangliangNan/Easy3D/tree/main/easy3d/core), [fileio](https://github.com/LiangliangNan/Easy3D/tree/main/easy3d/fileio), [kdtree](https://github.com/LiangliangNan/Easy3D/tree/main/easy3d/kdtree),
+  [algo](https://github.com/LiangliangNan/Easy3D/tree/main/easy3d/algo), [algo_ext](https://github.com/LiangliangNan/Easy3D/tree/main/easy3d/algo_ext) (CGAL-based), [video](https://github.com/LiangliangNan/Easy3D/tree/main/easy3d/video),
+  [renderer](https://github.com/LiangliangNan/Easy3D/tree/main/easy3d/renderer) (Vulkan and OpenGL backends), [gui](https://github.com/LiangliangNan/Easy3D/tree/main/easy3d/gui) (picking and interaction), and
+  [viewer](https://github.com/LiangliangNan/Easy3D/tree/main/easy3d/viewer).
+* [python](https://github.com/LiangliangNan/Easy3D/tree/main/python) - Python bindings, documentation, and tutorials.
+* [resources](https://github.com/LiangliangNan/Easy3D/tree/main/resources) - data, images, shaders, textures.
+* [tests](https://github.com/LiangliangNan/Easy3D/tree/main/tests) - test cases.
+* [tutorials](https://github.com/LiangliangNan/Easy3D/tree/main/tutorials) - examples with detailed explanations in code.
 
 ### Build
 Requirements: [CMake](https://cmake.org/download/) (`>= 3.12`) and a C++11 compiler. Easy3D is tested on macOS
