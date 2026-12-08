@@ -3205,3 +3205,22 @@ history was found and filled during the ToDo review.
   Resources`), in a portable layout there (`<dir>/resources`), and in a case-insensitive bundle. The
   Linux/Windows branches were not executed on this host, and the app was not launched to see the
   icons.
+
+### 2026-12-08 — OBJ material parts render every coloring scheme, not only their materials
+
+- A part drawable filled its own buffers with `ObjMaterialMesh::tessellate_part()`, so its update
+  function replaced `buffer::update()` entirely: the Rendering panel's color schemes — a scalar field
+  such as a height field or a curvature, a color property, a changed texture — never reached an OBJ
+  model with MTL materials. Each part now calls `buffer::update()` for the layout its scheme needs and
+  keeps only the triangles of its own faces (`f:material_part` + `f:triangle_range`), so the parts
+  still cover the mesh exactly once, keep their own face provenance for picking and selection, and a
+  triangle-mesh texture keeps its seam-split vertices. `create_drawables()` sets the imported uniform
+  color or texture before the first fill, so a textured part starts with its texture coordinates.
+- A mesh that lost the part property (Dual discards model properties) still falls back to part 0
+  drawing the whole mesh and the other parts drawing nothing.
+- Validation: Mapple builds and links. A temporary headless probe (removed) on the viewer's OBJ
+  fixture, rendered off-screen with OpenGL, found that a vertex scalar field reaches all four parts
+  (the image changes, and the material image returns byte for byte when the scheme is restored), that
+  each part's face provenance names only its own faces, that the parts' triangle counts add up to the
+  mesh's 14 triangles, and that part 0 alone draws them once the property is removed, with no
+  rendering validation errors. The Rendering panel in the running app was not clicked through.

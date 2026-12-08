@@ -26,6 +26,7 @@
 
 #include <easy3d/renderer/obj_materials.h>
 #include <easy3d/core/surface_mesh_builder.h>
+#include <easy3d/renderer/buffer.h>
 #include <easy3d/fileio/translator.h>
 #include <easy3d/renderer/renderer.h>
 #include <easy3d/renderer/drawable_triangles.h>
@@ -248,19 +249,94 @@ namespace easy3d {
 
 
     namespace {
-        // Uploads one material part, rebuilt from the mesh it describes.
+        // Copies one vertex attribute to the kept vertices. A scheme leaves the attributes it does
+        // not use empty and fills the others one per vertex (see the buffer namespace contract), so
+        // an attribute of the full size follows the kept vertices, and an empty one stays empty.
+        template <typename T>
+        std::vector<T> gather(const std::vector<T> &attribute, const std::vector<int> &remap, int count) {
+            std::vector<T> kept;
+            if (attribute.size() != remap.size())
+                return kept;
+            kept.resize(std::size_t(count));
+            for (std::size_t v = 0; v < remap.size(); ++v)
+                if (remap[v] >= 0)
+                    kept[std::size_t(remap[v])] = attribute[v];
+            return kept;
+        }
+
+        // Draws nothing: a part with no triangles uploads no geometry.
+        void clear_part(TrianglesDrawable *drawable) {
+            drawable->update_vertex_buffer({});
+            drawable->disable_element_buffer();
+        }
+
+        // Uploads one material part. The library fills the buffers the drawable's coloring scheme
+        // needs for the whole mesh, and the part keeps only its own triangles: a uniform color, a
+        // texture, a color property or a scalar field renders on a part as on any other mesh, and a
+        // host's edit reaches it because the mesh is read again on every update.
         void rebuild_part(Model *model, Drawable *target, int index) {
             auto *mesh = dynamic_cast<SurfaceMesh *>(model);
             auto *drawable = dynamic_cast<TrianglesDrawable *>(target);
             if (!mesh || !drawable)
                 return;
-            ObjMaterialMesh::Part part;
-            ObjMaterialMesh::tessellate_part(*mesh, index, part);
-            drawable->update_vertex_buffer(part.positions);
-            drawable->update_normal_buffer(part.normals);
-            drawable->update_texcoord_buffer(part.texcoords);
-            drawable->update_element_buffer(part.indices);
-            drawable->set_source_faces(part.source_faces);
+            if (mesh->empty()) {  // update() would leave the buffers empty anyway
+                clear_part(drawable);
+                return;
+            }
+            buffer::update(mesh, drawable);
+
+            const auto material = mesh->get_face_property<int>(material_part_property);
+            // Without the part property (a command discarded model properties) part 0 draws the whole
+            // mesh, so no geometry is lost and none is drawn twice.
+            if (!material && index != 0) {
+                clear_part(drawable);
+                return;
+            }
+            const auto ranges = mesh->get_face_property<std::pair<int, int>>("f:triangle_range");
+            // buffer::update() has just uploaded the geometry, so no realization is pending and this
+            // reads the layout it wrote: an element buffer when the scheme shares mesh vertices,
+            // otherwise one vertex per face corner, in the mesh's face order.
+            const auto &buffers = drawable->cpu_buffers();
+            const bool indexed = !buffers.indices.empty();
+
+            std::vector<int> remap(buffers.vertices.size(), -1);
+            std::vector<unsigned int> indices;
+            std::vector<int> faces;
+            int next = 0;
+            if (ranges) {
+                for (auto f : mesh->faces()) {
+                    if (material && material[f] != index)
+                        continue;
+                    const auto range = ranges[f];
+                    for (int t = range.first; t <= range.second; ++t) {
+                        for (std::size_t corner = 0; corner < 3; ++corner) {
+                            const std::size_t i = std::size_t(t) * 3 + corner;
+                            const unsigned int source = indexed ? buffers.indices[i]
+                                                               : static_cast<unsigned int>(i);
+                            if (remap[source] < 0)
+                                remap[source] = next++;
+                            indices.push_back(static_cast<unsigned int>(remap[source]));
+                        }
+                        faces.push_back(f.idx());
+                    }
+                }
+            }
+
+            if (indices.empty()) {  // no face of the part is left: draw nothing
+                clear_part(drawable);
+                return;
+            }
+
+            const auto vertices = gather(buffers.vertices, remap, next);
+            const auto normals = gather(buffers.normals, remap, next);
+            const auto colors = gather(buffers.colors, remap, next);
+            const auto texcoords = gather(buffers.texcoords, remap, next);
+            drawable->update_vertex_buffer(vertices);
+            drawable->update_normal_buffer(normals);
+            drawable->update_color_buffer(colors);
+            drawable->update_texcoord_buffer(texcoords);
+            drawable->update_element_buffer(indices);  // clears the provenance
+            drawable->set_source_faces(faces);
         }
     } // namespace
 
@@ -276,18 +352,20 @@ namespace easy3d {
             const auto &part = parts[i];
             auto *d = renderer.add_triangles_drawable(part.name);
             const int index = int(i);
-            // Rebuild from the mesh rather than keeping the imported triangles, so a host's edit
-            // reaches the part; the imported color and texture stay.
-            d->set_update_func([index](Model *model, Drawable *target) { rebuild_part(model, target, index); });
-            rebuild_part(mesh.get(), d, index);
             d->set_smooth_shading(false);
             d->set_distinct_back_color(false);
+            // The imported color and texture stay the drawable's scheme until the host chooses
+            // another one, so the first fill below already builds the buffers they need.
             d->set_uniform_coloring(vec4(part.diffuse, 1));
             if (!part.texture_file.empty()) {
                 auto texture = TextureManager::request(part.texture_file, Texture::REPEAT);
                 if (texture)
                     d->set_texture_coloring(State::HALFEDGE, "h:texcoord", texture.get());
             }
+            // Update from the mesh rather than keeping the imported triangles, so a host's edit and
+            // the drawable's coloring scheme both reach the part.
+            d->set_update_func([index](Model *model, Drawable *target) { rebuild_part(model, target, index); });
+            rebuild_part(mesh.get(), d, index);
         }
     }
 } // namespace easy3d
