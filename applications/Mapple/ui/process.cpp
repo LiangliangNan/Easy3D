@@ -1168,9 +1168,9 @@ void MappleViewer::run_process_algorithm(Model *model) {
                 }
 
                 if (p.param_preview) {
-                    if (auto *drawable = mesh->renderer() ?
-                                         mesh->renderer()->get_triangles_drawable("faces", false) : nullptr)
-                        drawable->set_texture_coloring(State::VERTEX, "v:texcoord");                }
+                    for (auto *drawable : face_drawables(mesh))
+                        drawable->set_texture_coloring(State::VERTEX, "v:texcoord");
+                }
                 LOG(INFO) << "texture coordinates stored in v:texcoord";
             }
             break;
@@ -1209,8 +1209,7 @@ void MappleViewer::run_process_algorithm(Model *model) {
                 // The selection view would hide the distance coloring, and the seeds
                 // have served their purpose.
                 clear_selection();
-                if (auto *drawable = mesh->renderer() ?
-                                     mesh->renderer()->get_triangles_drawable("faces", false) : nullptr)
+                for (auto *drawable : face_drawables(mesh))
                     drawable->set_coloring(State::SCALAR_FIELD, State::VERTEX, "v:geodesic:distance");
                 LOG(INFO) << "geodesic distance from " << seeds.size() << " seed vertices ("
                           << selected_faces << " selected faces)";
@@ -1454,9 +1453,9 @@ void MappleViewer::run_process_algorithm(Model *model) {
                 }
                 auto coloring = mesh->face_property<vec3>("f:color_components", vec3(0.5f));
                 Renderer::color_from_segmentation(mesh, ids, coloring);
-                if (auto *drawable = mesh->renderer() ?
-                                     mesh->renderer()->get_triangles_drawable("faces", false) : nullptr)
-                    drawable->set_property_coloring(State::FACE, "f:color_components");                LOG(INFO) << components.size() << " connected component(s)";
+                for (auto *drawable : face_drawables(mesh))
+                    drawable->set_property_coloring(State::FACE, "f:color_components");
+                LOG(INFO) << components.size() << " connected component(s)";
                 if (!components.empty())
                     LOG(INFO) << "largest component has " << components.front().n_faces() << " faces";
             }
@@ -1469,9 +1468,9 @@ void MappleViewer::run_process_algorithm(Model *model) {
                 const int num = SurfaceMeshEnumerator::enumerate_planar_components(mesh, ids, 1.0f);
                 auto coloring = mesh->face_property<vec3>("f:color_planar_partition", vec3(0.0f));
                 Renderer::color_from_segmentation(mesh, ids, coloring);
-                if (auto *drawable = mesh->renderer() ?
-                                     mesh->renderer()->get_triangles_drawable("faces", false) : nullptr)
-                    drawable->set_property_coloring(State::FACE, "f:color_planar_partition");                LOG(INFO) << num << " planar patch(es) at a 1 degree normal threshold";
+                for (auto *drawable : face_drawables(mesh))
+                    drawable->set_property_coloring(State::FACE, "f:color_planar_partition");
+                LOG(INFO) << num << " planar patch(es) at a 1 degree normal threshold";
             }
             break;
 

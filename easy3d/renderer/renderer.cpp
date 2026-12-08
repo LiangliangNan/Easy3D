@@ -55,7 +55,7 @@ namespace easy3d {
     }
 
     
-    void Renderer::create_default_drawables() {
+    void Renderer::create_default_drawables(bool create_faces) {
         if (dynamic_cast<PointCloud *>(model_)) {;
             auto vertices = add_points_drawable("vertices");
 			vertices->set_visible(setting::point_cloud_vertices_visible);
@@ -64,13 +64,15 @@ namespace easy3d {
             vertices->set_point_size(setting::point_cloud_vertices_size);
             set_default_rendering_state(dynamic_cast<PointCloud *>(model_), vertices);
         } else if (dynamic_cast<SurfaceMesh *>(model_)) {
-            // faces
-            auto faces = add_triangles_drawable("faces");
-            faces->set_smooth_shading(setting::surface_mesh_faces_phong_shading);
-            faces->set_visible(setting::surface_mesh_faces_visible);
-            faces->set_color(setting::surface_mesh_faces_color);
-            faces->set_opacity(setting::surface_mesh_faces_opacity);
-            set_default_rendering_state(dynamic_cast<SurfaceMesh *>(model_), faces);
+            // faces (the caller may draw them itself, e.g. one drawable per material part)
+            if (create_faces) {
+                auto faces = add_triangles_drawable("faces");
+                faces->set_smooth_shading(setting::surface_mesh_faces_phong_shading);
+                faces->set_visible(setting::surface_mesh_faces_visible);
+                faces->set_color(setting::surface_mesh_faces_color);
+                faces->set_opacity(setting::surface_mesh_faces_opacity);
+                set_default_rendering_state(dynamic_cast<SurfaceMesh *>(model_), faces);
+            }
 
 			// vertices
 			auto vertices = add_points_drawable("vertices");
@@ -117,19 +119,21 @@ namespace easy3d {
 			edges->set_line_width(setting::graph_edges_size);
 		} else if (dynamic_cast<PolyMesh *>(model_)) {
             // we have two faces drawables for polyhedral meshes
-            // border faces
-            auto border_faces = add_triangles_drawable("faces:border");
-			border_faces->set_visible(setting::poly_mesh_faces_visible);
-            border_faces->set_uniform_coloring(setting::poly_mesh_faces_color);
-            border_faces->set_distinct_back_color(true);
-            border_faces->set_lighting_two_sides(true);
+            if (create_faces) {
+                // border faces
+                auto border_faces = add_triangles_drawable("faces:border");
+                border_faces->set_visible(setting::poly_mesh_faces_visible);
+                border_faces->set_uniform_coloring(setting::poly_mesh_faces_color);
+                border_faces->set_distinct_back_color(true);
+                border_faces->set_lighting_two_sides(true);
 
-            // interior faces
-            auto interior_faces = add_triangles_drawable("faces:interior");
-			interior_faces->set_visible(setting::poly_mesh_faces_visible);
-            interior_faces->set_uniform_coloring(setting::triangles_drawable_backside_color);
-            interior_faces->set_distinct_back_color(true);
-            interior_faces->set_lighting_two_sides(true);
+                // interior faces
+                auto interior_faces = add_triangles_drawable("faces:interior");
+                interior_faces->set_visible(setting::poly_mesh_faces_visible);
+                interior_faces->set_uniform_coloring(setting::triangles_drawable_backside_color);
+                interior_faces->set_distinct_back_color(true);
+                interior_faces->set_lighting_two_sides(true);
+            }
 
 			// vertices
 			auto vertices = add_points_drawable("vertices");

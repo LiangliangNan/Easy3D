@@ -54,6 +54,7 @@
 #include <easy3d/renderer/manipulated_camera_frame.h>
 #include <easy3d/renderer/manipulated_frame.h>
 #include <easy3d/renderer/manipulator.h>
+#include <easy3d/renderer/obj_materials.h>
 #include <easy3d/renderer/renderer.h>
 #include <easy3d/renderer/render_device.h>
 #include <easy3d/renderer/render_settings.h>
@@ -72,9 +73,9 @@ using namespace easy3d;
 
 namespace {
 
-    // The drawable that shows the selection for a model, and the property holding it.
+    // The drawables that show a model's selection, and the property holding it.
     struct SelectionTarget {
-        Drawable *drawable;
+        std::vector<Drawable *> drawables;
         State::Location location;
         const char *property;
     };
@@ -89,18 +90,18 @@ namespace {
                 drawable = renderer->points_drawables().front().get();
             if (!drawable)
                 return false;
-            target.drawable = drawable;
+            target.drawables.push_back(drawable);
             target.location = State::VERTEX;
             target.property = "v:select";
             return true;
         }
         if (dynamic_cast<SurfaceMesh *>(model)) {
-            TrianglesDrawable *drawable = renderer->get_triangles_drawable("faces", false);
-            if (!drawable && !renderer->triangles_drawables().empty())
-                drawable = renderer->triangles_drawables().front().get();
-            if (!drawable)
+            // Every face drawable tints its own faces, so a mesh drawn with material parts
+            // shows the selection on all of them, and a plain mesh on its "faces" drawable.
+            for (auto *drawable : MappleViewer::face_drawables(model))
+                target.drawables.push_back(drawable);
+            if (target.drawables.empty())
                 return false;
-            target.drawable = drawable;
             target.location = State::FACE;
             target.property = "f:select";
             return true;
@@ -292,6 +293,87 @@ Model *MappleViewer::add_model(std::shared_ptr<Model> model, bool create_drawabl
         added->set_manipulator(manipulator);
     }
     return added;
+}
+
+std::vector<TrianglesDrawable *> MappleViewer::face_drawables(Model *model) {
+    std::vector<TrianglesDrawable *> drawables;
+    if (!model || !model->renderer())
+        return drawables;
+    // Every triangles drawable shows faces: the standard "faces" one, or one per OBJ
+    // material, which is the same thing spread over several drawables.
+    for (const auto &drawable : model->renderer()->triangles_drawables())
+        drawables.push_back(drawable.get());
+    return drawables;
+}
+
+namespace {
+
+    // The selection mask of a model drawn with material parts. Each part numbers only its own
+    // triangles, so the mesh-wide triangle ranges buffer::update_highlight_mask() follows do not
+    // address them; the drawable's own face provenance does. A drawable without usable
+    // provenance keeps the generic behaviour.
+    void update_part_highlight_mask(SurfaceMesh *mesh, TrianglesDrawable *drawable) {
+        const auto select = mesh->get_face_property<bool>(drawable->highlight_property());
+        // Realizing first does a pending rebuild of the part, so the mask is sized for the
+        // geometry that will be drawn and not for the one it replaces.
+        const auto &buffers = drawable->cpu_buffers();
+        const std::size_t count = buffers.indices.size() / 3;
+        if (!select || buffers.source_faces.size() != count) {
+            buffer::update_highlight_mask(mesh, drawable);
+            return;
+        }
+        std::vector<float> mask(count, 0.0f);
+        for (std::size_t i = 0; i < count; ++i) {
+            const int f = buffers.source_faces[i];
+            if (f >= 0 && std::size_t(f) < mesh->n_faces() &&
+                !mesh->is_deleted(SurfaceMesh::Face(f)) && select[SurfaceMesh::Face(f)])
+                mask[i] = 0.8f;
+        }
+        drawable->update_highlight_mask(mask);
+    }
+
+} // namespace
+
+Model *MappleViewer::add_model(const std::string &file_name, bool create_drawables, bool fit_scene) {
+    const std::string name = file_system::convert_to_native_style(file_name);
+    // Only an OBJ has MTL materials to honour, and a caller that creates its own drawables
+    // must not find parts already there: both keep the default loading path.
+    if (!create_drawables || file_system::extension(name, true) != "obj")
+        return Viewer::add_model(file_name, create_drawables, fit_scene);
+    // Same rule as Viewer::add_model(file): a file already in the scene is not loaded twice.
+    for (const auto &model : models())
+        if (model->name() == name) {
+            LOG(WARNING) << "model has already been added to the viewer: " << name;
+            return model.get();
+        }
+
+    try {
+        // Parse before touching the scene, so a bad file leaves the current models alone.
+        ObjMaterialMesh asset = load_obj_materials(name);
+        // Attach the mesh without the standard drawables, which the material parts replace
+        // with one textured drawable each. This is the virtual form: it also attaches the
+        // manipulator the Edit commands need.
+        Model *model = add_model(asset.mesh, false, false);
+        if (!model)
+            return nullptr;
+        model->set_name(name);
+        try {
+            // The parts replace only the face drawable: keep the standard vertex and edge
+            // drawables, so a textured OBJ renders and edits like every other mesh.
+            model->renderer()->create_default_drawables(false);
+            asset.create_drawables();
+        } catch (...) {
+            // Half-set-up model: drop it rather than leave an empty entry in the scene.
+            delete_model(model);
+            throw;
+        }
+        if (fit_scene)
+            fit_screen();
+        return model;
+    } catch (const std::exception &e) {
+        LOG(ERROR) << e.what();
+        return nullptr;
+    }
 }
 
 void MappleViewer::send(el::Level level, const std::string &msg) {
@@ -1545,7 +1627,15 @@ void MappleViewer::refresh_selection_after_model_change(Model *model) {
     // still has selected elements needs its drawable rebuilt here.
     if (!has_any_selection(model))
         return;
-    buffer::update(model, target.drawable);
+    const bool parts = target.drawables.size() > 1;
+    for (Drawable *drawable : target.drawables) {
+        // A part rebuilds its own share of the mesh through its update function; a single
+        // drawable is re-extracted from the model.
+        if (parts)
+            drawable->update();
+        else
+            buffer::update(model, drawable);
+    }
 }
 
 void MappleViewer::refresh_selection_display(Model *model) {
@@ -1557,15 +1647,24 @@ void MappleViewer::refresh_selection_display(Model *model) {
     // tints the elements marked in f:select/v:select. An empty selection drops the
     // mask, which restores the drawable's appearance without touching its state.
     const bool has_selection = has_any_selection(model);
+    const bool has_primitives = !model->points().empty();
+    // A mesh drawn with material parts is one drawable per part; a plain mesh has one.
+    const bool parts = target.drawables.size() > 1;
 
-    // A new (e.g. duplicated) model's drawable has no primitives yet; the mask is
-    // sized per existing primitive, so extract the geometry before applying it.
-    if (has_selection && !model->points().empty() &&
-        target.drawable->num_vertices() == 0 && target.drawable->num_indices() == 0)
-        buffer::update(model, target.drawable);
+    for (Drawable *drawable : target.drawables) {
+        // A new (e.g. duplicated) model's single drawable has no primitives yet; the mask
+        // is sized per existing primitive, so extract the geometry before applying it.
+        if (!parts && has_selection && has_primitives &&
+            drawable->num_vertices() == 0 && drawable->num_indices() == 0)
+            buffer::update(model, drawable);
 
-    target.drawable->set_highlight_property(target.location, has_selection ? target.property : "");
-    buffer::update_highlight_mask(model, target.drawable);
+        drawable->set_highlight_property(target.location, has_selection ? target.property : "");
+        if (parts)
+            update_part_highlight_mask(static_cast<SurfaceMesh *>(model),
+                                       static_cast<TrianglesDrawable *>(drawable));
+        else
+            buffer::update_highlight_mask(model, drawable);
+    }
 
     update();
 }

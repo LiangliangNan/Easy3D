@@ -2577,19 +2577,19 @@ namespace easy3d {
         Edge find_edge(Vertex a, Vertex b) const;
 
         /// Mark a vertex and its incident edges and faces as deleted.
-        /// \param v Vertex to delete.
+        /// \param v Vertex to delete. An invalid handle is ignored.
         /// \attention This function only marks the vertex and its incident edges and faces as deleted, and you have
         ///     to call collect_garbage() to finally remove them.
         void delete_vertex(Vertex v);
 
         /// Mark an edge and its incident faces as deleted.
-        /// \param e Edge to delete.
+        /// \param e Edge to delete. An invalid handle is ignored.
         /// \attention This function only marks the edge and its incident faces as deleted, and you have to call
         ///     collect_garbage() to finally remove them.
         void delete_edge(Edge e);
 
         /// Mark a face as deleted, including its boundary edges when they become unused.
-        /// \param f Face to delete.
+        /// \param f Face to delete. An invalid handle is ignored.
         /// \attention This function only marks the face and its incident edges (if on boundary) as deleted, and
         ///     you have to call collect_garbage() to finally remove them.
         void delete_face(Face f);

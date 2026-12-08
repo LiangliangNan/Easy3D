@@ -26,12 +26,12 @@
 
 #include <easy3d/renderer/obj_materials.h>
 #include <easy3d/core/surface_mesh_builder.h>
+#include <easy3d/fileio/translator.h>
 #include <easy3d/renderer/renderer.h>
 #include <easy3d/renderer/drawable_triangles.h>
 #include <easy3d/renderer/texture_manager.h>
 #include <easy3d/algo/tessellator.h>
 #include <easy3d/util/file_system.h>
-#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <map>
@@ -40,6 +40,8 @@
 #include <3rd_party/fastobj/fast_obj.h>
 
 namespace easy3d {
+    const std::string material_part_property = "f:material_part";
+
     namespace {
         std::string texture_path(const fastObjTexture &map, const std::string &obj) {
             if (map.name && file_system::is_absolute_path(map.name) && file_system::is_file(map.name))
@@ -76,8 +78,18 @@ namespace easy3d {
         builder.begin_surface();
         // Defer errors until end_surface() so the builder always completes its lifecycle.
         std::string error;
+        // File > Loading's translation, stored like the plain OBJ loader stores it.
+        const auto translator = Translator::instance();
+        dvec3 translation(0);
+        if (translator->status() == Translator::TRANSLATE_USE_FIRST_POINT) {
+            translation = dvec3(obj.positions + 3); // index 0 is the dummy position
+            translator->set_translation(translation);
+        } else if (translator->status() == Translator::TRANSLATE_USE_LAST_KNOWN_OFFSET)
+            translation = translator->translation();
         for (unsigned i = 1; i < obj.position_count; ++i) {
-            const vec3 point(obj.positions + i * 3);
+            const double *data = obj.positions + i * 3;
+            const vec3 point(static_cast<float>(data[0] - translation.x), static_cast<float>(data[1] - translation.y),
+                             static_cast<float>(data[2] - translation.z));
             if (!std::isfinite(point.x) || !std::isfinite(point.y) || !std::isfinite(point.z))
                 error = "non-finite vertex";
             builder.add_vertex(point);
@@ -144,9 +156,15 @@ namespace easy3d {
         builder.end_surface(false);
         if (!error.empty())
             throw std::runtime_error("invalid OBJ (" + error + "): " + file);
+        if (translator->status() != Translator::DISABLED) {
+            auto property = mesh.add_model_property<dvec3>("translation", dvec3(0, 0, 0));
+            property[0] = translation;
+            LOG(INFO) << "model translated by " << translation << ", stored as ModelProperty<dvec3>(\"translation\")";
+        }
         mesh.update_vertex_normals();
-        const auto normals = mesh.get_vertex_property<vec3>("v:normal");
-        Tessellator tessellator;
+        // The part drawables rebuild their geometry from the mesh, so each face records its part.
+        auto material_part = mesh.add_face_property<int>(material_part_property, -1);
+        int index = 0;
         for (const auto &group : groups) {
             ObjMaterialMesh::Part part;
             part.name = "faces_" + std::to_string(group.first.first) + (group.first.second ? "" : "_untextured");
@@ -166,39 +184,86 @@ namespace easy3d {
             for (unsigned j = 0; j < 3; ++j)
                 if (!std::isfinite(part.diffuse[j]))
                     throw std::runtime_error("non-finite OBJ diffuse color: " + file);
-            tessellator.reset();
-            for (auto face : group.second) {
-                const auto before = tessellator.elements().size();
-                tessellator.begin_polygon(mesh.compute_face_normal(face));
-                tessellator.set_winding_rule(Tessellator::WINDING_NONZERO);
-                tessellator.begin_contour();
-                for (auto h : mesh.halfedges(face)) {
-                    const auto v = mesh.target(h);
-                    Tessellator::Vertex vertex(mesh.position(v), v.idx());
-                    vertex.append(normals[v]);
-                    vertex.append(uv[h]);
-                    tessellator.add_vertex(vertex);
-                }
-                tessellator.end_contour();
-                tessellator.end_polygon();
-                if (tessellator.elements().size() > before) // new triangles available
-                    part.source_faces.insert(part.source_faces.end(), tessellator.elements().size() - before, face.idx());
-                else {
-                    // A degenerate face must not abort loading; skip it with one warning.
-                    LOG_N_TIMES(10, WARNING) << "OBJ face (" << face.idx() << ") produced no triangles: " << file << ". " << COUNTER;
-                }
-            }
-            for (const auto *v : tessellator.vertices()) {
-                part.positions.emplace_back(v->data());
-                part.normals.emplace_back(v->data() + 3);
-                part.texcoords.emplace_back(v->data() + 6);
-            }
-            for (const auto &triangle : tessellator.elements())
-                part.indices.insert(part.indices.end(), triangle.begin(), triangle.end());
+            for (auto face : group.second)
+                material_part[face] = index;
+            ObjMaterialMesh::tessellate_part(mesh, index, part);
             result.parts.push_back(std::move(part));
+            ++index;
         }
         return result;
     }
+
+
+    void ObjMaterialMesh::tessellate_part(SurfaceMesh &mesh, int index, Part &part) {
+        part.positions.clear();
+        part.normals.clear();
+        part.texcoords.clear();
+        part.indices.clear();
+        part.source_faces.clear();
+        const auto material = mesh.get_face_property<int>(material_part_property);
+        // Part 0 draws the whole mesh when the property is gone, so it neither disappears nor
+        // draws its faces twice.
+        if (!material && index != 0)
+            return;
+        const auto normal = mesh.get_vertex_property<vec3>("v:normal");
+        const auto texcoord = mesh.get_halfedge_property<vec2>("h:texcoord");
+        Tessellator tessellator;
+        for (auto f : mesh.faces()) {
+            if (material && material[f] != index)
+                continue;
+            const auto before = tessellator.elements().size();
+            tessellator.begin_polygon(mesh.compute_face_normal(f));
+            tessellator.set_winding_rule(Tessellator::WINDING_NONZERO);
+            tessellator.begin_contour();
+            for (auto h : mesh.halfedges(f)) {
+                const auto v = mesh.target(h);
+                Tessellator::Vertex vertex(mesh.position(v), v.idx());
+                vertex.append(normal ? normal[v] : vec3(0));
+                vertex.append(texcoord ? texcoord[h] : vec2(0));
+                tessellator.add_vertex(vertex);
+            }
+            tessellator.end_contour();
+            tessellator.end_polygon();
+            // A degenerate face contributes no triangles; it is skipped, not an error.
+            if (tessellator.elements().size() == before)
+                LOG_N_TIMES(10, WARNING) << "face " << f.idx() << " produced no triangles. " << COUNTER;
+            part.source_faces.insert(part.source_faces.end(), tessellator.elements().size() - before, f.idx());
+        }
+        // One position, normal and texture coordinate per vertex, in that order, which is how
+        // the tessellator lays out the data of each vertex it holds.
+        for (const auto *v : tessellator.vertices()) {
+            part.positions.emplace_back(v->data());
+            part.normals.emplace_back(v->data() + 3);
+            part.texcoords.emplace_back(v->data() + 6);
+        }
+        for (const auto &triangle : tessellator.elements())
+            part.indices.insert(part.indices.end(), triangle.begin(), triangle.end());
+        // Without an element buffer the drawable would draw the leftover vertices as triangles.
+        if (part.indices.empty()) {
+            part.positions.clear();
+            part.normals.clear();
+            part.texcoords.clear();
+        }
+    }
+
+
+    namespace {
+        // Uploads one material part, rebuilt from the mesh it describes.
+        void rebuild_part(Model *model, Drawable *target, int index) {
+            auto *mesh = dynamic_cast<SurfaceMesh *>(model);
+            auto *drawable = dynamic_cast<TrianglesDrawable *>(target);
+            if (!mesh || !drawable)
+                return;
+            ObjMaterialMesh::Part part;
+            ObjMaterialMesh::tessellate_part(*mesh, index, part);
+            drawable->update_vertex_buffer(part.positions);
+            drawable->update_normal_buffer(part.normals);
+            drawable->update_texcoord_buffer(part.texcoords);
+            drawable->update_element_buffer(part.indices);
+            drawable->set_source_faces(part.source_faces);
+        }
+    } // namespace
+
     void ObjMaterialMesh::create_drawables() const {
         if (!mesh || !mesh->renderer())
             throw std::logic_error("attach OBJ mesh to a renderer before creating material drawables");
@@ -207,20 +272,14 @@ namespace easy3d {
             for (const auto &existing : renderer.triangles_drawables())
                 if (existing->name() == part.name)
                     throw std::logic_error("OBJ material drawable already exists: " + part.name);
-        for (const auto &part : parts) {
+        for (std::size_t i = 0; i < parts.size(); ++i) {
+            const auto &part = parts[i];
             auto *d = renderer.add_triangles_drawable(part.name);
-            // Material parts are import snapshots. A general Renderer::update() must
-            // not replace each part with a tessellation of the entire model.
-            const auto snapshot = std::make_shared<Part>(part);
-            const auto upload = [snapshot](Model *, Drawable *target) {
-                target->update_vertex_buffer(snapshot->positions);
-                target->update_normal_buffer(snapshot->normals);
-                target->update_texcoord_buffer(snapshot->texcoords);
-                target->update_element_buffer(snapshot->indices);
-                target->set_source_faces(snapshot->source_faces);
-            };
-            d->set_update_func(upload);
-            upload(mesh.get(), d);
+            const int index = int(i);
+            // Rebuild from the mesh rather than keeping the imported triangles, so a host's edit
+            // reaches the part; the imported color and texture stay.
+            d->set_update_func([index](Model *model, Drawable *target) { rebuild_part(model, target, index); });
+            rebuild_part(mesh.get(), d, index);
             d->set_smooth_shading(false);
             d->set_distinct_back_color(false);
             d->set_uniform_coloring(vec4(part.diffuse, 1));

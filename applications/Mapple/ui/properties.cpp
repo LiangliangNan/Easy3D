@@ -736,25 +736,32 @@ void MappleViewer::apply_color_property(Model *model, State::Location location,
     if (!model || !model->renderer())
         return;
 
-    Drawable *drawable = nullptr;
+    std::vector<Drawable *> drawables;
     if (dynamic_cast<SurfaceMesh *>(model)) {
-        drawable = model->renderer()->get_triangles_drawable("faces", false);
-        if (!drawable && !model->renderer()->triangles_drawables().empty())
-            drawable = model->renderer()->triangles_drawables().front().get();
+        // Each material part colors the faces it owns, so every part shows the property.
+        for (auto *drawable : face_drawables(model))
+            drawables.push_back(drawable);
     } else if (dynamic_cast<PointCloud *>(model)) {
-        drawable = model->renderer()->get_points_drawable("vertices", false);
+        Drawable *drawable = model->renderer()->get_points_drawable("vertices", false);
         if (!drawable && !model->renderer()->points_drawables().empty())
             drawable = model->renderer()->points_drawables().front().get();
+        if (drawable)
+            drawables.push_back(drawable);
     }
-    if (!drawable) {
+    if (drawables.empty()) {
         LOG(INFO) << "generated '" << name << "'; select it in the Rendering panel to show it";
         return;
     }
 
-    drawable->set_property_coloring(location, name);
-    drawable->update();
+    for (Drawable *drawable : drawables) {
+        drawable->set_property_coloring(location, name);
+        drawable->update();
+    }
     update();
-    LOG(INFO) << "'" << name << "' shown on the '" << drawable->name() << "' drawable";
+    if (drawables.size() == 1)
+        LOG(INFO) << "'" << name << "' shown on the '" << drawables.front()->name() << "' drawable";
+    else
+        LOG(INFO) << "'" << name << "' shown on " << drawables.size() << " face drawables";
 }
 
 void MappleViewer::draw_properties_window() {

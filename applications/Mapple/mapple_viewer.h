@@ -103,8 +103,17 @@ public:
     easy3d::Model *add_model(std::shared_ptr<easy3d::Model> model, bool create_drawables = true,
                              bool fit_scene = true) override;
 
-    // The file-name form stays visible; it forwards to the shared_ptr override.
-    using easy3d::Viewer::add_model;
+    /// Loads a model file and attaches it the same way. OBJ files are parsed together with
+    /// their MTL materials, so they get one textured drawable per material part instead of
+    /// a single plain one; every other format and every caller that creates its own
+    /// drawables keep the default loading path.
+    easy3d::Model *add_model(const std::string &file_name, bool create_drawables = true,
+                             bool fit_scene = true) override;
+
+    /// The triangles drawables that show a model's faces: the standard "faces" drawable,
+    /// or the OBJ material parts that replace it. Several drawables are all the model's
+    /// faces, so picking, selection and the commands that color faces reach every one.
+    static std::vector<easy3d::TrianglesDrawable *> face_drawables(easy3d::Model *model);
 
 protected:
     void init() override;

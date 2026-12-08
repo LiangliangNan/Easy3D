@@ -35,11 +35,19 @@
 
 namespace easy3d {
     /**
- * \brief CPU-side snapshot of diffuse materials imported from an OBJ/MTL file.
- * \details Loading requires no graphics context. Parts contain tessellated,
- * seam-preserving attributes and describe the mesh at load time. Reload or
- * rebuild the snapshot after changing mesh topology or attributes.
- */
+     * \brief The face property recording which material part each face belongs to.
+     * \details load_obj_materials() stores a part index per face; tessellate_part() and the
+     *      drawables of ObjMaterialMesh::create_drawables() read it back, so a part can be rebuilt
+     *      from the mesh after the mesh changed.
+     */
+    extern const std::string material_part_property;
+
+    /**
+     * \brief The material groups of an OBJ/MTL file and the geometry tessellated for them.
+     * \details Loading requires no graphics context. Each part holds tessellated, seam-preserving
+     *      attributes describing the mesh at load time, or the geometry tessellate_part() rebuilt from
+     *      the mesh after an edit.
+     */
     struct ObjMaterialMesh {
         /// Tessellated geometry and material properties for one OBJ material group.
         struct Part {
@@ -60,30 +68,45 @@ namespace easy3d {
         };
         /// Mesh used to resolve material groups.
         std::shared_ptr<SurfaceMesh> mesh;
-        /// Imported material-group snapshots.
+        /// One part per material group, in material-index order.
         std::vector<Part> parts;
         /**
-     * \brief Create one renderer drawable per imported material part.
-     * \details Attach the mesh to a host with create_drawables=false
-     * first. Texture representation follows the host renderer backend. Existing
-     * drawables with matching names cause std::logic_error; they are not replaced.
-     * \throws std::logic_error if the mesh has no attached renderer or a part
-     *         drawable name is already in use.
-     */
+         * \brief Tessellate the faces of one material part into \p part.
+         * \param mesh Mesh whose material_part_property face property selects the faces.
+         * \param index Index of the part to collect.
+         * \param part Receives the geometry; its name, diffuse color and texture are untouched.
+         * \details Faces are tessellated with the mesh's "v:normal" and "h:texcoord" properties
+         *      (zeros when absent). A mesh without the face property, as after a command that
+         *      discarded model properties, puts the whole mesh in part 0, so no geometry is lost
+         *      and none is drawn twice. Faces that tessellate to nothing are skipped, and a part
+         *      left without triangles keeps no geometry, so it draws nothing.
+         */
+        static void tessellate_part(SurfaceMesh &mesh, int index, Part &part);
+        /**
+         * \brief Create one renderer drawable per material part.
+         * \details Attach the mesh to a host with create_drawables=false
+         *      first. Texture representation follows the host renderer backend. Each drawable rebuilds its
+         *      geometry from the mesh with tessellate_part() whenever the renderer updates it, so an edit
+         *      made by the host reaches the parts while the imported colors and textures stay. Existing
+         *      drawables with matching names cause std::logic_error; they are not replaced.
+         * \throws std::logic_error if the mesh has no attached renderer or a part
+         *         drawable name is already in use.
+         */
         void create_drawables() const;
     };
 
     /**
- * \brief Load OBJ geometry and its supported MTL diffuse material data.
- * \param filename Path to the OBJ file.
- * \return CPU-side mesh and tessellated material-part snapshots.
- * \throws std::runtime_error for unreadable files, invalid indices, or faces
- *         rejected by the mesh builder.
- * \details Texture lookup failures fall back to the material Kd color. Only
- * diffuse maps/colors are rendered; ambient/specular maps are accepted as
- * color-map fallbacks. Independent material lighting, MTL opacity, and PBR
- * are not implemented.
- */
+     * \brief Load OBJ geometry and its supported MTL diffuse material data.
+     * \param filename Path to the OBJ file.
+     * \return CPU-side mesh and its tessellated material parts.
+     * \throws std::runtime_error for unreadable files, invalid indices, or faces
+     *         rejected by the mesh builder.
+     * \details Texture lookup failures fall back to the material Kd color. Only
+     *      diffuse maps/colors are rendered; ambient/specular maps are accepted as
+     *      color-map fallbacks. Independent material lighting, MTL opacity, and PBR
+     *      are not implemented.
+     */
     ObjMaterialMesh load_obj_materials(const std::string &filename);
 } // namespace easy3d
+
 #endif

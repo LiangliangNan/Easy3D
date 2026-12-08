@@ -23,4 +23,11 @@ int main() { return test::run("surface mesh builder, topology, properties and I/
     test::require(loaded_lifetime.expired(),"loaded mesh ownership leaked");
     test::require(!SurfaceMeshIO::load("__easy3d_missing__/mesh.off"),"failed mesh load did not return null");
     mesh.delete_face(SurfaceMesh::Face(0));mesh.collect_garbage();test::require(mesh.n_faces()==3,"face deletion failed");
+    // A handle outside the allocated storage must be ignored: indexing the deleted-flags
+    // properties with it corrupts the mesh (or loops) instead of failing.
+    const auto faces=mesh.n_faces(),vertices=mesh.n_vertices();
+    mesh.delete_face(SurfaceMesh::Face(int(mesh.faces_size())));
+    mesh.delete_vertex(SurfaceMesh::Vertex(int(mesh.vertices_size())));
+    mesh.delete_edge(SurfaceMesh::Edge(int(mesh.edges_size())));
+    test::require(mesh.n_faces()==faces && mesh.n_vertices()==vertices,"an invalid handle changed the mesh");
 }); }

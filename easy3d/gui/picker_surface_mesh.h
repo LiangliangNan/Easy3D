@@ -42,17 +42,20 @@ namespace easy3d {
      * \class SurfaceMeshPicker easy3d/gui/picker_surface_mesh.h
      * \details Coordinates use the camera's logical screen extent; on HiDPI displays
      *      this differs from framebuffer pixels.
-     *      A single-face pick renders the visible face drawable into a private
+     *      A single-face pick renders the visible face drawables into a private
      *      primitive-ID/depth target, including active clipping planes, then decodes
-     *      the cursor pixel and maps the triangle index back to its original face.
+     *      the cursor pixel and maps the triangle index back to its original face. A
+     *      mesh may draw its faces with one "faces" drawable or with several (one per
+     *      OBJ material part); the nearest triangle wins across all of them.
      *      A model without a rendered face drawable cannot be picked. Vertex and
      *      edge selection then snaps within the picked face using the picker
      *      resolution. Region selection rasterizes the face drawable with primitive IDs
      *      and keeps every face that owns a pixel inside the region, so hidden and
      *      clipped-away faces are excluded and faces crossing the region boundary are
-     *      included. The pick_faces_CPU() overloads offer the geometric alternative:
-     *      all original face vertices must be inside the region, camera frustum and
-     *      clipping planes. The rasterized triangle is mapped back to its source
+     *      included. Every visible face drawable takes part, so a region reaches the
+     *      material parts as well. The pick_faces_CPU() overloads offer the geometric
+     *      alternative: all original face vertices must be inside the region, camera
+     *      frustum and clipping planes. The rasterized triangle is mapped back to its source
      *      face through the drawable's CPU-side face provenance.
      *      Like all pickers, it acts on the supplied model and never traverses a
      *      Viewer's scene; use Viewer::pick() to identify the hit drawable first
@@ -220,13 +223,19 @@ namespace easy3d {
         std::vector<SurfaceMesh::Face> pick_faces_CPU(SurfaceMesh *model, const Polygon2 &plg);
 
     private:
-        // Rasterized face-ID/depth pass: renders the visible face drawable with a
+        // Rasterized face-ID/depth pass: submits every visible face drawable, each with a
         // primitive ID in the color target, samples the cursor pixel, and maps the
-        // primitive back to the mesh face. Backend-specific offscreen machinery is
-        // in picker_surface_mesh.cpp.
-        SurfaceMesh::Face pick_face_impl(SurfaceMesh *model, const std::shared_ptr<TrianglesDrawable>& drawable,
-                                         int x, int y);
-        // Rasterized region selection: draws the visible face drawable with primitive
+        // primitive of the winning drawable back to the mesh face. Backend-specific
+        // offscreen machinery is in picker_surface_mesh.cpp.
+        SurfaceMesh::Face pick_face_impl(SurfaceMesh *model,
+                                        const std::vector<std::shared_ptr<TrianglesDrawable>> &drawables,
+                                        int x, int y);
+        // The visible drawables as one ID/depth pass: each command gets an object ID, and
+        // shown[object ID] names the drawable whose triangle the pixel belongs to.
+        std::size_t face_commands(const std::vector<std::shared_ptr<TrianglesDrawable>> &drawables,
+                                 std::vector<graphics::DrawCommand> &commands,
+                                 std::vector<TrianglesDrawable *> &shown);
+        // Rasterized region selection: submits every visible face drawable with primitive
         // IDs and keeps every face that owns a pixel inside the polygon. Backend-specific
         // offscreen machinery is in picker_surface_mesh.cpp.
         std::vector<SurfaceMesh::Face> pick_visible_faces(SurfaceMesh *model, const Polygon2 &polygon);

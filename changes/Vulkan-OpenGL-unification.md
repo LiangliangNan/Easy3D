@@ -2592,3 +2592,32 @@ three consumers. The hosted packages retain CGAL-enabled coverage.
 Run #120 validates commit `1b94e80c`. Later code changes, including the
 CloudExpert scaffold, are outside that hosted result and require a new matrix
 run before release.
+
+## 8.37 Several face drawables per model in picking and highlight masks
+
+- `SurfaceMeshPicker` no longer resolves a single `"faces"` drawable. `face_drawables()` returns
+  every `TrianglesDrawable` of the model, and both the single-pixel query and the region query submit
+  them as separate commands of one ID/depth pass (`face_commands()` gives each command its object ID
+  and remembers the drawable behind it). Object IDs at or above the submitted command count —
+  background and overlays — reject the pixel as before, and depth testing keeps the nearest triangle
+  the winner.
+- The sampled object ID selects the drawable and the primitive is mapped back through that
+  drawable's `source_faces`, because each drawable numbers its own triangles from zero. A primitive
+  without usable provenance still falls back to the mesh-wide `f:triangle_range` decode, the mapping
+  a single pick used before provenance existed. Region selection resolves every pixel through the
+  drawable that produced it, merges the results, and decodes the pixels that carry no provenance in
+  one `f:triangle_range` pass.
+- Why a model may have several face drawables at all is unchanged: a polyhedral mesh splits
+  `faces:border`/`faces:interior`, and `ObjMaterialMesh` creates one drawable per MTL material group,
+  which is the first case of a surface mesh doing it.
+- Highlight masks deliberately stay range-based. `buffer::update_highlight_mask()` expands
+  `v:select`/`f:select` through `f:triangle_range`, which addresses only a drawable holding the whole
+  mesh; a host that splits the faces builds the mask from `source_faces` instead (Mapple's
+  `update_part_highlight_mask()`), and `tests/viewer/capture_test.cpp` keeps locking the library
+  contract that an out-of-range range tints no primitive.
+- Validation: `opengl.objmaterials`, `opengl.portablepick`, `opengl.portableselection`,
+  `opengl.capture`, `opengl.drawablecontract`, `gui.meshpicker` and `opengl.meshpicker` pass on the
+  OpenGL tree, and the Vulkan tree builds. A headless two-material OBJ harness verified that a click
+  on either part resolves that part's own face, that a region spanning both parts returns both, and
+  that a single-`"faces"` model is picked only through its own drawable. Interactive picking in
+  Mapple was not visually checked.

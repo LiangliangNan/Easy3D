@@ -40,24 +40,16 @@
 
 namespace easy3d {
 namespace {
-    // The named 'faces' drawable, otherwise the first triangles drawable.
-    std::shared_ptr<TrianglesDrawable> face_drawable(SurfaceMesh* model) {
+    // Every triangles drawable of a model shows faces: the standard 'faces' drawable, one
+    // drawable per OBJ material, or a polyhedral mesh's border and interior. A pick reaches
+    // all of them, and the drawable owning the nearest triangle wins.
+    std::vector<std::shared_ptr<TrianglesDrawable>> face_drawables(SurfaceMesh* model) {
+        std::vector<std::shared_ptr<TrianglesDrawable>> result;
         auto* renderer=model->renderer();
-        if(!renderer || !renderer->is_visible()) return {};
-        auto* named=renderer->get_triangles_drawable("faces");
-        const auto& drawables=renderer->triangles_drawables();
-        if(named) for(const auto& drawable:drawables) if(drawable.get()==named) return drawable;
-        if(drawables.empty()) {
-            LOG(WARNING)<<"surface mesh doesn't have a TrianglesDrawable";
-            return {};
-        }
-        std::string msg="default drawable 'faces' not found (available drawables are: ";
-        for(std::size_t i=0;i<drawables.size();++i) {
-            msg+=drawables[i]->name();
-            if(i!=drawables.size()-1) msg+=", ";
-        }
-        LOG(WARNING)<<msg<<"). Picking from drawable '"+drawables[0]->name()+"'";
-        return drawables[0];
+        if(!renderer || !renderer->is_visible()) return result;
+        for(const auto& drawable:renderer->triangles_drawables()) result.push_back(drawable);
+        if(result.empty()) LOG(WARNING) << "surface mesh doesn't have a TrianglesDrawable";
+        return result;
     }
 
     // The rasterized primitive ID maps back through the face's triangle range.
@@ -128,13 +120,24 @@ namespace {
 
 SurfaceMeshPicker::SurfaceMeshPicker(const Camera* cam):Picker(cam),hit_resolution_(15) {}
 
+std::size_t SurfaceMeshPicker::face_commands(
+        const std::vector<std::shared_ptr<TrianglesDrawable>>& drawables,
+        std::vector<graphics::DrawCommand>& commands,std::vector<TrianglesDrawable*>& shown) {
+    for(const auto& drawable:drawables) {
+        if(!drawable->is_visible()) continue;
+        commands.push_back(draw_command(drawable,unsigned(shown.size())));
+        shown.push_back(drawable.get());
+    }
+    return commands.size();
+}
+
 SurfaceMesh::Face SurfaceMeshPicker::pick_face(SurfaceMesh* model,int x,int y) {
     picked_face_=SurfaceMesh::Face();picked_model_=nullptr;picked_point_=vec3(0);
     picked_x_=picked_y_=-1;
     if(!model || x<0 || y<0 || x>=camera()->screen_width() || y>=camera()->screen_height()) return picked_face_;
-    const auto drawable=face_drawable(model);
-    if(!drawable || !drawable->is_visible()) return picked_face_;
-    picked_face_=pick_face_impl(model,drawable,x,y);
+    const auto drawables=face_drawables(model);
+    if(drawables.empty()) return picked_face_;
+    picked_face_=pick_face_impl(model,drawables,x,y);
     if(picked_face_.is_valid()) {
         picked_model_=model;
         picked_x_=x;picked_y_=y;
@@ -230,10 +233,14 @@ std::vector<SurfaceMesh::Face> SurfaceMeshPicker::pick_faces_CPU(SurfaceMesh* mo
 
 std::vector<SurfaceMesh::Face> SurfaceMeshPicker::pick_visible_faces(SurfaceMesh* model,const Polygon2& polygon) {
     std::vector<SurfaceMesh::Face> result;
-    const auto drawable=face_drawable(model);
-    if(!drawable || !drawable->is_visible()) return result;
+    const auto drawables=face_drawables(model);
     const int width=camera()->screen_width(),height=camera()->screen_height();
     if(width<=0 || height<=0) return result;
+    // Every visible face drawable is one command with its own object ID, so a pixel names
+    // the drawable whose triangle is nearest.
+    std::vector<graphics::DrawCommand> commands;
+    std::vector<TrianglesDrawable*> shown;
+    if(!face_commands(drawables,commands,shown)) return result;
     // Only the region's bounding rectangle is read back; pixels outside the polygon
     // are rejected on the CPU, so the polygon may be concave or self-crossing.
     const auto bounds=polygon.bbox();
@@ -244,43 +251,57 @@ std::vector<SurfaceMesh::Face> SurfaceMeshPicker::pick_visible_faces(SurfaceMesh
     const int y1=std::max(0,std::min(height-1,int(std::ceil(bmax.y))));
     if(x1<x0 || y1<y0) return result;
     const int region_width=x1-x0+1,region_height=y1-y0+1;
-    const graphics::DrawCommand command=draw_command(drawable,0);
-    const auto ids=render_device().sample_ids(std::uint32_t(width),std::uint32_t(height),{command},
+    const auto ids=render_device().sample_ids(std::uint32_t(width),std::uint32_t(height),commands,
                                               std::uint32_t(x0),std::uint32_t(y0),
                                               std::uint32_t(region_width),std::uint32_t(region_height));
-    std::vector<std::uint32_t> primitives;
-    primitives.reserve(ids.size());
+    std::vector<int> faces;
+    std::vector<std::uint32_t> unmapped;
     std::vector<float> crossings;
     std::vector<std::pair<float,float>> spans;
     for(int row=0;row<region_height;++row) {
         row_spans(polygon,float(y0+row)+.5f,crossings,spans);
         for(int col=0;col<region_width;++col) {
             const auto& id=ids[std::size_t(row)*region_width+col];
-            // Object 0 is this drawable's command; background and other commands keep the
-            // cleared object ID. UINT32_MAX primitive means provenance is unavailable.
-            if(id.object!=0 || id.primitive==UINT32_MAX) continue;
+            // An object ID names a submitted command; background and overlays keep the
+            // cleared ID. UINT32_MAX primitive means provenance is unavailable.
+            if(id.object>=commands.size() || id.primitive==UINT32_MAX) continue;
             if(!in_spans(spans,float(x0+col)+.5f)) continue;
-            primitives.push_back(id.primitive);
+            // Each material part numbers its own triangles, so the face is resolved through
+            // the drawable that produced the pixel.
+            const auto& source=shown[id.object]->cpu_buffers().source_faces;
+            SurfaceMesh::Face face;
+            if(id.primitive<source.size() && source[id.primitive]>=0) {
+                const SurfaceMesh::Face f(source[id.primitive]);
+                if(model->is_valid(f) && !model->is_deleted(f)) face=f;
+            }
+            if(face.is_valid()) faces.push_back(face.idx());
+            else unmapped.push_back(id.primitive);
         }
     }
-    return faces_from_primitives(model,std::move(primitives));
+    for(auto face:faces_from_primitives(model,std::move(unmapped))) faces.push_back(face.idx());
+    std::sort(faces.begin(),faces.end());
+    faces.erase(std::unique(faces.begin(),faces.end()),faces.end());
+    for(int face:faces) result.emplace_back(face);
+    return result;
 }
 
     SurfaceMesh::Face SurfaceMeshPicker::pick_face_impl(SurfaceMesh* model,
-            const std::shared_ptr<TrianglesDrawable>& drawable,int x,int y) {
-        if(!drawable) return SurfaceMesh::Face();
+            const std::vector<std::shared_ptr<TrianglesDrawable>>& drawables,int x,int y) {
+        if(drawables.empty()) return SurfaceMesh::Face();
         const int width=camera()->screen_width(),height=camera()->screen_height();
         if(width<=0 || height<=0) return SurfaceMesh::Face();
         // The backend RenderDevice repeats the same rasterized ID/depth pass and
         // returns the object ID, primitive ID, and depth of the sampled pixel.
-        const graphics::DrawCommand command=draw_command(drawable,0);
+        std::vector<graphics::DrawCommand> commands;
+        std::vector<TrianglesDrawable*> shown;
+        if(!face_commands(drawables,commands,shown)) return SurfaceMesh::Face();
         const auto sample=render_device().sample_pixel(std::uint32_t(width),std::uint32_t(height),
-                                                       {command},std::uint32_t(x),std::uint32_t(y));
-        // Object ID 0 selects this drawable; a background pixel keeps the cleared object ID.
-        if(sample.id.object!=0 || sample.depth>=1) return SurfaceMesh::Face();
+                                                       commands,std::uint32_t(x),std::uint32_t(y));
+        // An object ID names a submitted command; a background pixel keeps the cleared ID.
+        if(sample.id.object>=commands.size() || sample.depth>=1) return SurfaceMesh::Face();
         const std::uint32_t primitive=sample.id.primitive;
         SurfaceMesh::Face face;
-        const auto& faces=drawable->cpu_buffers().source_faces;
+        const auto& faces=shown[sample.id.object]->cpu_buffers().source_faces;
         if(primitive<faces.size() && faces[primitive]>=0) {
             const SurfaceMesh::Face f(faces[primitive]);
             if(model->is_valid(f) && !model->is_deleted(f)) face=f;

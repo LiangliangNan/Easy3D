@@ -1897,7 +1897,7 @@ namespace easy3d {
 
     void SurfaceMesh::delete_vertex(Vertex v)
     {
-        if (vdeleted_[v])  return;
+        if (!is_valid(v) || vdeleted_[v])  return;
 
         // collect incident faces
         std::vector<Face> incident_faces;
@@ -1931,7 +1931,7 @@ namespace easy3d {
 
     void SurfaceMesh::delete_edge(Edge e)
     {
-        if (edeleted_[e])  return;
+        if (!is_valid(e) || edeleted_[e])  return;
 
         Face f0 = face(halfedge(e, 0));
         Face f1 = face(halfedge(e, 1));
@@ -1945,7 +1945,7 @@ namespace easy3d {
 
     void SurfaceMesh::delete_face(Face f)
     {
-        if (fdeleted_[f])  return;
+        if (!is_valid(f) || fdeleted_[f])  return;
 
         // mark face deleted
         if (!fdeleted_[f])

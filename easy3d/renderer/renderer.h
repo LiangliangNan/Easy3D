@@ -81,6 +81,23 @@ namespace easy3d {
         virtual ~Renderer();
 
         /**
+         * \brief Create the default drawables of this model.
+         * \param create_faces Whether to create the face drawables as well.
+         * \details The supported default drawables are
+         *              - PointCloud: "vertices".
+         *              - SurfaceMesh: "faces" (when \p create_faces), "vertices", "edges", "borders".
+         *              - Graph: "vertices", "edges".
+         *              - PolyMesh: "faces:border"/"faces:interior" (when \p create_faces).
+         *          A client that draws the faces itself, for example with one drawable per OBJ
+         *          material part, passes false to get the remaining drawables only. In case the
+         *          default drawables don't meet the visualization purpose, pass 'create_drawables'
+         *          false to the constructor and create the drawables with add_points_drawable(),
+         *          add_lines_drawable() and add_triangles_drawable().
+         * \sa update()
+         */
+        void create_default_drawables(bool create_faces = true);
+
+        /**
          * \brief Return the model associated with this renderer.
          * \return The non-owning model pointer supplied to the constructor.
          */
@@ -234,19 +251,6 @@ namespace easy3d {
         );
 
     private:
-        /*
-         * \brief Create default drawables for rendering.
-         * \details This method creates default drawables for rendering a model. The supported default drawables are
-         *              - PointCloud: "vertices".
-         *              - SurfaceMesh: "faces", "vertices", "edges", "borders".
-         *              - Graph: "vertices", "edges".
-         *              - PolyMesh: "faces:border", "faces:interior".
-         *          These drawables are usually sufficient for basic rendering of the model. In case
-         *          the default drawables don't meet the particular visualization purpose, you can
-         *          override this function or set 'create_drawables' to false and create the
-         *          drawables by calling Model::add_[type]_drawable().
-         */
-        void create_default_drawables();
 
         // -------------------------------------------------------------------------------------------------------------
 

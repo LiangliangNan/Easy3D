@@ -3130,3 +3130,45 @@ history was found and filled during the ToDo review.
   the full rerun. Profiling after the correction no longer showed repeated per-pick buffer creation;
   the sampled process held about 194 MB RSS. The maintainer confirmed in a live session that bunny
   transparency now allows smooth pan/orbit.
+
+### 2026-12-08 — OBJ material parts: every face drawable is picked, selected and edited
+
+- `MappleViewer::add_model(file, ...)` loads OBJ files through `load_obj_materials()`, so a model
+  whose MTL has several materials (or faces with and without UVs) becomes one textured drawable per
+  part (`faces_<n>`, `faces_<n>_untextured`) instead of a single `"faces"` drawable. Every other
+  format, and every caller that creates its own drawables, keeps `Viewer::add_model`; a re-opened
+  file is still rejected as already loaded, and a failure while creating the parts deletes the
+  half-set-up model instead of leaving an empty scene entry.
+- The parts replace only the face drawable: `Renderer::create_default_drawables(false)` — the former
+  private helper, now public with a `create_faces` parameter — adds the standard
+  `vertices`/`edges`/`borders` drawables, so a textured OBJ renders, picks and edits like every other
+  mesh, and the Rendering panel ranks the drawables by name as before.
+- Picking, selection and the Process commands that color faces no longer assume one face drawable.
+  `SurfaceMeshPicker` submits every visible `TrianglesDrawable` in one ID/depth pass, one object ID
+  each, and maps the winning primitive through that drawable's own `source_faces`, so a click, a
+  rectangle or a lasso reaches every part while the nearest triangle still wins.
+  `MappleViewer::face_drawables()` is the app-side equivalent and feeds `selection_target()`,
+  `apply_color_property()` and the parameterization preview, geodesic distance, connected-component
+  and planar-partition commands.
+- The selection tint is the one place that stays drawable-specific: the parts number only their own
+  triangles, so the mesh-wide `f:triangle_range` ranges that `buffer::update_highlight_mask()`
+  follows (see the Phase 1 design notes) cannot address them. `update_part_highlight_mask()` builds
+  the mask from the drawable's realized face provenance instead, and falls back to the library helper
+  when the provenance does not cover the primitives. Single-drawable models are unchanged, which
+  keeps the range contract `tests/viewer/capture_test.cpp` locks intact.
+- The parts are live rather than import snapshots: `load_obj_materials()` records `f:material_part`
+  (the index of each face's part) and `ObjMaterialMesh::tessellate_part()` rebuilds a part from the
+  mesh, so `Renderer::update()` after a Process command re-tessellates the parts instead of leaving
+  the triangles imported from the file — the tessellation is the library's, not a copy in the app. A
+  part whose faces were deleted or moved uploads no vertices and no indices, so it draws nothing;
+  when a command discards model properties (Dual does) part 0 draws the whole mesh, so no geometry is
+  lost or drawn twice. File > Loading's translation is applied and recorded by `load_obj_materials()`
+  itself, as the plain OBJ loader does, so the app no longer translates a model after loading.
+- Validation: Mapple builds in `build` (OpenGL) and `build-vk` (Vulkan); `opengl.objmaterials`,
+  `opengl.portablepick`, `opengl.portableselection`, `opengl.capture`, `opengl.drawablecontract`,
+  `gui.meshpicker` and `opengl.meshpicker` pass. Headless harnesses (not kept) confirmed that a part
+  follows a moved vertex, that an emptied part uploads no geometry and no provenance, that the
+  missing-property fallback draws the whole mesh once, that the loader's translation moves the mesh
+  and the part geometry, and that a two-part model picks each part's own face and a region spanning
+  both parts returns both. The ImGui panels and interactive picking in the running app were not
+  visually checked.
