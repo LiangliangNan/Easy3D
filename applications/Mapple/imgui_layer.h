@@ -86,9 +86,11 @@ public:
 
     /**
      * \brief Returns the overlay texture of one of Mapple's icons (`applications/Mapple/icons`).
-     * \details The file is looked up as `<executable directory>/icons/<icon_name>.png` and then
+     * \details The file is looked up as `<executable directory>/resources/icons/<icon_name>.png`
+     *      (the resources folder of a portable build/package) and then as
      *      `<executable directory>/../Resources/icons/<icon_name>.png` (a macOS bundle keeps its
-     *      icons in Resources), decoded on first use and cached for the lifetime of the layer.
+     *      icons in Contents/Resources), decoded on first use and cached for the lifetime of the
+     *      layer.
      *      Failures are cached as well, so a missing icon is tried once instead of every frame.
      *      The image is drawn at the font size, so a 32x32 icon stays sharp on a 2x framebuffer
      *      and is minified on a 1x one.

@@ -6,22 +6,23 @@ Layouts:
   Linux/Windows (portable directory):
     <output>/
       Mapple(.exe)
-      icons/               (toolbar and menu PNGs drawn by the overlay)
       lib/                 (Linux only: Easy3D + bundled third-party libraries)
       *.dll                (Windows: next to the executable, where Windows looks first)
       resources/           (fonts/colormaps/textures; shaders for OpenGL)
+        icons/             (toolbar and menu PNGs drawn by the overlay)
 
   macOS (.app bundle, plus a .dmg when --dmg is given):
     <output>.app/          (or <output>/ when --output already ends with .app)
               Contents/
           Info.plist          (taken from the CMake-built bundle)
-          Resources/          (taken from the CMake-built bundle)
+          Resources/          (everything the app loads, in the one folder macOS reserves for it)
             Mapple.icns       (window icon; Windows gets the same one from the .exe)
             icons/            (toolbar and menu PNGs drawn by the overlay)
+            fonts/            (Easy3D resources; colormaps/ and textures/ likewise)
+            shaders/          (OpenGL backend only)
           MacOS/
-          Mapple
+          Mapple             (no resources here: the folder above holds them all)
           lib/             (Easy3D + bundled third-party libraries)
-          resources/       (fonts/colormaps/textures; shaders for OpenGL)
     <output>.dmg           (volume with the .app and an /Applications link, so the
                             app installs by dragging it onto that link)
 
@@ -261,12 +262,11 @@ def macos_bundle(exe: Path, lib_dir: Path, search_dirs: list[Path]) -> None:
     def codesign(path: Path) -> None:
         """Ad-hoc sign one Mach-O file.
 
-        codesign treats the executable of an .app bundle as the bundle itself and
-        refuses to sign it alone ("code object is not signed at all. In
-        subcomponent: .../Contents/MacOS/resources/fonts/en_Earth-Normal.ttf")
-        because Mapple's Easy3D resources sit in Contents/MacOS, where the app looks
-        for them at runtime. Signing an identical copy outside the bundle signs the same bytes
-        without sealing a bundle around the resources; the dylibs in
+        codesign treats the executable of an .app bundle as the bundle itself, so signing
+        it in place seals the bundle around the resources in Contents/Resources and reports
+        those files as unsigned subcomponents ("code object is not signed at all. In
+        subcomponent: .../Contents/Resources/fonts/en_Earth-Normal.ttf"). Signing an identical
+        copy outside the bundle signs the same bytes without sealing anything; the dylibs in
         Contents/MacOS/lib are signed in place.
         """
         with tempfile.TemporaryDirectory(prefix="mapple-codesign-") as tmp:
@@ -537,10 +537,12 @@ def stage(args: argparse.Namespace) -> Path:
 
     if system == "Darwin":
         contents = output / "Contents"
-        # Resources go next to the executable, where resource::directory() looks
-        # first; they stay real directories so a copied .app is still complete.
+        # All resources go into Contents/Resources, the folder macOS reserves for an
+        # application's files, next to the icons and Mapple.icns the CMake-built bundle
+        # already put there; Mapple passes that directory to easy3d::resource. They stay
+        # real directories so a copied .app is still complete.
         exe_dst = contents / "MacOS" / exe_src.name
-        resources_dst = contents / "MacOS" / "resources"
+        resources_dst = contents / "Resources"
         lib_dir = contents / "MacOS" / "lib"
     else:
         exe_dst = output / exe_src.name
@@ -549,13 +551,13 @@ def stage(args: argparse.Namespace) -> Path:
     copy_file(exe_src, exe_dst)
     exe_dst.chmod(exe_dst.stat().st_mode | 0o755)
     if system == "Darwin":
-        # The CMake build already gave the bundle its identity (Info.plist) and its
-        # Resources (Mapple.icns, icons/); copy both instead of generating them again.
+        # The CMake build already gave the bundle its identity (Info.plist) and its window
+        # icon (Resources/Mapple.icns); copy both instead of generating them again.
         build_contents = exe_src.parent.parent      # Contents/MacOS/Mapple -> Contents
         build_resources = build_contents / "Resources"
-        if not (build_contents / "Info.plist").is_file() or not (build_resources / "icons").is_dir():
+        if not (build_contents / "Info.plist").is_file() or not (build_resources / "Mapple.icns").is_file():
             raise SystemExit(
-                f"no Info.plist or Resources/icons in {build_contents}: package the CMake-built .app "
+                f"no Info.plist or Resources/Mapple.icns in {build_contents}: package the CMake-built .app "
                 "(bin/Mapple.app/Contents/MacOS/Mapple), which supplies both"
             )
         copy_file(build_contents / "Info.plist", contents / "Info.plist")
@@ -573,14 +575,13 @@ def stage(args: argparse.Namespace) -> Path:
             raise SystemExit(f"OpenGL backend requires shaders: {shaders}")
         copy_tree(shaders, resources_dst / "shaders")
 
-    if system != "Darwin":
-        # Mapple's own icon set goes next to the executable, where ImGuiLayer looks first
-        # (a macOS bundle keeps it in Contents/Resources, copied from the build above).
-        icon_files = sorted((app_dir / "icons").glob("*.png"))
-        if not icon_files:
-            raise SystemExit(f"application icons missing: {app_dir / 'icons'}")
-        for icon_file in icon_files:
-            copy_file(icon_file, exe_dst.parent / "icons" / icon_file.name)
+    # Mapple's own icon set goes into <resources>/icons: next to the Easy3D resources, which is
+    # Contents/Resources/icons in a macOS bundle. ImGuiLayer looks there in every layout.
+    icon_files = sorted((app_dir / "icons").glob("*.png"))
+    if not icon_files:
+        raise SystemExit(f"application icons missing: {app_dir / 'icons'}")
+    for icon_file in icon_files:
+        copy_file(icon_file, resources_dst / "icons" / icon_file.name)
 
     if args.easy3d_lib_dir:
         lib_search_dirs = [Path(args.easy3d_lib_dir).resolve()]

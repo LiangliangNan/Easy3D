@@ -62,31 +62,28 @@ namespace easy3d {
             if (is_valid_resource_dir(dir))
                 return dir;
 
+            // Look next to the executable and then in the directories above it, five at most:
+            // some IDEs put the executable in a Debug/Release sub-folder, and macOS puts it in
+            // "MyApp.app/Contents/MacOS", with the resources in "MyApp.app/Contents/Resources".
+            // Both spellings are tried, so a bundle is found on a case-sensitive disk as well.
             std::string parent = file_system::executable_directory();
-            dir = file_system::convert_to_native_style(parent + "/resources");
-            if (is_valid_resource_dir(dir))
-                return dir;
-            else {
-                // For macOS, if reached here, we may need to move "up" three times, because
-                // macOS puts the executable file in an application bundle, e.g.,
-                // "PolyFit.app/Contents/MacOS/PolyFit". Some IDEs may also put the 'exe' in
-                // Debug/Release sub-folder, so we may try four times up at most.
-                parent = file_system::parent_directory(parent);
-                dir = file_system::convert_to_native_style(parent + "/resources");
-                if (is_valid_resource_dir(dir))
-                    return dir;
-                else {
-                    for (int i = 0; i < 4; ++i) {
-                        parent = file_system::parent_directory(parent);
-                        dir = file_system::convert_to_native_style(parent + "/resources");
-                        if (is_valid_resource_dir(dir))
-                            return dir;
+            for (int i = 0; i < 6; ++i) {
+                for (const char* name : {"resources", "Resources"}) {
+                    const std::string path = file_system::convert_to_native_style(parent + "/" + name);
+                    if (is_valid_resource_dir(path)) {
+                        dir = path;
+                        return dir;
                     }
                 }
-                // if still could not find it, show an error and return the current working directory
-                LOG_N_TIMES(1, ERROR) << "could not find the resource directory: " << easy3d_resource_dir;
-                return file_system::current_working_directory();
+                const std::string up = file_system::parent_directory(parent);
+                if (up.empty() || up == parent)  // reached the root directory
+                    break;
+                parent = up;
             }
+
+            // if still could not find it, show an error and return the current working directory
+            LOG_N_TIMES(1, ERROR) << "could not find the resource directory: " << easy3d_resource_dir;
+            return file_system::current_working_directory();
         }
 
 

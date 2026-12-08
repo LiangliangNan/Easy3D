@@ -63,7 +63,9 @@ if (APPLE)
     # macOS takes an application's icon and Dock identity from its .app bundle, so the
     # build produces one and CLion or a command-line build gets the icon
     # without going through deploy/package_mapple.py. The toolbar/menu PNGs go into the
-    # bundle's Resources, where the app looks for them at runtime.
+    # bundle's Resources, next to Mapple.icns, the standard place for an app's own files, so a
+    # build-tree .app shows the icons as well. The packaged app adds the Easy3D resources to that
+    # same folder (deploy/package_mapple.py), which a build tree does not carry at all.
     target_sources(${name} PRIVATE icons/Mapple.icns ${MAPPLE_ICONS})
     set_source_files_properties(icons/Mapple.icns PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
     set_source_files_properties(${MAPPLE_ICONS} PROPERTIES MACOSX_PACKAGE_LOCATION "Resources/icons")
@@ -78,15 +80,15 @@ if (APPLE)
             MACOSX_BUNDLE_BUNDLE_VERSION "${MAPPLE_VERSION}"
             )
 else ()
-    # No bundle elsewhere: put the PNGs next to the executable, the layout
-    # deploy/package_mapple.py also produces.
+    # No bundle elsewhere: one resources folder next to the executable, holding the PNGs
+    # in resources/icons, the layout deploy/package_mapple.py also produces.
     set(MAPPLE_ICON_COPIES "")
     foreach (icon ${MAPPLE_ICONS})
         list(APPEND MAPPLE_ICON_COPIES COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "${icon}" "$<TARGET_FILE_DIR:${name}>/icons")
+                "${icon}" "$<TARGET_FILE_DIR:${name}>/resources/icons")
     endforeach ()
     add_custom_command(TARGET ${name} POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:${name}>/icons"
+            COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:${name}>/resources/icons"
             ${MAPPLE_ICON_COPIES}
             COMMENT "Copying Mapple icons"
             VERBATIM)

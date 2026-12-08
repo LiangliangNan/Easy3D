@@ -3173,3 +3173,35 @@ history was found and filled during the ToDo review.
   both parts returns both. `opengl.meshpicker` keeps the last case as a regression: a mesh drawn by
   two triangles drawables is clicked over each part and region-selected across both. The ImGui panels
   and interactive picking in the running app were not visually checked.
+
+### 2026-12-08 — One resources folder per platform, and the icons join it
+
+- The toolbar and menu PNGs are no longer packaged in an `icons/` directory of their own: each
+  platform keeps them inside its single resources folder — `<output>/resources/icons` on Windows
+  and Linux where fonts/colormaps/textures already live, `Contents/Resources/icons` in a macOS
+  bundle, next to the fonts there. No package has a second resource folder.
+- macOS: the whole resource tree moved into `Contents/Resources`, the folder the platform reserves
+  for an application's files, so the bundle no longer carries both `Contents/Resources` (app icon,
+  icons) and `Contents/MacOS/resources` (fonts, colormaps, textures, shaders). `Contents/MacOS`
+  holds only the executable and `lib/`.
+- `easy3d::resource::directory()` grew that case: it now tries both a `resources` and a
+  `Resources` sub-directory in the executable's directory and in the five directories above it, so a
+  bundle's `Contents/Resources` is found on any disk rather than through the case-insensitive match
+  of `Contents/resources`. The search is otherwise unchanged (same locations, same order, same
+  fallback), and it already covers Windows and Linux, where the resources sit next to the executable
+  in a lower-case `resources`. Mapple needs no code of its own for this.
+- `ImGuiLayer::icon_directories()` keeps two candidates matching those folders,
+  `<executable directory>/resources/icons` and `<exe>/../Resources/icons`, documented in
+  `imgui_layer.h`. The CMake build stages the PNGs without the packaging script (macOS
+  `MACOSX_PACKAGE_LOCATION "Resources/icons"`, elsewhere a POST_BUILD copy into `resources/icons`)
+  for build-tree runs, and `deploy/package_mapple.py` copies them into `<resources>/icons`
+  unconditionally on every platform, so the script no longer has a per-platform icon branch and
+  takes only `Info.plist` and `Mapple.icns` from the build.
+- Validation: `package_mapple.py` byte-compiles; Mapple is configured and built here; the packager
+  runs against that build into a temporary `--output`, whose `Contents/Resources` holds Mapple.icns,
+  icons/ (12 PNGs), fonts/, colormaps/, shaders/ and textures/ with `Contents/MacOS` reduced to
+  Mapple and lib/. A probe compiled from `resource.cpp` with an unreachable compiled-in default found
+  the resources in a fake bundle on a case-sensitive APFS image (`/Volumes/E3DCase/My.app/Contents/
+  Resources`), in a portable layout there (`<dir>/resources`), and in a case-insensitive bundle. The
+  Linux/Windows branches were not executed on this host, and the app was not launched to see the
+  icons.

@@ -46,8 +46,11 @@ namespace easy3d {
         void initialize(const std::string& resource_dir = Easy3D_RESOURCE_DIR);
 
         /// \brief Get the selected resource directory.
-        /// \details If the selected path is invalid, searches locations relative to the executable; if none
-        ///          contains valid resources, logs an error and returns the current working directory.
+        /// \details If the selected path is invalid, searches the directory of the executable and then up
+        ///          to five directories above it, trying a "resources" and a "Resources" sub-directory in
+        ///          each. The capital R is what a macOS application bundle uses for an application's files,
+        ///          i.e. "MyApp.app/Contents/Resources". If no location contains valid resources, logs an
+        ///          error and returns the current working directory.
         /// \return A resource directory path.
         std::string directory();
 

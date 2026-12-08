@@ -43,11 +43,12 @@
 
 namespace {
 
-    // Where Mapple's own icons (the toolbar and menu PNGs) live: next to the
-    // executable in a portable build/package, or in a macOS bundle's Resources.
+    // Where Mapple's own icons (the toolbar and menu PNGs) live: in the resources folder
+    // next to the executable of a portable build/package, or in a macOS bundle's
+    // Contents/Resources, the platform's own place for an application's files.
     std::vector<std::string> icon_directories() {
         const std::string exe_dir = easy3d::file_system::executable_directory();
-        return {exe_dir + "/icons", exe_dir + "/../Resources/icons"};
+        return {exe_dir + "/resources/icons", exe_dir + "/../Resources/icons"};
     }
 
     // True when a cached overlay snapshot describes exactly the vertex stream built
