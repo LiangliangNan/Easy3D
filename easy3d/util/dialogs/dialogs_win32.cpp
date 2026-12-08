@@ -32,7 +32,7 @@
 #include <easy3d/util/file_system.h>
 
 #ifndef _WIN32_WINNT
-#define _WIN32_WINNT 0x0601 // TaskDialogIndirect() and the IFileDialog family
+#define _WIN32_WINNT 0x0601 // the task dialog structures and the IFileDialog family
 #endif
 
 #include <windows.h>
@@ -43,6 +43,13 @@
 
 #include <string>
 #include <vector>
+
+
+// The file dialogs are created through their class ids, which normally come from uuid.lib. They
+// are given here so that library is not needed; the interface ids this file passes come from
+// __uuidof through IID_PPV_ARGS, which the compiler emits without any library.
+DEFINE_GUID(CLSID_FileOpenDialog, 0xDC1C5A9C, 0xE88A, 0x4DDE, 0xA5, 0xA1, 0x60, 0xF8, 0x2A, 0x20, 0xAE, 0xF7);
+DEFINE_GUID(CLSID_FileSaveDialog, 0xC0B4E2F3, 0xBA21, 0x4773, 0x8D, 0xBA, 0x33, 0x5E, 0xC9, 0x46, 0xEB, 0x8B);
 
 
 namespace easy3d {
@@ -73,16 +80,71 @@ namespace easy3d {
                 return result;
             }
 
+            // What the dialogs need from the system is looked up at run time instead of being
+            // imported, so this library links against no system library of its own: a process in
+            // which one of these entry points is missing loses the dialogs rather than failing to
+            // load (a static import of TaskDialogIndirect(), for instance, binds ordinal 345, which
+            // only a ComCtl32 v6 - i.e. manifest-equipped - process provides).
+            template <typename Function>
+            Function system_function(HMODULE module, const char *name) {
+                return module ? reinterpret_cast<Function>(GetProcAddress(module, name)) : nullptr;
+            }
+
+            HMODULE system_module(const wchar_t *name) {
+                const HMODULE module = GetModuleHandleW(name);
+                return module ? module : LoadLibraryW(name);
+            }
+
+            struct system_functions {
+                HMODULE ole32;
+                HRESULT (WINAPI *co_initialize_ex)(LPVOID, DWORD);
+                void (WINAPI *co_uninitialize)();
+                HRESULT (WINAPI *co_create_instance)(REFCLSID, LPUNKNOWN, DWORD, REFIID, LPVOID *);
+                void (WINAPI *co_task_mem_free)(LPVOID);
+                HMODULE shell32;
+                HRESULT (WINAPI *sh_create_item_from_parsing_name)(PCWSTR, IBindCtx *, REFIID, void **);
+                BOOL (WINAPI *shell_notify_icon)(DWORD, PNOTIFYICONDATAW);
+            };
+
+            const system_functions &functions() {
+                static const system_functions table = [] {
+                    system_functions found = {};
+                    found.ole32 = system_module(L"ole32.dll");
+                    found.co_initialize_ex = system_function<HRESULT (WINAPI *)(LPVOID, DWORD)>(
+                            found.ole32, "CoInitializeEx");
+                    found.co_uninitialize = system_function<void (WINAPI *)()>(
+                            found.ole32, "CoUninitialize");
+                    found.co_create_instance = system_function<
+                            HRESULT (WINAPI *)(REFCLSID, LPUNKNOWN, DWORD, REFIID, LPVOID *)>(
+                            found.ole32, "CoCreateInstance");
+                    found.co_task_mem_free = system_function<void (WINAPI *)(LPVOID)>(
+                            found.ole32, "CoTaskMemFree");
+                    found.shell32 = system_module(L"shell32.dll");
+                    found.sh_create_item_from_parsing_name = system_function<
+                            HRESULT (WINAPI *)(PCWSTR, IBindCtx *, REFIID, void **)>(
+                            found.shell32, "SHCreateItemFromParsingName");
+                    found.shell_notify_icon = system_function<BOOL (WINAPI *)(DWORD, PNOTIFYICONDATAW)>(
+                            found.shell32, "Shell_NotifyIconW");
+                    return found;
+                }();
+                return table;
+            }
+
             // The dialogs are COM objects, and a thread that already initialised COM with another
             // apartment model is left as it is.
             struct com_scope {
                 HRESULT result;
 
-                com_scope() : result(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE)) {}
+                com_scope() : result(E_NOTIMPL) {
+                    const system_functions &api = functions();
+                    if (api.co_initialize_ex)
+                        result = api.co_initialize_ex(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+                }
 
                 ~com_scope() {
-                    if (SUCCEEDED(result))
-                        CoUninitialize();
+                    const system_functions &api = functions();
+                    if (SUCCEEDED(result) && api.co_uninitialize)
+                        api.co_uninitialize();
                 }
             };
 
@@ -134,8 +196,11 @@ namespace easy3d {
             void set_folder(IFileDialog *dialog, const std::string &directory) {
                 if (directory.empty() || !file_system::is_directory(directory))
                     return;
+                const system_functions &api = functions();
+                if (!api.sh_create_item_from_parsing_name)
+                    return;
                 IShellItem *folder = nullptr;
-                if (SUCCEEDED(SHCreateItemFromParsingName(widen(directory).c_str(), nullptr, IID_PPV_ARGS(&folder)))) {
+                if (SUCCEEDED(api.sh_create_item_from_parsing_name(widen(directory).c_str(), nullptr, IID_PPV_ARGS(&folder)))) {
                     dialog->SetFolder(folder);
                     folder->Release();
                 }
@@ -148,8 +213,11 @@ namespace easy3d {
                 std::string result;
                 if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)))
                     result = narrow(path);
-                if (path)
-                    CoTaskMemFree(path);
+                if (path) {
+                    const system_functions &api = functions();
+                    if (api.co_task_mem_free)
+                        api.co_task_mem_free(path);
+                }
                 return result;
             }
 
@@ -197,6 +265,26 @@ namespace easy3d {
                 return result == IDOK ? 0 : 1; // OK/Cancel, or the box was closed
             }
 
+            typedef HRESULT (WINAPI *task_dialog_indirect)(const TASKDIALOGCONFIG *, int *, int *, BOOL *);
+
+            // TaskDialogIndirect() exists only in ComCtl32 v6, which reaches a process through an
+            // application manifest, and comctl32.lib imports it by its ordinal (345) because v5.82
+            // has no such export. Importing it statically therefore makes this whole library fail
+            // to load in a process without that manifest - the loader reports "the ordinal 345
+            // could not be located" before any Easy3D code runs - so it is looked up at run time
+            // and the message box above answers wherever it is missing. The lookup is by name:
+            // v5.82 does have an ordinal 345, which is some unrelated export of its own.
+            task_dialog_indirect task_dialog() {
+                static const task_dialog_indirect call = [] () -> task_dialog_indirect {
+                    const HMODULE module = GetModuleHandleW(L"comctl32.dll");
+                    if (!module)
+                        return nullptr;
+                    return reinterpret_cast<task_dialog_indirect>(
+                            GetProcAddress(module, "TaskDialogIndirect"));
+                }();
+                return call;
+            }
+
             // A balloon notification needs a window of ours to own it; this one is never shown.
             const UINT notify_message = WM_APP + 1;
             const UINT_PTR notify_timer = 1;
@@ -207,7 +295,9 @@ namespace easy3d {
                     data.cbSize = sizeof(data);
                     data.hWnd = window;
                     data.uID = notify_message;
-                    Shell_NotifyIconW(NIM_DELETE, &data);
+                    const system_functions &api = functions();
+                    if (api.shell_notify_icon)
+                        api.shell_notify_icon(NIM_DELETE, &data);
                     KillTimer(window, notify_timer);
                     DestroyWindow(window);
                     return 0;
@@ -277,7 +367,8 @@ namespace easy3d {
                 }
 
                 int pressed = 0;
-                if (SUCCEEDED(TaskDialogIndirect(&config, &pressed, nullptr, nullptr))) {
+                const task_dialog_indirect show = task_dialog();
+                if (show && SUCCEEDED(show(&config, &pressed, nullptr, nullptr))) {
                     if (pressed >= 100 && pressed < 100 + int(items.size()))
                         return pressed - 100;
                     return -1; // dismissed with Escape or the close box
@@ -295,10 +386,12 @@ namespace easy3d {
                 bool multiple) {
             std::vector<std::string> files;
             const com_scope com;
+            const system_functions &api = functions();
 
             IFileOpenDialog *dialog = nullptr;
-            if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
-                                        IID_PPV_ARGS(&dialog))))
+            if (!api.co_create_instance ||
+                FAILED(api.co_create_instance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
+                                              IID_PPV_ARGS(&dialog))))
                 return files;
 
             DWORD options = 0;
@@ -340,10 +433,12 @@ namespace easy3d {
                 const std::vector<std::string> &filters,
                 bool confirm_overwrite) {
             const com_scope com;
+            const system_functions &api = functions();
 
             IFileSaveDialog *dialog = nullptr;
-            if (FAILED(CoCreateInstance(CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER,
-                                        IID_PPV_ARGS(&dialog))))
+            if (!api.co_create_instance ||
+                FAILED(api.co_create_instance(CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER,
+                                              IID_PPV_ARGS(&dialog))))
                 return std::string();
 
             DWORD options = 0;
@@ -377,10 +472,12 @@ namespace easy3d {
 
         std::string open_folder(const std::string &title, const std::string &default_directory) {
             const com_scope com;
+            const system_functions &api = functions();
 
             IFileOpenDialog *dialog = nullptr;
-            if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
-                                        IID_PPV_ARGS(&dialog))))
+            if (!api.co_create_instance ||
+                FAILED(api.co_create_instance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
+                                              IID_PPV_ARGS(&dialog))))
                 return std::string();
 
             DWORD options = 0;
@@ -439,7 +536,8 @@ namespace easy3d {
             lstrcpynW(data.szInfoTitle, wtitle.c_str(), ARRAYSIZE(data.szInfoTitle));
             lstrcpynW(data.szInfo, wmessage.c_str(), ARRAYSIZE(data.szInfo));
 
-            if (!Shell_NotifyIconW(NIM_ADD, &data)) {
+            const system_functions &api = functions();
+            if (!api.shell_notify_icon || !api.shell_notify_icon(NIM_ADD, &data)) {
                 DestroyWindow(window);
                 return;
             }

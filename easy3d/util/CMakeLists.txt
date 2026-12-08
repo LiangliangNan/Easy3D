@@ -46,7 +46,11 @@ if (APPLE)      # guaranteed to have
     set(dialog_libraries "-framework Cocoa" "-framework UniformTypeIdentifiers")
 elseif (WIN32)  # guaranteed to have
     set(dialog_source dialogs/dialogs_win32.cpp)
-    set(dialog_libraries ole32 comctl32 shell32 uuid)
+    # No Windows library is linked for the dialogs: COM, the shell and the task dialog are reached
+    # through entry points the implementation looks up at run time (see dialogs/dialogs_win32.cpp),
+    # so the library loads in any process. A static import of TaskDialogIndirect() in particular
+    # binds ordinal 345, an export only ComCtl32 v6 (reached through an application manifest) has,
+    # which made the library unloadable everywhere else.
 else ()
     set(dialog_source dialogs/dialogs_linux.cpp)
     # GTK draws the dialogs when its development files are installed, otherwise the desktop's helper
