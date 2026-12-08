@@ -3212,12 +3212,16 @@ history was found and filled during the ToDo review.
   function replaced `buffer::update()` entirely: the Rendering panel's color schemes — a scalar field
   such as a height field or a curvature, a color property, a changed texture — never reached an OBJ
   model with MTL materials. Each part now calls `buffer::update()` for the layout its scheme needs and
-  keeps only the triangles of its own faces (`f:material_part` + `f:triangle_range`), so the parts
+  keeps only the triangles of its own faces (`f:material_part`, matched against the model face each
+  triangle records as provenance), so the parts
   still cover the mesh exactly once, keep their own face provenance for picking and selection, and a
   triangle-mesh texture keeps its seam-split vertices. `create_drawables()` sets the imported uniform
   color or texture before the first fill, so a textured part starts with its texture coordinates.
 - A mesh that lost the part property (Dual discards model properties) still falls back to part 0
   drawing the whole mesh and the other parts drawing nothing.
+- A part with nothing to draw (all its faces gone, or no part property outside part 0) now uploads no
+  vertex, normal, color or texture-coordinate buffer, so the renderer never sees an attribute left
+  over from the part's previous scheme.
 - Validation: Mapple builds and links. A temporary headless probe (removed) on the viewer's OBJ
   fixture, rendered off-screen with OpenGL, found that a vertex scalar field reaches all four parts
   (the image changes, and the material image returns byte for byte when the scheme is restored), that

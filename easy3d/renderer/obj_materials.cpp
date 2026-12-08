@@ -249,9 +249,8 @@ namespace easy3d {
 
 
     namespace {
-        // Copies one vertex attribute to the kept vertices. A scheme leaves the attributes it does
-        // not use empty and fills the others one per vertex (see the buffer namespace contract), so
-        // an attribute of the full size follows the kept vertices, and an empty one stays empty.
+        // Copies one vertex attribute to the kept vertices: a filled attribute is one per vertex and
+        // follows them, an empty one (the scheme does not use it) stays empty.
         template <typename T>
         std::vector<T> gather(const std::vector<T> &attribute, const std::vector<int> &remap, int count) {
             std::vector<T> kept;
@@ -264,9 +263,13 @@ namespace easy3d {
             return kept;
         }
 
-        // Draws nothing: a part with no triangles uploads no geometry.
+        // Draws nothing: a part with no triangles uploads no geometry and no attribute, so no
+        // leftover buffer of the previous scheme outlives its vertices.
         void clear_part(TrianglesDrawable *drawable) {
             drawable->update_vertex_buffer({});
+            drawable->update_normal_buffer({});
+            drawable->update_color_buffer({});
+            drawable->update_texcoord_buffer({});
             drawable->disable_element_buffer();
         }
 
@@ -279,7 +282,7 @@ namespace easy3d {
             auto *drawable = dynamic_cast<TrianglesDrawable *>(target);
             if (!mesh || !drawable)
                 return;
-            if (mesh->empty()) {  // update() would leave the buffers empty anyway
+            if (mesh->empty()) {  // buffer::update() uploads nothing, so there is no layout to read
                 clear_part(drawable);
                 return;
             }
@@ -292,34 +295,32 @@ namespace easy3d {
                 clear_part(drawable);
                 return;
             }
-            const auto ranges = mesh->get_face_property<std::pair<int, int>>("f:triangle_range");
-            // buffer::update() has just uploaded the geometry, so no realization is pending and this
-            // reads the layout it wrote: an element buffer when the scheme shares mesh vertices,
-            // otherwise one vertex per face corner, in the mesh's face order.
+            // buffer::update() has just uploaded the layout its scheme needs, and the model face of
+            // every triangle as provenance: an element buffer when the scheme shares mesh vertices,
+            // otherwise one vertex per face corner.
             const auto &buffers = drawable->cpu_buffers();
             const bool indexed = !buffers.indices.empty();
+            const std::size_t triangles = (indexed ? buffers.indices.size() : buffers.vertices.size()) / 3;
+            if (buffers.source_faces.size() != triangles) {  // no numbering left to split the mesh with
+                clear_part(drawable);
+                return;
+            }
 
             std::vector<int> remap(buffers.vertices.size(), -1);
             std::vector<unsigned int> indices;
             std::vector<int> faces;
             int next = 0;
-            if (ranges) {
-                for (auto f : mesh->faces()) {
-                    if (material && material[f] != index)
-                        continue;
-                    const auto range = ranges[f];
-                    for (int t = range.first; t <= range.second; ++t) {
-                        for (std::size_t corner = 0; corner < 3; ++corner) {
-                            const std::size_t i = std::size_t(t) * 3 + corner;
-                            const unsigned int source = indexed ? buffers.indices[i]
-                                                               : static_cast<unsigned int>(i);
-                            if (remap[source] < 0)
-                                remap[source] = next++;
-                            indices.push_back(static_cast<unsigned int>(remap[source]));
-                        }
-                        faces.push_back(f.idx());
-                    }
+            for (std::size_t t = 0; t < triangles; ++t) {
+                const int f = buffers.source_faces[t];
+                if (f < 0 || (material && material[SurfaceMesh::Face(f)] != index))
+                    continue;
+                for (std::size_t i = t * 3; i < t * 3 + 3; ++i) {
+                    const unsigned int source = indexed ? buffers.indices[i] : static_cast<unsigned int>(i);
+                    if (remap[source] < 0)
+                        remap[source] = next++;
+                    indices.push_back(static_cast<unsigned int>(remap[source]));
                 }
+                faces.push_back(f);
             }
 
             if (indices.empty()) {  // no face of the part is left: draw nothing
