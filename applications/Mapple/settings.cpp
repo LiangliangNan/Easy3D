@@ -66,24 +66,24 @@ namespace {
 #if defined(_WIN32)
         return file_system::home_directory(); // %APPDATA%
 #elif defined(__APPLE__)
-        return file_system::home_directory() + "/Library/Application Support";
+        return file_system::append_path(file_system::home_directory(), "Library/Application Support");
 #else
         const char *xdg = std::getenv("XDG_CONFIG_HOME");
-        return (xdg && *xdg) ? std::string(xdg) : file_system::home_directory() + "/.config";
+        return (xdg && *xdg) ? std::string(xdg) : file_system::append_path(file_system::home_directory(), ".config");
 #endif
     }
 
     std::string config_directory() {
-        return config_root() + "/Mapple";
+        return file_system::append_path(config_root(), "Mapple");
     }
 } // namespace
 
 std::string AppSettings::file_path() {
-    return config_directory() + "/settings.ini";
+    return file_system::append_path(config_directory(), "settings.ini");
 }
 
 std::string AppSettings::rendering_file_path() {
-    return config_directory() + "/rendering.json";
+    return file_system::append_path(config_directory(), "rendering.json");
 }
 
 bool AppSettings::load() {

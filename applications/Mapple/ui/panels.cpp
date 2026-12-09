@@ -248,7 +248,7 @@ struct ColormapEntry {
 const std::vector<ColormapEntry> &colormaps() {
     static std::vector<ColormapEntry> entries;
     if (entries.empty()) {
-        const std::string dir = resource::directory() + "/colormaps/";
+        const std::string dir = file_system::append_path(resource::directory(), "colormaps/");
         const char *names[] = {"default", "french", "rainbow", "blue_red",
                                "blue_white", "blue_yellow", "black_white", "color_table"};
         for (const char *name : names) {
@@ -1127,7 +1127,7 @@ void MappleViewer::draw_texture_controls(Model *model, Drawable *drawable) {
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - button_width);
     if (ImGui::Button("Choose...")) {
         const std::string file = dialog::open(
-                "Choose a texture image", resource::directory() + "/textures/",
+                "Choose a texture image", file_system::append_path(resource::directory(), "textures/"),
                 {"Image Files (*.png *.jpg *.jpeg *.bmp *.tga)", "All Files (*.*)"});
         if (!file.empty()) {
             style.file = file;
@@ -1692,8 +1692,8 @@ void MappleViewer::decompose_selected_models() {
 
         const std::string model_name = mesh->name();
         const std::string parent = file_system::parent_directory(model_name);
-        const std::string base = (parent.empty() ? std::string() : parent + "/") +
-                                 file_system::base_name(model_name) + "_part_";
+        const std::string base =
+                file_system::append_path(parent, file_system::base_name(model_name) + "_part_");
         std::vector<Model *> created;
         for (std::size_t i = 0; i < components.size(); ++i) {
             auto part = components[i].to_mesh();
@@ -1873,8 +1873,7 @@ void MappleViewer::commit_rename_model() {
     if (path.empty() && ext.empty())
         new_name = text;
     else
-        new_name = (path.empty() ? std::string() : path + "/") + text +
-                   (ext.empty() ? std::string() : "." + ext);
+        new_name = file_system::append_path(path, text + (ext.empty() ? std::string() : "." + ext));
     if (new_name == old_name)
         return;
 

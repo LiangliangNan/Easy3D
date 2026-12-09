@@ -204,6 +204,20 @@ namespace easy3d {
         std::string join_path(const std::string& dir, const std::string& entry) ;
 
         /**
+         * \brief Joins a directory and the name of one of its entries with the path separator
+         *        of the current platform.
+         * \param dir The path of the directory. It may be empty and may end with a separator.
+         * \param entry The name of the entry in \p dir. Its '/' and '\\' separators are rewritten
+         *        to the separator of the current platform, so the result keeps one style.
+         * \return The joined path with exactly one separator before the entry: a trailing
+         *         separator in \p dir is reused, and an empty \p dir gives \p entry.
+         * \note Prefer this to join_path() when the result is logged or shown to the user:
+         *       join_path() always inserts '/', so on Windows a directory with backslashes ends
+         *       up in a mixed form such as "C:\\Users\\me\\AppData/Roaming/Mapple".
+         */
+        std::string append_path(const std::string& dir, const std::string& entry) ;
+
+        /**
          * \brief Query the file extension without dot (e.g., /a/b/c.Ext => Ext).
          * \param path The full path of a file.
          * \param lower Converts the string to lower case if true.

@@ -300,7 +300,8 @@ void MappleViewer::open_process(ProcessOp op) {
     if (op == ProcessOp::MESH_SAMPLE && mesh)
         process_params_.sample_points = static_cast<int>(std::max<std::size_t>(1000000, mesh->n_vertices() + 1));
     if (op == ProcessOp::MESH_CREATE_FROM_TEXT && process_params_.font_file.empty())
-        process_params_.font_file = resource::directory() + "/fonts/en_Earth-Normal.ttf";
+        process_params_.font_file =
+                file_system::append_path(resource::directory(), "fonts/en_Earth-Normal.ttf");
 
     process_op_ = op;
 }

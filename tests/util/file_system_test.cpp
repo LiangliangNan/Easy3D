@@ -42,6 +42,19 @@ int main() { return test::run("file_system deletion and directory queries",[] {
     test::require(join_path("dir\\", "file.txt") == "dir\\file.txt","join_path() did not reuse a trailing backslash");
     test::require(join_path("", "file.txt") == "file.txt","join_path() prefixed a separator to an entry given without a directory");
 
+    // append_path(): the separator of this platform, and the entry follows it
+    const std::string sep(1, native_path_separator());
+    const std::string foreign(1, native_path_separator() == '/' ? '\\' : '/');
+    test::require(append_path("dir", "file.txt") == "dir" + sep + "file.txt",
+                  "append_path() did not add the platform separator");
+    test::require(append_path("dir" + sep, "file.txt") == "dir" + sep + "file.txt",
+                  "append_path() repeated a trailing separator");
+    test::require(append_path("", "file.txt") == "file.txt",
+                  "append_path() prefixed a separator to an entry given without a directory");
+    test::require(append_path("dir", "a" + foreign + "b.txt") ==
+                              "dir" + sep + "a" + sep + "b.txt",
+                  "append_path() did not rewrite a foreign separator inside the entry");
+
     // a relative path resolves against the working directory, and missing parents are created
     test::require(create_directory(nested),"creating a nested relative directory failed");
     test::require(is_directory(root) && is_directory(root + "/sub") && is_directory(nested),"a parent directory was not created");

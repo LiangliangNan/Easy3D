@@ -453,7 +453,7 @@ std::string color_property_name(Model *model, State::Location location, const st
 }
 
 bool load_rainbow(std::vector<unsigned char> &pixels, int &width, int &height, int &comp) {
-    const std::string file = resource::directory() + "/colormaps/rainbow.png";
+    const std::string file = file_system::append_path(resource::directory(), "colormaps/rainbow.png");
     if (!file_system::is_file(file)) {
         LOG(ERROR) << "colormap image file not found: " << file;
         return false;

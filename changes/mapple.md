@@ -3355,3 +3355,40 @@ history was found and filled during the ToDo review.
   library, `tessellate_part()` and the test call the function.
 - Validation: the release build compiles `obj_materials.cpp`, `easy3d_buffer_update_test` and `PyEasy3D`, and
   `opengl.bufferupdate` and `opengl.objmaterials` pass. The Windows link itself was not run here.
+
+### 2026-12-09 — Paths keep one separator style
+
+- `%APPDATA%` comes from `SHGetFolderPathA()` with backslashes, while Mapple joined path pieces with a
+  literal `/`: a log line read `C:\Users\...\AppData\Roaming/Mapple/rendering.json`. The library now has
+  `file_system::append_path(dir, entry)`, the counterpart of `join_path()` that inserts
+  `native_path_separator()` and rewrites the separators inside `entry`, so a path keeps one style
+  throughout. An empty directory gives the entry unchanged and a trailing separator in the directory is
+  reused, as with `join_path()`.
+- `applications/Mapple` uses it everywhere it appended `"/"`: the settings and rendering settings paths
+  (`settings.cpp`), the icon directories and icon file names (`imgui_layer.cpp`), the default open and save
+  directories and the view-state default name (`ui/menu.cpp`), the colormap and texture directories plus
+  the split-part and renamed-model paths (`ui/panels.cpp`), the text font file (`ui/process.cpp`) and the
+  rainbow colormap image (`ui/properties.cpp`).
+- Validation: the release Vulkan tree builds, `tests/util/file_system_test.cpp` covers the new function and
+  `util.file_system` passes, and a Mapple run logs all four settings lines with backslashes only and still
+  draws the toolbar icons and the colormaps, which are loaded from the joined paths.
+
+### 2026-12-09 — Two GPUs, two backends, two cards
+
+- The two backends can run on different GPUs of the same machine. On the development Windows machine (an
+  RTX 3090 and an RTX 2080 Ti, 1920x1080 at 60 Hz on the 2080 Ti) the OpenGL build reported
+  `NVIDIA GeForce RTX 3090` and the Vulkan build `NVIDIA GeForce RTX 2080 Ti`, so frame rates from the two
+  backends are not a like-for-like comparison on such a machine.
+- Vulkan enumerates every device, scores it (discrete GPU 3, integrated 2, other 1, times two, plus one when
+  the graphics queue also does compute) and keeps the first device with the best score. Two discrete cards tie,
+  so the order the driver lists them decides, and the chosen card only has to support the window, not drive
+  the display. `DeviceOptions::device_name` is the only way to pin the card; Mapple does not set it.
+- OpenGL has no device selection (`create_device()` rejects a non-empty `device_name`) and takes the adapter
+  that Windows, the driver or the display server assigns to the application. On Windows the card is chosen per
+  executable in Settings > System > Display > Graphics, or in the NVIDIA Control Panel's "OpenGL rendering GPU".
+- Rendering on the card that does not drive the display copies every frame across the bus, so pinning the
+  OpenGL build to the display card is the fast choice when both backends are measured.
+- The comments that state this sit in `easy3d/viewer/viewer.h` (`DeviceOptions::device_name`),
+  `easy3d/renderer/render_device.h`, the Vulkan scoring loop in `backends/vulkan/render_device.cpp` and the
+  OpenGL factory in `backends/opengl/render_device.cpp`. `README.md` and `changes/backend-parity.md` state the
+  user-facing side.

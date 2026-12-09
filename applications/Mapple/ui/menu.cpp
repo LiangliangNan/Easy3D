@@ -93,7 +93,7 @@ namespace {
 
 bool MappleViewer::open() {
     const std::string default_path = settings_.data_directory.empty()
-                                             ? resource::directory() + "/data/"
+                                             ? file_system::append_path(resource::directory(), "data/")
                                              : settings_.data_directory;
     const std::vector<std::string> files =
             dialog::open("Open file(s)", default_path, model_open_filters(), true);
@@ -129,7 +129,7 @@ bool MappleViewer::save() const {
     if (file_system::extension(default_file_name).empty()) // no extension?
         default_file_name += ".ply";                       // default to ply
     if (!settings_.data_directory.empty())
-        default_file_name = file_system::join_path(settings_.data_directory, file_system::simple_name(default_file_name));
+        default_file_name = file_system::append_path(settings_.data_directory, file_system::simple_name(default_file_name));
 
     const std::string file_name =
             dialog::save("Please choose a file name", default_file_name, model_save_filters(), true);
@@ -274,7 +274,7 @@ void MappleViewer::save_view_state() {
     if (const Model *model = current_model())
         default_name = file_system::replace_extension(model->name(), "view");
     else if (!settings_.data_directory.empty())
-        default_name = settings_.data_directory + "/view.view";
+        default_name = file_system::append_path(settings_.data_directory, "view.view");
 
     const std::string file_name =
             dialog::save("Save the view state to a file", default_name, view_state_filters());
@@ -354,7 +354,7 @@ void MappleViewer::save_view_state(const std::string& file_path) {
 
 void MappleViewer::restore_view_state() {
     const std::string default_path = settings_.data_directory.empty()
-                                             ? resource::directory() + "/data/"
+                                             ? file_system::append_path(resource::directory(), "data/")
                                              : settings_.data_directory;
     const std::string file_name =
             dialog::open("Restore the view state from a file", default_path, view_state_filters());

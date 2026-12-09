@@ -404,6 +404,23 @@ namespace easy3d {
         }
 
 
+        std::string append_path(const std::string& dir, const std::string& entry) {
+            if (dir.empty())
+                return entry;
+            const char separator = native_path_separator();
+            std::string result(dir);
+            if (result.back() != UNIX_PATH_SEPARATOR && result.back() != WINDOWS_PATH_SEPARATOR)
+                result.push_back(separator);
+            for (char c : entry) {
+                if (c == UNIX_PATH_SEPARATOR || c == WINDOWS_PATH_SEPARATOR)
+                    result.push_back(separator);
+                else
+                    result.push_back(c);
+            }
+            return result;
+        }
+
+
         std::string simple_name(const std::string& file_name) {
             auto slash = file_name.find_last_of(PATH_SEPARATORS);
             if (slash == std::string::npos)

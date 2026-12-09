@@ -48,7 +48,8 @@ namespace {
     // Contents/Resources, the platform's own place for an application's files.
     std::vector<std::string> icon_directories() {
         const std::string exe_dir = easy3d::file_system::executable_directory();
-        return {exe_dir + "/resources/icons", exe_dir + "/../Resources/icons"};
+        return {easy3d::file_system::append_path(exe_dir, "resources/icons"),
+                easy3d::file_system::append_path(exe_dir, "../Resources/icons")};
     }
 
     // True when a cached overlay snapshot describes exactly the vertex stream built
@@ -177,7 +178,7 @@ ImTextureID ImGuiLayer::icon(const std::string &icon_name) {
     // build-tree run does not complain about the directory a packaged build uses.
     std::string file;
     for (const std::string &directory : icon_directories()) {
-        const std::string candidate = easy3d::file_system::join_path(directory, icon_name + ".png");
+        const std::string candidate = easy3d::file_system::append_path(directory, icon_name + ".png");
         if (easy3d::file_system::is_file(candidate)) {
             file = candidate;
             break;
