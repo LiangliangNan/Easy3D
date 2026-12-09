@@ -196,7 +196,9 @@ namespace easy3d {
          *      you build the strengths yourself.
          * \param strengths One strength in [0, 1] per rendered primitive, or an empty vector to clear the highlight.
          * \throws std::invalid_argument if the count does not match the rendered primitives or a value is not in [0, 1].
-         * \note The mask is associated with the current geometry and is cleared by a geometry upload.
+         * \note A geometry upload clears the mask, but a rebuild (Drawable::update()) puts it back when the
+         *      drawable keeps its number of primitives, so a new coloring scheme does not drop a selection.
+         *      A set with a different number of primitives clears it.
          */
         void update_highlight_mask(const std::vector<float> &strengths);
 
@@ -372,8 +374,9 @@ namespace easy3d {
         // Clears the portable snapshot and resets vertex/index counts and the bounding box.
         void clear();
 
-        // Drops the per-primitive highlight mask; called whenever the geometry changes,
-        // because the mask is indexed by the primitives of a specific upload.
+        // Drops the per-primitive highlight mask. The geometry setters call it, because a mask is
+        // only valid for the primitives of one upload; a rebuild puts the saved mask back when it
+        // leaves the same number of primitives (see realize_buffers()).
         void reset_highlight_mask();
 
     protected:

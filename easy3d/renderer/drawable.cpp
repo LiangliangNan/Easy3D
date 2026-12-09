@@ -133,6 +133,19 @@ namespace easy3d {
             needs_realization_ = true;
             throw;
         }
+
+        // The mask numbers the rendered primitives, not the vertices, so a new attribute layout (a
+        // new coloring scheme) keeps the tint on the same points, lines or triangles. Only a rebuild
+        // that changes the number of primitives (a topology edit, or a drawable narrowed to a part)
+        // drops it, together with the geometry it described.
+        const std::size_t stride = type() == DT_TRIANGLES ? 3 : type() == DT_LINES ? 2 : 1;
+        const std::size_t primitives = (num_indices_ ? num_indices_ : num_vertices_) / stride;
+        if (highlight_strengths_.empty() && !previous_highlights.empty() &&
+            previous_highlights.size() == primitives) {
+            require_revision(*cpu_buffers_);
+            highlight_strengths_ = previous_highlights;
+            advance_revision(*cpu_buffers_);
+        }
     }
 
     Drawable::Drawable(const std::string &name, Model *model)

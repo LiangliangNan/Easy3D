@@ -58,7 +58,9 @@ namespace easy3d {
      *          - attributes the scheme does not fill are cleared, so switching the scheme (e.g. a per-face
      *            property, then a per-vertex one, then a uniform color) cannot leave data behind from the
      *            previous one;
-     *          - the highlight mask is cleared with the geometry it was indexed by.
+     *          - the highlight mask numbers the rendered primitives, so it outlives a new attribute layout;
+     *            only a set that changes the number of primitives (a topology edit, or a drawable narrowed
+     *            to a part) clears it.
      *
      *      The scheme also fixes the vertex layout of a triangle drawable: a per-face property gives one vertex
      *      per face corner and no element buffer, while per-vertex properties and a uniform color share the mesh
@@ -107,8 +109,9 @@ namespace easy3d {
          *      unified rendering API, so the interval must be given on the rendered triangles. Convert a face range
          *      to a triangle range through the per-face SurfaceMesh::face_property<std::pair<int, int> >(
          *      "f:triangle_range").
-         * \note A geometry upload clears the mask; a caller that keeps an interval-based highlight across buffer
-         *      updates must apply it again after the update.
+         * \note A buffer update keeps the mask while the drawable draws the same number of primitives, so a
+         *      new coloring scheme keeps the tint. A set with a different number (a topology edit, or a drawable
+         *      narrowed to a part) clears it, and the caller must apply the interval again after the update.
          * \see void update_highlight_mask(Model* model, Drawable* drawable, float strength = 0.8f);
          */
         void update_highlight_mask(Drawable* drawable, int first, int last, float strength = 0.8f);

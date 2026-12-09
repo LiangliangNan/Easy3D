@@ -791,6 +791,55 @@ namespace {
     }
 
     // ---------------------------------------------------------------------------------------------
+    // The highlight mask across a rebuild.
+
+    void test_highlight_survives_a_scheme_switch() {
+        SurfaceMesh mesh;
+        build_triangles(mesh);
+        TrianglesDrawable drawable("faces", &mesh);
+
+        auto color = mesh.vertex_property<vec3>("v:test_tint");
+        for (auto v : mesh.vertices())
+            color[v] = vec3(1, 0, 0);
+
+        drawable.set_property_coloring(State::VERTEX, "v:test_tint");
+        require_consistent(drawable);  // 4 vertices and 6 indices: 2 triangles
+        drawable.update_highlight_mask(std::vector<float>(2, 0.8f));
+
+        // Another scheme on the same triangles: the tint still numbers the same primitives.
+        auto scalar = mesh.face_property<float>("f:test_tint");
+        float value = 0.0f;
+        for (auto f : mesh.faces())
+            scalar[f] = value++;
+        drawable.set_scalar_coloring(State::FACE, "f:test_tint", nullptr, 0.0f, 0.0f);
+        drawable.update();
+        require_consistent(drawable);
+        require(drawable.highlight_mask().size() == 2,
+                "a scheme switch that keeps the primitive count dropped the highlight");
+        for (float strength : drawable.highlight_mask())
+            require_near(strength, 0.8f, 0.0f, "the kept highlight lost its strength");
+    }
+
+    void test_highlight_cleared_when_geometry_changes() {
+        SurfaceMesh mesh;
+        build_triangles(mesh);
+        TrianglesDrawable drawable("faces", &mesh);
+        drawable.set_uniform_coloring(vec4(1, 1, 1, 1));
+        require_consistent(drawable);
+        drawable.update_highlight_mask(std::vector<float>(2, 0.8f));
+
+        // A third triangle: the drawable now draws three, so the old mask no longer fits.
+        const auto v4 = mesh.add_vertex(vec3(2, 0, 0));
+        const auto v5 = mesh.add_vertex(vec3(3, 0, 0));
+        const auto v6 = mesh.add_vertex(vec3(2, 1, 0));
+        mesh.add_triangle(v4, v5, v6);
+        drawable.update();
+        require_consistent(drawable);
+        require(drawable.highlight_mask().empty(),
+                "a changed primitive count kept the mask of the old geometry");
+    }
+
+    // ---------------------------------------------------------------------------------------------
     // Failure paths.
 
     void test_empty_models() {
@@ -821,6 +870,8 @@ int main() {
         test_textured_vertices();
         test_halfedge_texture();
         test_scheme_switch_clears_attributes();
+        test_highlight_survives_a_scheme_switch();
+        test_highlight_cleared_when_geometry_changes();
         test_missing_property_falls_back_to_uniform();
         test_scalar_clamping();
         test_surface_points_and_edges();

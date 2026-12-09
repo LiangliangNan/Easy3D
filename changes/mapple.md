@@ -3265,3 +3265,20 @@ history was found and filled during the ToDo review.
   coordinates either empty or one per vertex, an element buffer or one vertex per corner, provenance
   for every triangle, and `f:triangle_range` covering exactly the triangles. The Rendering panel in
   the running app was not clicked through.
+
+### 2026-12-09 — A new color scheme keeps the highlight when the geometry stays the same
+
+- The highlight mask (the selection and the Rendering panel's range) numbers the rendered primitives,
+  not the vertices, so it outlives a new attribute layout. A scheme change rebuilt the drawable, and
+  every geometry upload cleared the mask, so the tint disappeared from a set that the new layout still
+  numbered the same way.
+- `Drawable::realize_buffers()` now keeps the mask across a rebuild when the rebuild leaves the same
+  number of primitives, so switching the coloring scheme (per-face against per-vertex, a uniform color,
+  a texture) keeps the selection, and keeps it on an OBJ drawn with material parts as well. A rebuild
+  that changes the count — a topology edit, or a drawable narrowed to a part — clears the mask, as
+  before. The geometry setters still clear it, so an upload outside a rebuild never leaves a mask sized
+  for other geometry. `buffer.h` and `drawable.h` state the new rule.
+- Mapple needs no code of its own for this: the Rendering panel already calls `drawable->update()`.
+- Validation: `easy3d_buffer_update_test` builds and `opengl.bufferupdate` passes, including two new
+  cases: a scheme switch on the same triangles keeps the mask and its strengths, and a third triangle
+  clears it. The Rendering panel in the running app was not clicked through.
