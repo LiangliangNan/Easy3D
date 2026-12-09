@@ -1750,8 +1750,15 @@ void MappleViewer::finalize_process(Model *model, std::chrono::steady_clock::tim
         mesh->update_face_normals();
         mesh->update_vertex_normals();
     }
-    if (model && model->renderer())
+    if (model && model->renderer()) {
+        // A command that rebuilds the mesh (e.g. polygonization) discards its model properties, and with them
+        // the face property that records the OBJ material part of each face. Part 0 then draws the whole
+        // mesh and the other part drawables draw nothing, so drop those empty drawables.
+        const int removed = model->renderer()->remove_empty_triangles_drawables();
+        if (removed > 0)
+            LOG(INFO) << removed << " empty drawable(s) removed after the edit";
         model->renderer()->update();
+    }
     invalidate_selection_count();
     clear_hover();
     refresh_selection_after_model_change(model);

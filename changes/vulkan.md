@@ -12745,3 +12745,23 @@ Measured (`algo.surface_mesh_polygonization` passes in 1.2 s release and 29 s de
 Earlier attempts that are gone: merging coplanar faces on the finished mesh raised the collinear corners of
 `Fig4g` from 14 to 19, and a strictly convex merge kept 154 collinear edge pairs. The second rebuild, the caches
 and the private `merge_coplanar_faces()` member are gone with them.
+
+### 2026-12-09 Empty OBJ material drawables are removed after a mesh edit
+
+Why: `ObjMaterialMesh::create_drawables()` creates one triangles drawable per material part, and `rebuild_part()`
+draws the whole mesh in part 0 when the face property that records the part is gone. A command that rebuilds a
+mesh in place, such as `SurfaceMeshPolygonization::apply()`, discards that property. Part 0 then held the whole
+surface and the other part drawables drew nothing, but stayed in the renderer.
+
+Code:
+
+- `Renderer::remove_empty_triangles_drawables(bool keep_if_all_empty = true)` realizes every triangles drawable
+  from the model and removes the ones with neither a vertex nor an index. With the default argument it removes
+  nothing when every drawable is empty, so a model whose faces were all deleted keeps its drawable. It returns 0
+  at once when the renderer has fewer than two triangles drawables, because a single one is never a leftover.
+- `MappleViewer::finalize_process()` calls it before `Renderer::update()`, so every mesh command drops the
+  drawables that its edit emptied.
+
+Measured with `resources/data/house/house.obj` (14 material parts) and polygonization at the default angle:
+14 drawables with geometry, then 1 with geometry and 13 empty, then 1 drawable that draws the whole surface
+(8959 triangles) and 13 removed.

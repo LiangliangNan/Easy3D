@@ -186,6 +186,20 @@ namespace easy3d {
         TrianglesDrawable *add_triangles_drawable(const std::string &name);
 
         /**
+         * \brief Remove the triangle drawables that draw nothing.
+         * \details A command that rebuilds a mesh can leave a drawable without geometry. One case is an OBJ
+         *      drawn by material parts: the rebuild discards the face property that records the part of each
+         *      face, so part 0 then draws the whole mesh and the other parts draw nothing. The drawable of an
+         *      empty part is removed here, so the renderer keeps only the drawables that still have geometry.
+         * \param keep_if_all_empty If true, nothing is removed when every drawable is empty, so a model whose
+         *      faces were all deleted keeps its drawable. If false, every empty drawable is removed.
+         * \return The number of removed drawables.
+         * \attention The drawables are read from the model, so call it after the edit and before the next draw.
+         * \sa Renderer::update()
+         */
+        int remove_empty_triangles_drawables(bool keep_if_all_empty = true);
+
+        /**
          * \brief Return the managed point drawables.
          * \return A const reference to the renderer-owned collection.
          */

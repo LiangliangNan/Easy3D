@@ -3392,3 +3392,12 @@ history was found and filled during the ToDo review.
   `easy3d/renderer/render_device.h`, the Vulkan scoring loop in `backends/vulkan/render_device.cpp` and the
   OpenGL factory in `backends/opengl/render_device.cpp`. `README.md` and `changes/backend-parity.md` state the
   user-facing side.
+
+### 2026-12-09 — A mesh command removes the drawables it emptied
+
+- `MappleViewer::finalize_process()` now calls `Renderer::remove_empty_triangles_drawables()` before
+  `Renderer::update()`. An OBJ is drawn by one triangles drawable per material part, and a command that rebuilds
+  the mesh (e.g. `surface polygonize`) discards the face property that records the part of each face: part 0 then
+  draws the whole mesh and the other parts draw nothing. Those empty drawables are removed, and the log reports
+  how many. Verified on `resources/data/house/house.obj`: 14 drawables before polygonization, 1 after, with the
+  whole surface in it.

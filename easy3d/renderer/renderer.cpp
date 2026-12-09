@@ -24,6 +24,10 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  \endcond */
 
+#include <algorithm>
+#include <string>
+#include <vector>
+
 #include <easy3d/renderer/renderer.h>
 #include <easy3d/core/graph.h>
 #include <easy3d/core/point_cloud.h>
@@ -412,6 +416,34 @@ namespace easy3d {
             d->set_plane_clip_discard_primitive(true);
 
         return d.get();
+    }
+
+
+    int Renderer::remove_empty_triangles_drawables(bool keep_if_all_empty) {
+        if (triangles_drawables_.size() < 2)  // a single drawable is never a leftover part
+            return 0;
+        // The mesh may have changed since the last draw, so realize every drawable from the model now;
+        // cpu_buffers() then describes the geometry as it is, not as it was at the last draw.
+        for (const auto &d : triangles_drawables_)
+            d->update();
+        std::vector<std::string> empty;
+        bool any_has_geometry = false;
+        for (const auto &d : triangles_drawables_) {
+            const auto &buffers = d->cpu_buffers();
+            if (buffers.vertices.empty() && buffers.indices.empty())
+                empty.push_back(d->name());
+            else
+                any_has_geometry = true;
+        }
+        if (empty.empty() || (keep_if_all_empty && !any_has_geometry))
+            return 0;
+
+        for (const auto &name : empty)
+            triangles_drawables_.erase(
+                    std::remove_if(triangles_drawables_.begin(), triangles_drawables_.end(),
+                                   [&name](const std::shared_ptr<TrianglesDrawable> &d) { return d->name() == name; }),
+                    triangles_drawables_.end());
+        return int(empty.size());
     }
 
 }
