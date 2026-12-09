@@ -984,10 +984,12 @@ Texture *MappleViewer::scalar_texture(const ScalarFieldStyle &style) const {
 
 void MappleViewer::apply_scalar_style(Drawable *drawable, State::Location location,
                                       const std::string &property, const ScalarFieldStyle &style) {
+    // State only: the texture is read from the drawable every frame, so a new colormap or
+    // stripe count needs no new buffers. The caller rebuilds them when the texcoords change
+    // (the clamp range) or when the scheme or property changes.
     drawable->set_scalar_coloring(location, property, scalar_texture(style),
                                   style.clamp_lower, style.clamp_upper);
     drawable->set_clamp_range(style.clamp);
-    drawable->update();
 }
 
 void MappleViewer::draw_color_scheme(Model *model, Drawable *drawable) {
@@ -1008,6 +1010,9 @@ void MappleViewer::draw_color_scheme(Model *model, Drawable *drawable) {
         for (std::size_t i = 0; i < schemes.size(); ++i) {
             const ColorScheme &scheme = schemes[i];
             if (!ImGui::Selectable(scheme.label.c_str(), is_current_scheme(drawable, scheme)))
+                continue;
+            // The scheme in use is already built: selecting it again changes nothing.
+            if (is_current_scheme(drawable, scheme))
                 continue;
             if (scheme.method == State::SCALAR_FIELD) {
                 ScalarFieldStyle &style = scalar_styles_[model][drawable->name()];
@@ -1030,8 +1035,9 @@ void MappleViewer::draw_color_scheme(Model *model, Drawable *drawable) {
                     default:
                         break;
                 }
-                drawable->update();
             }
+            // A new scheme fixes the vertex layout the buffers must follow.
+            drawable->update();
             update();
         }
         ImGui::EndCombo();
@@ -1046,7 +1052,8 @@ void MappleViewer::draw_color_scheme(Model *model, Drawable *drawable) {
         return;
 
     ScalarFieldStyle &style = scalar_styles_[model][drawable->name()];
-    bool changed = false;
+    bool changed = false;   // the texture changed: same buffers, another image
+    bool remapped = false;  // the clamp range changed: the texcoords follow it
 
     const std::vector<ColormapEntry> &entries = colormaps();
     if (!entries.empty()) {
@@ -1068,22 +1075,24 @@ void MappleViewer::draw_color_scheme(Model *model, Drawable *drawable) {
         changed = true;
 
     if (ImGui::Checkbox("Clamp range", &style.clamp))
-        changed = true;
+        remapped = true;
     if (style.clamp) {
         int lower = static_cast<int>(std::lround(style.clamp_lower * 100.0f));
         int upper = static_cast<int>(std::lround(style.clamp_upper * 100.0f));
         if (ImGui::SliderInt("Lower %", &lower, 0, 99)) {
             style.clamp_lower = std::min(lower, 99 - upper) / 100.0f;
-            changed = true;
+            remapped = true;
         }
         if (ImGui::SliderInt("Upper %", &upper, 0, 99)) {
             style.clamp_upper = std::min(upper, 99 - lower) / 100.0f;
-            changed = true;
+            remapped = true;
         }
     }
 
-    if (changed) {
+    if (changed || remapped) {
         apply_scalar_style(drawable, drawable->property_location(), drawable->property_name(), style);
+        if (remapped)
+            drawable->update();
         update();
     }
 }
@@ -1133,26 +1142,26 @@ void MappleViewer::draw_texture_controls(Model *model, Drawable *drawable) {
     if (style.discrete && ImGui::SliderInt("Stripes", &style.stripes, 2, 64))
         changed = true;
 
+    // Repeats scale the texture coordinates in the renderer, so the buffers stay as they are.
     int repeat = static_cast<int>(std::lround(drawable->texture_repeat()));
     if (ImGui::DragInt("Repeat", &repeat, 0.05f, 1, 100)) {
         drawable->set_texture_repeat(static_cast<float>(std::max(0, repeat)));
-        drawable->update();
         update();
     }
     int fraction = static_cast<int>(std::lround(drawable->texture_fractional_repeat()));
     if (ImGui::DragInt("Fraction", &fraction, 0.5f, 0, 99)) {
         drawable->set_texture_fractional_repeat(static_cast<float>(std::max(0, std::min(fraction, 99))));
-        drawable->update();
         update();
     }
     ImGui::SetItemTooltip("Texture repeats; 100 fractional repeats make one whole repeat.");
 
     if (changed) {
+        // Only the texture changes: the drawable is textured already, so its texcoords are
+        // still the ones for this property and the buffers are not rebuilt.
         if (Texture *tex = texture_from_style(style.file, style.discrete, style.stripes))
             drawable->set_texture_coloring(drawable->property_location(), drawable->property_name(),
                                            tex, drawable->texture_repeat(),
                                            drawable->texture_fractional_repeat());
-        drawable->update();
         update();
     }
 }
@@ -1829,6 +1838,7 @@ void MappleViewer::propagate_drawable_style(Model *source, Model *target,
                 if (style != scalar_styles_[source].end()) {
                     scalar_styles_[target][from->name()] = style->second;
                     apply_scalar_style(to, from->property_location(), from->property_name(), style->second);
+                    to->update();  // another model: build its buffers for this field
                 }
             }
         }

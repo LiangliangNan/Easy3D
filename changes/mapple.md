@@ -3279,6 +3279,25 @@ history was found and filled during the ToDo review.
   before. The geometry setters still clear it, so an upload outside a rebuild never leaves a mask sized
   for other geometry. `buffer.h` and `drawable.h` state the new rule.
 - Mapple needs no code of its own for this: the Rendering panel already calls `drawable->update()`.
-- Validation: `easy3d_buffer_update_test` builds and `opengl.bufferupdate` passes, including two new
-  cases: a scheme switch on the same triangles keeps the mask and its strengths, and a third triangle
-  clears it. The Rendering panel in the running app was not clicked through.
+- Validation: `easy3d_buffer_update_test` builds and `opengl.bufferupdate` passes, including three new
+  cases: a scheme switch on the same triangles keeps the mask and its strengths, the same switch on an
+  OBJ material part keeps it (that drawable narrows to its own triangles, from an indexed layout to one
+  vertex per face corner), and a third triangle clears it. The Rendering panel in the running app was
+  not clicked through.
+
+### 2026-12-09 — Style edits stop rebuilding the geometry
+
+- The Rendering panel rebuilt a drawable's buffers for every style edit, although a texture edit changes
+  none of them: the positions, normals, colors and texture coordinates are the same, only the image they
+  sample differs. The texture controls (image, discrete, stripes, repeat, fraction) and the colormap and
+  stripe edits of a scalar field no longer call `Drawable::update()`; they set the state and redraw.
+  `MappleViewer::apply_scalar_style()` now sets the state only, and its callers rebuild when the buffers
+  really change.
+- Edits that still rebuild: a new color scheme (it fixes the vertex layout), the clamp range of a scalar
+  field (the texcoords come from the clamped range), and the styles copied onto another model by "Apply to
+  all". Selecting the scheme that is already in use now does nothing instead of rebuilding it.
+- The new texture reaches the renderer without a rebuild: `DrawableRenderer` reads `drawable->texture()`
+  for every draw command and caches the image by its pixel data, and the repeats are applied to the
+  texture coordinates in the command.
+- Validation: Mapple builds and links. The panel was not clicked through, so the missing rebuilds were
+  not watched in the running app.

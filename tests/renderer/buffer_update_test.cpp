@@ -9,6 +9,8 @@
 // attributes the scheme does not fill are cleared (see easy3d/renderer/buffer.h).
 
 #include <easy3d/renderer/buffer.h>
+#include <easy3d/renderer/obj_materials.h>
+#include <easy3d/renderer/renderer.h>
 #include <easy3d/renderer/drawable_points.h>
 #include <easy3d/renderer/drawable_lines.h>
 #include <easy3d/renderer/drawable_triangles.h>
@@ -820,6 +822,58 @@ namespace {
             require_near(strength, 0.8f, 0.0f, "the kept highlight lost its strength");
     }
 
+    // An OBJ drawn with material parts: the drawable's update function rebuilds the part from
+    // the whole-mesh layout of buffer::update() and keeps only its own triangles, so a part's
+    // vertex and primitive counts come from that narrowing, not from the scheme alone.
+    void test_highlight_survives_a_scheme_switch_on_a_part() {
+        auto mesh = std::make_shared<SurfaceMesh>();
+        build_triangles(*mesh);
+        // One material part per triangle.
+        auto material = mesh->add_face_property<int>(material_part_property, 0);
+        int index = 0;
+        for (auto f : mesh->faces())
+            material[f] = index++;
+        mesh->set_renderer(std::make_shared<Renderer>(mesh.get(), false));
+
+        ObjMaterialMesh asset;
+        asset.mesh = mesh;
+        asset.parts.resize(2);
+        asset.parts[0].name = "faces_0";
+        asset.parts[1].name = "faces_1";
+        asset.create_drawables();
+
+        TrianglesDrawable *part = nullptr;
+        for (const auto &drawable : mesh->renderer()->triangles_drawables())
+            if (drawable->name() == "faces_0")
+                part = drawable.get();
+        require(part != nullptr, "the OBJ material part drawable was not created");
+
+        // A uniform part draws its one triangle from shared vertices and an element buffer.
+        part->set_uniform_coloring(vec4(1, 1, 1, 1));
+        part->update();
+        part->cpu_buffers();
+        require(part->num_indices() == 3 && part->num_vertices() == 3,
+                "a uniform material part does not draw one indexed triangle");
+        part->update_highlight_mask(std::vector<float>(1, 0.8f));
+
+        // Another scheme on the same triangle. The whole mesh now has one vertex per face corner
+        // (6 for its 2 faces) and no element buffer, and the part keeps 3 of those corners with
+        // an element buffer of its own: one triangle again, so the mask still fits.
+        auto scalar = mesh->face_property<float>("f:test_part");
+        float value = 0.0f;
+        for (auto f : mesh->faces())
+            scalar[f] = value++;
+        part->set_scalar_coloring(State::FACE, "f:test_part", nullptr, 0.0f, 0.0f);
+        part->update();
+        part->cpu_buffers();
+        require(part->num_indices() == 3 && part->num_vertices() == 3,
+                "a per-face material part does not draw its one narrowed triangle");
+        require(part->highlight_mask().size() == 1,
+                "a scheme switch on a material part dropped its highlight");
+        require_near(part->highlight_mask()[0], 0.8f, 0.0f,
+                     "the material part kept the wrong highlight strength");
+    }
+
     void test_highlight_cleared_when_geometry_changes() {
         SurfaceMesh mesh;
         build_triangles(mesh);
@@ -871,6 +925,7 @@ int main() {
         test_halfedge_texture();
         test_scheme_switch_clears_attributes();
         test_highlight_survives_a_scheme_switch();
+        test_highlight_survives_a_scheme_switch_on_a_part();
         test_highlight_cleared_when_geometry_changes();
         test_missing_property_falls_back_to_uniform();
         test_scalar_clamping();

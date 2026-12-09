@@ -761,6 +761,8 @@ private:
     // Re-applies a scalar field style to the named property. The property must be
     // passed explicitly: the drawable's own name is reset when it switches to
     // uniform coloring, so it cannot be used to return to the previous scalar field.
+    // This sets the state only; the caller calls Drawable::update() when the texcoords or
+    // the vertex layout change (a new field, or another clamp range).
     void apply_scalar_style(easy3d::Drawable *drawable, easy3d::State::Location location,
                             const std::string &property, const ScalarFieldStyle &style);
 
