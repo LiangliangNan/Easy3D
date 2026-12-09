@@ -443,6 +443,12 @@ namespace easy3d {
                     std::remove_if(triangles_drawables_.begin(), triangles_drawables_.end(),
                                    [&name](const std::shared_ptr<TrianglesDrawable> &d) { return d->name() == name; }),
                     triangles_drawables_.end());
+        // The one drawable that is left draws the whole surface, so it takes the name and the color the
+        // library gives the surface drawable. Its own color came from one material part only.
+        if (triangles_drawables_.size() == 1) {
+            triangles_drawables_.front()->set_name("faces");
+            triangles_drawables_.front()->set_uniform_coloring(setting::surface_mesh_faces_color);
+        }
         return int(empty.size());
     }
 

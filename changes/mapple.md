@@ -3399,5 +3399,8 @@ history was found and filled during the ToDo review.
   `Renderer::update()`. An OBJ is drawn by one triangles drawable per material part, and a command that rebuilds
   the mesh (e.g. `surface polygonize`) discards the face property that records the part of each face: part 0 then
   draws the whole mesh and the other parts draw nothing. Those empty drawables are removed, and the log reports
-  how many. Verified on `resources/data/house/house.obj`: 14 drawables before polygonization, 1 after, with the
-  whole surface in it.
+  how many. The drawable that is left takes the name `faces` and the color `setting::surface_mesh_faces_color`,
+  so it shows the same entry and the standard face color as a mesh that was not loaded with materials; without
+  that, the color of the first material covered the whole surface. Verified on `resources/data/house/house.obj`:
+  14 drawables before polygonization, 1 after, named `faces`, with the whole surface in it and the standard
+  color 1.0, 0.8, 0.4 instead of the material gray 0.51.

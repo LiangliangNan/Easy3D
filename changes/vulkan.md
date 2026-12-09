@@ -12759,6 +12759,10 @@ Code:
   from the model and removes the ones with neither a vertex nor an index. With the default argument it removes
   nothing when every drawable is empty, so a model whose faces were all deleted keeps its drawable. It returns 0
   at once when the renderer has fewer than two triangles drawables, because a single one is never a leftover.
+  When one drawable is left, it draws the whole surface, so it is renamed \c "faces", the name
+  `create_default_drawables()` gives the surface drawable, and its uniform color is set to
+  `setting::surface_mesh_faces_color`. Without that, the color of one material part (the first material of the
+  MTL file) covered the whole surface.
 - `MappleViewer::finalize_process()` calls it before `Renderer::update()`, so every mesh command drops the
   drawables that its edit emptied.
 

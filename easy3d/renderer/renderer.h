@@ -191,6 +191,9 @@ namespace easy3d {
          *      drawn by material parts: the rebuild discards the face property that records the part of each
          *      face, so part 0 then draws the whole mesh and the other parts draw nothing. The drawable of an
          *      empty part is removed here, so the renderer keeps only the drawables that still have geometry.
+         *      When exactly one drawable is left, it draws the whole surface, so it is renamed \c "faces" and
+         *      its uniform color is set to \c setting::surface_mesh_faces_color. Its own color was the color of
+         *      one material part, which would now cover the whole surface.
          * \param keep_if_all_empty If true, nothing is removed when every drawable is empty, so a model whose
          *      faces were all deleted keeps its drawable. If false, every empty drawable is removed.
          * \return The number of removed drawables.
