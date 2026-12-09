@@ -3368,8 +3368,15 @@ history was found and filled during the ToDo review.
   and selection counts stay out while the command runs, because the worker is changing the model they read.
 - `MappleViewer::draw_process_progress()` and its declaration are removed. The recording progress window is
   unchanged: it has its own timing and stop control.
-- Validation: Mapple builds. The bar was not watched in the running app, because a background command must be
-  started and waited on.
+- `MappleViewer::notify()` wakes the loop when the percentage changes: it posts an empty event through
+  `update()` (as PolyFit's `progress_changed()` pumps a frame), so a job that reports progress repaints at once
+  and not only at the next idle tick of the event wait. The store itself never woke the wait. `update()` is one
+  of the few GLFW calls that a thread other than the main one may make.
+- Validation: Mapple builds, and the bar was watched in the running app on macOS (OpenGL/Metal). During a
+  background Ambient Occlusion bake the status bar showed "Compute Ambient Occlusion <n> s  this command cannot
+  be interrupted" with the sweeping "Working..." bar, and the elapsed time advanced from 10 s to 27 s over two
+  captures three seconds apart, so the loop keeps drawing frames while the worker runs. Ambient Occlusion has no
+  progress callback, so the percentage label itself was not seen in the running app.
 
 ### 2026-12-09 — Paths keep one separator style
 

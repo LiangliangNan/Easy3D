@@ -275,9 +275,18 @@ MappleViewer::~MappleViewer() {
 }
 
 void MappleViewer::notify(std::size_t percent, bool update_viewer) {
-    // Worker thread: only publish the value; the status bar reads it per frame.
-    if (process_job_)
-        process_job_->percent.store(static_cast<int>(percent));
+    // Worker thread: publish the value; the status bar reads it per frame. Storing it is
+    // not enough to repaint: the loop waits for events between frames and would show the
+    // new number only at its next idle tick. update() posts an empty event (one of the
+    // few GLFW calls a thread other than the main one may make), as PolyFit's
+    // progress_changed() pumps a frame, so the bar moves when the percentage changes.
+    if (!process_job_)
+        return;
+    const int value = static_cast<int>(percent);
+    if (process_job_->percent.exchange(value) == value)
+        return;
+    if (update_viewer)
+        update();
 }
 
 Model *MappleViewer::add_model(std::shared_ptr<Model> model, bool create_drawables, bool fit_scene) {
