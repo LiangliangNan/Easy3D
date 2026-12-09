@@ -12681,6 +12681,8 @@ texture and colormap in `renderer/state.cpp`, and the `dialog::open` doc example
 name, so a caller that joins with `'/'` no longer shows a mixed name in its failure message or in the viewer's
 model panel; the path handed to the readers is unchanged.
 
-Validation: the release Vulkan tree builds, `Tutorial_201_Viewer_default` logs `G:\3_code\Easy3D\resources` and
-loads its mesh, and Mapple runs and saves its settings. Tests that compare model names with the string they
-passed were checked: none do.
+Validation: the release Vulkan tree builds; `Tutorial_201_Viewer_default` logs `G:\3_code\Easy3D\resources` and
+loads its mesh; Mapple opened `G:/3_code/Easy3D/resources/data/sphere.obj` (every piece joined with `/`) and its
+model panel showed `G:\3_code\Easy3D\resources\data\sphere.obj`, so the stored name is native end to end;
+`fileio.roundtrip_and_malformed_inputs` and `util.file_system` both pass. No test compares a model name with the
+string it passed to the loader, so the name change breaks no expectation.
