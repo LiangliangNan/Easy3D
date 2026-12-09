@@ -94,8 +94,9 @@ namespace easy3d {
          *      buffers from the mesh with buffer::update() whenever the renderer updates it and keeps only
          *      its own triangles, so an edit made by the host and the drawable's coloring scheme (uniform
          *      color, texture, color property or scalar field) both reach the part, while the imported
-         *      colors and textures stay until the host chooses another scheme. Existing drawables with
-         *      matching names cause std::logic_error; they are not replaced.
+         *      colors and textures stay until the host chooses another scheme. Drawables are named after their
+         *      part, except that a mesh with one part draws the whole surface and its drawable is named
+         *      "faces". Existing drawables with matching names cause std::logic_error; they are not replaced.
          * \throws std::logic_error if the mesh has no attached renderer or a part
          *         drawable name is already in use.
          */

@@ -3404,3 +3404,5 @@ history was found and filled during the ToDo review.
   that, the color of the first material covered the whole surface. Verified on `resources/data/house/house.obj`:
   14 drawables before polygonization, 1 after, named `faces`, with the whole surface in it and the standard
   color 1.0, 0.8, 0.4 instead of the material gray 0.51.
+- A single-part OBJ shows the standard name `faces` in the drawables panel from the start: `MappleViewer::add_model()`
+  gets it from `ObjMaterialMesh::create_drawables()`, which is where the rename happens (`changes/vulkan.md`).

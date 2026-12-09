@@ -343,13 +343,17 @@ namespace easy3d {
         if (!mesh || !mesh->renderer())
             throw std::logic_error("attach OBJ mesh to a renderer before creating material drawables");
         auto &renderer = *mesh->renderer();
-        for (const auto &part : parts)
+        // One part draws the whole surface, so it takes the standard name of the face drawable.
+        const bool whole_surface = parts.size() == 1;
+        for (const auto &part : parts) {
+            const std::string name = whole_surface ? "faces" : part.name;
             for (const auto &existing : renderer.triangles_drawables())
-                if (existing->name() == part.name)
-                    throw std::logic_error("OBJ material drawable already exists: " + part.name);
+                if (existing->name() == name)
+                    throw std::logic_error("OBJ material drawable already exists: " + name);
+        }
         for (std::size_t i = 0; i < parts.size(); ++i) {
             const auto &part = parts[i];
-            auto *d = renderer.add_triangles_drawable(part.name);
+            auto d = renderer.add_triangles_drawable(whole_surface ? "faces" : part.name);
             const int index = int(i);
             d->set_smooth_shading(false);
             d->set_distinct_back_color(false);
