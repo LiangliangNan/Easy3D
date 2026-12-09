@@ -41,8 +41,6 @@
 #include <3rd_party/fastobj/fast_obj.h>
 
 namespace easy3d {
-    const std::string material_part_property = "f:material_part";
-
     namespace {
         std::string texture_path(const fastObjTexture &map, const std::string &obj) {
             if (map.name && file_system::is_absolute_path(map.name) && file_system::is_file(map.name))
@@ -164,7 +162,7 @@ namespace easy3d {
         }
         mesh.update_vertex_normals();
         // The part drawables rebuild their geometry from the mesh, so each face records its part.
-        auto material_part = mesh.add_face_property<int>(material_part_property, -1);
+        auto material_part = mesh.add_face_property<int>(material_part_property(), -1);
         int index = 0;
         for (const auto &group : groups) {
             ObjMaterialMesh::Part part;
@@ -201,7 +199,7 @@ namespace easy3d {
         part.texcoords.clear();
         part.indices.clear();
         part.source_faces.clear();
-        const auto material = mesh.get_face_property<int>(material_part_property);
+        const auto material = mesh.get_face_property<int>(material_part_property());
         // Part 0 draws the whole mesh when the property is gone, so it neither disappears nor
         // draws its faces twice.
         if (!material && index != 0)
@@ -288,7 +286,7 @@ namespace easy3d {
             }
             buffer::update(mesh, drawable);
 
-            const auto material = mesh->get_face_property<int>(material_part_property);
+            const auto material = mesh->get_face_property<int>(material_part_property());
             // Without the part property (a command discarded model properties) part 0 draws the whole
             // mesh, so no geometry is lost and none is drawn twice.
             if (!material && index != 0) {

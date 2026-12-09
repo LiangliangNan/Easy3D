@@ -3319,3 +3319,18 @@ history was found and filled during the ToDo review.
   the same state and advanced the revision once. `tests/viewer/screen_lines_test.cpp` is built only with the
   Vulkan backend, which this build has off, and the Python bindings and `tests/python/rendering.py` were
   edited but not built or run here.
+- Validation (later): the Vulkan tree builds and runs `vulkan.screenlines`, and the Python module built
+  with `PyEasy3D.so` imports in `/opt/homebrew/bin/python3` (3.15) and clears the index list with
+  `update_element_buffer([])`. The same module does not load in Apple's `/usr/bin/python3` (3.9.6), which
+  is a different Python version, not a build error.
+
+### 2026-12-09 — The material part property name comes from a function
+
+- The Windows CI link step failed with `LNK2019` on `easy3d::material_part_property`: the global
+  `const std::string` was referenced by `buffer_update_test`, but a Windows DLL cannot export a global data
+  symbol that a client links against (`CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS` covers functions, not data
+  imports). The name is now returned by a header-inline function, `material_part_property()`, so each
+  client gets it without a data import. The property name itself, `f:material_part`, is unchanged, and the
+  library, `tessellate_part()` and the test call the function.
+- Validation: the release build compiles `obj_materials.cpp`, `easy3d_buffer_update_test` and `PyEasy3D`, and
+  `opengl.bufferupdate` and `opengl.objmaterials` pass. The Windows link itself was not run here.

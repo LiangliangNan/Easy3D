@@ -35,12 +35,17 @@
 
 namespace easy3d {
     /**
-     * \brief The face property recording which material part each face belongs to.
+     * \brief Returns the name of the face property recording which material part each face belongs to.
      * \details load_obj_materials() stores a part index per face; tessellate_part() and the
      *      drawables of ObjMaterialMesh::create_drawables() read it back, so a part can be rebuilt
      *      from the mesh after the mesh changed.
+     * \note A Windows DLL cannot export a global data symbol that clients link against, so the name
+     *      is returned by a function instead of being a global constant.
      */
-    extern const std::string material_part_property;
+    inline const std::string &material_part_property() {
+        static const std::string name("f:material_part");
+        return name;
+    }
 
     /**
      * \brief The material groups of an OBJ/MTL file and the geometry tessellated for them.
@@ -72,7 +77,7 @@ namespace easy3d {
         std::vector<Part> parts;
         /**
          * \brief Tessellate the faces of one material part into \p part.
-         * \param mesh Mesh whose material_part_property face property selects the faces.
+         * \param mesh Mesh whose material_part_property() face property selects the faces.
          * \param index Index of the part to collect.
          * \param part Receives the geometry; its name, diffuse color and texture are untouched.
          * \details Faces are tessellated with the mesh's "v:normal" and "h:texcoord" properties

@@ -829,7 +829,7 @@ namespace {
         auto mesh = std::make_shared<SurfaceMesh>();
         build_triangles(*mesh);
         // One material part per triangle.
-        auto material = mesh->add_face_property<int>(material_part_property, 0);
+        auto material = mesh->add_face_property<int>(material_part_property(), 0);
         int index = 0;
         for (auto f : mesh->faces())
             material[f] = index++;
