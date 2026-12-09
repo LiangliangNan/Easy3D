@@ -2504,7 +2504,19 @@ namespace easy3d {
         glfwSetWindowUserPointer(glfw_window, this);
         glfwSetInputMode(glfw_window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
 
-        // Enable vsync
+        // Frame-rate behavior of the render loop, the OpenGL counterpart of the Vulkan present
+        // mode chosen in easy3d/renderer/backends/vulkan/render_device.cpp. Read both comments
+        // before changing one.
+        //
+        // glfwSwapInterval(1) limits the loop to the display rate: every buffer swap waits for the
+        // display's vertical blank (vsync). On a 60 Hz panel the loop then runs at 60 fps, the same
+        // as the Vulkan backend, with no tearing.
+        //
+        // glfwSwapInterval(0) runs free: no wait, so the loop goes as fast as the CPU and GPU allow,
+        // far above the display rate. The extra frames are thrown away, so this costs power and heat
+        // for no visible gain, and a frame-rate readout then reports the production rate, not the
+        // displayed rate. The interval belongs to the current context, so the call must stay after
+        // glfwMakeContextCurrent() as it is here.
         glfwMakeContextCurrent(glfw_window);
         glfwSwapInterval(1);
 

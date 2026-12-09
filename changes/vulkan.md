@@ -5750,14 +5750,29 @@ same point size, depth and picking behavior everywhere else. The remaining
 MoltenVK frame-rate work is therefore isolated to its portable fallback and
 full 4× MSAA point rasterization rather than the hover readback.
 
-Windowed Vulkan presentation now chooses mailbox mode when the surface offers
-it, falling back to FIFO as required by Vulkan. Both modes are synchronized to
-display refresh, while mailbox avoids queueing stale interactive frames.
+Windowed Vulkan presentation requests `VK_PRESENT_MODE_FIFO_KHR`, the display-rate
+choice; the OpenGL backend's counterpart is `glfwSwapInterval(1)`, and both call
+sites carry a comment that explains the two behaviors and how to switch between
+them. Revised 2026-12-09: the swapchain used to prefer mailbox mode when the
+surface offered it and fall back to FIFO. Mailbox keeps only the newest finished
+image, which trims present latency by up to one refresh interval, but it also lets
+the loop run ahead of the display. Both modes are synchronized to display refresh;
+mailbox only decides how many frames are built between two refreshes. After
+Mapple's overlay uploads stopped recurring, the Vulkan build reported more than
+1000 frames per second on a 60 Hz panel, while the same UI on OpenGL reported 60:
+roughly 1400 frames per second were built, submitted and dropped unseen, at a cost
+in power, heat and fan noise, and the viewer's frame-rate readout reported the
+production rate instead of the displayed rate. FIFO removes that waste, holds both
+backends at the display rate and makes their readouts comparable. The price is up
+to one refresh interval of extra present latency (16.7 ms at 60 Hz), the same wait
+the OpenGL backend already takes in every frame. FIFO is the one mode every Vulkan
+implementation must support, so the present-mode query and the mailbox fallback are
+gone.
 
-On this Mac, where MoltenVK exposes `largePoints` and mailbox presentation, the
-same warmed hover-and-draw benchmark reaches about 70 FPS at 1600×1200 with 4×
-MSAA. The focused Vulkan render, scene, picking and Tutorial 207 regressions
-pass with that path.
+On this Mac, where MoltenVK exposes `largePoints` and where the swapchain then took
+mailbox presentation, the same warmed hover-and-draw benchmark reaches about 70 FPS
+at 1600×1200 with 4× MSAA. The focused Vulkan render, scene, picking and Tutorial
+207 regressions pass with that path.
 
 ### 2026-11-05 — W10 batch 13: depth-sorted scene transparency and Tutorial 504
 

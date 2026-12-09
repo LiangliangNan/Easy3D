@@ -133,6 +133,10 @@ was produced for this documentation update.
   portable hosts. Native Vulkan surface creation is an explicit advanced interop
   API, not part of normal backend selection. `viewer.h` now uses one opaque
   `Impl`, so public class layout is identical in Vulkan and OpenGL builds.
+  Both backends pace presentation at the display rate — Vulkan requests
+  `VK_PRESENT_MODE_FIFO_KHR`, OpenGL sets `glfwSwapInterval(1)` — so a
+  frame-rate readout reports the displayed rate on either one instead of a
+  production rate. See the 2026-12-09 revision in `changes/vulkan.md`.
 - **Performance and driver output:** frame time, allocation strategy, shader
   implementation, and driver-reported strings are intentionally not equal.
   Correctness tests compare public results, not private resources.

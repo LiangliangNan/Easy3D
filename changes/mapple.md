@@ -65,6 +65,27 @@ frame. Video recording now keeps the status bar visible, and the Rendering/Model
 their controls without fading the panel backgrounds relative to the Log panel. See section 8.29
 of `changes/Vulkan-OpenGL-unification.md`.
 
+Vulkan frame rate (2026-12-09): the Vulkan build ran at about 20 fps where OpenGL ran at 60. The
+cause was the ImGui layer's overlay geometry: `ImGuiLayer::render()` built a new `graphics::Geometry`
+for every overlay draw command in every frame, and the Vulkan render device caches geometry by
+snapshot identity, so all ~52 commands were misses that re-packed, re-allocated and re-uploaded their
+vertex buffers in a blocking submission each (~0.65 ms each, ~48 ms per frame). The layer now keeps
+the previous frame's snapshot per emitted command and reuses it while that command's vertices are
+byte-identical: an overlay snapshot carries vertices only, and texture and viewport are set on the
+command each frame, so equal vertices mean an equal draw. Measured on the RTX 2080 Ti at 1210x668
+with `EASY3D_VULKAN_PROFILE=1`: 10 213 frames in 10.4 s with 56 geometry uploads for the whole run,
+against 234 frames and 12 172 uploads before. A command that really changes still pays its own
+upload (~0.7 ms): with the status text changed every frame the app held ~540 fps and one upload per
+frame, and the frame-rate display costs about one upload per second because `update_frame_rate()`
+rewrites its string only once a second. The worst case is a frame in which many commands change at
+once, such as a window resize, which changes every clip viewport.
+
+Presentation pacing (2026-12-09): the Vulkan swapchain now requests `VK_PRESENT_MODE_FIFO_KHR`
+instead of preferring mailbox, so both backends hold their loops at the display rate and Mapple's
+frame-rate readout shows 60 fps on a 60 Hz panel on either of them. With mailbox the Vulkan build
+reported 1000+ fps because the readout counts frames the app produced, most of which the display
+never showed. See the comments at both call sites and the 2026-11-05 record in `changes/vulkan.md`.
+
 ## Decision
 
 Rebuild Mapple on ImGui instead of adding a Qt Vulkan widget.

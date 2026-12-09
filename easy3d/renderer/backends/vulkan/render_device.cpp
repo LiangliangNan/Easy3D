@@ -2730,17 +2730,21 @@ namespace easy3d {
                     }
                     if (!found)
                         throw std::runtime_error("no supported RGBA/BGRA presentation format with blit support");
-                    uint32_t mode_count = 0;
-                    check(c.vkGetPhysicalDeviceSurfacePresentModesKHR(c.physical, c.surface, &mode_count, nullptr),
-                          "query presentation modes");
-                    std::vector<VkPresentModeKHR> present_modes(mode_count);
-                    check(c.vkGetPhysicalDeviceSurfacePresentModesKHR(c.physical, c.surface, &mode_count,
-                                                                      present_modes.data()),
-                          "query presentation modes");
-                    const VkPresentModeKHR present_mode = std::find(present_modes.begin(), present_modes.end(),
-                                                                    VK_PRESENT_MODE_MAILBOX_KHR) != present_modes.end()
-                                                              ? VK_PRESENT_MODE_MAILBOX_KHR
-                                                              : VK_PRESENT_MODE_FIFO_KHR;
+                    // Frame-rate behavior of the render loop, the Vulkan counterpart of
+                    // glfwSwapInterval() in easy3d/viewer/viewer.cpp. Read both comments before changing one.
+                    //
+                    // VK_PRESENT_MODE_FIFO_KHR limits the loop to the display rate: each presented
+                    // image waits for the display's vertical blank (vsync). On a 60 Hz panel the loop
+                    // then runs at 60 fps, the same as the OpenGL backend, with no tearing. FIFO is the
+                    // one mode every Vulkan implementation must support, so it needs no query.
+                    //
+                    // To run free instead, request VK_PRESENT_MODE_MAILBOX_KHR: query the modes with
+                    // vkGetPhysicalDeviceSurfacePresentModesKHR() and fall back to FIFO where the
+                    // surface does not offer it. Mailbox never blocks the loop. The driver keeps the newest
+                    // finished image and drops the older ones, so the loop produces far more frames than
+                    // the display shows (Mapple read 1000+ fps on a 60 Hz panel), keeps input latency low,
+                    // but spends CPU and GPU time on frames that are never displayed.
+                    const VkPresentModeKHR present_mode = VK_PRESENT_MODE_FIFO_KHR;
                     uint32_t image_count = caps.minImageCount + 1;
                     if (caps.maxImageCount && image_count > caps.maxImageCount)
                         image_count = caps.maxImageCount;
