@@ -72,10 +72,7 @@ namespace {
                 update_color_buffer({vec3(1, 0, 0), vec3(0, 1, 0), vec3(0, 0, 1)});
             else
                 update_color_buffer({});
-            if (indices)
-                update_element_buffer({0, 1, 2});
-            else
-                disable_element_buffer();
+            update_element_buffer(indices ? std::vector<unsigned int>{0, 1, 2} : std::vector<unsigned int>{});
         }
 
     public:
@@ -127,7 +124,7 @@ namespace {
         rejects([&] { triangles.set_source_faces({-2, -2}); }, "invalid provenance ID was accepted");
 
         triangles.set_source_faces({3, 4});
-        triangles.disable_element_buffer();
+        triangles.update_element_buffer({});
         require(data(triangles).indices.empty() &&
                         data(triangles).source_faces.empty() && triangles.num_indices() == 0,
                 "disabling the element buffer did not clear portable indices and provenance");
@@ -219,10 +216,7 @@ namespace {
         callback.set_update_func([&calls](Model *, Drawable *target) {
             ++calls;
             target->update_vertex_buffer({vec3(0, 0, 0), vec3(1, 0, 0), vec3(0, 1, 0)});
-            if (calls == 2)
-                target->disable_element_buffer();
-            else
-                target->update_element_buffer({0, 1, 2});
+            target->update_element_buffer(calls == 2 ? std::vector<unsigned int>{} : std::vector<unsigned int>{0, 1, 2});
         });
         callback.update();
         require(data(callback).indices.size() == 3, "indexed callback geometry was not realized");
@@ -373,7 +367,7 @@ namespace {
         overflows([&] { updates.update_normal_buffer({vec3(0, 1, 0)}); });
         overflows([&] { updates.update_texcoord_buffer({vec2(1, 1)}); });
         overflows([&] { updates.update_element_buffer({2, 1, 0}); });
-        overflows([&] { updates.disable_element_buffer(); });
+        overflows([&] { updates.update_element_buffer({}); });
         overflows([&] { updates.set_source_faces({8}); });
         overflows([&] { updates.update_highlight_mask({.25f}); });
         const auto &after = data(updates);
@@ -488,7 +482,7 @@ namespace {
         triangles->update_element_buffer({0, 1, 2});
         const auto indexed_geometry = renderer.command(triangles, 6, camera, {}).geometry;
         require(indexed_geometry->indices().size() == 3, "triangle command lost portable indices");
-        triangles->disable_element_buffer();
+        triangles->update_element_buffer({});
         const auto unindexed_geometry = renderer.command(triangles, 6, camera, {}).geometry;
         require(unindexed_geometry != indexed_geometry && unindexed_geometry->indices().empty(),
                 "element-buffer disabling did not invalidate the geometry cache");

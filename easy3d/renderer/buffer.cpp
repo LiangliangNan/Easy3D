@@ -139,6 +139,14 @@ namespace easy3d {
                 return indices;
             }
 
+            // The tessellator reports its triangles as groups; the element buffer holds one flat list.
+            inline std::vector<unsigned int> flatten_elements(const std::vector<std::vector<unsigned int>> &groups) {
+                std::vector<unsigned int> elements;
+                for (const auto &group : groups)
+                    elements.insert(elements.end(), group.begin(), group.end());
+                return elements;
+            }
+
             // A triangle mesh renders one triangle per face, so a face's range is its own index.
             template<typename MODEL>
             inline void number_faces_as_triangles(MODEL *model) {
@@ -238,7 +246,7 @@ namespace easy3d {
                 }
                 drawable->update_vertex_buffer(d_points);
                 drawable->update_texcoord_buffer(d_texcoords);
-                drawable->disable_element_buffer();
+                drawable->update_element_buffer({});
             }
 
 
@@ -324,7 +332,7 @@ namespace easy3d {
                     drawable->update_vertex_buffer(d_points);
                     drawable->update_normal_buffer(d_normals);
                     drawable->update_texcoord_buffer(d_texcoords);
-                    drawable->disable_element_buffer();
+                    drawable->update_element_buffer({});
 
                     internal::number_faces_as_triangles(model);
                 } else {
@@ -389,7 +397,7 @@ namespace easy3d {
                     drawable->update_vertex_buffer(d_points);
                     drawable->update_normal_buffer(d_normals);
                     drawable->update_texcoord_buffer(d_texcoords);
-                    drawable->disable_element_buffer();
+                    drawable->update_element_buffer({});
 
                     DLOG(INFO) << "num of vertices in model/sent to GPU: " << model->n_vertices() << "/"
                                << d_points.size();
@@ -481,7 +489,7 @@ namespace easy3d {
                     const auto &d_indices = tessellator.elements();
 
                     drawable->update_vertex_buffer(d_points);
-                    drawable->update_element_buffer(d_indices);
+                    drawable->update_element_buffer(flatten_elements(d_indices));
                     drawable->update_normal_buffer(d_normals);
                     drawable->update_texcoord_buffer(d_texcoords);
 
@@ -528,7 +536,7 @@ namespace easy3d {
 
                 drawable->update_vertex_buffer(d_points);
                 drawable->update_normal_buffer(d_normals);
-                drawable->update_element_buffer(d_indices);
+                drawable->update_element_buffer(flatten_elements(d_indices));
 
                 DLOG(INFO) << "num of vertices in model/sent to GPU: " << model->n_vertices() << "/"
                            << d_points.size();
@@ -584,7 +592,7 @@ namespace easy3d {
                 drawable->update_vertex_buffer(d_points);
                 drawable->update_normal_buffer(d_normals);
                 drawable->update_color_buffer(d_colors);
-                drawable->update_element_buffer(d_indices);
+                drawable->update_element_buffer(flatten_elements(d_indices));
 
                 DLOG(INFO) << "num of vertices in model/sent to GPU: " << model->n_vertices() << "/"
                            << d_points.size();
@@ -641,7 +649,7 @@ namespace easy3d {
                 drawable->update_vertex_buffer(d_points);
                 drawable->update_normal_buffer(d_normals);
                 drawable->update_color_buffer(d_colors);
-                drawable->update_element_buffer(d_indices);
+                drawable->update_element_buffer(flatten_elements(d_indices));
 
                 DLOG(INFO) << "num of vertices in model/sent to GPU: " << model->n_vertices() << "/"
                            << d_points.size();
@@ -697,7 +705,7 @@ namespace easy3d {
                 drawable->update_vertex_buffer(d_points);
                 drawable->update_normal_buffer(d_normals);
                 drawable->update_texcoord_buffer(d_texcoords);
-                drawable->update_element_buffer(d_indices);
+                drawable->update_element_buffer(flatten_elements(d_indices));
 
                 DLOG(INFO) << "num of vertices in model/sent to GPU: " << model->n_vertices() << "/"
                            << d_points.size();
@@ -757,7 +765,7 @@ namespace easy3d {
                 drawable->update_vertex_buffer(d_points);
                 drawable->update_normal_buffer(d_normals);
                 drawable->update_texcoord_buffer(d_texcoords);
-                drawable->update_element_buffer(d_indices);
+                drawable->update_element_buffer(flatten_elements(d_indices));
 
                 DLOG(INFO) << "num of vertices in model/sent to GPU: " << model->n_vertices() << "/"
                            << d_points.size();
@@ -817,7 +825,7 @@ namespace easy3d {
                 drawable->update_vertex_buffer(d_points);
                 drawable->update_normal_buffer(d_normals);
                 drawable->update_texcoord_buffer(d_texcoords);
-                drawable->update_element_buffer(d_indices);
+                drawable->update_element_buffer(flatten_elements(d_indices));
 
                 DLOG(INFO) << "num of vertices in model/sent to GPU: " << model->n_vertices() << "/"
                            << d_points.size();
@@ -958,7 +966,7 @@ namespace easy3d {
                     const auto &d_indices = tessellator.elements();
 
                     drawable->update_vertex_buffer(d_points);
-                    drawable->update_element_buffer(d_indices);
+                    drawable->update_element_buffer(flatten_elements(d_indices));
                     drawable->update_normal_buffer(d_normals);
 
                     DLOG(INFO) << "num of vertices in model/sent to GPU: " << model->n_vertices() << "/"
@@ -1004,7 +1012,7 @@ namespace easy3d {
                     drawable->update_vertex_buffer(d_points);
                     drawable->update_normal_buffer(d_normals);
                     drawable->update_color_buffer(d_colors);
-                    drawable->disable_element_buffer();
+                    drawable->update_element_buffer({});
 
                     internal::number_faces_as_triangles(model);
                 } else {
@@ -1050,7 +1058,7 @@ namespace easy3d {
                     const auto &d_indices = tessellator.elements();
 
                     drawable->update_vertex_buffer(d_points);
-                    drawable->update_element_buffer(d_indices);
+                    drawable->update_element_buffer(flatten_elements(d_indices));
                     drawable->update_normal_buffer(d_normals);
                     drawable->update_color_buffer(d_colors);
 
@@ -1129,7 +1137,7 @@ namespace easy3d {
                     const auto &d_indices = tessellator.elements();
 
                     drawable->update_vertex_buffer(d_points);
-                    drawable->update_element_buffer(d_indices);
+                    drawable->update_element_buffer(flatten_elements(d_indices));
                     drawable->update_normal_buffer(d_normals);
                     drawable->update_color_buffer(d_colors);
 
@@ -1210,7 +1218,7 @@ namespace easy3d {
                     const auto &d_indices = tessellator.elements();
 
                     drawable->update_vertex_buffer(d_points);
-                    drawable->update_element_buffer(d_indices);
+                    drawable->update_element_buffer(flatten_elements(d_indices));
                     drawable->update_normal_buffer(d_normals);
                     drawable->update_texcoord_buffer(d_texcoords);
 
@@ -1257,7 +1265,7 @@ namespace easy3d {
                     drawable->update_vertex_buffer(d_points);
                     drawable->update_normal_buffer(d_normals);
                     drawable->update_texcoord_buffer(d_texcoords);
-                    drawable->disable_element_buffer();
+                    drawable->update_element_buffer({});
 
                     internal::number_faces_as_triangles(model);
                 } else {
@@ -1303,7 +1311,7 @@ namespace easy3d {
                     const auto &d_indices = tessellator.elements();
 
                     drawable->update_vertex_buffer(d_points);
-                    drawable->update_element_buffer(d_indices);
+                    drawable->update_element_buffer(flatten_elements(d_indices));
                     drawable->update_normal_buffer(d_normals);
                     drawable->update_texcoord_buffer(d_texcoords);
 
@@ -1342,7 +1350,7 @@ namespace easy3d {
                 }
                 drawable->update_vertex_buffer(d_points);
                 drawable->update_color_buffer(d_colors);
-                drawable->disable_element_buffer();
+                drawable->update_element_buffer({});
             }
 
 
@@ -1376,7 +1384,7 @@ namespace easy3d {
                 }
                 drawable->update_vertex_buffer(d_points);
                 drawable->update_color_buffer(d_colors);
-                drawable->disable_element_buffer();
+                drawable->update_element_buffer({});
             }
 
 
@@ -1411,7 +1419,7 @@ namespace easy3d {
                 }
                 drawable->update_vertex_buffer(d_points);
                 drawable->update_texcoord_buffer(d_texcoords);
-                drawable->disable_element_buffer();
+                drawable->update_element_buffer({});
             }
 
             template<typename MODEL>
@@ -1444,7 +1452,7 @@ namespace easy3d {
                 }
                 drawable->update_vertex_buffer(d_points);
                 drawable->update_texcoord_buffer(d_texcoords);
-                drawable->disable_element_buffer();
+                drawable->update_element_buffer({});
             }
 
 
@@ -1882,7 +1890,7 @@ namespace easy3d {
         void update(PointCloud *model, PointsDrawable *drawable) {
             internal::update<PointCloud>(model, drawable);
             // Keep original vertex slots as indices, excluding deleted slots.
-            if (model->n_vertices()==model->points().size()) drawable->disable_element_buffer();
+            if (model->n_vertices()==model->points().size()) drawable->update_element_buffer({});
             else {
                 std::vector<unsigned int> live;
                 live.reserve(model->n_vertices());

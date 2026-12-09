@@ -404,7 +404,7 @@ namespace {
                 deferred_command.geometry->vertices()[1].color == vec4(0, 1, 0, 1) &&
                 deferred->buffer_data().texcoords[1] == vec2(1, 0),
                 "deferred dynamic buffers were not encoded portably");
-        deferred->disable_element_buffer();
+        deferred->update_element_buffer({});
         require(deferred->num_indices() == 0, "disabling indices retained stale geometry");
 
         GLint viewport[4], scissor_box[4];

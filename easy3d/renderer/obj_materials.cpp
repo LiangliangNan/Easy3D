@@ -270,7 +270,7 @@ namespace easy3d {
             drawable->update_normal_buffer({});
             drawable->update_color_buffer({});
             drawable->update_texcoord_buffer({});
-            drawable->disable_element_buffer();
+            drawable->update_element_buffer({});
         }
 
         // Uploads one material part. The library fills the buffers the drawable's coloring scheme

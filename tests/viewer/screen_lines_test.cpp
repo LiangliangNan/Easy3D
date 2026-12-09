@@ -80,7 +80,7 @@ int main(int argc,char**) {
         for (unsigned x=30;x<180;++x) for (unsigned y=19;y<23;++y)
             covered+=resized.rgba[(size_t(y)*resized.width+x)*4+3]>0;
         require(covered>100,"resize did not preserve normalized line placement");
-        lines->update_vertex_buffer({},251,173);lines->disable_element_buffer();
+        lines->update_vertex_buffer({},251,173);lines->update_element_buffer({});
         const auto cleared=v.capture();for (auto c:cleared.rgba) require(c==0,"empty screen drawable retained geometry");
         v.set_clipping_planes({});v.camera()->set_up_vector(vec3(0,1,0));v.camera()->set_view_direction(vec3(0,0,-1));
         auto* model=v.add_model(resource::directory()+"/data/sphere.obj");require(model,"world fixture missing");

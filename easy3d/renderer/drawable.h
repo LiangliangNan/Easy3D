@@ -245,24 +245,10 @@ namespace easy3d {
          *  - Without an element buffer: easier data transfer, but uses more GPU memory. In this case, vertices need to
          *    be in a correct order, like f1_v1, f1_v2, f1_v3, f2_v1, f2_v2, f2_v3... This requires the shared vertices
          *    to be duplicated in the vertex buffer.
-         * \param elements The new element data.
+         * \param elements The new element data. An empty list disables the element buffer and draws the vertices in
+         *      their own order, which needs them arranged as described above.
          */
         void update_element_buffer(const std::vector<unsigned int> &elements);
-        /**
-         * \brief Updates the element buffer.
-         * \details This is an overload of the above update_element_buffer() method.
-         * \param elements The new element data.
-         * \note Each entry must have 2 (for LinesDrawable) or 3 elements (for TrianglesDrawable).
-         */
-        void update_element_buffer(const std::vector< std::vector<unsigned int> > &elements);
-
-        /**
-         * \brief Disables the use of the element buffer.
-         * \details This method should be used if existing vertex data is sufficient for rendering (may require
-         *         duplicating vertex data). It clears the portable indices and resets the primitive counts and
-         *         highlight mask; backends no longer cache native element buffers in the drawable.
-         */
-        void disable_element_buffer();
 
         /**
          * \brief Returns the number of vertices.

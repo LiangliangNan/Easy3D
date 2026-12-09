@@ -3301,3 +3301,21 @@ history was found and filled during the ToDo review.
   texture coordinates in the command.
 - Validation: Mapple builds and links. The panel was not clicked through, so the missing rebuilds were
   not watched in the running app.
+
+### 2026-12-09 — The element buffer is filled and cleared through one setter
+
+- `Drawable::disable_element_buffer()` is gone: an empty index list does the same work (clear the indices and
+  the provenance, drop the index count and the highlight mask, advance the revision), so
+  `update_element_buffer({})` replaces it. Every buffer now has the same shape — `update_vertex_buffer()`,
+  `update_normal_buffer()`, `update_color_buffer()`, `update_texcoord_buffer()` and `update_element_buffer()`
+  take the new data, and an empty list clears the buffer.
+- The `update_element_buffer(const std::vector<std::vector<unsigned int>>&)` overload is gone as well: with it,
+  `update_element_buffer({})` is ambiguous between the two list types. Its only C++ caller,
+  `tests/viewer/texture_test.cpp`, passes one flat list now, and the Python binding and
+  `tests/python/rendering.py` follow.
+- Validation: the whole build passes, and the seven tests that use the API pass (`opengl.devicecontract`,
+  `opengl.drawablecontract`, `opengl.bufferupdate`, `opengl.cameraguides`, `opengl.objmaterials`,
+  `opengl.texture`, `opengl.portableselection`). The library behaviour is unchanged: both spellings cleared
+  the same state and advanced the revision once. `tests/viewer/screen_lines_test.cpp` is built only with the
+  Vulkan backend, which this build has off, and the Python bindings and `tests/python/rendering.py` were
+  edited but not built or run here.

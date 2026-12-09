@@ -68,7 +68,7 @@ int main(int argc,char**) {return test::run("portable GPU selection and shared p
     auto indexed=std::make_shared<PointsDrawable>("indexed points");indexed->update_vertex_buffer({vec3(0),vec3(.2f,0,0),vec3(-.2f,0,0)});
     indexed->update_element_buffer(std::vector<unsigned>{2,2,0});v.add_drawable(indexed);
     request.points=v.point_resource(indexed.get());require(v.select_points(request)==std::vector<uint32_t>{5},"indexed source IDs/duplicates changed selection slots");
-    indexed->disable_element_buffer();request.points=v.point_resource(indexed.get());require(v.select_points(request)==std::vector<uint32_t>{7},"disabling indices retained stale membership");
+    indexed->update_element_buffer({});request.points=v.point_resource(indexed.get());require(v.select_points(request)==std::vector<uint32_t>{7},"disabling indices retained stale membership");
     require(v.validation_errors()==0,"GPU selection validation errors");
     }
     surviving.reset(); // Safe even after the owning device/context is gone.

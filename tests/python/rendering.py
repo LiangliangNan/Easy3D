@@ -318,7 +318,7 @@ def check_raster_states(directory):
                                easy3d.vec3(0.8, 0.8, 0), easy3d.vec3(-0.8, 0.8, 0)])
     quad.update_texcoord_buffer([easy3d.vec2(0, 0), easy3d.vec2(1, 0),
                                  easy3d.vec2(1, 1), easy3d.vec2(0, 1)])
-    quad.update_element_buffer([[0, 1, 2], [0, 2, 3]])
+    quad.update_element_buffer([0, 1, 2, 0, 2, 3])
     quad.set_lighting(False)
     quad.set_texture(str(texture))
     quad.set_coloring_method(easy3d.State.TEXTURED)

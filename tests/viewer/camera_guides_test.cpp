@@ -104,7 +104,7 @@ int main() {
         path.delete_path();
         require(!path.update_path_drawable(*line), "deleted camera path still produced geometry");
         line->update_vertex_buffer(std::vector<vec3>{});
-        line->disable_element_buffer();
+        line->update_element_buffer({});
         const auto deleted = count(viewer.capture(4));
         require(deleted.markers == bare.markers && deleted.path == bare.path, "deleted path still rendered");
         viewer.delete_drawable(line.get());

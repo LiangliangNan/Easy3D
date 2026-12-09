@@ -229,16 +229,6 @@ namespace easy3d {
     }
 
 
-    void Drawable::disable_element_buffer() {
-        require_revision(*cpu_buffers_);
-        cpu_buffers_->indices.clear();
-        cpu_buffers_->source_faces.clear();
-        advance_revision(*cpu_buffers_);
-        num_indices_ = 0;
-        reset_highlight_mask();
-    }
-
-
     void Drawable::update_buffers_internal() {
         if (!model_ && !update_func_)
             return;
@@ -300,24 +290,6 @@ namespace easy3d {
         advance_revision(*cpu_buffers_);
         reset_highlight_mask();
     }
-
-    void Drawable::update_element_buffer(const std::vector< std::vector<unsigned int> > &indices) {
-        assert(cpu_buffers_);
-
-        if (type() == DT_POINTS) {
-            LOG(WARNING) << "element buffer is not needed for PointsDrawable";
-            return;
-        }
-
-        std::vector<unsigned int> elements;
-        for (const auto& array : indices)
-            elements.insert(elements.end(), array.begin(), array.end());
-
-        update_element_buffer(elements);
-    }
-
-
-
 
     Manipulator* Drawable::manipulator() {
         if (manipulator_)

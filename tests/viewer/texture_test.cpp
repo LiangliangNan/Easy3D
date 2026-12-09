@@ -78,7 +78,7 @@ void tests(const DeviceOptions& options) {
     renderer.add_drawable(quad);
     quad->update_vertex_buffer({vec3(-1,-1,0),vec3(1,-1,0),vec3(1,1,0),vec3(-1,1,0)});
     quad->update_texcoord_buffer({vec2(0,0),vec2(1,0),vec2(1,1),vec2(0,1)});
-    quad->update_element_buffer(std::vector<std::vector<unsigned>>{{0,1,2},{0,2,3}});
+    quad->update_element_buffer({0,1,2,0,2,3});
     quad->set_lighting(false); quad->set_opacity(1);
     quad->set_texture_coloring(State::VERTEX,"v:texcoord",texture.get());
     renderer.fit_screen();
