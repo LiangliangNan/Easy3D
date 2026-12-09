@@ -795,9 +795,12 @@ private:
     void delete_selected_models();
     // Copies the active model's drawable styles (state, point/line/triangle extras and
     // the panel's scalar/texture records) onto same-named drawables of every other
-    // model. Visibility and topology-dependent records stay per model.
+    // model of the same type: a surface mesh styles surface meshes only, not point
+    // clouds or polygonal meshes. Visibility and selection are part of the state and
+    // travel with it; topology-dependent records stay per model.
     void apply_style_to_all_models();
-    // One drawable kind of apply_style_to_all_models(): pairs by name.
+    // One drawable kind of apply_style_to_all_models(): pairs by name, copies the style and
+    // rebuilds the target's buffers, so the copied coloring scheme becomes visible.
     void propagate_drawable_style(easy3d::Model *source, easy3d::Model *target,
                                   const std::vector<easy3d::Drawable *> &from_drawables,
                                   const std::vector<easy3d::Drawable *> &to_drawables);

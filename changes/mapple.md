@@ -3406,3 +3406,22 @@ history was found and filled during the ToDo review.
   color 1.0, 0.8, 0.4 instead of the material gray 0.51.
 - A single-part OBJ shows the standard name `faces` in the drawables panel from the start: `MappleViewer::add_model()`
   gets it from `ObjMaterialMesh::create_drawables()`, which is where the rename happens (`changes/vulkan.md`).
+
+### 2026-12-09 Apply to all stays within one model type and rebuilds the targets
+
+Why: `apply_style_to_all_models()` copied a drawable's state onto every same-named drawable of every other
+model, whatever its type, and it never rebuilt the target's buffers. `Drawable::update()` is what turns a
+coloring scheme into buffers (see `buffer::update()`), so each target kept drawing the colors of its old scheme
+and the button looked dead. A point cloud's `vertices` also took the style of a surface mesh's `vertices`.
+
+Code:
+
+- `MappleViewer::apply_style_to_all_models()` skips a model whose type differs from the active model's
+  (`typeid`), so a surface mesh styles surface meshes only, never a point cloud or a polygonal mesh.
+- `MappleViewer::propagate_drawable_style()` pairs drawables by name inside one drawable kind, copies the state
+  (visibility and selection included) and the kind's extras (point size and impostor, line width and impostor,
+  smooth shading and opacity), and calls `to->update()` after the copy. The scalar colormap record is still
+  applied before that update. Visibility and selection used to stay with the target model; they now travel with
+  the state, as the user asked.
+
+Checked: Mapple builds. The panel was not driven, so the copied style was not seen on screen.

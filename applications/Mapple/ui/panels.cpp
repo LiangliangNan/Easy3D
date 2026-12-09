@@ -34,6 +34,7 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <typeinfo>
 #include <vector>
 
 #include <easy3d/algo/surface_mesh_components.h>
@@ -1757,6 +1758,10 @@ void MappleViewer::apply_style_to_all_models() {
         Model *target = entry.get();
         if (target == source || !target->renderer())
             continue;
+        // A style belongs to the kind of model it was made for: a surface mesh and a point
+        // cloud may both carry a drawable named "vertices", but they are not drawn alike.
+        if (typeid(*target) != typeid(*source))
+            continue;
         ++targets;
 
         std::vector<Drawable *> from_drawables;
@@ -1812,9 +1817,8 @@ void MappleViewer::propagate_drawable_style(Model *source, Model *target,
         for (Drawable *to : to_drawables) {
             if (from->name() != to->name())
                 continue;
-            const bool visible = to->is_visible();
+            // The state carries the whole style, visibility and selection included.
             to->state() = from->state();
-            to->set_visible(visible); // visibility belongs to the model, not its style
             if (auto *src = dynamic_cast<PointsDrawable *>(from)) {
                 if (auto *dst = dynamic_cast<PointsDrawable *>(to)) {
                     dst->set_point_size(src->point_size());
@@ -1838,9 +1842,11 @@ void MappleViewer::propagate_drawable_style(Model *source, Model *target,
                 if (style != scalar_styles_[source].end()) {
                     scalar_styles_[target][from->name()] = style->second;
                     apply_scalar_style(to, from->property_location(), from->property_name(), style->second);
-                    to->update();  // another model: build its buffers for this field
                 }
             }
+            // The buffers of the target still hold the colors of its old scheme, so the new
+            // state is only visible after an update, as in the Rendering panel.
+            to->update();
         }
     }
 }
