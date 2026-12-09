@@ -49,9 +49,13 @@ namespace easy3d {
 
         // Sets the resource directory (containing color maps, shaders, textures, fonts, etc.)
         void initialize(const std::string& dir) {
-            if (is_valid_resource_dir(dir)) {
-                VLOG_N_TIMES(1, 1) << "resource directory: " << dir;
-                easy3d_resource_dir = file_system::convert_to_native_style(dir);
+            // The candidate may come from the build (EASY3D_RESOURCE_DIR uses '/'), while the
+            // rest of a Windows log shows backslashes; log and keep the native spelling so one
+            // log has one style.
+            const std::string native_dir = file_system::convert_to_native_style(dir);
+            if (is_valid_resource_dir(native_dir)) {
+                VLOG_N_TIMES(1, 1) << "resource directory: " << native_dir;
+                easy3d_resource_dir = native_dir;
             }
         }
 

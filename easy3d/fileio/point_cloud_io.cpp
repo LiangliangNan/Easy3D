@@ -37,7 +37,8 @@ namespace easy3d {
 	std::shared_ptr<PointCloud> PointCloudIO::load(const std::string& file_name)
 	{
 		auto cloud = std::make_shared<PointCloud>();
-		cloud->set_name(file_name);
+        // Store and report the native spelling, so a name joined with '/' does not mix styles.
+		cloud->set_name(file_system::convert_to_native_style(file_name));
 
 		StopWatch w;
 		bool success = false;
@@ -67,7 +68,7 @@ namespace easy3d {
         }
 
 		if (!success || cloud->n_vertices() == 0) {
-            LOG(WARNING) << "load point cloud failed: " << file_name;
+            LOG(WARNING) << "load point cloud failed: " << file_system::convert_to_native_style(file_name);
 			return nullptr;
 		}
 

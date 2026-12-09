@@ -36,7 +36,9 @@ namespace easy3d {
 
     std::shared_ptr<SurfaceMesh> SurfaceMeshIO::load(const std::string &file_name) {
         auto mesh = std::make_shared<SurfaceMesh>();
-        mesh->set_name(file_name);
+        // A caller may join path pieces with '/', while a Windows log and the viewer's model
+        // panel show backslashes: store and report the native spelling of the name.
+        mesh->set_name(file_system::convert_to_native_style(file_name));
 
         StopWatch w;
         bool success = false;
@@ -66,7 +68,7 @@ namespace easy3d {
         }
 
         if (!success || mesh->n_vertices() == 0 || mesh->n_faces() == 0) {
-            LOG(INFO) << "load surface mesh failed: " << file_name;
+            LOG(INFO) << "load surface mesh failed: " << file_system::convert_to_native_style(file_name);
             return nullptr;
         }
 

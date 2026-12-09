@@ -26,6 +26,7 @@
 
 #include <easy3d/renderer/state.h>
 #include <easy3d/renderer/texture_manager.h>
+#include <easy3d/util/file_system.h>
 #include <easy3d/util/logging.h>
 #include <easy3d/util/resource.h>
 #include <stdexcept>
@@ -151,13 +152,13 @@ namespace easy3d {
 
 
     Texture* State::create_color_texture() {
-        const std::string file = resource::directory()+"/textures/checkerboard.png";
+        const std::string file = file_system::append_path(resource::directory(), "textures/checkerboard.png");
         auto texture = TextureManager::request(file,Texture::REPEAT);
         if (!texture) throw std::runtime_error("could not load default texture: "+file);
         return texture.get();
     }
     Texture* State::create_scalar_texture() {
-        const std::string file = resource::directory()+"/colormaps/default.png";
+        const std::string file = file_system::append_path(resource::directory(), "colormaps/default.png");
         auto texture = TextureManager::request(file);
         if (!texture) throw std::runtime_error("could not load default colormap: "+file);
         return texture.get();

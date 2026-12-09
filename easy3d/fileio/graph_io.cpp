@@ -37,7 +37,8 @@ namespace easy3d {
     std::shared_ptr<Graph> GraphIO::load(const std::string& file_name)
 	{
         auto graph = std::make_shared<Graph>();
-        graph->set_name(file_name);
+        // Store and report the native spelling, so a name joined with '/' does not mix styles.
+        graph->set_name(file_system::convert_to_native_style(file_name));
 
         StopWatch w;
         bool success = false;
@@ -55,7 +56,7 @@ namespace easy3d {
         }
 
         if (!success || graph->n_vertices() == 0) {
-            LOG(WARNING) << "load graph failed: " << file_name;
+            LOG(WARNING) << "load graph failed: " << file_system::convert_to_native_style(file_name);
             return nullptr;
         }
 

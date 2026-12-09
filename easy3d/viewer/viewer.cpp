@@ -605,8 +605,8 @@ namespace easy3d {
         fonts_tried_ = true;
         try {
             text_layout_.reset(new graphics::TextLayoutEngine);
-            text_layout_->add_font(resource::directory() + "/fonts/en_Earth-Normal.ttf");
-            text_layout_->add_font(resource::directory() + "/fonts/en_Roboto-Medium.ttf");
+            text_layout_->add_font(file_system::append_path(resource::directory(), "fonts/en_Earth-Normal.ttf"));
+            text_layout_->add_font(file_system::append_path(resource::directory(), "fonts/en_Roboto-Medium.ttf"));
         } catch (const std::exception &e) {
             text_layout_.reset();
             LOG(WARNING) << "Viewer HUD font unavailable: " << e.what();
@@ -1370,7 +1370,7 @@ namespace easy3d {
     //------------------------------------------------------------------------
     bool Viewer::open() {
         const std::string title("Please choose a file");
-        const std::string &default_path = resource::directory() + "/data/";
+        const std::string &default_path = file_system::append_path(resource::directory(), "data/");
         const std::vector<std::string> &filters = {
             "Surface Mesh (*.obj *.ply *.off *.stl *.sm *.geojson *.trilist)",
             "Point Cloud (*.bin *.ply *.xyz *.bxyz *.las *.laz *.vg *.bvg *.ptx)",

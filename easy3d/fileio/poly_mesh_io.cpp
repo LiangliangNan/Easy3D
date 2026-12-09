@@ -36,7 +36,8 @@ namespace easy3d {
 
     std::shared_ptr<PolyMesh> PolyMeshIO::load(const std::string &file_name) {
         auto mesh = std::make_shared<PolyMesh>();
-        mesh->set_name(file_name);
+        // Store and report the native spelling, so a name joined with '/' does not mix styles.
+        mesh->set_name(file_system::convert_to_native_style(file_name));
 
         StopWatch w;
         bool success = false;
@@ -57,7 +58,7 @@ namespace easy3d {
         }
 
         if (!success || mesh->n_vertices() == 0 || mesh->n_faces() == 0 || mesh->n_cells() == 0) {
-            LOG(WARNING) << "load surface mesh failed: " << file_name;
+            LOG(WARNING) << "load surface mesh failed: " << file_system::convert_to_native_style(file_name);
             return nullptr;
         }
 

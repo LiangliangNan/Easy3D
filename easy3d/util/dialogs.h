@@ -39,7 +39,8 @@ namespace easy3d
         /**
          * \brief Open a native file open dialog.
          * \param title The title of the dialog, e.g., "Please choose the file(s) to open".
-         * \param default_directory The default directory, e.g., resource::directory() + "/data/".
+         * \param default_directory The default directory, e.g.,
+         *                             file_system::append_path(resource::directory(), "data/").
          * \param filters The accepted file filters. A filter lists the patterns it accepts in
          *              parentheses, e.g.,
          *              const std::vector<std::string> filters = {
@@ -60,7 +61,8 @@ namespace easy3d
         /**
          * \brief Open a native file open dialog.
          * \param title The title of the dialog, e.g., "Please choose a file to open".
-         * \param default_directory The default directory, e.g., resource::directory() + "/data/".
+         * \param default_directory The default directory, e.g.,
+         *                             file_system::append_path(resource::directory(), "data/").
          * \param filters The accepted file filters, each listing the patterns it accepts in
          *                parentheses, e.g.,
          *                      const std::vector<std::string> filters = {
