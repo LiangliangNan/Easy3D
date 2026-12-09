@@ -95,7 +95,7 @@ public:
     void send(el::Level level, const std::string &msg) override;
 
     /// Receives progress from a background command; called on the worker thread, so
-    /// it only stores the percentage for the progress window.
+    /// it only stores the percentage for the status bar.
     void notify(std::size_t percent, bool update_viewer) override;
 
     /// Adds the model and attaches a manipulator, so the Edit commands can move and
@@ -391,9 +391,6 @@ private:
     void finalize_process(easy3d::Model *model, std::chrono::steady_clock::time_point start);
 
     void request_process_cancel();
-
-    // Modal progress window shown while a background command runs.
-    void draw_process_progress();
 
     // ui/properties.cpp
 

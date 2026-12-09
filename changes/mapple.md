@@ -3356,6 +3356,21 @@ history was found and filled during the ToDo review.
 - Validation: the release build compiles `obj_materials.cpp`, `easy3d_buffer_update_test` and `PyEasy3D`, and
   `opengl.bufferupdate` and `opengl.objmaterials` pass. The Windows link itself was not run here.
 
+### 2026-12-09 — A background command shows its progress in the status bar
+
+- The modal progress window of a processing command is gone. Its place is the status bar, as in PolyFit:
+  the left side shows the command's title, its elapsed time and how to cancel it ("Esc cancels", "canceling..."
+  or "this command cannot be interrupted"), and the right end shows a progress bar with its percentage. An
+  algorithm without a progress callback still sweeps the bar under "Working..." instead of showing a frozen
+  number.
+- The dark overlay and the Cancel button are gone with the window. `Esc` still cancels a cancelable command
+  (`key_press_event()` handles it while `process_op_` is not `NONE`), and the status bar says so. The model
+  and selection counts stay out while the command runs, because the worker is changing the model they read.
+- `MappleViewer::draw_process_progress()` and its declaration are removed. The recording progress window is
+  unchanged: it has its own timing and stop control.
+- Validation: Mapple builds. The bar was not watched in the running app, because a background command must be
+  started and waited on.
+
 ### 2026-12-09 — Paths keep one separator style
 
 - `%APPDATA%` comes from `SHGetFolderPathA()` with backslashes, while Mapple joined path pieces with a

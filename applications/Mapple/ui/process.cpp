@@ -665,51 +665,6 @@ void MappleViewer::request_process_cancel() {
     LOG(INFO) << "cancellation requested";
 }
 
-void MappleViewer::draw_process_progress() {
-    const ImGuiViewport *viewport = ImGui::GetMainViewport();
-    ImGui::GetBackgroundDrawList()->AddRectFilled(
-            viewport->Pos, ImVec2(viewport->Pos.x + viewport->Size.x, viewport->Pos.y + viewport->Size.y),
-            IM_COL32(0, 0, 0, 96));
-
-    ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(ImVec2(360.0f, 0.0f), ImGuiCond_Appearing);
-    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize |
-                                   ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-                                   ImGuiWindowFlags_AlwaysAutoResize;
-    if (!ImGui::Begin(process_title(process_op_), nullptr, flags)) {
-        ImGui::End();
-        return;
-    }
-
-    const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - process_job_->start;
-    ImGui::Text("Running for %.1f s", elapsed.count());
-
-    const int percent = process_job_->percent.load();
-    if (percent >= 0) {
-        ImGui::ProgressBar(static_cast<float>(percent) / 100.0f);
-        ImGui::TextDisabled("%d%%", percent);
-    } else {
-        // No progress callback in this algorithm: show a sweeping bar instead of a
-        // frozen, meaningless percentage.
-        const float sweep = std::fmod(static_cast<float>(ImGui::GetTime()) * 0.35f, 1.0f);
-        ImGui::ProgressBar(sweep, ImVec2(-1, 0), "Working...");
-    }
-
-    ImGui::Spacing();
-    if (process_job_->cancelable) {
-        if (process_job_->cancel_requested)
-            ImGui::TextDisabled("Cancellation requested...");
-        else if (ImGui::Button("Cancel", ImVec2(100, 0)))
-            request_process_cancel();
-        if (!process_job_->cancel_requested) {
-            ImGui::SameLine();
-            ImGui::TextDisabled("Esc also cancels.");
-        }
-    } else
-        ImGui::TextDisabled("This command cannot be interrupted.");
-    ImGui::End();
-}
-
 void MappleViewer::run_process_algorithm(Model *model) {
     auto *cloud = dynamic_cast<PointCloud *>(model);
     auto *mesh = dynamic_cast<SurfaceMesh *>(model);

@@ -275,7 +275,7 @@ MappleViewer::~MappleViewer() {
 }
 
 void MappleViewer::notify(std::size_t percent, bool update_viewer) {
-    // Worker thread: only publish the value; the progress window reads it per frame.
+    // Worker thread: only publish the value; the status bar reads it per frame.
     if (process_job_)
         process_job_->percent.store(static_cast<int>(percent));
 }
@@ -1261,9 +1261,9 @@ void MappleViewer::draw_gui() {
     if (process_job_) {
         // The panels keep their place so the UI does not jump; the model ones are
         // drawn disabled by draw_panels() because the worker owns the model. The
-        // status bar stays out: it reads counts the worker is changing.
+        // status bar shows the command's progress instead of the counts.
+        draw_status_bar(x, y + h - status_height, w, status_height);
         draw_panels(x, y + toolbar_height, w, std::max(0.0f, h - toolbar_height - status_height));
-        draw_process_progress();
         return;
     }
 

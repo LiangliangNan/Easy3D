@@ -29,6 +29,7 @@
 #include "../imgui_layer.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -1978,6 +1979,40 @@ void MappleViewer::draw_status_bar(float x, float y, float w, float h) {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 4));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     ImGui::Begin("##status", nullptr, kPanelFlags);
+
+    // A background command owns the model, so its counts are unsafe to read. The bar shows
+    // the command, its elapsed time and its progress in place of the counts and the hint.
+    if (process_job_) {
+        const std::chrono::duration<double> elapsed =
+                std::chrono::steady_clock::now() - process_job_->start;
+        ImGui::Text("%s  %.0f s", process_title(process_op_), elapsed.count());
+        ImGui::SameLine();
+        if (!process_job_->cancelable)
+            ImGui::TextDisabled("this command cannot be interrupted");
+        else if (process_job_->cancel_requested)
+            ImGui::TextDisabled("canceling...");
+        else
+            ImGui::TextDisabled("Esc cancels");
+
+        // The bar takes the right end, where the hint sits when no command runs.
+        const float bar_width = std::min(240.0f, std::max(120.0f, w * 0.4f));
+        const float bar_height = std::max(1.0f, h - 2.0f * ImGui::GetStyle().WindowPadding.y);
+        ImGui::SameLine(ImGui::GetWindowWidth() - bar_width - ImGui::GetStyle().WindowPadding.x);
+        const int percent = process_job_->percent.load();
+        if (percent >= 0) {
+            char label[16];
+            std::snprintf(label, sizeof(label), "%d%%", percent);
+            ImGui::ProgressBar(static_cast<float>(percent) / 100.0f, ImVec2(bar_width, bar_height), label);
+        } else {
+            // No progress callback: sweep the bar instead of showing a frozen percentage.
+            const float sweep = std::fmod(static_cast<float>(ImGui::GetTime()) * 0.35f, 1.0f);
+            ImGui::ProgressBar(sweep, ImVec2(bar_width, bar_height), "Working...");
+        }
+
+        ImGui::End();
+        ImGui::PopStyleVar(2);
+        return;
+    }
 
     ImGui::Text("Models: %d", static_cast<int>(models().size()));
     Model *model = current_model();
