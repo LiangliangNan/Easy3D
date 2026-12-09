@@ -3228,3 +3228,40 @@ history was found and filled during the ToDo review.
   each part's face provenance names only its own faces, that the parts' triangle counts add up to the
   mesh's 14 triangles, and that part 0 alone draws them once the property is removed, with no
   rendering validation errors. The Rendering panel in the running app was not clicked through.
+
+### 2026-12-08 — Render buffer builders share four helpers
+
+- `buffer.cpp` repeated the same four blocks in every primitive builder: the clamped range of a
+  scalar field, the element buffer of a triangle mesh, the face-to-triangle numbering of a triangle
+  mesh, and the unpacking of the tessellated vertices. They are now `internal::scalar_range()`,
+  `internal::triangle_indices()`, `internal::number_faces_as_triangles()` and
+  `internal::unpack_vertices()`, used 9, 4, 7 and 7 times, so a builder only says what its scheme
+  appends. `scalar_range()` returns its two ends as a pair instead of writing them through two
+  references, and `scalar_coordinate()` takes that pair, so a builder holds one value
+  (`const auto range = ...`) and passes it on.
+- The three long explanations that repeated in every builder now sit once, at the top of the
+  `buffer` internals. A dead commented-out branch in the polyhedral uniform color builder and one
+  scope that only held it are gone. `buffer.cpp` is 293 lines shorter and behaves the same.
+- New test `opengl.bufferupdate`/`vulkan.bufferupdate`
+  (`tests/renderer/buffer_update_test.cpp`, CPU only, no device): it reads each drawable's buffer
+  snapshot and checks the layout of every scheme on a triangle mesh (uniform, per-face and
+  per-vertex scalar field, per-face and per-vertex color, per-vertex and per-halfedge texture), on a
+  mesh with quad faces (the tessellated layouts), on a point cloud (including deleted slots and a
+  vector field), on a graph, and on a tetrahedral polyhedral mesh (border part against an empty
+  interior part), plus the range clamp, the fallback when a property is missing, the clearing of
+  attributes when the scheme changes, and the empty-model path. The triangle layout of the two
+  locations is also compared corner by corner.
+- The test found that the point and line builders did not clear the attribute their scheme leaves
+  out (the surface-mesh triangle builders did), so a point cloud that switched from a scalar field
+  to a color property kept its texture coordinates. All ten point and line builders now empty the
+  attribute they do not fill before they write their own, the same way the triangle builders do.
+  The test asserts that clearing in both directions for points and for lines. A comma in place of a
+  semicolon after `d_points.reserve(...)` in the tessellated per-face scalar builder is fixed, and
+  the two line texture-coordinate builders, which reserved `d_points` twice, now reserve
+  `d_texcoords` with the second call.
+- Validation: Mapple builds and links. A temporary headless probe (removed) rendered an OBJ with
+  material parts, a quad mesh (tessellated path) and a tetrahedral mesh off-screen with OpenGL: a
+  new scheme changed the image, and every scheme left positions, normals, colors and texture
+  coordinates either empty or one per vertex, an element buffer or one vertex per corner, provenance
+  for every triangle, and `f:triangle_range` covering exactly the triangles. The Rendering panel in
+  the running app was not clicked through.

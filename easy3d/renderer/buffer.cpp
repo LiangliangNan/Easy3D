@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include <utility>
 
 #include <easy3d/core/graph.h>
 #include <easy3d/core/point_cloud.h>
@@ -46,6 +47,17 @@ namespace easy3d {
     namespace buffer {
 
         namespace internal {
+
+            /**
+             * Notes for the primitive builders below.
+             *
+             * Polygonal faces are tessellated so that one set of triangles serves both rendering and
+             * selection: "f:triangle_range" then tells which triangles a face owns.
+             *
+             * Vertex normals are uploaded in every scheme, also when flat shading is wanted: the
+             * fragment shader derives flat normals from the position derivatives, so switching the
+             * shading mode needs no new data.
+             */
 
             // clamps scalar field values by the percentages specified by dummy_lower and dummy_upper.
             // min_value and max_value return the expected value range.
@@ -98,9 +110,63 @@ namespace easy3d {
             }
 
 
+            // Where a value lies in the field's range, as a coordinate in [0, 1]; a constant field sits in the middle.
             template<typename FT>
-            float scalar_coordinate(FT value, float min_value, float max_value) {
-                return max_value == min_value ? 0.5f : static_cast<float>((double(value)-min_value)/(double(max_value)-min_value));
+            float scalar_coordinate(FT value, const std::pair<float, float> &range) {
+                const double span = double(range.second) - double(range.first);
+                return span == 0.0 ? 0.5f : static_cast<float>((double(value) - double(range.first)) / span);
+            }
+
+            // The range a scalar field is mapped over (lower, upper): its values, clamped as the drawable asks.
+            template<typename FT>
+            inline std::pair<float, float> scalar_range(Drawable *drawable, const std::vector<FT> &property) {
+                float min_value = std::numeric_limits<float>::max();
+                float max_value = -std::numeric_limits<float>::max();
+                const float lower = (drawable->clamp_range() ? drawable->clamp_lower() : 0.0f);
+                const float upper = (drawable->clamp_range() ? drawable->clamp_upper() : 0.0f);
+                clamp_scalar_field(property, min_value, max_value, lower, upper);
+                return std::make_pair(min_value, max_value);
+            }
+
+            // The element buffer of a triangle mesh: the three vertex indices of every face.
+            template<typename MODEL>
+            inline std::vector<unsigned int> triangle_indices(MODEL *model) {
+                std::vector<unsigned int> indices;
+                indices.reserve(model->n_faces() * 3);
+                for (auto face : model->faces())
+                    for (auto h : model->halfedges(face))
+                        indices.push_back(model->target(h).idx());
+                return indices;
+            }
+
+            // A triangle mesh renders one triangle per face, so a face's range is its own index.
+            template<typename MODEL>
+            inline void number_faces_as_triangles(MODEL *model) {
+                auto range = model->template face_property<std::pair<int, int> >("f:triangle_range");
+                int idx = 0;
+                for (auto face : model->faces()) {
+                    range[face] = std::make_pair(idx, idx);
+                    ++idx;
+                }
+            }
+
+            // Appends the position, the normal and (if asked) the attribute added after them of
+            // every tessellated vertex, in the order the contours added them.
+            template<typename T>
+            inline void unpack_vertices(const std::vector<Tessellator::Vertex *> &vts,
+                                        std::vector<vec3> &points, std::vector<vec3> &normals,
+                                        std::vector<T> *attribute = nullptr) {
+                points.reserve(vts.size());
+                normals.reserve(vts.size());
+                if (attribute)
+                    attribute->reserve(vts.size());
+                for (auto v : vts) {
+                    auto data = v->data();
+                    points.emplace_back(data);
+                    normals.emplace_back(data + 3);
+                    if (attribute)
+                        attribute->emplace_back(data + 6);
+                }
             }
 
             template<typename MODEL, typename FT>
@@ -115,18 +181,18 @@ namespace easy3d {
                     return;
                 }
 
-                const float dummy_lower = (drawable->clamp_range() ? drawable->clamp_lower() : 0.0f);
-                const float dummy_upper = (drawable->clamp_range() ? drawable->clamp_upper() : 0.0f);
-                float min_value = std::numeric_limits<float>::max();
-                float max_value = -std::numeric_limits<float>::max();
-                internal::clamp_scalar_field(prop.vector(), min_value, max_value, dummy_lower, dummy_upper);
+                // This scheme owns the drawable's buffers: drop the attributes it does not fill,
+                // so switching the coloring property cannot leave data from the previous scheme.
+                drawable->update_color_buffer({});
+
+                const auto range = internal::scalar_range(drawable, prop.vector());
 
                 auto points = model->template get_vertex_property<vec3>("v:point");
 
                 std::vector<vec2> d_texcoords;
                 d_texcoords.reserve(points.vector().size());
                 for (auto value : prop.vector()) {
-                    float coord = internal::scalar_coordinate(value, min_value, max_value);
+                    float coord = internal::scalar_coordinate(value, range);
                     d_texcoords.emplace_back(vec2(coord, 0.5f));
                 }
                 drawable->update_vertex_buffer(points.vector());
@@ -150,11 +216,11 @@ namespace easy3d {
                     return;
                 }
 
-                const float dummy_lower = (drawable->clamp_range() ? drawable->clamp_lower() : 0.0f);
-                const float dummy_upper = (drawable->clamp_range() ? drawable->clamp_upper() : 0.0f);
-                float min_value = std::numeric_limits<float>::max();
-                float max_value = -std::numeric_limits<float>::max();
-                internal::clamp_scalar_field(prop.vector(), min_value, max_value, dummy_lower, dummy_upper);
+                // This scheme owns the drawable's buffers: drop the attributes it does not fill,
+                // so switching the coloring property cannot leave data from the previous scheme.
+                drawable->update_color_buffer({});
+
+                const auto range = internal::scalar_range(drawable, prop.vector());
 
                 auto points = model->template get_vertex_property<vec3>("v:point");
                 std::vector<vec3> d_points;
@@ -166,7 +232,7 @@ namespace easy3d {
                     auto t = model->vertex(e, 1);
                     d_points.push_back(points[s]);
                     d_points.push_back(points[t]);
-                    float coord = internal::scalar_coordinate(prop[e], min_value, max_value);
+                    float coord = internal::scalar_coordinate(prop[e], range);
                     d_texcoords.emplace_back(vec2(coord, 0.5f));
                     d_texcoords.emplace_back(vec2(coord, 0.5f));
                 }
@@ -188,11 +254,11 @@ namespace easy3d {
                     return;
                 }
 
-                const float dummy_lower = (drawable->clamp_range() ? drawable->clamp_lower() : 0.0f);
-                const float dummy_upper = (drawable->clamp_range() ? drawable->clamp_upper() : 0.0f);
-                float min_value = std::numeric_limits<float>::max();
-                float max_value = -std::numeric_limits<float>::max();
-                internal::clamp_scalar_field(prop.vector(), min_value, max_value, dummy_lower, dummy_upper);
+                // This scheme owns the drawable's buffers: drop the attributes it does not fill,
+                // so switching the coloring property cannot leave data from the previous scheme.
+                drawable->update_color_buffer({});
+
+                const auto range = internal::scalar_range(drawable, prop.vector());
 
                 auto points = model->template get_vertex_property<vec3>("v:point");
                 drawable->update_vertex_buffer(points.vector());
@@ -200,7 +266,7 @@ namespace easy3d {
                 std::vector<vec2> d_texcoords;
                 d_texcoords.reserve(model->n_vertices());
                 for (auto v : model->vertices()) {
-                    float coord = internal::scalar_coordinate(prop[v], min_value, max_value);
+                    float coord = internal::scalar_coordinate(prop[v], range);
                     d_texcoords.emplace_back(vec2(coord, 0.5f));
                 }
                 drawable->update_texcoord_buffer(d_texcoords);
@@ -238,11 +304,7 @@ namespace easy3d {
                     model->update_vertex_normals();
                     auto normals = model->get_vertex_property<vec3>("v:normal");
 
-                    const float dummy_lower = (drawable->clamp_range() ? drawable->clamp_lower() : 0.0f);
-                    const float dummy_upper = (drawable->clamp_range() ? drawable->clamp_upper() : 0.0f);
-                    float min_value = std::numeric_limits<float>::max();
-                    float max_value = -std::numeric_limits<float>::max();
-                    internal::clamp_scalar_field(prop.vector(), min_value, max_value, dummy_lower, dummy_upper);
+                    const auto range = internal::scalar_range(drawable, prop.vector());
 
                     std::vector<vec3> d_points, d_normals;
                     std::vector<vec2> d_texcoords;
@@ -250,7 +312,7 @@ namespace easy3d {
                     d_normals.reserve(model->n_faces() * 3);
                     d_texcoords.reserve(model->n_faces() * 3);
                     for (auto face : model->faces()) {
-                        const float coord = internal::scalar_coordinate(prop[face], min_value, max_value);
+                        const float coord = internal::scalar_coordinate(prop[face], range);
                         for (auto h : model->halfedges(face)) {
                             auto v = model->target(h);
                             d_points.emplace_back(points[v]);
@@ -264,33 +326,11 @@ namespace easy3d {
                     drawable->update_texcoord_buffer(d_texcoords);
                     drawable->disable_element_buffer();
 
-                    auto triangle_range = model->face_property<std::pair<int, int> >("f:triangle_range");
-                    int idx = 0;
-                    for (auto face : model->faces()) {
-                        triangle_range[face] = std::make_pair(idx, idx);
-                        ++idx;
-                    }
+                    internal::number_faces_as_triangles(model);
                 } else {
 
-                    /**
-                     * For non-triangular surface meshes, all polygonal faces are internally triangulated to allow a unified
-                     * rendering API. Thus for performance reasons, the selection of polygonal faces is also internally
-                     * implemented by selecting triangle primitives using shaders. This allows data uploaded to the GPU
-                     * for the rendering purpose to be shared for selection. Yeah, performance gain!
-                     */
                     auto triangle_range = model->face_property<std::pair<int, int> >("f:triangle_range");
                     int count_triangles = 0;
-
-                    /**
-                     * Efficiency in switching between flat and smooth shading.
-                     * Easy3D always transfers vertex normals to GPU and the normals for flat shading are computed on the fly in
-                     * the fragment shader:
-                     *          normal = normalize(cross(dFdx(DataIn.position), dFdy(DataIn.position)));
-                     *          if ((gl_FrontFacing == false) && (two_sides_lighting == false))
-                     *              normal = -normal;
-                     * Then, by adding a boolean uniform 'smooth_shading' to the fragment shader, client code can easily switch
-                     * between flat and smooth shading without transferring different data to the GPU.
-                     */
 
                     auto points = model->get_vertex_property<vec3>("v:point");
                     model->update_vertex_normals();
@@ -301,11 +341,7 @@ namespace easy3d {
                         fnormals = model->get_face_property<vec3>("f:normal");
                     }
 
-                    const float dummy_lower = (drawable->clamp_range() ? drawable->clamp_lower() : 0.0f);
-                    const float dummy_upper = (drawable->clamp_range() ? drawable->clamp_upper() : 0.0f);
-                    float min_value = std::numeric_limits<float>::max();
-                    float max_value = -std::numeric_limits<float>::max();
-                    internal::clamp_scalar_field(prop.vector(), min_value, max_value, dummy_lower, dummy_upper);
+                    const auto range = internal::scalar_range(drawable, prop.vector());
 
                     std::vector<vec3> d_points, d_normals;
                     std::vector<vec2> d_texcoords;
@@ -322,7 +358,7 @@ namespace easy3d {
                         tessellator.begin_polygon(fnormals[face]);
                         tessellator.set_winding_rule(Tessellator::WINDING_NONZERO);  // or POSITIVE
                         tessellator.begin_contour();
-                        float coord = internal::scalar_coordinate(prop[face], min_value, max_value);
+                        float coord = internal::scalar_coordinate(prop[face], range);
 
                         for (auto h : model->halfedges(face)) {
                             auto v = model->target(h);
@@ -382,63 +418,28 @@ namespace easy3d {
                     model->update_vertex_normals();
                     auto normals = model->get_vertex_property<vec3>("v:normal");
 
-                    const float dummy_lower = (drawable->clamp_range() ? drawable->clamp_lower() : 0.0f);
-                    const float dummy_upper = (drawable->clamp_range() ? drawable->clamp_upper() : 0.0f);
-                    float min_value = std::numeric_limits<float>::max();
-                    float max_value = -std::numeric_limits<float>::max();
-                    internal::clamp_scalar_field(prop.vector(), min_value, max_value, dummy_lower, dummy_upper);
+                    const auto range = internal::scalar_range(drawable, prop.vector());
 
                     std::vector<vec2> d_texcoords;
                     d_texcoords.reserve(model->n_vertices());
                     for (auto v : model->vertices()) {
-                        const float coord = internal::scalar_coordinate(prop[v], min_value, max_value);
+                        const float coord = internal::scalar_coordinate(prop[v], range);
                         d_texcoords.emplace_back(vec2(coord, 0.5f));
                     }
 
-                    std::vector<unsigned int> d_indices;
-                    d_indices.reserve(model->n_faces() * 3);
-                    for (auto f : model->faces()) {
-                        for (auto h : model->halfedges(f))
-                            d_indices.push_back(model->target(h).idx());
-                    }
+                    auto d_indices = internal::triangle_indices(model);
 
                     drawable->update_vertex_buffer(points.vector());
                     drawable->update_element_buffer(d_indices);
                     drawable->update_normal_buffer(normals.vector());
                     drawable->update_texcoord_buffer(d_texcoords);
 
-                    auto triangle_range = model->face_property<std::pair<int, int> >("f:triangle_range");
-                    int idx = 0;
-                    for (auto face : model->faces()) {
-                        triangle_range[face] = std::make_pair(idx, idx);
-                        ++idx;
-                    }
+                    internal::number_faces_as_triangles(model);
                 } else {
-                    /**
-                     * We use the Tessellator to eliminate duplicate vertices. This allows us to take advantage of element
-                     * buffer to minimize the number of vertices sent to the GPU.
-                     */
                     Tessellator tessellator;
 
-                    /**
-                     * For non-triangular surface meshes, all polygonal faces are internally triangulated to allow a unified
-                     * rendering API. Thus for performance reasons, the selection of polygonal faces is also internally
-                     * implemented by selecting triangle primitives using shaders. This allows data uploaded to the GPU
-                     * for the rendering purpose to be shared for selection. Yeah, performance gain!
-                     */
                     auto triangle_range = model->face_property<std::pair<int, int> >("f:triangle_range");
                     int count_triangles = 0;
-
-                    /**
-                     * Efficiency in switching between flat and smooth shading.
-                     * Easy3D always transfers vertex normals to GPU and the normals for flat shading are computed on the fly in
-                     * the fragment shader:
-                     *          normal = normalize(cross(dFdx(DataIn.position), dFdy(DataIn.position)));
-                     *          if ((gl_FrontFacing == false) && (two_sides_lighting == false))
-                     *              normal = -normal;
-                     * Then, by adding a boolean uniform 'smooth_shading' to the fragment shader, client code can easily switch
-                     * between flat and smooth shading without transferring different data to the GPU.
-                     */
 
                     auto points = model->get_vertex_property<vec3>("v:point");
                     model->update_vertex_normals();
@@ -449,11 +450,7 @@ namespace easy3d {
                         fnormals = model->get_face_property<vec3>("f:normal");
                     }
 
-                    const float dummy_lower = (drawable->clamp_range() ? drawable->clamp_lower() : 0.0f);
-                    const float dummy_upper = (drawable->clamp_range() ? drawable->clamp_upper() : 0.0f);
-                    float min_value = std::numeric_limits<float>::max();
-                    float max_value = -std::numeric_limits<float>::max();
-                    internal::clamp_scalar_field(prop.vector(), min_value, max_value, dummy_lower, dummy_upper);
+                    const auto range = internal::scalar_range(drawable, prop.vector());
 
                     for (auto face : model->faces()) {
                         tessellator.begin_polygon(fnormals[face]);
@@ -464,7 +461,7 @@ namespace easy3d {
                             Tessellator::Vertex vertex(points[v], v.idx());
                             vertex.append(vnormals[v]);
 
-                            float coord = internal::scalar_coordinate(prop[v], min_value, max_value);
+                            float coord = internal::scalar_coordinate(prop[v], range);
                             vertex.append(vec2(coord, 0.5f));
                             tessellator.add_vertex(vertex);
                         }
@@ -479,17 +476,7 @@ namespace easy3d {
                     const std::vector<Tessellator::Vertex *> &vts = tessellator.vertices();
                     std::vector<vec3> d_points, d_normals;
                     std::vector<vec2> d_texcoords;
-                    d_points.reserve(vts.size());
-                    d_normals.reserve(vts.size());
-                    d_texcoords.reserve(vts.size());
-                    for (auto v :vts) {
-                        std::size_t offset = 0;
-                        d_points.emplace_back(v->data() + offset);
-                        offset += 3;
-                        d_normals.emplace_back(v->data() + offset);
-                        offset += 3;
-                        d_texcoords.emplace_back(v->data() + offset);
-                    }
+                    internal::unpack_vertices(vts, d_points, d_normals, &d_texcoords);
 
                     const auto &d_indices = tessellator.elements();
 
@@ -516,65 +503,35 @@ namespace easy3d {
                 model->update_vertex_normals();
                 auto normals = model->get_vertex_property<vec3>("v:normal");
 
-                // since we have two parts, no need to transfer all vertices and normals
-                // I just use the tessellator
-                /*
-                if (model->is_tetraheral_mesh()) {
-                    std::vector<unsigned int> d_indices;
-                    for (auto f : model->faces()) {
-                        if (model->is_border(f) == border) {
-                            for (auto v : model->vertices(f))
-                                d_indices.push_back(v.idx());
+                Tessellator tessellator;
+
+                for (auto f : model->faces()) {
+                    if (model->is_border(f) == border) {
+                        tessellator.begin_polygon(model->compute_face_normal(f));
+                        // tessellator.set_winding_rule(Tessellator::WINDING_NONZERO);  // or POSITIVE
+                        tessellator.begin_contour();
+                        for (auto v : model->vertices(f)) {
+                            Tessellator::Vertex vertex(model->position(v), v.idx());
+                            vertex.append(normals[v]);
+                            tessellator.add_vertex(vertex);
                         }
+                        tessellator.end_contour();
+                        tessellator.end_polygon();
                     }
-
-                    drawable->update_vertex_buffer(model->points());
-                    drawable->update_normal_buffer(normals.vector());
-                    drawable->update_element_buffer(d_indices);
                 }
-                else */
-                {
-                    /**
-                     * We use the Tessellator to eliminate duplicate vertices. This allows us to take advantage of element
-                     * buffer to minimize the number of vertices sent to the GPU.
-                     */
-                    Tessellator tessellator;
 
-                    for (auto f : model->faces()) {
-                        if (model->is_border(f) == border) {
-                            tessellator.begin_polygon(model->compute_face_normal(f));
-                            // tessellator.set_winding_rule(Tessellator::WINDING_NONZERO);  // or POSITIVE
-                            tessellator.begin_contour();
-                            for (auto v : model->vertices(f)) {
-                                Tessellator::Vertex vertex(model->position(v), v.idx());
-                                vertex.append(normals[v]);
-                                tessellator.add_vertex(vertex);
-                            }
-                            tessellator.end_contour();
-                            tessellator.end_polygon();
-                        }
-                    }
+                const std::vector<Tessellator::Vertex *> &vts = tessellator.vertices();
+                std::vector<vec3> d_points, d_normals;
+                internal::unpack_vertices<vec3>(vts, d_points, d_normals);
 
-                    const std::vector<Tessellator::Vertex *> &vts = tessellator.vertices();
-                    std::vector<vec3> d_points;
-                    std::vector<vec3> d_normals;
-                    d_points.reserve(vts.size());
-                    d_normals.reserve(vts.size());
+                const auto &d_indices = tessellator.elements();
 
-                    for (auto v :vts) {
-                        d_points.emplace_back(v->data());
-                        d_normals.emplace_back(v->data() + 3);
-                    }
+                drawable->update_vertex_buffer(d_points);
+                drawable->update_normal_buffer(d_normals);
+                drawable->update_element_buffer(d_indices);
 
-                    const auto &d_indices = tessellator.elements();
-
-                    drawable->update_vertex_buffer(d_points);
-                    drawable->update_normal_buffer(d_normals);
-                    drawable->update_element_buffer(d_indices);
-
-                    DLOG(INFO) << "num of vertices in model/sent to GPU: " << model->n_vertices() << "/"
-                               << d_points.size();
-                }
+                DLOG(INFO) << "num of vertices in model/sent to GPU: " << model->n_vertices() << "/"
+                           << d_points.size();
             }
 
 
@@ -593,10 +550,6 @@ namespace easy3d {
                 auto normals = model->get_vertex_property<vec3>("v:normal");
                 auto points = model->get_vertex_property<vec3>("v:point");
 
-                /**
-                 * We use the Tessellator to eliminate duplicate vertices. This allows us to take advantage of element
-                 * buffer to minimize the number of vertices sent to the GPU.
-                 */
                 Tessellator tessellator;
 
                 for (auto f : model->faces()) {
@@ -619,9 +572,6 @@ namespace easy3d {
                 std::vector<vec3> d_points;
                 std::vector<vec3> d_normals;
                 std::vector<vec3> d_colors;
-                d_points.reserve(vts.size());
-                d_normals.reserve(vts.size());
-                d_colors.reserve(vts.size());
 
                 for (auto v :vts) {
                     d_points.emplace_back(v->data());
@@ -656,10 +606,6 @@ namespace easy3d {
                 auto normals = model->get_vertex_property<vec3>("v:normal");
                 auto points = model->get_vertex_property<vec3>("v:point");
 
-                /**
-                 * We use the Tessellator to eliminate duplicate vertices. This allows us to take advantage of element
-                 * buffer to minimize the number of vertices sent to the GPU.
-                 */
                 Tessellator tessellator;
 
                 for (auto f : model->faces()) {
@@ -683,9 +629,6 @@ namespace easy3d {
                 std::vector<vec3> d_points;
                 std::vector<vec3> d_normals;
                 std::vector<vec3> d_colors;
-                d_points.reserve(vts.size());
-                d_normals.reserve(vts.size());
-                d_colors.reserve(vts.size());
 
                 for (auto v :vts) {
                     d_points.emplace_back(v->data());
@@ -720,10 +663,6 @@ namespace easy3d {
                 auto normals = model->get_vertex_property<vec3>("v:normal");
                 auto points = model->get_vertex_property<vec3>("v:point");
 
-                /**
-                 * We use the Tessellator to eliminate duplicate vertices. This allows us to take advantage of element
-                 * buffer to minimize the number of vertices sent to the GPU.
-                 */
                 Tessellator tessellator;
 
                 for (auto f : model->faces()) {
@@ -746,9 +685,6 @@ namespace easy3d {
                 std::vector<vec3> d_points;
                 std::vector<vec3> d_normals;
                 std::vector<vec2> d_texcoords;
-                d_points.reserve(vts.size());
-                d_normals.reserve(vts.size());
-                d_texcoords.reserve(vts.size());
 
                 for (auto v :vts) {
                     d_points.emplace_back(v->data());
@@ -784,16 +720,8 @@ namespace easy3d {
                 auto normals = model->get_vertex_property<vec3>("v:normal");
                 auto points = model->get_vertex_property<vec3>("v:point");
 
-                const float dummy_lower = (drawable->clamp_range() ? drawable->clamp_lower() : 0.0f);
-                const float dummy_upper = (drawable->clamp_range() ? drawable->clamp_upper() : 0.0f);
-                float min_value = std::numeric_limits<float>::max();
-                float max_value = -std::numeric_limits<float>::max();
-                internal::clamp_scalar_field(prop.vector(), min_value, max_value, dummy_lower, dummy_upper);
+                const auto range = internal::scalar_range(drawable, prop.vector());
 
-                /**
-                 * We use the Tessellator to eliminate duplicate vertices. This allows us to take advantage of element
-                 * buffer to minimize the number of vertices sent to the GPU.
-                 */
                 Tessellator tessellator;
 
                 for (auto f : model->faces()) {
@@ -804,7 +732,7 @@ namespace easy3d {
                         for (auto v : model->vertices(f)) {
                             Tessellator::Vertex vertex(points[v], v.idx());
                             vertex.append(normals[v]);
-                            float coord = internal::scalar_coordinate(prop[v], min_value, max_value);
+                            float coord = internal::scalar_coordinate(prop[v], range);
                             vertex.append(vec2(coord, 0.5f));
                             tessellator.add_vertex(vertex);
                         }
@@ -817,9 +745,6 @@ namespace easy3d {
                 std::vector<vec3> d_points;
                 std::vector<vec3> d_normals;
                 std::vector<vec2> d_texcoords;
-                d_points.reserve(vts.size());
-                d_normals.reserve(vts.size());
-                d_texcoords.reserve(vts.size());
 
                 for (auto v :vts) {
                     d_points.emplace_back(v->data());
@@ -855,16 +780,8 @@ namespace easy3d {
                 auto normals = model->get_vertex_property<vec3>("v:normal");
                 auto points = model->get_vertex_property<vec3>("v:point");
 
-                const float dummy_lower = (drawable->clamp_range() ? drawable->clamp_lower() : 0.0f);
-                const float dummy_upper = (drawable->clamp_range() ? drawable->clamp_upper() : 0.0f);
-                float min_value = std::numeric_limits<float>::max();
-                float max_value = -std::numeric_limits<float>::max();
-                internal::clamp_scalar_field(prop.vector(), min_value, max_value, dummy_lower, dummy_upper);
+                const auto range = internal::scalar_range(drawable, prop.vector());
 
-                /**
-                 * We use the Tessellator to eliminate duplicate vertices. This allows us to take advantage of element
-                 * buffer to minimize the number of vertices sent to the GPU.
-                 */
                 Tessellator tessellator;
 
                 for (auto f : model->faces()) {
@@ -872,7 +789,7 @@ namespace easy3d {
                         tessellator.begin_polygon(model->compute_face_normal(f));
                         // tessellator.set_winding_rule(Tessellator::WINDING_NONZERO);  // or POSITIVE
                         tessellator.begin_contour();
-                        float coord = internal::scalar_coordinate(prop[f], min_value, max_value);
+                        float coord = internal::scalar_coordinate(prop[f], range);
                         for (auto v : model->vertices(f)) {
                             Tessellator::Vertex vertex(points[v], v.idx());
                             vertex.append(normals[v]);
@@ -888,9 +805,6 @@ namespace easy3d {
                 std::vector<vec3> d_points;
                 std::vector<vec3> d_normals;
                 std::vector<vec2> d_texcoords;
-                d_points.reserve(vts.size());
-                d_normals.reserve(vts.size());
-                d_texcoords.reserve(vts.size());
 
                 for (auto v :vts) {
                     d_points.emplace_back(v->data());
@@ -921,6 +835,10 @@ namespace easy3d {
                     return;
                 }
 
+                // This scheme owns the drawable's buffers: drop the attributes it does not fill,
+                // so switching the coloring property cannot leave data from the previous scheme.
+                drawable->update_texcoord_buffer({});
+
                 auto points = model->template get_vertex_property<vec3>("v:point");
                 drawable->update_vertex_buffer(points.vector());
                 drawable->update_color_buffer(prop.vector());
@@ -941,6 +859,10 @@ namespace easy3d {
                     LOG(WARNING) << "model has no valid geometry";
                     return;
                 }
+
+                // This scheme owns the drawable's buffers: drop the attributes it does not fill,
+                // so switching the coloring property cannot leave data from the previous scheme.
+                drawable->update_color_buffer({});
 
                 auto points = model->template get_vertex_property<vec3>("v:point");
                 drawable->update_vertex_buffer(points.vector());
@@ -970,48 +892,17 @@ namespace easy3d {
                     model->update_vertex_normals();
                     auto normals = model->get_vertex_property<vec3>("v:normal");
 
-                    std::vector<unsigned int> d_indices;
-                    d_indices.reserve(model->n_faces() * 3);
-                    for (auto face : model->faces()) {
-                        for (auto h : model->halfedges(face))
-                            d_indices.push_back(model->target(h).idx());
-                    }
+                    auto d_indices = internal::triangle_indices(model);
                     drawable->update_vertex_buffer(model->points());
                     drawable->update_element_buffer(d_indices);
                     drawable->update_normal_buffer(normals.vector());
 
-                    auto triangle_range = model->face_property<std::pair<int, int> >("f:triangle_range");
-                    int idx = 0;
-                    for (auto face : model->faces()) {
-                        triangle_range[face] = std::make_pair(idx, idx);
-                        ++idx;
-                    }
+                    internal::number_faces_as_triangles(model);
                 } else {
-                    /**
-                     * We use the Tessellator to eliminate duplicate vertices. This allows us to take advantage of element
-                     * buffer to minimize the number of vertices sent to the GPU.
-                     */
                     Tessellator tessellator;
 
-                    /**
-                     * For non-triangular surface meshes, all polygonal faces are internally triangulated to allow a unified
-                     * rendering API. Thus for performance reasons, the selection of polygonal faces is also internally
-                     * implemented by selecting triangle primitives using shaders. This allows data uploaded to the GPU
-                     * for the rendering purpose to be shared for selection. Yeah, performance gain!
-                     */
                     auto triangle_range = model->face_property<std::pair<int, int> >("f:triangle_range");
                     int count_triangles = 0;
-
-                    /**
-                     * Efficiency in switching between flat and smooth shading.
-                     * Easy3D always transfers vertex normals to GPU and the normals for flat shading are computed on the fly in
-                     * the fragment shader:
-                     *          normal = normalize(cross(dFdx(DataIn.position), dFdy(DataIn.position)));
-                     *          if ((gl_FrontFacing == false) && (two_sides_lighting == false))
-                     *              normal = -normal;
-                     * Then, by adding a boolean uniform 'smooth_shading' to the fragment shader, client code can easily switch
-                     * between flat and smooth shading without transferring different data to the GPU.
-                     */
 
                     auto points = model->get_vertex_property<vec3>("v:point");
                     model->update_vertex_normals();
@@ -1062,14 +953,7 @@ namespace easy3d {
 
                     const std::vector<Tessellator::Vertex *> &vts = tessellator.vertices();
                     std::vector<vec3> d_points, d_normals;
-                    d_points.reserve(vts.size());
-                    d_normals.reserve(vts.size());
-                    for (auto v :vts) {
-                        std::size_t offset = 0;
-                        d_points.emplace_back(v->data() + offset);
-                        offset += 3;
-                        d_normals.emplace_back(v->data() + offset);
-                    }
+                    internal::unpack_vertices<vec3>(vts, d_points, d_normals);
 
                     const auto &d_indices = tessellator.elements();
 
@@ -1122,38 +1006,12 @@ namespace easy3d {
                     drawable->update_color_buffer(d_colors);
                     drawable->disable_element_buffer();
 
-                    auto triangle_range = model->face_property<std::pair<int, int> >("f:triangle_range");
-                    int idx = 0;
-                    for (auto face : model->faces()) {
-                        triangle_range[face] = std::make_pair(idx, idx);
-                        ++idx;
-                    }
+                    internal::number_faces_as_triangles(model);
                 } else {
-                    /**
-                     * We use the Tessellator to eliminate duplicate vertices. This allows us to take advantage of element
-                     * buffer to minimize the number of vertices sent to the GPU.
-                     */
                     Tessellator tessellator;
 
-                    /**
-                     * For non-triangular surface meshes, all polygonal faces are internally triangulated to allow a unified
-                     * rendering API. Thus for performance reasons, the selection of polygonal faces is also internally
-                     * implemented by selecting triangle primitives using shaders. This allows data uploaded to the GPU
-                     * for the rendering purpose to be shared for selection. Yeah, performance gain!
-                     */
                     auto triangle_range = model->face_property<std::pair<int, int> >("f:triangle_range");
                     int count_triangles = 0;
-
-                    /**
-                     * Efficiency in switching between flat and smooth shading.
-                     * Easy3D always transfers vertex normals to GPU and the normals for flat shading are computed on the fly in
-                     * the fragment shader:
-                     *          normal = normalize(cross(dFdx(DataIn.position), dFdy(DataIn.position)));
-                     *          if ((gl_FrontFacing == false) && (two_sides_lighting == false))
-                     *              normal = -normal;
-                     * Then, by adding a boolean uniform 'smooth_shading' to the fragment shader, client code can easily switch
-                     * between flat and smooth shading without transferring different data to the GPU.
-                     */
 
                     auto points = model->get_vertex_property<vec3>("v:point");
                     model->update_vertex_normals();
@@ -1186,18 +1044,8 @@ namespace easy3d {
 
                     const std::vector<Tessellator::Vertex *> &vts = tessellator.vertices();
                     std::vector<vec3> d_points, d_normals, d_colors;
-                    d_points.reserve(vts.size());
-                    d_normals.reserve(vts.size());
-                    d_colors.reserve(vts.size());
 
-                    for (auto v :vts) {
-                        std::size_t offset = 0;
-                        d_points.emplace_back(v->data() + offset);
-                        offset += 3;
-                        d_normals.emplace_back(v->data() + offset);
-                        offset += 3;
-                        d_colors.emplace_back(v->data() + offset);
-                    }
+                    internal::unpack_vertices(vts, d_points, d_normals, &d_colors);
 
                     const auto &d_indices = tessellator.elements();
 
@@ -1231,50 +1079,20 @@ namespace easy3d {
                     model->update_vertex_normals();
                     auto normals = model->get_vertex_property<vec3>("v:normal");
 
-                    std::vector<unsigned int> d_indices;
-                    d_indices.reserve(model->n_faces() * 3);
-                    for (auto f : model->faces()) {
-                        for (auto h : model->halfedges(f))
-                            d_indices.push_back(model->target(h).idx());
-                    }
+                    auto d_indices = internal::triangle_indices(model);
 
                     drawable->update_vertex_buffer(points.vector());
                     drawable->update_element_buffer(d_indices);
                     drawable->update_normal_buffer(normals.vector());
                     drawable->update_color_buffer(vcolor.vector());
 
-                    auto triangle_range = model->face_property<std::pair<int, int> >("f:triangle_range");
-                    int idx = 0;
-                    for (auto face : model->faces()) {
-                        triangle_range[face] = std::make_pair(idx, idx);
-                        ++idx;
-                    }
+                    internal::number_faces_as_triangles(model);
                 } else {
-                    /**
-                     * We use the Tessellator to eliminate duplicate vertices. This allows us to take advantage of element
-                     * buffer to minimize the number of vertices sent to the GPU.
-                     */
                     Tessellator tessellator;
 
-                    /**
-                     * For non-triangular surface meshes, all polygonal faces are internally triangulated to allow a unified
-                     * rendering API. Thus for performance reasons, the selection of polygonal faces is also internally
-                     * implemented by selecting triangle primitives using shaders. This allows data uploaded to the GPU
-                     * for the rendering purpose to be shared for selection. Yeah, performance gain!
-                     */
                     auto triangle_range = model->face_property<std::pair<int, int> >("f:triangle_range");
                     int count_triangles = 0;
 
-                    /**
-                     * Efficiency in switching between flat and smooth shading.
-                     * Easy3D always transfers vertex normals to GPU and the normals for flat shading are computed on the fly in
-                     * the fragment shader:
-                     *          normal = normalize(cross(dFdx(DataIn.position), dFdy(DataIn.position)));
-                     *          if ((gl_FrontFacing == false) && (two_sides_lighting == false))
-                     *              normal = -normal;
-                     * Then, by adding a boolean uniform 'smooth_shading' to the fragment shader, client code can easily switch
-                     * between flat and smooth shading without transferring different data to the GPU.
-                     */
                     auto points = model->get_vertex_property<vec3>("v:point");
                     model->update_vertex_normals();
                     auto vnormals = model->get_vertex_property<vec3>("v:normal");
@@ -1305,18 +1123,8 @@ namespace easy3d {
 
                     const std::vector<Tessellator::Vertex *> &vts = tessellator.vertices();
                     std::vector<vec3> d_points, d_normals, d_colors;
-                    d_points.reserve(vts.size());
-                    d_normals.reserve(vts.size());
-                    d_colors.reserve(vts.size());
 
-                    for (auto v :vts) {
-                        std::size_t offset = 0;
-                        d_points.emplace_back(v->data() + offset);
-                        offset += 3;
-                        d_normals.emplace_back(v->data() + offset);
-                        offset += 3;
-                        d_colors.emplace_back(v->data() + offset);
-                    }
+                    internal::unpack_vertices(vts, d_points, d_normals, &d_colors);
 
                     const auto &d_indices = tessellator.elements();
 
@@ -1351,50 +1159,19 @@ namespace easy3d {
                     model->update_vertex_normals();
                     auto normals = model->get_vertex_property<vec3>("v:normal");
 
-                    std::vector<unsigned int> d_indices;
-                    d_indices.reserve(model->n_faces() * 3);
-                    for (auto f : model->faces()) {
-                        for (auto h : model->halfedges(f))
-                            d_indices.push_back(model->target(h).idx());
-                    }
+                    auto d_indices = internal::triangle_indices(model);
 
                     drawable->update_vertex_buffer(points.vector());
                     drawable->update_element_buffer(d_indices);
                     drawable->update_normal_buffer(normals.vector());
                     drawable->update_texcoord_buffer(vtexcoords.vector());
 
-                    auto triangle_range = model->face_property<std::pair<int, int> >("f:triangle_range");
-                    int idx = 0;
-                    for (auto face : model->faces()) {
-                        triangle_range[face] = std::make_pair(idx, idx);
-                        ++idx;
-                    }
+                    internal::number_faces_as_triangles(model);
                 } else {
-                    /**
-                     * We use the Tessellator to eliminate duplicate vertices. This allows us to take advantage of element
-                     * buffer to minimize the number of vertices sent to the GPU.
-                     */
                     Tessellator tessellator;
 
-                    /**
-                     * For non-triangular surface meshes, all polygonal faces are internally triangulated to allow a unified
-                     * rendering API. Thus for performance reasons, the selection of polygonal faces is also internally
-                     * implemented by selecting triangle primitives using shaders. This allows data uploaded to the GPU
-                     * for the rendering purpose to be shared for selection. Yeah, performance gain!
-                     */
                     auto triangle_range = model->face_property<std::pair<int, int> >("f:triangle_range");
                     int count_triangles = 0;
-
-                    /**
-                     * Efficiency in switching between flat and smooth shading.
-                     * Easy3D always transfers vertex normals to GPU and the normals for flat shading are computed on the fly in
-                     * the fragment shader:
-                     *          normal = normalize(cross(dFdx(DataIn.position), dFdy(DataIn.position)));
-                     *          if ((gl_FrontFacing == false) && (two_sides_lighting == false))
-                     *              normal = -normal;
-                     * Then, by adding a boolean uniform 'smooth_shading' to the fragment shader, client code can easily switch
-                     * between flat and smooth shading without transferring different data to the GPU.
-                     */
 
                     auto points = model->get_vertex_property<vec3>("v:point");
                     model->update_vertex_normals();
@@ -1427,18 +1204,8 @@ namespace easy3d {
                     const std::vector<Tessellator::Vertex *> &vts = tessellator.vertices();
                     std::vector<vec3> d_points, d_normals;
                     std::vector<vec2> d_texcoords;
-                    d_points.reserve(vts.size());
-                    d_normals.reserve(vts.size());
-                    d_texcoords.reserve(vts.size());
 
-                    for (auto v :vts) {
-                        std::size_t offset = 0;
-                        d_points.emplace_back(v->data() + offset);
-                        offset += 3;
-                        d_normals.emplace_back(v->data() + offset);
-                        offset += 3;
-                        d_texcoords.emplace_back(v->data() + offset);
-                    }
+                    internal::unpack_vertices(vts, d_points, d_normals, &d_texcoords);
 
                     const auto &d_indices = tessellator.elements();
 
@@ -1475,8 +1242,8 @@ namespace easy3d {
 
                     std::vector<vec3> d_points, d_normals;
                     std::vector<vec2> d_texcoords;
-                    d_points.reserve(model->n_faces() * 3),
-                            d_normals.reserve(model->n_faces() * 3);
+                    d_points.reserve(model->n_faces() * 3);
+                    d_normals.reserve(model->n_faces() * 3);
                     d_texcoords.reserve(model->n_faces() * 3);
                     for (auto face : model->faces()) {
                         for (auto h : model->halfedges(face)) {
@@ -1492,38 +1259,12 @@ namespace easy3d {
                     drawable->update_texcoord_buffer(d_texcoords);
                     drawable->disable_element_buffer();
 
-                    auto triangle_range = model->face_property<std::pair<int, int> >("f:triangle_range");
-                    int idx = 0;
-                    for (auto face : model->faces()) {
-                        triangle_range[face] = std::make_pair(idx, idx);
-                        ++idx;
-                    }
+                    internal::number_faces_as_triangles(model);
                 } else {
-                    /**
-                     * We use the Tessellator to eliminate duplicate vertices. This allows us to take advantage of element
-                     * buffer to minimize the number of vertices sent to the GPU.
-                     */
                     Tessellator tessellator;
 
-                    /**
-                     * For non-triangular surface meshes, all polygonal faces are internally triangulated to allow a unified
-                     * rendering API. Thus for performance reasons, the selection of polygonal faces is also internally
-                     * implemented by selecting triangle primitives using shaders. This allows data uploaded to the GPU
-                     * for the rendering purpose to be shared for selection. Yeah, performance gain!
-                     */
                     auto triangle_range = model->face_property<std::pair<int, int> >("f:triangle_range");
                     int count_triangles = 0;
-
-                    /**
-                     * Efficiency in switching between flat and smooth shading.
-                     * Easy3D always transfers vertex normals to GPU and the normals for flat shading are computed on the fly in
-                     * the fragment shader:
-                     *          normal = normalize(cross(dFdx(DataIn.position), dFdy(DataIn.position)));
-                     *          if ((gl_FrontFacing == false) && (two_sides_lighting == false))
-                     *              normal = -normal;
-                     * Then, by adding a boolean uniform 'smooth_shading' to the fragment shader, client code can easily switch
-                     * between flat and smooth shading without transferring different data to the GPU.
-                     */
 
                     auto points = model->get_vertex_property<vec3>("v:point");
                     model->update_vertex_normals();
@@ -1556,18 +1297,8 @@ namespace easy3d {
                     const std::vector<Tessellator::Vertex *> &vts = tessellator.vertices();
                     std::vector<vec3> d_points, d_normals;
                     std::vector<vec2> d_texcoords;
-                    d_points.reserve(vts.size());
-                    d_normals.reserve(vts.size());
-                    d_texcoords.reserve(vts.size());
 
-                    for (auto v :vts) {
-                        std::size_t offset = 0;
-                        d_points.emplace_back(v->data() + offset);
-                        offset += 3;
-                        d_normals.emplace_back(v->data() + offset);
-                        offset += 3;
-                        d_texcoords.emplace_back(v->data() + offset);
-                    }
+                    internal::unpack_vertices(vts, d_points, d_normals, &d_texcoords);
 
                     const auto &d_indices = tessellator.elements();
 
@@ -1592,6 +1323,10 @@ namespace easy3d {
                     LOG(WARNING) << "model has no valid geometry";
                     return;
                 }
+
+                // This scheme owns the drawable's buffers: drop the attributes it does not fill,
+                // so switching the coloring property cannot leave data from the previous scheme.
+                drawable->update_texcoord_buffer({});
 
                 auto points = model->template get_vertex_property<vec3>("v:point");
                 std::vector<vec3> d_points, d_colors;
@@ -1623,6 +1358,10 @@ namespace easy3d {
                     return;
                 }
 
+                // This scheme owns the drawable's buffers: drop the attributes it does not fill,
+                // so switching the coloring property cannot leave data from the previous scheme.
+                drawable->update_texcoord_buffer({});
+
                 auto points = model->template get_vertex_property<vec3>("v:point");
                 std::vector<vec3> d_points, d_colors;
                 d_points.reserve(model->n_edges() * 2);
@@ -1653,11 +1392,15 @@ namespace easy3d {
                     return;
                 }
 
+                // This scheme owns the drawable's buffers: drop the attributes it does not fill,
+                // so switching the coloring property cannot leave data from the previous scheme.
+                drawable->update_color_buffer({});
+
                 auto points = model->template get_vertex_property<vec3>("v:point");
                 std::vector<vec3> d_points;
                 d_points.reserve(model->n_edges() * 2);
                 std::vector<vec2> d_texcoords;
-                d_points.reserve(model->n_edges() * 2);
+                d_texcoords.reserve(model->n_edges() * 2);
                 for (auto e : model->edges()) {
                     auto s = model->vertex(e, 0);
                     auto t = model->vertex(e, 1);
@@ -1682,11 +1425,15 @@ namespace easy3d {
                     return;
                 }
 
+                // This scheme owns the drawable's buffers: drop the attributes it does not fill,
+                // so switching the coloring property cannot leave data from the previous scheme.
+                drawable->update_color_buffer({});
+
                 auto points = model->template get_vertex_property<vec3>("v:point");
                 std::vector<vec3> d_points;
                 d_points.reserve(model->n_edges() * 2);
                 std::vector<vec2> d_texcoords;
-                d_points.reserve(model->n_edges() * 2);
+                d_texcoords.reserve(model->n_edges() * 2);
                 for (auto e : model->edges()) {
                     auto s = model->vertex(e, 0);
                     auto t = model->vertex(e, 1);
@@ -1746,6 +1493,11 @@ namespace easy3d {
 
             template<typename MODEL>
             void update_uniform_colors(MODEL *model, PointsDrawable *drawable) {
+                // This scheme owns the drawable's buffers: drop the attributes it does not fill,
+                // so switching the coloring property cannot leave data from the previous scheme.
+                drawable->update_color_buffer({});
+                drawable->update_texcoord_buffer({});
+
                 auto points = model->template get_vertex_property<vec3>("v:point");
                 drawable->update_vertex_buffer(points.vector());
                 auto normals = model->template get_vertex_property<vec3>("v:normal");
@@ -1756,6 +1508,11 @@ namespace easy3d {
 
             template<typename MODEL>
             void update_uniform_colors(MODEL *model, LinesDrawable *drawable) {
+                // This scheme owns the drawable's buffers: drop the attributes it does not fill,
+                // so switching the coloring property cannot leave data from the previous scheme.
+                drawable->update_color_buffer({});
+                drawable->update_texcoord_buffer({});
+
                 std::vector<unsigned int> indices;
                 indices.reserve(model->n_edges() * 2);
                 for (auto e : model->edges()) {
@@ -2119,9 +1876,7 @@ namespace easy3d {
         }
 
 
-
         // -------------------------------------------------------------------------------------------------------------
-
 
 
         void update(PointCloud *model, PointsDrawable *drawable) {
@@ -2146,7 +1901,7 @@ namespace easy3d {
 
             auto prop = model->get_vertex_property<vec3>(field);
             if (!prop) {
-                LOG(ERROR) << "vector filed '" << field << " ' not found on the point cloud (wrong name?)";
+                LOG(WARNING) << "vector filed '" << field << " ' not found on the point cloud (wrong name?)";
                 return;
             }
 
@@ -2447,7 +2202,6 @@ namespace easy3d {
                 }
             }
         }
-
 
 
         // -------------------------------------------------------------------------------------------------------------

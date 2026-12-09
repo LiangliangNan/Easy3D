@@ -31,6 +31,18 @@ else()
     set_tests_properties(opengl.drawablecontract PROPERTIES TIMEOUT 30)
 endif()
 
+# buffer::update writes only the portable CPU snapshot, so every scheme and every
+# model type is testable without a context or a backend device.
+add_executable(easy3d_buffer_update_test buffer_update_test.cpp)
+target_link_libraries(easy3d_buffer_update_test PRIVATE easy3d::renderer)
+if(Easy3D_ENABLE_VULKAN)
+    add_test(NAME vulkan.bufferupdate COMMAND easy3d_buffer_update_test)
+    set_tests_properties(vulkan.bufferupdate PROPERTIES TIMEOUT 60)
+else()
+    add_test(NAME opengl.bufferupdate COMMAND easy3d_buffer_update_test)
+    set_tests_properties(opengl.bufferupdate PROPERTIES TIMEOUT 60)
+endif()
+
 # The camera path builders are CPU geometry: no context or backend device, so this
 # test runs unchanged in both builds.
 add_executable(easy3d_camera_path_test
