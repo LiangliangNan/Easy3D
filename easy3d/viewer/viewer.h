@@ -107,7 +107,23 @@ namespace easy3d {
         /// Use the native Vulkan large-points feature when available. Disable to
         /// exercise the portable expanded-point renderer or compare its performance.
         bool use_native_large_points = true;
-        /// Optional substring used to select a matching physical-device name.
+        /// Optional substring used to select a matching physical-device name; empty accepts any
+        /// compatible device.
+        /// \details Nothing is selected by default, and the two backends do not pick the same GPU on
+        ///      a machine with more than one. Vulkan enumerates every device and keeps the first one
+        ///      with the best score: a discrete GPU scores above an integrated one, a graphics queue
+        ///      that also does compute adds a point, and an equal score keeps the device the driver
+        ///      lists first. That device only has to support the window, so it can be a card that
+        ///      does not drive the display. OpenGL asks the platform for a context and gets the
+        ///      adapter that Windows or the display server assigns to the application, so the two
+        ///      builds of one program can run on different cards.
+        ///      To pin the Vulkan device, set a name (for example "RTX 3090") before init(): the
+        ///      first suitable device whose name contains the text is used, and construction fails
+        ///      when no device matches. The OpenGL backend rejects a non-empty value, so choose its
+        ///      GPU in the system or driver settings (Windows: Settings > System > Display >
+        ///      Graphics; NVIDIA Control Panel: "OpenGL rendering GPU").
+        /// \note Drawing on a card other than the one that drives the display copies every frame
+        ///       across the bus.
         std::string device_name = {};
 
         // OpenGL fields. The requested context must support at least OpenGL 3.3.

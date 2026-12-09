@@ -137,6 +137,14 @@ was produced for this documentation update.
   `VK_PRESENT_MODE_FIFO_KHR`, OpenGL sets `glfwSwapInterval(1)` — so a
   frame-rate readout reports the displayed rate on either one instead of a
   production rate. See the 2026-12-09 revision in `changes/vulkan.md`.
+- **Physical-device selection:** Vulkan enumerates every device and keeps the
+  first one with the best score (discrete GPUs score above integrated ones, a
+  graphics queue with compute adds a point, and an equal score keeps the earlier
+  device), narrowed by `DeviceOptions::device_name` when it is set. OpenGL has no
+  physical-device selection: its factory rejects a non-empty `device_name` and
+  the platform assigns the adapter to the context. On a machine with more than
+  one GPU the two builds can therefore run on different cards, and rendering on
+  the card that does not drive the display copies every frame across the bus.
 - **Performance and driver output:** frame time, allocation strategy, shader
   implementation, and driver-reported strings are intentionally not equal.
   Correctness tests compare public results, not private resources.

@@ -12653,3 +12653,34 @@ and empty/malformed dependency names are ignored (fixing a macOS
 
 Validation: `python3 -m py_compile python/helper/deploy.py applications/Mapple/deploy/package_mapple.py`
 passes locally; the workflow change was not executed on GitHub Actions.
+
+### 2026-12-09 GPU selection documented
+
+The choice of physical device is now written down where it happens and where users look. The scoring loop in
+`init()` (`easy3d/renderer/backends/vulkan/render_device.cpp`), `easy3d::DeviceOptions::device_name`
+(`easy3d/viewer/viewer.h`), `graphics::DeviceOptions::device_name` (`easy3d/renderer/render_device.h`) and the
+OpenGL factory (`easy3d/renderer/backends/opengl/render_device.cpp`) state what happens on a machine with more
+than one GPU: Vulkan keeps the first device with the best score, which can be a card that does not drive the
+display; `device_name` narrows the set to matching names and is the only way to pin the card; and OpenGL rejects
+a device name because the platform assigns the adapter to the context. A machine with two discrete GPUs ties on
+score, so the order the driver lists them decides.
+
+Validation: comments only in the code; one record in `changes/mapple.md`, one bullet in
+`changes/backend-parity.md` and one in `README.md`. The release Vulkan tree was rebuilt to keep the binaries in
+step and Mapple still starts on the 2080 Ti. The OpenGL tree was not rebuilt (comment-only change there).
+
+### 2026-12-09 Library logs report native paths
+
+A Windows log mixed both separators: `executable path` and `current working dir` came from the system with
+backslashes, while `resource directory: G:/3_code/Easy3D/resources` repeated the build-time `EASY3D_RESOURCE_DIR`
+spelling. `resource::initialize()` now converts the candidate before it validates, stores and logs it, so the
+line reports `G:\3_code\Easy3D\resources`. The places the library itself joins a directory and an entry use
+`file_system::append_path()`: the HUD font files and the default open directory in `viewer.cpp`, the default
+texture and colormap in `renderer/state.cpp`, and the `dialog::open` doc examples. The four object loaders
+(`SurfaceMeshIO`, `PointCloudIO`, `PolyMeshIO`, `GraphIO`) store and report the native spelling of the loaded
+name, so a caller that joins with `'/'` no longer shows a mixed name in its failure message or in the viewer's
+model panel; the path handed to the readers is unchanged.
+
+Validation: the release Vulkan tree builds, `Tutorial_201_Viewer_default` logs `G:\3_code\Easy3D\resources` and
+loads its mesh, and Mapple runs and saves its settings. Tests that compare model names with the string they
+passed were checked: none do.

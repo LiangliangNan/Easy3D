@@ -43,6 +43,10 @@ Few visualization libraries ship a native Vulkan renderer. Easy3D does, and keep
   eye-dome lighting, and four transparency methods (sorted alpha blending, average color blending, depth peeling,
   and per-pixel linked lists). Availability and documented fallbacks depend on the backend and driver; ordinary
   client code does not select a backend or call native graphics APIs.
+* **Several GPUs in one machine**: Vulkan picks the best-scoring device (discrete before integrated; on a tie, the
+  first one the driver lists) and `DeviceOptions::device_name` pins it by name. OpenGL has no device selection and
+  takes the adapter that the system or the driver assigns to the application, so set the GPU there when both builds
+  should use one card.
 * **Headless rendering and tests**: offscreen rendering works without a display (for example, on Linux with a
   software Vulkan driver). Interactive viewer tests still require a desktop session.
 

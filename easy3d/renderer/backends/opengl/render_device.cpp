@@ -3306,6 +3306,13 @@ void main() {
                 throw std::invalid_argument("OpenGL does not support requested profiling");
             if (!options.device_name.empty())
                 throw std::invalid_argument("OpenGL does not support physical-device selection");
+            // On a machine with more than one GPU the platform picks the adapter for the context,
+            // not this library: WGL, GLX and EGL use the GPU that the driver or the display server
+            // assigns to the application, so the OpenGL and Vulkan builds of one program can run on
+            // different cards. Choose the card in the system or driver settings (Windows: Settings
+            // > System > Display > Graphics, per executable; NVIDIA Control Panel: "OpenGL rendering
+            // GPU"). See the Vulkan counterpart in backends/vulkan/render_device.cpp and the notes
+            // on easy3d::DeviceOptions in viewer.h.
             return std::unique_ptr<RenderDevice>(new OpenGLDevice);
         }
 

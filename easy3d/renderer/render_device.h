@@ -429,6 +429,12 @@ namespace easy3d {
             /// Enable backend profiling output when supported.
             bool profiling = false;
             /// Required physical-device name substring; empty accepts any compatible device.
+            /// Vulkan then keeps the first device with the best score, so on a machine with an
+            /// "RTX 3090" and an "RTX 2080 Ti" the two discrete cards tie and the one the driver
+            /// lists first is used (here the "RTX 2080 Ti"). The OpenGL backend has no
+            /// physical-device selection and rejects a non-empty value: the platform assigns the
+            /// adapter to its context, which on that same machine was the "RTX 3090". See
+            /// easy3d::DeviceOptions in viewer.h for choosing a GPU per backend.
             std::string device_name;
             /// Prefer native large points when supported; false forces portable expansion.
             bool use_native_large_points = true;

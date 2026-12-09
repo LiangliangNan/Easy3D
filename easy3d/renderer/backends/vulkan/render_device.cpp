@@ -365,6 +365,16 @@ namespace easy3d {
                     std::vector<VkPhysicalDevice> devices(count);
                     check_initialization(vkEnumeratePhysicalDevices(instance, &count, devices.data()),
                                          "enumerate Vulkan devices");
+                    // Physical-device choice, which matters on a machine with more than one GPU:
+                    // every device that meets the API, push-constant, format, swapchain and queue
+                    // needs is scored below, and the first device with the best score wins. A
+                    // discrete GPU scores above an integrated one and a graphics queue that also
+                    // does compute adds a point, so two discrete GPUs tie and the first one the
+                    // driver lists is used. That device only has to support the window, not drive
+                    // the display. DeviceOptions::device_name narrows the set to matching names;
+                    // nothing else (memory size, the monitor a window is on) takes part. See the
+                    // comments in easy3d/viewer/viewer.h and the OpenGL factory, which cannot
+                    // select a device at all.
                     int best_score = -1;
                     for (auto candidate : devices) {
                         VkPhysicalDeviceProperties props;
