@@ -2,6 +2,7 @@
 #include <tests/test.h>
 #include <cmath>
 #include <map>
+#include <set>
 #include <memory>
 #include <functional>
 /** \cond LICENSE
@@ -169,35 +170,12 @@ static void require_manifold_and_clean(SurfaceMesh *mesh) {
                           "polygonization produced a zero-length edge");
         }
     }
-    // Merged faces must be convex. They are only approximately planar, so each face is checked in its best-fit
-    // plane (the Newell normal). Corners whose cross product is negligible against the largest one are collinear
-    // up to float precision and are not treated as reflex.
+    // A merged face follows one planar patch, so it may be non-convex (the patch itself can be). Its boundary must
+    // still be a simple cycle: no vertex appears twice. Degenerate faces and zero-length edges are rejected above.
     for (auto f : mesh->faces()) {
-        const auto valence = mesh->valence(f);
-        if (valence < 4)
-            continue;
-        std::vector<vec3> p;
-        p.reserve(valence);
+        std::set<int> seen;
         for (auto v : mesh->vertices(f))
-            p.push_back(mesh->position(v));
-
-        vec3 normal(0.0f, 0.0f, 0.0f);
-        for (std::size_t i = 0; i < p.size(); ++i)
-            normal += cross(p[i] - p[0], p[(i + 1) % p.size()] - p[0]);
-        if (length(normal) < 1e-12f)
-            continue;  // cannot orient a self-overlapping face
-
-        std::vector<float> corners(p.size());
-        float max_cross = 0.0f;
-        for (std::size_t i = 0; i < p.size(); ++i) {
-            const vec3 &prev = p[(i + p.size() - 1) % p.size()];
-            const vec3 &cur = p[i];
-            const vec3 &next = p[(i + 1) % p.size()];
-            corners[i] = dot(cross(cur - prev, next - cur), normal);
-            max_cross = std::max(max_cross, std::fabs(corners[i]));
-        }
-        for (float c : corners)
-            test::require(c >= -1e-3f * max_cross, "polygonization produced a non-convex face");
+            test::require(seen.insert(v.idx()).second, "polygonization produced a face with a repeated vertex");
     }
 }
 
@@ -533,7 +511,7 @@ bool test_algo_surface_mesh_polygonization() {
         }
         return sum;
     };
-    const int bunny_faces = static_cast<int>(bunny->n_faces());
+    const std::size_t bunny_faces = bunny->n_faces();
     const double bunny_area = mesh_area(bunny.get());
     SurfaceMeshPolygonization bunny_polygonizer;
     bunny_polygonizer.apply(bunny.get());
@@ -628,9 +606,9 @@ bool test_algo_surface_mesh_simplification() {
     const float normal_deviation = 180.0f;
     const float aspect_ratio = 10.0f;
 
-    const unsigned int expected_vertex_number = static_cast<unsigned int>(mesh->n_vertices() * 0.5f);
+    const unsigned int expected_vertex_number = static_cast<unsigned int>(mesh->n_vertices() / 2);
     SurfaceMeshSimplification ss(mesh.get());
-    ss.initialize(aspect_ratio, 0.0f, 0.0f, normal_deviation, 0.0f);
+    ss.initialize(aspect_ratio, 0.0f, 0u, normal_deviation, 0.0f);
     ss.simplify(expected_vertex_number);
 
     test::require(mesh->n_vertices()>0 && mesh->n_faces()>0,"algorithm produced an empty surface");

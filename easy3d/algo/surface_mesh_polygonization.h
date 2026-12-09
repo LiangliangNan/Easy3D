@@ -38,53 +38,69 @@ namespace easy3d {
     class SurfaceMeshBuilder;
 
     /**
-     * \brief Merge connected coplanar faces into convex polygon faces.
+     * \brief Merge connected coplanar faces into polygon faces.
      * \class SurfaceMeshPolygonization easy3d/algo/surface_mesh_polygonization.h
-     * \details Faces are grouped into maximal edge-connected patches: two faces sharing an edge belong to the
-     *      same patch if the angle between their normals is smaller than the threshold passed to apply() (in
-     *      degrees). The test compares neighboring faces only, so the normals inside a large patch may drift by
-     *      more than the threshold. There is no global planarity test: with a large threshold, a merged face
-     *      spans its boundary and therefore only approximates the original geometry. Border edges and edges
-     *      between different patches delimit the patch boundary.
+     * \details
+     *      Faces are grouped into maximal edge-connected patches: two faces that share an edge belong to the same
+     *      patch if the angle between their normals is smaller than the threshold passed to apply() (in degrees).
+     *      Only neighboring faces are compared, so the normals inside a large patch can drift by more than the
+     *      threshold. There is no global planarity test: with a large threshold, a face spans its whole boundary
+     *      and only approximates the original geometry. Border edges and edges between different patches form the
+     *      patch boundary.
      *
-     *      Each patch is replaced by convex polygons whenever possible:
-     *      - If the patch has no holes and every boundary loop is simple (i.e., GenericPolygon::is_simple()
-     *        holds for its projection into the patch plane), each outer boundary loop is partitioned into convex
-     *        polygons with PolygonPartition (Hertel-Mehlhorn); an already convex loop becomes a single face.
-     *      - If the patch has holes or a self-touching boundary, or the partition above fails, its boundary is
-     *        first normalized by the CSG operators (easy3d/algo/tessellator.h) and then partitioned into convex
-     *        polygons with PolygonPartition (Hertel-Mehlhorn). The holes remain open, and no face in the result
-     *        has holes. Vertices created where boundary segments intersect are added to the mesh. If the
-     *        normalized patch still touches itself at a vertex, the part that repeats that vertex is split into
-     *        simple cycles sharing it.
-     *      - If the boundary cannot be extracted or classified, or the partition fails, the patch's original
-     *        faces are kept instead of being dropped (input faces are not necessarily convex). Zero-area parts
-     *        returned by the partition are skipped.
+     *      The boundary contours of a patch become the faces of the result. This is the rule of PlaneMerger of
+     *      PolyFit. A patch is handled in one of these ways:
+     *      - Simple outer contours and no hole: each outer contour becomes one face, namely the contour itself.
+     *        Such a face follows the contour, so it can be non-convex.
+     *      - Holes: each hole is opened by two cuts between its contour and the outer contour, so the hole becomes
+     *        an edge inside the patch plane and no vertex is created. A cut that would continue a boundary edge is
+     *        rejected, because the two edges would meet in a straight corner; the limit is the same angle
+     *        threshold that decides coplanarity.
+     *      - A contour that touches itself, or a patch where no pair of cuts is found: the contours are first
+     *        normalized by the CSG operators (easy3d/algo/tessellator.h) and then partitioned into convex polygons
+     *        with PolygonPartition (Hertel-Mehlhorn). Vertices created where boundary segments cross are added to
+     *        the mesh here. A part that repeats a vertex is split into simple cycles that share that vertex.
+     *      - A patch whose boundary cannot be extracted or classified, or that fails above: its input faces are
+     *        kept, because input faces are not necessarily convex.
      *
-     *      Degenerate faces reported by SurfaceMesh::is_degenerate() (triangles with a zero-length edge or a zero
-     *      angle, and polygons without any valid triple) are removed, because they enclose no area.
-     *      The mesh is rebuilt in place, which discards every property except the vertex positions (see apply()).
-     *      Borders of the input stay borders; they are not stitched.
+     *      In the third case the convex parts are coplanar neighbours that share edges. They are merged into one
+     *      face before it is added, and the merge is repeated until no pair is left, so few parts remain. Two
+     *      parts stay separate only where the union would touch itself or enclose no area.
+     *
+     *      Straight edges are removed. A vertex on the border of the model whose two border edges continue each
+     *      other lies in the middle of a straight border edge, so it is left out of the patch contours. This is
+     *      done only when each of its other edges is interior to the same patch: otherwise the vertex ends a fold,
+     *      and leaving it out would cut the corner of the other patch. merge_colinear_edges() then removes the
+     *      remaining straight vertices of valence 2.
+     *
+     *      Degenerate faces (see SurfaceMesh::is_degenerate()) enclose no area and are removed. Zero-area parts
+     *      returned by the partition are skipped as well.
+     *
+     *      The mesh is rebuilt in place, so only the vertex positions survive (see apply()). Borders of the input
+     *      stay borders; they are not stitched.
      */
     class SurfaceMeshPolygonization {
     public:
 
         /**
-         * \brief Merges connected coplanar faces into convex polygon faces.
-         * \details All faces created by merging are convex polygons. See the class documentation for how patches
-         *      with holes, with a self-touching boundary, with a non-convex boundary, or that cannot be merged are
-         *      handled. The operation is repeated until the face count no longer decreases, and every pass ends by
-         *      calling merge_colinear_edges() with the same \p angle_threshold.
+         * \brief Merges connected coplanar faces into polygon faces.
+         * \details Every planar patch is replaced by the faces of its boundary contours (see the class
+         *      documentation). The operation is repeated until the face count no longer decreases, and every pass
+         *      ends by calling merge_colinear_edges() with the same \p angle_threshold.
          * \param mesh The input surface mesh, modified in place.
-         * \param angle_threshold Two faces sharing a common edge are considered coplanar if the angle between
-         *      their normals is smaller than \p angle_threshold (in degrees).
-         * \attention The mesh is rebuilt: only the vertex positions survive. All other vertex, edge, face and
-         *      model properties (colors, normal vectors, labels, etc.) are discarded, and isolated vertices,
-         *      e.g., the interior vertices of a merged patch, are removed. Vertices may be duplicated to
-         *      resolve non-manifold configurations. Normal vectors are not recomputed; call
-         *      update_vertex_normals()/update_face_normals() if needed.
-         * \attention The result doesn't contain polygon faces with holes. Patches with holes are decomposed into
-         *      convex polygons (the holes stay open) or, if that fails, kept as their original faces.
+         * \param angle_threshold Two faces that share an edge are coplanar if the angle between their normals is
+         *      smaller than \p angle_threshold (in degrees). A cut in a patch with holes must also turn away from
+         *      the boundary edges it meets by at least \p angle_threshold.
+         * \attention The mesh is rebuilt: only the vertex positions survive. Every other vertex, edge, face and
+         *      model property (colors, normal vectors, labels, etc.) is discarded, and isolated vertices, e.g.,
+         *      the interior vertices of a merged patch, are removed. Vertices can be duplicated to resolve
+         *      non-manifold configurations, and vertices can be added where patch boundaries cross in the third
+         *      case above. Normal vectors are not recomputed; call update_vertex_normals() and
+         *      update_face_normals() if needed.
+         * \attention A face is not always convex, because it follows its patch contour. The result has no face
+         *      with a hole: a patch with holes is cut open, or split into convex polygons, or kept as its input
+         *      faces.
+         * \sa merge_colinear_edges()
          */
         void apply(SurfaceMesh *mesh, float angle_threshold = 1.0f);
 
@@ -105,9 +121,14 @@ namespace easy3d {
         void merge_colinear_edges(SurfaceMesh *mesh, float angle_threshold = 1.0f);
 
     private:
+        // One pass of apply(): enumerates the planar patches and replaces each of them by the faces of its boundary
+        // contours, then calls merge_colinear_edges().
         void internal_apply(SurfaceMesh *mesh, float angle_threshold);
 
         typedef std::vector<SurfaceMesh::Halfedge> Loop;
+
+        // collects the boundary halfedges of one patch into closed loops. Each halfedge is erased from the set as
+        // soon as it is used.
         std::vector<Loop> extract_boundary_loop(const SurfaceMesh *mesh,
                                                 SurfaceMesh::FaceProperty<int> patch_id,
                                                 int patch, std::set<SurfaceMesh::Halfedge>& boundary_edges) const;
@@ -118,11 +139,12 @@ namespace easy3d {
         bool classify(const SurfaceMesh *mesh, const std::vector<Loop>& loops, const vec3& normal,
                       std::vector<Loop>& outers, std::vector<Loop>& holes) const;
 
-        // splits a planar patch (outer boundaries and holes) into convex polygons. The patch boundaries are first
-        // normalized with the CSG operators (tessellator.h), because PolygonPartition requires simple contours
-        // without self-intersections or overlaps. Returns polygons of builder vertices; vertices created by the
-        // CSG operations are added to the builder.
         typedef std::vector<SurfaceMesh::Vertex> Contour;
+
+        // the fallback for a patch whose contours cannot be used directly: the contours are normalized with the
+        // CSG operators (tessellator.h), because PolygonPartition requires simple contours without
+        // self-intersections or overlaps, and then partitioned into convex polygons. Returns polygons of builder
+        // vertices; vertices created where boundary segments cross are added to the builder.
         std::vector<Contour> split_complex_contour(
                 const std::vector<Contour> &outer_polys,   // outer boundaries, each in counter-clockwise order
                 const std::vector<Contour> &hole_polys,    // holes, each in clockwise order

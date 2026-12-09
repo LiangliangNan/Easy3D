@@ -12686,3 +12686,62 @@ loads its mesh; Mapple opened `G:/3_code/Easy3D/resources/data/sphere.obj` (ever
 model panel showed `G:\3_code\Easy3D\resources\data\sphere.obj`, so the stored name is native end to end;
 `fileio.roundtrip_and_malformed_inputs` and `util.file_system` both pass. No test compares a model name with the
 string it passed to the loader, so the name change breaks no expectation.
+
+### 2026-12-09 Polygonization keeps a patch contour as one face and opens holes by cuts
+
+Why: the convex partition split every planar patch and the parts were joined again; on `Fig4g(result).obj` that
+join left 154 vertices with two edges that continue each other. The boundary contour of a patch is now used
+directly, as in PlaneMerger of PolyFit:
+
+- Simple outer contours and no hole: each outer contour becomes one face. That face follows the contour, so it
+  can be non-convex.
+- Holes: two cuts open each hole between its contour and the outer contour. The hole becomes an edge inside the
+  patch plane and no vertex is created. A cut that would continue a boundary edge is rejected, because the two
+  edges would meet in a straight corner; the limit is the `angle_threshold` of `apply()`, the same angle that
+  decides coplanarity.
+- A contour that touches itself, or a patch where no pair of cuts is found: the CSG operators normalize the
+  contours, PolygonPartition splits them into convex parts, and the parts are joined again where the union is a
+  simple contour. Only this case can add a vertex, namely where boundary segments cross.
+- A patch that fails above keeps its input faces.
+
+Straight edges: a vertex on the border of the model whose two border edges continue each other lies in the middle
+of a straight border edge, so it leaves the patch contours (step 4 of PlaneMerger). This is done only when each of
+its other edges is interior to the same patch: otherwise the vertex ends a fold, and leaving it out would cut the
+corner of the other patch. `merge_colinear_edges()` still removes the remaining straight vertices of valence 2.
+
+Code: the new code reuses `Polygon2` (`is_simple()`, `is_clockwise()`, `contains()`, `area()`) and
+`geom::cos_angle()`, `geom::to_radians()`. The local copies of a 2D cross product, a signed area, a
+point-in-polygon test, a simplicity test and a segment crossing test are gone, and with them the distance
+tolerance they needed. `make_piece()` does not test for a repeated vertex, because a repeated position already
+makes `is_simple()` fail. The recursion depth limit is gone too: every step opens one hole, so the depth cannot
+exceed the number of holes.
+
+Damage found and fixed after the first version:
+
+- A debug build stopped on `house.obj` at `size_t(_idx) < data_.size()` in `property.h`. The join of the convex
+  parts read the vertex positions from the input mesh `model`, but the polygons hold vertices of the mesh that is
+  being built, and the CSG fallback adds vertices there, so the index went past the end of the property. A release
+  build read a wrong position silently. The join now receives the mesh that is being built.
+- Warnings: the pinch-point split of `split_complex_contour()` uses `std::size_t` indices, the polygonization test
+  compares `n_faces()` with `std::size_t`, and the simplification test passes `0u` for the `unsigned int`
+  argument `max_valence` of `SurfaceMeshSimplification::initialize()`.
+
+Consequence: a face follows its patch contour and can be non-convex, so the polygonization test asserts only that
+no face repeats a vertex; its manifold, one-face-fan, degenerate-face and zero-length-edge checks are unchanged.
+
+Measured (`algo.surface_mesh_polygonization` passes in 1.2 s release and 29 s debug):
+
+- `Fig4g(result).obj`: 692 -> 56 faces, 0 collinear corners inside a face (14 before), 0 vertices with a collinear
+  edge pair (154 before), area 3.919418 -> 3.919418, 1107 -> 258 vertices, no isolated vertex, no non-manifold
+  vertex, no multi-fan vertex, no degenerate face, no zero-length edge, 9 non-convex faces. Three runs gave the
+  same result.
+- `house.obj` 11262 -> 3757, `domik.obj` 3456 -> 1806, `building.off` 19021 -> 18063, `room.obj` 2204 -> 1103,
+  `fandisk.off` 12946 -> 567.
+- Area unchanged on all but `fandisk.off`, which grows by 0.22 percent, because a face spans a patch that is
+  planar within the coplanarity angle only.
+- Without the CSG and partition fallback the counts are `house.obj` 4601 and `domik.obj` 1878, so that fallback is
+  still needed.
+
+Earlier attempts that are gone: merging coplanar faces on the finished mesh raised the collinear corners of
+`Fig4g` from 14 to 19, and a strictly convex merge kept 154 collinear edge pairs. The second rebuild, the caches
+and the private `merge_coplanar_faces()` member are gone with them.
