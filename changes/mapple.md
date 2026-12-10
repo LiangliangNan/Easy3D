@@ -3463,7 +3463,10 @@ build into a `.app` and reported the macOS floor it measured, which is the local
 bottle (`26.0`) and not the 13.0 the plist declares, so the new warning fires; `actionlint` accepts
 the workflow; a fresh configure honours `-DCMAKE_OSX_DEPLOYMENT_TARGET=11.0`. Not checked: no CI
 run was started, so the Ubuntu 22.04 jobs, the Windows runtime DLLs and the glibc line are
-unexercised here.
+unexercised here. The first hosted run on the new platform then stopped the `VULKAN (ubuntu-22.04)`
+job on the Vulkan headers 1.3.204 that the distribution ships, which lack the names of the
+`VK_KHR_portability_enumeration` extension; that build fix is in the 2026-12-10 entry of
+`changes/vulkan.md`.
 
 ### 2026-12-09 Apply to all stays within one model type and rebuilds the targets
 

@@ -12773,3 +12773,33 @@ Code:
 Measured with `resources/data/house/house.obj` (14 material parts) and polygonization at the default angle:
 14 drawables with geometry, then 1 with geometry and 13 empty, then 1 drawable that draws the whole surface
 (8959 triangles) and 13 removed.
+
+### 2026-12-10 The Vulkan backend builds with the Vulkan headers of Ubuntu 22.04
+
+Why: the Linux CI jobs build on `ubuntu-22.04` now (glibc 2.35; see the 2026-12-10 entry in
+`changes/mapple.md`), and that distribution ships Vulkan headers 1.3.204. `render_device.cpp` names
+the instance extension `VK_KHR_portability_enumeration` and its flag
+`VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR`. Both names entered `vulkan_core.h` in Vulkan
+headers 1.3.208, and version 1.3.204 has them in no header at all, not even the provisional
+`vulkan_beta.h`. Both hosted Linux jobs therefore stopped on both names, at `render_device.cpp:333`
+and `:335`: `VULKAN (ubuntu-22.04)` and also `OPENGL (ubuntu-22.04)`, which configures the
+`build-parity-vulkan` tree for the cross-backend image comparison and builds the whole Vulkan
+renderer for it. One cause, one fix; no job needed anything of its own.
+
+Code:
+
+- `render_device.cpp` defines the two names after `#include <vulkan/vulkan.h>`, each one under
+  `#ifndef`. Both are ratified and stable: the extension name is the string
+  `"VK_KHR_portability_enumeration"` and the instance flag is `0x00000001`. Newer headers keep their
+  own definitions, so this host and a current SDK are untouched, and the runtime check
+  `named(available, ...)` still decides whether the extension is enabled.
+- Nothing else moved: no newer header is required and no build flag is added. The file needed only
+  these two stable values, so anyone who builds with the distribution's Vulkan 1.3.204 headers gets
+  the same fix.
+
+Checked: `c++ -std=gnu++11 -fsyntax-only` with the Vulkan-Headers 1.3.204 release
+(`VK_HEADER_VERSION` 204; a preprocessing check proves the macro is absent there) passes for
+`render_device.cpp`, `viewer/viewer.cpp`, `viewer/backends/glfw_runtime.cpp` and
+`tests/viewer/api_smoke/vulkan_interop.cpp`, which are the four files that include a Vulkan header.
+The same command with the host's 1.4.363 headers passes too. Not checked: no full Vulkan build and no
+CI run yet, so the rest of `VULKAN (ubuntu-22.04)` is still unbuilt.
