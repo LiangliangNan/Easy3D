@@ -1,5 +1,5 @@
 /** \cond LICENSE
- * Copyright (C) 2015 Liangliang Nan <liangliang.nan@gmail.com>
+ * Copyright (C) 2015-present Liangliang Nan <liangliang.nan@gmail.com>
  * https://3d.bk.tudelft.nl/liangliang/
  *
  * This file is part of Easy3D. If it is useful in your research/work,
@@ -36,6 +36,7 @@
 namespace easy3d {
     /**
      * \brief Returns the name of the face property recording which material part each face belongs to.
+     * \return The name of the face property recording which material part each face belongs to.
      * \details load_obj_materials() stores a part index per face; tessellate_part() and the
      *      drawables of ObjMaterialMesh::create_drawables() read it back, so a part can be rebuilt
      *      from the mesh after the mesh changed.

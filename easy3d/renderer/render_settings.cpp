@@ -1,5 +1,5 @@
 /** \cond LICENSE
- * Copyright (C) 2015 Liangliang Nan <liangliang.nan@gmail.com>
+ * Copyright (C) 2015-present Liangliang Nan <liangliang.nan@gmail.com>
  * https://3d.bk.tudelft.nl/liangliang/
  *
  * This file is part of Easy3D. If it is useful in your research/work,
@@ -21,9 +21,8 @@
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with Easy3D. If not, see <http://www.gnu.org/licenses/>.
- * \endcond
- */
+ * along with this program. If not, see <http://www.gnu.org/licenses/>.
+ * \endcond */
 
 #include <easy3d/renderer/render_settings.h>
 

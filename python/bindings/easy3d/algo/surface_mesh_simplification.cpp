@@ -1,4 +1,4 @@
-﻿#include <easy3d/algo/surface_mesh_simplification.h>
+#include <easy3d/algo/surface_mesh_simplification.h>
 #include <easy3d/core/surface_mesh.h>
 
 #include <memory>

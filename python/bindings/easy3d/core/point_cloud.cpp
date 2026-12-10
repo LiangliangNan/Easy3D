@@ -1,4 +1,4 @@
-﻿#include <easy3d/core/point_cloud.h>
+#include <easy3d/core/point_cloud.h>
 #include <easy3d/core/property.h>
 #include <easy3d/renderer/renderer.h>
 

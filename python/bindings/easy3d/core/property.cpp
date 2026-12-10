@@ -1,4 +1,4 @@
-﻿#include <easy3d/core/property.h>
+#include <easy3d/core/property.h>
 #include <easy3d/core/types.h>
 
 #include <memory>

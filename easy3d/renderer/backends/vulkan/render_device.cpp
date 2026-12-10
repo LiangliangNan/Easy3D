@@ -1,5 +1,5 @@
 /** \cond LICENSE
- * Copyright (C) 2015 Liangliang Nan <liangliang.nan@gmail.com>
+ * Copyright (C) 2015-present Liangliang Nan <liangliang.nan@gmail.com>
  * https://3d.bk.tudelft.nl/liangliang/
  *
  * This file is part of Easy3D. If it is useful in your research/work,
@@ -23,22 +23,14 @@
  * You should have received a copy of the GNU General Public License
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  \endcond */
-// Copyright (C) 2026 Liangliang Nan
+
 #include <easy3d/renderer/render_device.h>
 #include <easy3d/renderer/backends/presentation_device.h>
 #include <easy3d/renderer/backends/clipping.h>
 #include <easy3d/renderer/backends/vulkan/loader.h>
 #include <easy3d/renderer/backends/vulkan/surface.h>
 #include <vulkan/vulkan.h>
-// The VK_KHR_portability_enumeration names entered vulkan_core.h in Vulkan headers 1.3.208, and
-// earlier headers (Ubuntu 22.04 ships 1.3.204) declare them in no header at all. The extension is
-// ratified, so give its two names as the specification defines them where the headers do not.
-#ifndef VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME
-#define VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME "VK_KHR_portability_enumeration"
-#endif
-#ifndef VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR
-#define VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR 0x00000001u
-#endif
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -56,6 +48,16 @@
 #include <stdexcept>
 #include <string>
 #include <utility>
+
+// The VK_KHR_portability_enumeration names entered vulkan_core.h in Vulkan headers 1.3.208, and
+// earlier headers (Ubuntu 22.04 ships 1.3.204) declare them in no header at all. The extension is
+// ratified, so give its two names as the specification defines them where the headers do not.
+#ifndef VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME
+#define VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME "VK_KHR_portability_enumeration"
+#endif
+#ifndef VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR
+#define VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR 0x00000001u
+#endif
 
 namespace easy3d {
     namespace graphics {

@@ -1,5 +1,5 @@
 /** \cond LICENSE
- * Copyright (C) 2015-2021 by Liangliang Nan <liangliang.nan@gmail.com>
+ * Copyright (C) 2015-present by Liangliang Nan <liangliang.nan@gmail.com>
  * Copyright (C) 2000-2005 INRIA - Project ALICE
  *
  * The code in this file is partly from OGF/Graphite (2.0 alpha-4) with
@@ -7,6 +7,7 @@
  *      https://gforge.inria.fr/forum/forum.php?forum_id=11459
  * The original code was distributed under the GNU GPL license.
  \endcond */
+
 
 #ifndef EASY3D_CORE_PRINCIPAL_AXES_H
 #define EASY3D_CORE_PRINCIPAL_AXES_H

@@ -1,5 +1,5 @@
 /** \cond LICENSE
- * Copyright (C) 2015 Liangliang Nan <liangliang.nan@gmail.com>
+ * Copyright (C) 2015-present Liangliang Nan <liangliang.nan@gmail.com>
  * https://3d.bk.tudelft.nl/liangliang/
  *
  * This file is part of Easy3D. If it is useful in your research/work,
@@ -23,6 +23,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  \endcond */
+
 
 #ifndef EASY3D_UTIL_VERSION_H
 #define EASY3D_UTIL_VERSION_H
@@ -59,7 +60,7 @@ namespace easy3d {
 #define EASY3D_VERSION_NR 1030000
 
 /// Easy3D release date encoded as \c YYYYMMDD.
-#define EASY3D_RELEASE_DATE 20261209
+#define EASY3D_RELEASE_DATE 20261211
 
 
 #endif  // EASY3D_UTIL_VERSION_H

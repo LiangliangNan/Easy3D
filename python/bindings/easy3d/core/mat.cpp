@@ -1,4 +1,4 @@
-﻿#include <easy3d/core/types.h>
+#include <easy3d/core/types.h>
 
 #include <pybind11/pybind11.h>
 #include <string>

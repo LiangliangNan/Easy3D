@@ -1,4 +1,4 @@
-﻿#include <easy3d/core/line.h>
+#include <easy3d/core/line.h>
 #include <easy3d/core/plane.h>
 #include <easy3d/core/vec.h>
 

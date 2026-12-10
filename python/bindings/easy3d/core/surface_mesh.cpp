@@ -1,4 +1,4 @@
-﻿#include <easy3d/core/vec.h>
+#include <easy3d/core/vec.h>
 #include <easy3d/core/property.h>
 #include <easy3d/core/surface_mesh.h>
 #include <easy3d/renderer/renderer.h>

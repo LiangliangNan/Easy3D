@@ -1,6 +1,6 @@
 /** \cond LICENSE
- * Copyright (C) 2015-2021 by Liangliang Nan <liangliang.nan@gmail.com>
- * Copyright (C) Copyright(c) 2000, 2001. Magic Software, Inc.
+ * Copyright (C) 2015-present by Liangliang Nan <liangliang.nan@gmail.com>
+ * Copyright (C) 2000-2001 by Magic Software, Inc.
  *
  * The code in this file is partly from Magic Software with
  * modifications and enhancement:
@@ -8,6 +8,7 @@
  * The original code was under the "FREE SOURCE CODE" license
  *      http://www.magic-software.com/License/free.pdf
  \endcond */
+
 
 #ifndef EASY3D_CORE_EIGEN_SOLVER_H
 #define EASY3D_CORE_EIGEN_SOLVER_H
