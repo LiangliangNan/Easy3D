@@ -77,18 +77,32 @@ struct ClipboardErrors {
         return out.str();
     }
 };
+// A write is only trusted once the pasteboard reads the text back. A hosted macOS runner has
+// answered a write with the text that was there before it, which left the sentinel below in place
+// for the paste that came next, so a test whose pasteboard looked usable a moment earlier read
+// valid text the app had never written and moved nothing (CI on macos-15). Retried once, because
+// the same runner has served a second read. A refusal leaves the skip to the caller; any other
+// GLFW error is a defect.
+static bool write_pasteboard(GLFWwindow* window,const std::string& text) {
+    for (int attempt=0;attempt<2;++attempt) {
+        if (attempt) std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        glfwSetClipboardString(window,text.c_str());
+        const ClipboardErrors errors;
+        const char* read=glfwGetClipboardString(window);
+        const bool read_back=read && text==read;
+        if (!errors.refused() && g_clipboard_error_code != GLFW_NO_ERROR)
+            throw std::runtime_error("the platform clipboard failed with " + errors.reason());
+        if (read_back) return true;
+    }
+    return false;
+}
 // Echoing a sentinel first lets a runner without any clipboard skip up front, naming the platform
 // rather than the camera. The echo only says the clipboard answers at all, so the caller still
 // measures the library's own read leg below.
 static bool clipboard_usable(GLFWwindow* window) {
-    const char* sentinel = "__easy3d_clipboard_probe__";
-    const ClipboardErrors errors;
-    glfwSetClipboardString(window, sentinel);
-    const char* echoed = glfwGetClipboardString(window);
-    if (echoed && std::string(echoed) == sentinel) return true;
-    if (!errors.refused() && g_clipboard_error_code != GLFW_NO_ERROR)
-        throw std::runtime_error("the platform clipboard failed with " + errors.reason());
-    std::cout << "note: platform clipboard unavailable (" << errors.reason() << "), skipping the camera copy/paste roundtrip\n";
+    if (write_pasteboard(window,"__easy3d_clipboard_probe__")) return true;
+    std::cout << "note: platform clipboard unavailable (the pasteboard did not echo the written"
+                 " string), skipping the camera copy/paste roundtrip\n";
     return false;
 }
 // Viewer::copy_view() serializes the camera as three position and four orientation components, and
@@ -126,21 +140,36 @@ static bool paste_arrives(Viewer& viewer,const vec3& target) {
 }
 // Presses Ctrl+V and waits for the camera to arrive. A pasteboard read the platform refuses leaves
 // no roundtrip to assert and is skipped; a readable pasteboard the app does not act on, or any other
-// GLFW error raised meanwhile, fails the test and reports the text the pasteboard held.
+// GLFW error raised meanwhile, fails the test and reports the text the pasteboard held. GLFW raises
+// an error on every read that yields no string, so a paste that arrives here without one did read
+// text - and the text is checked again, because a view the pasteboard has since dropped says the
+// app had nothing of ours to paste.
 template <typename Press>
-static bool paste_from_pasteboard(Press press,Viewer& viewer,const vec3& target,const std::string& held) {
+static bool paste_from_pasteboard(GLFWwindow* window,Press press,Viewer& viewer,const vec3& target,const std::string& held) {
     const ClipboardErrors errors;
     press();
     if (paste_arrives(viewer,target)) return true;
-    if (!errors.refused()) {
-        std::ostringstream out;
-        out << "Ctrl+V did not move the camera to the view the pasteboard held (\"" << held
-            << "\", " << errors.reason() << ")";
-        throw std::runtime_error(out.str());
+    const std::string reason=errors.reason();
+    if (errors.refused()) {
+        std::cout << "note: the platform refused the pasteboard read (" << reason
+                  << "), skipping the camera copy/paste roundtrip\n";
+        return false;
     }
-    std::cout << "note: the platform refused the pasteboard read (" << errors.reason()
-              << "), skipping the camera copy/paste roundtrip\n";
-    return false;
+    const ClipboardErrors reread;
+    const char* now=glfwGetClipboardString(window);
+    const std::string current=now?std::string(now):std::string();
+    if (!reread.refused() && g_clipboard_error_code != GLFW_NO_ERROR)
+        throw std::runtime_error("the platform clipboard failed with " + reread.reason());
+    if (current!=held) {
+        std::cout << "note: the pasteboard did not hold the view that was written to it any more ("
+                  << (current.empty()?std::string("it could not be re-read"):"it reads \"" + current + "\"")
+                  << "), skipping the camera copy/paste roundtrip\n";
+        return false;
+    }
+    std::ostringstream out;
+    out << "Ctrl+V did not move the camera to the view the pasteboard held (\"" << held
+        << "\", " << reason << ")";
+    throw std::runtime_error(out.str());
 }
 int main(int argc,char**) {
     try {
@@ -284,9 +313,11 @@ int main(int argc,char**) {
                 const auto home=v.camera()->position();
                 const vec3 probe(home.x+2,home.y-1,home.z+3);
                 const std::string held=camera_text(probe,v.camera()->orientation());
-                glfwSetClipboardString(easy3d::test_window(v),held.c_str());
                 auto paste=[&]{press(InputViewer::KEY_V,Viewer::MODIF_CTRL);};
-                if (paste_from_pasteboard(paste,v,probe,held)) {
+                if (!write_pasteboard(easy3d::test_window(v),held))
+                    std::cout << "note: the pasteboard did not keep the view that was written to it,"
+                                 " skipping the camera copy/paste roundtrip\n";
+                else if (paste_from_pasteboard(easy3d::test_window(v),paste,v,probe,held)) {
                     v.camera()->set_position(home);
                     const auto copied=v.camera()->position(); press(InputViewer::KEY_C,Viewer::MODIF_CTRL);
                     // And the write leg, measured the same way: what the app copied has to be
@@ -304,10 +335,13 @@ int main(int argc,char**) {
                                      " measured here; skipping the camera copy/paste roundtrip\n";
                     else {
                         v.camera()->set_position(copied+vec3(1));
-                        if (paste_from_pasteboard(paste,v,copied,written)) {
-                            glfwSetClipboardString(easy3d::test_window(v),"bad camera");
-                            press(InputViewer::KEY_V,Viewer::MODIF_CTRL);
-                            require((v.camera()->position()-copied).norm()<1e-5f,"invalid clipboard changed camera");
+                        if (paste_from_pasteboard(easy3d::test_window(v),paste,v,copied,written)) {
+                            if (write_pasteboard(easy3d::test_window(v),"bad camera")) {
+                                press(InputViewer::KEY_V,Viewer::MODIF_CTRL);
+                                require((v.camera()->position()-copied).norm()<1e-5f,"invalid clipboard changed camera");
+                            } else
+                                std::cout << "note: the pasteboard did not keep the invalid text,"
+                                             " skipping the invalid-clipboard check\n";
                         }
                     }
                 }

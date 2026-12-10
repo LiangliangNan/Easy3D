@@ -12833,3 +12833,33 @@ The same test also passes here *without* this change, under both drivers: the 1.
 stays silent on that mismatch, while the 1.3.204 layer of Ubuntu 22.04 reported it. The local run
 therefore shows no regression, and it does not by itself prove the hosted test goes green - that still
 needs the next `VULKAN (ubuntu-22.04)` run.
+
+### 2026-12-10 `vulkan.input` trusted a pasteboard write that the runner dropped
+
+Why: `vulkan.input` failed on `macos-15` with `GLFW error 65545: Cocoa: Failed to retrieve string from
+pasteboard`, logged by `glfw_runtime.cpp`, and then `FAIL: Ctrl+V did not move the camera to the view the
+pasteboard held ("3.876194 -1.03432727 3.51490736 ...", no GLFW error)`. The two lines disagree by design:
+the error came from the convenience constructor's first read of the pasteboard, outside any capture, while
+the paste itself raised none. `_glfwGetClipboardStringCocoa` sets an error on every read that yields no
+string (65545 when the pasteboard holds no string, 65546 when the object cannot be read), so
+`Viewer::paste_view()` could not have seen a NULL there - it read text, refused to parse it, and left the
+camera alone. The text was not the view the test wrote: the sentinel echo in `clipboard_usable()` passes on
+that runner, so the sentinel was what the app read, which means the later `glfwSetClipboardString(held)` did
+not take effect. The guard measured the clipboard before the write it depended on, not the write itself.
+
+Code (`tests/viewer/input_test.cpp`):
+
+- `write_pasteboard()` writes the text and reads it back, retrying once after 200 ms, because that same
+  runner has also served a second read. A refusal stays a skip for the caller; any other GLFW error still
+  throws. `clipboard_usable()` and both writes in the copy/paste block now go through it, including the
+  `"bad camera"` write the invalid-clipboard check depends on.
+- `paste_from_pasteboard()` takes the window. A paste that does not arrive and raised no error now re-reads
+  the pasteboard: if it no longer holds the written text, the app had nothing of ours to paste and the test
+  prints why and continues; if it does hold that text, the app ignored it and the test still fails with the
+  text named. The old single guard cannot tell those apart, which is how a platform drop became a red run.
+
+Checked: a Release Vulkan tree (`cmake-build-vulkan`) and a Release OpenGL tree were rebuilt and both
+`vulkan.input` (4.05 s, `--validation`) and `opengl.input` (`PASS: camera/model shortcuts, modifiers, axes,
+region/middle zoom, focus, bindings and dialogs`) pass. The local pasteboard answers every read, so both
+writes took effect on the first attempt and neither skip notice printed: the retry and the re-read were not
+exercised here. Only `macos-15` on the next run can show that the runner's drop now skips instead of failing.

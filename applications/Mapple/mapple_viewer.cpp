@@ -59,7 +59,6 @@
 #include <easy3d/renderer/render_device.h>
 #include <easy3d/renderer/render_settings.h>
 #include <easy3d/renderer/shape.h>
-#include <easy3d/renderer/texture.h>
 #include <easy3d/util/dialogs.h>
 #include <easy3d/util/file_system.h>
 #include <easy3d/util/setting.h>

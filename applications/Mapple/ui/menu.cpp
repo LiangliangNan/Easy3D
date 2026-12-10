@@ -74,8 +74,7 @@ namespace {
                 "Surface Mesh (*.obj *.ply *.off *.stl *.sm *.geojson *.trilist)",
                 "Point Cloud (*.bin *.ply *.xyz *.bxyz *.las *.laz *.vg *.bvg *.ptx)",
                 "Polyhedral Mesh (*.plm *.pm *.mesh)",
-                "Graph (*.ply)",
-                "All Files (*.*)"};
+                "Graph (*.ply)"};
         return filters;
     }
 
@@ -84,8 +83,7 @@ namespace {
                 "Surface Mesh (*.obj *.ply *.off *.stl *.sm)",
                 "Point Cloud (*.bin *.ply *.xyz *.bxyz *.las *.laz *.vg *.bvg)",
                 "Polyhedral Mesh (*.plm *.pm *.mesh)",
-                "Graph (*.ply)",
-                "All Files (*.*)"};
+                "Graph (*.ply)"};
         return filters;
     }
 
