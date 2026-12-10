@@ -31,10 +31,19 @@ walked from Mapple.exe and the reachable DLLs are taken from the build and
 conda directories, so the C runtime redistributables and the real third-party
 libraries are copied while OS components (anything resolved from
 %SystemRoot%\\System32, e.g. ucrtbase.dll) and the api-ms-win-*/ext-ms-*
-API sets are left to Windows. On macOS and Linux the equivalent walk uses
-otool/ldd. System and driver libraries are never bundled: glibc/libstdc++,
-OpenGL/X11/Wayland/XCB and the Vulkan loader on Linux, system frameworks on
-macOS, GPU drivers on Windows.
+API sets are left to Windows. The Microsoft C/C++ runtime (msvcp140.dll,
+vcruntime140.dll and friends) is the exception: it is copied next to the
+executable even when only System32 has it, so the package runs on a machine
+without the Visual C++ Redistributable installed. On macOS and Linux the
+equivalent walk uses otool/ldd. System and driver libraries are never bundled:
+glibc/libstdc++, OpenGL/X11/Wayland/XCB and the Vulkan loader on Linux, system
+frameworks on macOS, GPU drivers on Windows.
+
+The packaging step also prints the oldest OS the package really starts on: on
+macOS the highest minimum version declared by any Mach-O file in the bundle
+(the app and every bundled library), on Linux the newest glibc symbol version
+the executable or a bundled library asks for. Homebrew bottles and the runner's
+OS decide that number as much as Easy3D's own deployment target does.
 
 {examples}
 """
@@ -43,6 +52,8 @@ from __future__ import annotations
 import argparse
 import os
 import platform
+import plistlib
+import re
 import shutil
 import struct
 import subprocess
@@ -110,6 +121,15 @@ LINUX_SKIP_PATH_PREFIXES = ("/lib/", "/lib64/", "/usr/lib/", "/usr/lib64/")
 # they are never bundled even when a conda/build directory happens to carry a
 # copy (conda ships ucrtbase.dll and the api-ms-win-* / ext-ms-* API sets,
 # which must not shadow the ones the OS supplies).
+# The Microsoft C/C++ runtime goes next to the executable ("app-local deployment" of
+# the Redistributable files), so a machine without the Visual C++ Redistributable still
+# starts the app. The import walk already bundles these when the build or conda
+# directory carries them; this list is the fallback that takes them from System32.
+WINDOWS_VC_RUNTIME_DLLS = (
+    "concrt140.dll", "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll",
+    "vcruntime140.dll", "vcruntime140_1.dll",
+)
+
 WINDOWS_OS_DLL_PREFIXES = ("api-ms-win-", "ext-ms-")
 WINDOWS_OS_DLLS = frozenset({
     "advapi32.dll", "bcrypt.dll", "bcryptprimitives.dll", "cfgmgr32.dll",
@@ -151,6 +171,114 @@ def report_bundle(names: tuple[str, str], files: dict[str, Path], tail: str) -> 
     total = sum(path.lstat().st_size for path in files.values())
     print(f"Bundled {len(files)} {names[0] if len(files) == 1 else names[1]} "
           f"({human_size(total)}); {tail}.")
+
+
+MACHO_MAGICS = {
+    b"\xce\xfa\xed\xfe": ("<", False),      # 32-bit, little endian
+    b"\xcf\xfa\xed\xfe": ("<", True),       # 64-bit, little endian
+    b"\xfe\xed\xfa\xce": (">", False),
+    b"\xfe\xed\xfa\xcf": (">", True),
+}
+LC_VERSION_MIN_MACOSX = 0x24
+LC_BUILD_VERSION = 0x32
+PLATFORM_MACOS = 1
+
+
+def decode_macos_version(value: int) -> tuple[int, int, int]:
+    """Split the packed xxxx.yy.zz form of a Mach-O version field."""
+    return value >> 16, (value >> 8) & 0xFF, value & 0xFF
+
+
+def macho_min_macos(data: bytes) -> tuple[int, int, int] | None:
+    """Return the minimum macOS version *data* declares (None when it is not Mach-O).
+
+    Every slice of a universal file is read, and the highest answer wins, because
+    dyld refuses a library whose minimum is newer than the running macOS.
+    """
+    found: list[tuple[int, int, int]] = []
+
+    def scan_slice(offset: int) -> None:
+        endian, is64 = MACHO_MAGICS.get(data[offset:offset + 4], ("", False))
+        if not endian:
+            return
+        ncmds = struct.unpack_from(endian + "I", data, offset + 16)[0]
+        cursor = offset + (32 if is64 else 28)
+        for _ in range(ncmds):
+            cmd, cmdsize = struct.unpack_from(endian + "II", data, cursor)
+            if cmdsize < 8:
+                break
+            if cmd == LC_BUILD_VERSION and cmdsize >= 24:
+                target_platform, minos = struct.unpack_from(endian + "II", data, cursor + 8)
+                if target_platform == PLATFORM_MACOS:
+                    found.append(decode_macos_version(minos))
+            elif cmd == LC_VERSION_MIN_MACOSX and cmdsize >= 16:
+                found.append(decode_macos_version(struct.unpack_from(endian + "I", data, cursor + 8)[0]))
+            cursor += cmdsize
+
+    magic = data[:4]
+    if magic in (b"\xca\xfe\xba\xbe", b"\xca\xfe\xba\xbf"):
+        wide = magic == b"\xca\xfe\xba\xbf"
+        count = struct.unpack_from(">I", data, 4)[0]
+        entry = 32 if wide else 20
+        for index in range(count):
+            base = 8 + index * entry
+            offset = struct.unpack_from(">Q" if wide else ">I", data, base + 8)[0]
+            scan_slice(offset)
+    else:
+        scan_slice(0)
+    return max(found) if found else None
+
+
+def bundle_min_macos(root: Path) -> tuple[tuple[int, int, int], Path] | None:
+    """Highest minimum macOS version over every Mach-O file under *root*."""
+    newest: tuple[tuple[int, int, int], Path] | None = None
+    for path in sorted(root.rglob("*")):
+        if not path.is_file() or path.is_symlink():
+            continue
+        try:
+            version = macho_min_macos(path.read_bytes())
+        except (OSError, struct.error):
+            continue
+        if version is not None and (newest is None or version > newest[0]):
+            newest = (version, path)
+    return newest
+
+
+def report_min_macos(app: Path) -> None:
+    """Print the oldest macOS the bundle starts on and compare it to Info.plist."""
+    measured = bundle_min_macos(app)
+    if measured is None:
+        return
+    version, source = measured
+    text = ".".join(str(part) for part in version)
+    declared = None
+    plist = app / "Contents" / "Info.plist"
+    if plist.is_file():
+        with plist.open("rb") as stream:
+            declared = plistlib.load(stream).get("LSMinimumSystemVersion")
+    print(f"Minimum macOS: {text} (set by Contents/{source.relative_to(app / 'Contents')}); "
+          f"Info.plist declares {declared or 'nothing'}")
+    if declared:
+        parts = [int(part) for part in str(declared).split(".") if part.isdigit()]
+        if version > tuple((parts + [0, 0, 0])[:3]):
+            print(f"warning: the bundle needs macOS {text}, not the {declared} it declares: a bundled "
+                  "library sets that, not Easy3D (Homebrew bottles carry the macOS they were built on)",
+                  file=sys.stderr)
+
+
+def report_min_glibc(files: list[Path]) -> None:
+    """Print the newest glibc symbol version the package asks for."""
+    pattern = re.compile(r"GLIBC_(\d+)\.(\d+)")
+    newest: tuple[tuple[int, int], Path] | None = None
+    for path in files:
+        for line in run(["objdump", "-T", str(path)], check=False).stdout.splitlines():
+            for match in pattern.finditer(line):
+                version = (int(match.group(1)), int(match.group(2)))
+                if newest is None or version > newest[0]:
+                    newest = (version, path)
+    if newest is not None:
+        version, source = newest
+        print(f"Minimum glibc: {version[0]}.{version[1]} (set by {source.name})")
 
 
 def require_resolved(problems: dict[str, set[str]], *, hint: str = "") -> None:
@@ -433,6 +561,7 @@ def windows_bundle(exe: Path, output_dir: Path, search_dirs: list[Path], own_dll
         bundled[dll.name.lower()] = destination
 
     os_provided: set[str] = set()
+    imported: set[str] = set()             # every DLL name an import table asked for
     unresolved: dict[str, set[str]] = {}      # dll name -> importers
     queue: list[Path] = [exe] + list(bundled.values())
     processed: set[Path] = set()
@@ -443,6 +572,7 @@ def windows_bundle(exe: Path, output_dir: Path, search_dirs: list[Path], own_dll
         processed.add(current)
         for dep in pe_imports(current):
             name = dep.lower()
+            imported.add(name)
             if name in bundled or name in os_provided or name in unresolved:
                 continue
             if name.startswith(WINDOWS_OS_DLL_PREFIXES) or name in WINDOWS_OS_DLLS:
@@ -460,6 +590,23 @@ def windows_bundle(exe: Path, output_dir: Path, search_dirs: list[Path], own_dll
                 copy_file(source, destination)
             bundled[name] = destination
             queue.append(destination)
+
+    # System32 holds the C/C++ runtime and the walk above leaves it to Windows, which is
+    # fine only where the Visual C++ Redistributable is installed. Copy it app-locally,
+    # which is what Microsoft licenses the redistributable files for.
+    for name in WINDOWS_VC_RUNTIME_DLLS:
+        if name in bundled or name not in imported:
+            continue
+        source = find(name)
+        if source is None:
+            print(f"warning: {name} was not found: the target machine needs the Microsoft "
+                  "Visual C++ Redistributable", file=sys.stderr)
+            continue
+        destination = output_dir / source.name
+        if not destination.exists():
+            copy_file(source, destination)
+        bundled[name] = destination
+        os_provided.discard(name)
 
     report_bundle(("DLL", "DLLs"), bundled, f"{len(os_provided)} were left to Windows")
     require_resolved(
@@ -598,11 +745,13 @@ def stage(args: argparse.Namespace) -> Path:
     elif system == "Darwin":
         lib_dir.mkdir(exist_ok=True)
         macos_bundle(exe_dst, lib_dir, lib_search_dirs)
+        report_min_macos(output)
         if args.dmg:
             create_dmg(output, output.with_suffix(".dmg"))
     elif system == "Linux":
         lib_dir.mkdir(exist_ok=True)
         linux_bundle(exe_dst, lib_dir, lib_search_dirs)
+        report_min_glibc([exe_dst] + sorted(lib_dir.glob("*.so*")))
     else:
         raise SystemExit(f"unsupported platform: {system}")
 

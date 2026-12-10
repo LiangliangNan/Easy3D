@@ -25,11 +25,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # The Linux artifacts are built on the oldest available Ubuntu, not the newest, because
+        # a host only links against the glibc it has: ubuntu-24.04 gives glibc 2.39, which starts
+        # on 24.04 and newer and refuses on 22.04, Debian 12 and RHEL 9; ubuntu-22.04 gives 2.35,
+        # which those distributions all have. The packaging step prints the floor it measured.
+        # ubuntu-22.04 retires on 2027-04-17: after that the same floor comes from a container
+        # image built on an old Ubuntu rather than from the runner label.
         include:
-          - os: ubuntu-24.04
+          - os: ubuntu-22.04
             backend: "VULKAN"
             vulkan: "ON"
-          - os: ubuntu-24.04
+          - os: ubuntu-22.04
             backend: "OPENGL"
             vulkan: "OFF"
           - os: windows-2022

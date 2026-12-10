@@ -3429,6 +3429,42 @@ history was found and filled during the ToDo review.
 - A single-part OBJ shows the standard name `faces` in the drawables panel from the start: `MappleViewer::add_model()`
   gets it from `ObjMaterialMesh::create_drawables()`, which is where the rename happens (`changes/vulkan.md`).
 
+### 2026-12-10 The packages say which machines they start on, and reach older ones
+
+Why: the CI artifacts were built for the newest machine the runners offer. The Linux package came
+from ubuntu-24.04, so it needed glibc 2.39 and refused on 22.04, Debian 12 and RHEL 9. The Windows
+package imported the C/C++ runtime from the machine, so a target machine without the Visual C++
+Redistributable did not start. The macOS app declared macOS 13 in its Info.plist while the Homebrew
+bottles bundled into it were poured from bottles that were built for a newer macOS, and the number
+nobody printed was the one dyld enforces.
+
+Code:
+
+- `.github/workflows/tests.yml` builds the two Linux jobs on `ubuntu-22.04` (glibc 2.35 instead of
+  2.39), so the portable directory runs on Ubuntu 22.04+, Debian 12+, RHEL 9+ and the systems derived
+  from them. The workflow carries the reason and the 2027-04-17 retirement date of that runner.
+- `applications/Mapple/deploy/package_mapple.py` copies the Microsoft C/C++ runtime
+  (`msvcp140*.dll`, `vcruntime140*.dll`, `concrt140.dll`) next to `Mapple.exe`, taking it from
+  `%SystemRoot%\System32` when the build and conda directories do not carry it; a missing one is
+  reported as a warning that names the Redistributable. Only the runtime DLLs that an import table
+  actually names are copied, so a build that needs none of them gets no warning. App-local
+  deployment of these files is what the Microsoft licence allows.
+- The same script prints the oldest OS the package starts on: on macOS the highest minimum version
+  of any Mach-O file in the bundle (the app and every bundled library, universal slices included),
+  compared with the `LSMinimumSystemVersion` of the copied Info.plist; on Linux the newest
+  `GLIBC_x.y` symbol version the executable or a bundled library asks for. macOS warns when the two
+  numbers differ, so the next runner image or bottle update cannot silently raise the floor again.
+- `CMakeLists.txt` no longer forces `CMAKE_OSX_DEPLOYMENT_TARGET` into the cache, so
+  `-DCMAKE_OSX_DEPLOYMENT_TARGET=11.0` is honoured by a build whose libraries are old enough. The
+  default stays 13.0.
+
+Checked: `python3 -m py_compile` on the packaging script; the script packaged the local Vulkan
+build into a `.app` and reported the macOS floor it measured, which is the local Homebrew `ffmpeg`
+bottle (`26.0`) and not the 13.0 the plist declares, so the new warning fires; `actionlint` accepts
+the workflow; a fresh configure honours `-DCMAKE_OSX_DEPLOYMENT_TARGET=11.0`. Not checked: no CI
+run was started, so the Ubuntu 22.04 jobs, the Windows runtime DLLs and the glibc line are
+unexercised here.
+
 ### 2026-12-09 Apply to all stays within one model type and rebuilds the targets
 
 Why: `apply_style_to_all_models()` copied a drawable's state onto every same-named drawable of every other
