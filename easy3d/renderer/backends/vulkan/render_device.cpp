@@ -3979,6 +3979,18 @@ namespace easy3d {
                             VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
                             VK_ACCESS_SHADER_READ_BIT,
                             VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
+                    } else {
+                        // A multisampled color pass carries its own depth attachment and only
+                        // samples this single-sample image, so nothing rewrites it. Every
+                        // descriptor of that image (the scene depth set, the peeling sets) names
+                        // the depth-stencil read-only layout, so end the compute reads in that
+                        // layout rather than in the general shader-read one, which the draw
+                        // would then contradict (VUID-VkDescriptorImageInfo-imageLayout-00344).
+                        image_barrier(c_, cmd, target_.depth.handle, VK_IMAGE_ASPECT_DEPTH_BIT,
+                                      VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                                      VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL,
+                                      VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                                      VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_SHADER_READ_BIT);
                     }
                 }
             };
@@ -5482,8 +5494,9 @@ namespace easy3d {
                         if (prepass && device_.target_->samples > 1)
                             image_barrier(
                                 device_.c_, cmd, device_.target_->depth.handle, VK_IMAGE_ASPECT_DEPTH_BIT,
-                                device_.ao_active_ ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
-                                                   : VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL,
+                                // Ambient occlusion ends its reads in this layout too, so the
+                                // depth is here whether it ran or not.
+                                VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL,
                                 VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                                 VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
                                 VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_SHADER_READ_BIT,

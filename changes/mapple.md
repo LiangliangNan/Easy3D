@@ -3457,6 +3457,14 @@ Code:
 - `CMakeLists.txt` no longer forces `CMAKE_OSX_DEPLOYMENT_TARGET` into the cache, so
   `-DCMAKE_OSX_DEPLOYMENT_TARGET=11.0` is honoured by a build whose libraries are old enough. The
   default stays 13.0.
+- `create_dmg()` tries `hdiutil create` up to five times, with a growing pause (2, 4, 6, 8 s) and the
+  partial image removed before each attempt. The hosted macOS job stopped the first run with
+  `hdiutil: create failed - Resource busy`: hdiutil mounts a temporary volume to copy the folder into
+  the image, and Spotlight (`mds`) reads that volume at the same moment, which is the documented race
+  on hosted runners. It is not a bad input, so the same command is tried again; the last error is
+  still raised when every attempt fails. A volume of the same name that is still mounted is detached
+  first, because it would keep every attempt busy, and a missing `hdiutil` ends in the same clean
+  error instead of a traceback.
 
 Checked: `python3 -m py_compile` on the packaging script; the script packaged the local Vulkan
 build into a `.app` and reported the macOS floor it measured, which is the local Homebrew `ffmpeg`
@@ -3466,7 +3474,14 @@ run was started, so the Ubuntu 22.04 jobs, the Windows runtime DLLs and the glib
 unexercised here. The first hosted run on the new platform then stopped the `VULKAN (ubuntu-22.04)`
 job on the Vulkan headers 1.3.204 that the distribution ships, which lack the names of the
 `VK_KHR_portability_enumeration` extension; that build fix is in the 2026-12-10 entry of
-`changes/vulkan.md`.
+`changes/vulkan.md`. The same run's macOS job built and bundled the app, reported the floor as
+macOS 15.0 (`libSvtAv1Enc.4.dylib`, an ffmpeg dependency) and then stopped in `hdiutil`: that is
+what the retry above answers. Locally the packager built the `.app` and a 24.5 MiB `.dmg`, and
+`hdiutil verify` accepted it, but the retry path itself (a busy volume) did not occur on this
+machine, so it was exercised with a stubbed `run()`: two busy answers give three attempts and a
+created image, a run that never succeeds stops after five with its last error as a clean message, and
+a missing `hdiutil` ends in the same clean message instead of a traceback. The detach of a stale
+volume is the one branch left unrun, because no volume of that name was mounted here.
 
 ### 2026-12-09 Apply to all stays within one model type and rebuilds the targets
 

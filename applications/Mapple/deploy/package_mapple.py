@@ -59,6 +59,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 
@@ -618,28 +619,57 @@ def windows_bundle(exe: Path, output_dir: Path, search_dirs: list[Path], own_dll
     )
 
 
+DMG_ATTEMPTS = 5
+
+
 def create_dmg(app: Path, dmg_path: Path) -> None:
     """Create a compressed .dmg holding *app* and a link to /Applications.
 
     The link turns the mounted volume into a drag-and-drop installer; without it
     the only copy on the volume is the one inside the read-only image.
+
+    hdiutil mounts a temporary image to copy the folder into it, and on a hosted
+    runner Spotlight (mds) often reads that same volume at that moment, so the
+    create stops with "Resource busy" and leaves no usable image. That is a race,
+    not a bad input: the same command is tried again after a pause, and the
+    partial image is removed first so the next attempt starts clean.
     """
+    hdiutil = shutil.which("hdiutil")
+    if not hdiutil:
+        raise SystemExit("hdiutil was not found: a .dmg can only be built on macOS")
     with tempfile.TemporaryDirectory(prefix="mapple-dmg-") as tmp:
         staging = Path(tmp)
         shutil.copytree(app, staging / app.name, symlinks=True)
         (staging / "Applications").symlink_to("/Applications")
-        if dmg_path.exists():
-            dmg_path.unlink()
-        res = run([
-            "hdiutil", "create",
-            "-volname", app.stem,
-            "-srcfolder", str(staging),
-            "-ov",
-            "-format", "UDZO",
-            str(dmg_path),
-        ], check=False)
-    if res.returncode != 0:
-        raise SystemExit(f"failed to create DMG {dmg_path}: {res.stderr.strip()}")
+        # A volume of this name that is still mounted makes every attempt busy.
+        stale = Path("/Volumes") / app.stem
+        if os.path.lexists(stale):
+            print(f"note: detaching the volume still mounted at {stale}", file=sys.stderr)
+            run([hdiutil, "detach", str(stale), "-force"], check=False)
+        os.sync()          # writes still in flight also read as busy
+        last_error = ""
+        for attempt in range(1, DMG_ATTEMPTS + 1):
+            if dmg_path.exists():
+                dmg_path.unlink()
+            res = run([
+                hdiutil, "create",
+                "-volname", app.stem,
+                "-srcfolder", str(staging),
+                "-ov",
+                "-format", "UDZO",
+                str(dmg_path),
+            ], check=False)
+            if res.returncode == 0:
+                last_error = ""
+                break
+            last_error = res.stderr.strip() or f"hdiutil exited with {res.returncode}"
+            if attempt < DMG_ATTEMPTS:
+                pause = 2 * attempt
+                print(f"warning: hdiutil attempt {attempt} failed ({last_error}); "
+                      f"retrying in {pause} s", file=sys.stderr)
+                time.sleep(pause)
+    if last_error:
+        raise SystemExit(f"failed to create DMG {dmg_path} after {DMG_ATTEMPTS} attempts: {last_error}")
     print(f"Created DMG: {dmg_path} ({human_size(dmg_path.stat().st_size)})")
 
 

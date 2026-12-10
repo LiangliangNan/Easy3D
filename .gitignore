@@ -8,6 +8,7 @@ build-vulkan*
 resources/images/img.pptx
 .idea
 cmake-build-debug
+cmake-build-vulkan
 cmake-build-release*
 cmake-build-minsizerel
 cmake-build-relwithdebinfo

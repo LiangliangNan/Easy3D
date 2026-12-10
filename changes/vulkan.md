@@ -12803,3 +12803,33 @@ Checked: `c++ -std=gnu++11 -fsyntax-only` with the Vulkan-Headers 1.3.204 releas
 `tests/viewer/api_smoke/vulkan_interop.cpp`, which are the four files that include a Vulkan header.
 The same command with the host's 1.4.363 headers passes too. Not checked: no full Vulkan build and no
 CI run yet, so the rest of `VULKAN (ubuntu-22.04)` is still unbuilt.
+
+### 2026-12-10 Multisampled ambient occlusion leaves the depth in the layout its descriptors name
+
+Why: `vulkan.ambientocclusion` failed on `ubuntu-22.04` with `VUID-VkDescriptorImageInfo-imageLayout-00344`
+and `VUID-vkCmdDraw-None-02699`. At draw time the single-sample depth image was in
+`SHADER_READ_ONLY_OPTIMAL`, while the scene depth descriptor set that the draw binds names
+`DEPTH_STENCIL_READ_ONLY_OPTIMAL`. The ambient-occlusion pass moves that image to the compute layout for
+its two dispatches and put it back only for a single-sample color pass, because that pass rewrites the same
+image as its depth attachment. A multisampled color pass carries a depth attachment of its own and only
+samples this image, so nothing restored it after the compute reads, and the next draw contradicted the
+descriptor.
+
+Code:
+
+- `AmbientOcclusionPassEncoder::dispatch()` has an `else` branch for a multisampled target: it transitions
+  the single-sample depth from `SHADER_READ_ONLY_OPTIMAL` to `DEPTH_STENCIL_READ_ONLY_OPTIMAL` (compute to
+  fragment shader), which is the layout every descriptor of that image names.
+- `FrameEncoder::encode()` no longer branches on `ao_active_` in the barrier that returns the single-sample
+  depth to `TRANSFER_SRC_OPTIMAL` after a multisampled color pass: ambient occlusion now leaves the image in
+  that same read-only layout, so the old layout is one value.
+
+Checked: `c++ -std=gnu++11 -fsyntax-only` with the host's Vulkan 1.4.363 headers passes for
+`render_device.cpp`. A Release Vulkan tree was then built on this host (`cmake-build-vulkan`) and
+`easy3d_vulkan_ambient_occlusion_test --validation` passed on MoltenVK 1.4.2 (Apple M4 Pro) and on
+lavapipe (Mesa 26.3), with no validation message; both devices report four samples for the color and
+depth targets (`supported_sample_counts()` returns 7 and 13), so the multisampled width of the test ran.
+The same test also passes here *without* this change, under both drivers: the 1.4.363 validation layer
+stays silent on that mismatch, while the 1.3.204 layer of Ubuntu 22.04 reported it. The local run
+therefore shows no regression, and it does not by itself prove the hosted test goes green - that still
+needs the next `VULKAN (ubuntu-22.04)` run.
