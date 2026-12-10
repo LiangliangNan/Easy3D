@@ -366,14 +366,20 @@ namespace easy3d {
     template<typename FT>
     typename GenericPlane<FT>::Point3 GenericPlane<FT>::point() const {
         Point3 p(FT(0), FT(0), FT(0));
-        if (std::abs(coeff_[0]) >= std::abs(coeff_[1]) && std::abs(coeff_[0]) >= std::abs(coeff_[2]))
-            p.x = -coeff_[3] / coeff_[0];
-        else if (std::abs(coeff_[1]) >= std::abs(coeff_[0]) && std::abs(coeff_[1]) >= std::abs(coeff_[2]))
-            p.y = -coeff_[3] / coeff_[1];
+        // The axis of the largest coefficient (in magnitude) is used, so the point is close to the
+        // origin. With the signed values, a plane whose normal is (1e-17, 1e-18, 1) was handled as
+        // a plane parallel to the x-axis, and the point was then 1e18 away from the model: the
+        // points that such a plane projects lost their precision.
+        const FT ax = std::abs(coeff_[0]);
+        const FT ay = std::abs(coeff_[1]);
+        const FT az = std::abs(coeff_[2]);
+        if (ax >= ay && ax >= az)
+            p.x = (ax > FT(0)) ? -coeff_[3] / coeff_[0] : FT(0);
+        else if (ay >= ax && ay >= az)
+            p.y = (ay > FT(0)) ? -coeff_[3] / coeff_[1] : FT(0);
         else
-            p.z = -coeff_[3] / coeff_[2];
+            p.z = (az > FT(0)) ? -coeff_[3] / coeff_[2] : FT(0);
         return p;
-
         // the code below is not numerically stable
         //Point3 p(FT(0), FT(0), FT(0));
         //if (coeff_[0] != 0)
