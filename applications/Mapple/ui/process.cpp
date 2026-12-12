@@ -1434,7 +1434,7 @@ void MappleViewer::run_process_algorithm(Model *model) {
             if (mesh) {
                 const auto before = mesh->n_faces();
                 SurfaceMeshTriangulation triangulator(mesh);
-                triangulator.triangulate(SurfaceMeshTriangulation::MIN_AREA);
+                triangulator.triangulate(SurfaceMeshTriangulation::MAX_ANGLE);
                 LOG(INFO) << "triangulated " << before << " faces into " << mesh->n_faces() << " triangles";
             }
             break;

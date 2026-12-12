@@ -961,47 +961,173 @@ namespace easy3d {
     void SurfaceMesh::triangulate(Face f)
     {
         /*
-         Split an arbitrary face into triangles by connecting
-         each vertex of fh after its second to vh.
+         Split an arbitrary face into triangles.
 
-         - fh will remain valid (it will become one of the
-         triangles)
-         - the halfedge handles of the new triangles will
-         point to the old halfedges
+         A face can be concave, so the triangles are cut as ears (ear clipping): one triangle is
+         removed at a time, along a diagonal that stays inside the polygon. A triangle fan would be
+         shorter, but some of its triangles would fall outside a concave face.
+
+         - f will remain valid (it will become one of the triangles)
+         - the halfedge handles of the new triangles will point to the old halfedges
          */
 
-        Halfedge base_h  = halfedge(f);
-        Vertex   start_v = source(base_h);
-        Halfedge next_h  = next(base_h);
+        const unsigned int num = valence(f);
+        if (num < 4)
+            return;     // a triangle is already a triangle
 
-        while (target(next(next_h)) != start_v)
-        {
-            Halfedge next_next_h(next(next_h));
+        // the halfedges of the face boundary, in order
+        std::vector<Halfedge> ring;
+        ring.reserve(num);
+        const Halfedge first_h = halfedge(f);
+        Halfedge h = first_h;
+        do {
+            ring.push_back(h);
+            h = next(h);
+        } while (h != first_h && ring.size() < num);
+        if (ring.size() != num)
+            return;     // the face boundary is broken: do not touch the face
 
-            Face new_f = new_face();
-            set_halfedge(new_f, base_h);
+        // Cut the triangle (a, b, c) at the corners a and b off the polygon. The halfedge h1 goes
+        // from a to b, and h2 goes from b to c. The diagonal c -> a is new, and its opposite
+        // halfedge a -> c stays on the boundary of the remaining polygon.
+        // Returns the halfedge a -> c.
+        auto cut_triangle = [this, f](Halfedge h1, Halfedge h2) -> Halfedge {
+            const Face new_f = new_face();
+            // The new triangle is part of f, so it keeps the face properties of f (e.g., a color or the
+            // material part of an OBJ).
+            fprops_.copy(f.idx(), new_f.idx());
+            const Halfedge diagonal = new_edge(target(h2), source(h1)); // c -> a
 
-            Halfedge new_h = new_edge(target(next_h), start_v);
+            set_next(h1, h2);
+            set_next(h2, diagonal);
+            set_next(diagonal, h1);
 
-            set_next(base_h, next_h);
-            set_next(next_h, new_h);
-            set_next(new_h,  base_h);
+            set_face(h1, new_f);
+            set_face(h2, new_f);
+            set_face(diagonal, new_f);
+            set_halfedge(new_f, diagonal);
 
-            set_face(base_h, new_f);
-            set_face(next_h, new_f);
-            set_face(new_h,  new_f);
+            const Halfedge back = opposite(diagonal);   // a -> c
+            set_face(back, f);
+            return back;
+        };
 
-            base_h = opposite(new_h);
-            next_h = next_next_h;
+        // Split the polygon of these halfedges into a triangle fan. It is used for a face without a
+        // plane, and when ear clipping cannot go on.
+        auto fan_triangles = [this, f, &cut_triangle](const std::vector<Halfedge>& ring) {
+            Halfedge fan = ring[0];
+            for (size_t i = 1; i + 2 < ring.size(); ++i) {
+                const Halfedge back = cut_triangle(fan, ring[i]);
+                set_next(back, ring[i + 1]);
+                fan = back;
+                set_next(ring.back(), fan);    // the last halfedge closes the polygon on the fan
+            }
+            const Halfedge last = ring[ring.size() - 2];
+            set_next(fan, last);
+
+            set_face(fan, f);
+            set_face(last, f);
+            set_face(ring.back(), f);
+            set_halfedge(f, fan);   // the last face takes the handle f
+        };
+
+        // the positions of the boundary vertices
+        std::vector<vec3> pts(ring.size());
+        for (size_t i = 0; i < ring.size(); ++i)
+            pts[i] = position(source(ring[i]));
+
+        // the normal of the face boundary, whose length is twice the area of the face
+        vec3 normal(0.0f, 0.0f, 0.0f);
+        for (size_t i = 0; i < pts.size(); ++i)
+            normal += cross(pts[i], pts[(i + 1) % pts.size()]);
+
+        float scale = 0.0f;
+        for (const auto& p : pts)
+            scale = std::max(scale, (p - pts[0]).length());
+
+        if (normal.length() < 1e-6f * scale * scale) {
+            fan_triangles(ring);    // the face has no plane: nothing better than a fan
+            return;
         }
-        set_halfedge(f, base_h);  //the last face takes the handle _fh
 
-        set_next(base_h, next_h);
-        set_next(next(next_h), base_h);
+        // a 2D coordinate system in the plane of the face
+        const vec3 n = normalize(normal);
+        vec3 axis(0.0f, 0.0f, 1.0f);
+        if (std::abs(n.z) > 0.9f)
+            axis = vec3(1.0f, 0.0f, 0.0f);
+        const vec3 u = normalize(cross(axis, n));
+        const vec3 w = cross(n, u);
 
-        set_face(base_h, f);
+        std::vector<vec2> uv(ring.size());
+        for (size_t i = 0; i < ring.size(); ++i) {
+            const vec3 d = pts[i] - pts[0];
+            uv[i] = vec2(dot(d, u), dot(d, w));
+        }
+
+        // the turn direction of the convex corners
+        float area2 = 0.0f;
+        for (size_t i = 0; i < uv.size(); ++i)
+            area2 += det(uv[i], uv[(i + 1) % uv.size()]);
+        const float sign = (area2 >= 0.0f) ? 1.0f : -1.0f;
+
+        // Find an ear: a convex corner whose triangle holds no other vertex of the polygon.
+        // A vertex on the boundary of that triangle blocks the ear too, because the diagonal of the
+        // ear would pass through the vertex. Returns the position of the ear, or -1.
+        auto find_ear = [&](bool boundary_blocks) -> int {
+            const int m = static_cast<int>(uv.size());
+            for (int i = 0; i < m; ++i) {
+                const vec2& a = uv[(i + m - 1) % m];
+                const vec2& b = uv[i];
+                const vec2& c = uv[(i + 1) % m];
+                if (sign * det(b - a, c - b) <= 0.0f)
+                    continue;   // a concave corner, or a corner on a straight line
+
+                bool holds_vertex = false;
+                for (int k = 0; k < m && !holds_vertex; ++k) {
+                    if (k == i || k == (i + m - 1) % m || k == (i + 1) % m)
+                        continue;
+                    const vec2& q = uv[k];
+                    const float d1 = sign * det(b - a, q - a);
+                    const float d2 = sign * det(c - b, q - b);
+                    const float d3 = sign * det(a - c, q - c);
+                    holds_vertex = d1 >= 0.0f && d2 >= 0.0f && d3 >= 0.0f &&
+                                   (boundary_blocks || (d1 > 0.0f && d2 > 0.0f && d3 > 0.0f));
+                }
+                if (!holds_vertex)
+                    return i;
+            }
+            return -1;
+        };
+
+        while (ring.size() > 3) {
+            const int m = static_cast<int>(ring.size());
+
+            int ear = find_ear(true);
+            if (ear < 0)    // a polygon of many vertices on one line: accept a vertex on the boundary
+                ear = find_ear(false);
+            if (ear < 0) {  // no ear: the polygon is not simple, or its vertices are too close
+                fan_triangles(ring);
+                return;
+            }
+
+            const int prev = (ear + m - 1) % m;
+            const Halfedge before = ring[(prev + m - 1) % m];
+            const Halfedge after = ring[(ear + 1) % m];
+            const Halfedge back = cut_triangle(ring[prev], ring[ear]);
+            set_next(before, back);   // the polygon goes on with the diagonal
+            set_next(back, after);
+
+            ring[prev] = back;
+            ring.erase(ring.begin() + ear);
+            uv.erase(uv.begin() + ear);
+        }
+
+        // the last three halfedges are the face f itself
+        set_face(ring[0], f);
+        set_face(ring[1], f);
+        set_face(ring[2], f);
+        set_halfedge(f, ring[0]);
     }
-
 
     //-----------------------------------------------------------------------------
 
@@ -1405,6 +1531,10 @@ namespace easy3d {
 
         Face     f0 = face(h0);
         Face     f1 = new_face();
+        // f1 is part of f0, so it keeps the face properties of f0 (e.g., a color or the material part of
+        // an OBJ). Without this, every face split by an edit (e.g., triangulation) starts from the default
+        // values of those properties.
+        fprops_.copy(f0.idx(), f1.idx());
 
         set_halfedge(f0, h0);
         set_halfedge(f1, h1);

@@ -14,6 +14,32 @@
 
 namespace easy3d {
 
+    namespace {
+        // Two segments cross, at a point that is not an end point of both.
+        bool properly_intersect(const vec2 &a, const vec2 &b, const vec2 &c, const vec2 &d) {
+            auto cross2 = [](const vec2 &u, const vec2 &v) { return u.x * v.y - u.y * v.x; };
+            const float d1 = cross2(b - a, c - a);
+            const float d2 = cross2(b - a, d - a);
+            const float d3 = cross2(d - c, a - c);
+            const float d4 = cross2(d - c, b - c);
+            return ((d1 > 0.0f && d2 < 0.0f) || (d1 < 0.0f && d2 > 0.0f)) &&
+                   ((d3 > 0.0f && d4 < 0.0f) || (d3 < 0.0f && d4 > 0.0f));
+        }
+
+        // Ray crossing test: a point of the plane of a simple polygon is inside it.
+        bool inside_polygon(const vec2 &p, const std::vector<vec2> &polygon) {
+            bool inside = false;
+            for (std::size_t i = 0, j = polygon.size() - 1; i < polygon.size(); j = i++) {
+                const vec2 &a = polygon[i];
+                const vec2 &b = polygon[j];
+                if (((a.y > p.y) != (b.y > p.y)) &&
+                    (p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x))
+                    inside = !inside;
+            }
+            return inside;
+        }
+    } // namespace
+
     SurfaceMeshTriangulation::SurfaceMeshTriangulation(SurfaceMesh *mesh) : mesh_(mesh) {
         points_ = mesh_->get_vertex_property<vec3>("v:point");
         objective_ = MIN_AREA;
@@ -51,6 +77,10 @@ namespace easy3d {
         // do we have at least four vertices?
         const int n = static_cast<int>(halfedges_.size());
         if (n <= 3) return;
+
+        // a triangle of a concave face can also lie outside it, and an objective may prefer such a triangle;
+        // only diagonals that stay inside the face are allowed below
+        compute_valid_diagonals();
 
         // compute minimal triangulation by dynamic programming
         weight_.clear();
@@ -107,6 +137,7 @@ namespace easy3d {
             LOG(WARNING) << "triangulation failed: no valid diagonal found for a face with " << n << " vertices";
             weight_.clear();
             index_.clear();
+            valid_.clear();
             halfedges_.clear();
             vertices_.clear();
             return;
@@ -136,13 +167,74 @@ namespace easy3d {
         // clean up
         weight_.clear();
         index_.clear();
+        valid_.clear();
         halfedges_.clear();
         vertices_.clear();
     }
 
     //-----------------------------------------------------------------------------
 
+    void SurfaceMeshTriangulation::compute_valid_diagonals() {
+        const int n = static_cast<int>(vertices_.size());
+        valid_.assign(n, std::vector<bool>(n, true));
+        if (n < 4)
+            return;
+
+        // the polygon of the face in its own plane
+        vec3 center(0.0f);
+        for (auto v : vertices_)
+            center += points_[v];
+        center /= static_cast<float>(n);
+
+        float scale = 0.0f;
+        vec3 normal(0.0f);
+        for (int i = 0; i < n; ++i) {
+            const vec3 a = points_[vertices_[i]] - center;
+            const vec3 b = points_[vertices_[(i + 1) % n]] - center;
+            normal += cross(a, b);
+            scale = std::max(scale, length(a));
+        }
+        if (length(normal) < 1e-6f * scale * scale)
+            return;     // a polygon without a plane has no inside to test against
+
+        const vec3 n3 = normalize(normal);
+        const vec3 axis = std::abs(n3.z) > 0.9f ? vec3(1.0f, 0.0f, 0.0f) : vec3(0.0f, 0.0f, 1.0f);
+        const vec3 u = normalize(cross(axis, n3));
+        const vec3 w = cross(n3, u);
+        std::vector<vec2> polygon(n);
+        for (int i = 0; i < n; ++i) {
+            const vec3 p = points_[vertices_[i]] - center;
+            polygon[i] = vec2(dot(p, u), dot(p, w));
+        }
+
+        for (int i = 0; i < n; ++i) {
+            for (int j = i + 2; j < n; ++j) {
+                if (i == 0 && j == n - 1)   // an edge of the polygon is always inside it
+                    continue;
+                bool valid = true;
+                for (int k = 0; k < n && valid; ++k) {
+                    const int k1 = (k + 1) % n;
+                    // a segment may touch the edges at its own end points
+                    if (k == i || k1 == i || k == j || k1 == j)
+                        continue;
+                    if (properly_intersect(polygon[i], polygon[j], polygon[k], polygon[k1]))
+                        valid = false;
+                }
+                // a segment can also leave the face without crossing its boundary
+                if (valid)
+                    valid = inside_polygon((polygon[i] + polygon[j]) * 0.5f, polygon);
+                valid_[i][j] = valid_[j][i] = valid;
+            }
+        }
+    }
+
+    //-----------------------------------------------------------------------------
+
     float SurfaceMeshTriangulation::compute_weight(int i, int j, int k) const {
+        // the triangle must stay inside the face
+        if (!valid_.empty() && (!valid_[i][j] || !valid_[j][k] || !valid_[i][k]))
+            return std::numeric_limits<float>::max();
+
         const SurfaceMesh::Vertex a = vertices_[i];
         const SurfaceMesh::Vertex b = vertices_[j];
         const SurfaceMesh::Vertex c = vertices_[k];

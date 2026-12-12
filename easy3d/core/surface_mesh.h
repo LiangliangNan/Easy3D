@@ -2377,6 +2377,8 @@ namespace easy3d {
 
         /// Triangulate one polygonal face.
         /// \param f Face to triangulate.
+        /// \details The triangles stay inside the face, also when the face is concave. The face is cut
+        ///     into ears, with diagonals that stay inside the polygon.
         /// \sa triangulate()
         void triangulate(Face f);
 

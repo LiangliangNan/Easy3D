@@ -3501,3 +3501,48 @@ Code:
   the state, as the user asked.
 
 Checked: Mapple builds. The panel was not driven, so the copied style was not seen on screen.
+
+### 2026-12-12 — A split face keeps its properties, and triangles stay inside a concave face
+
+Why: `Process > Surface Mesh > Triangulate` showed only part of the faces of a polygonal OBJ
+(`Fig4g_cpp_polygonalized.obj`: 100 vertices, 59 faces, 47 of them quads). Mapple draws an OBJ with one
+triangles drawable per material part, and the face property `f:material_part` tells each drawable which
+faces are its own. `SurfaceMeshTriangulation` splits a face by calling `SurfaceMesh::insert_edge()`, and
+the new face took the default value of that property (`-1`), so it belonged to no part and no drawable
+drew it: 137 of the 196 triangles were invisible. The same held for every other face property, a color or
+a segmentation for example. The second problem was the choice of diagonals: the dynamic program looked at
+every pair of vertices of a face, so for a concave face it could pick a diagonal that leaves the face. Both
+objectives can prefer such a diagonal — `MIN_AREA` when it makes the triangles small, `MAX_ANGLE` when it
+makes them well shaped. With `MAX_ANGLE` on the same model, 20 of the triangles lay outside the face they
+came from, and 3 faces found no split at all (193 faces instead of 196).
+
+Code:
+
+- `SurfaceMesh::insert_edge()` copies the face properties of the face it splits to the new face: the new
+  face is a part of the old one, so it starts with the same color, material part or segmentation.
+- `SurfaceMesh::triangulate(Face)` does the same for every triangle it cuts off. Ear clipping and the
+  triangle fan it falls back to share one helper, so one copy covers both.
+- `SurfaceMeshTriangulation::compute_valid_diagonals()` marks, once per face, which pairs of polygon
+  vertices give a diagonal inside the face: the segment must cross no edge of the polygon and its midpoint
+  must be inside the polygon (ray crossing test). Edges of the polygon are always valid, and a face
+  without a plane (degenerate geometry) keeps the old behaviour. The face is projected to its own plane
+  for these tests, and the projection is centered on the face, so a mesh far from the origin keeps its
+  precision.
+- `SurfaceMeshTriangulation::compute_weight()` returns the largest weight for a triangle that uses an
+  invalid diagonal, so the dynamic program considers only diagonals inside the face. The rule applies to
+  both `MIN_AREA` and `MAX_ANGLE`. When no split is left the face is not touched and the existing warning
+  is printed, as before.
+- `MIN_AREA` results can change for concave faces, because it could also choose a diagonal outside the
+  face. Convex faces keep their result: every pair of their vertices is inside them. Mapple still calls
+  `MIN_AREA` in `ui/process.cpp`.
+
+Checked: `easy3d_core`, `easy3d_algo` and `Mapple` build (OpenGL release tree). A temporary program
+loaded the model above and counted the triangles that lie outside the face they came from, in the plane of
+that face: with `MAX_ANGLE` 20 triangles outside before the rule and 0 after, and 193 faces before against
+196 after, because 3 faces had found no split; with `MIN_AREA` 0 outside and 196 faces before and after. The
+new regression tests in `tests/core/surface_mesh_test.cpp` (a face property survives `insert_edge()` and
+`triangulate(Face)`) and in `tests/algo/surface_mesh_algorithms_test.cpp` (L-shaped, U-shaped and star
+faces, both objectives, every triangle centre inside the source polygon, every triangle keeps `f:part`)
+pass. Each test was also run with its fix disabled: it fails with "insert_edge lost a face property",
+"triangulate lost a face property" and "a triangle of a concave face lies outside the face". Not checked:
+the Mapple window itself was not driven, so the fixed view was not seen on screen.

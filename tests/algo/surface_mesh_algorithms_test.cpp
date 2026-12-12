@@ -32,6 +32,7 @@
 #include <functional>
 #include <easy3d/core/point_cloud.h>
 #include <easy3d/core/surface_mesh.h>
+#include <easy3d/core/surface_mesh_builder.h>
 #include <easy3d/core/poly_mesh.h>
 #include <easy3d/algo/surface_mesh_components.h>
 #include <easy3d/algo/surface_mesh_curvature.h>
@@ -739,6 +740,18 @@ bool test_algo_surface_mesh_tetrahedralization() {
 }
 
 
+// A point of the plane of a simple polygon is inside it (ray crossing test).
+static bool inside_polygon(const vec2 &p, const std::vector<vec2> &polygon) {
+    bool inside = false;
+    for (std::size_t i = 0, j = polygon.size() - 1; i < polygon.size(); j = i++) {
+        const vec2 &a = polygon[i];
+        const vec2 &b = polygon[j];
+        if (((a.y > p.y) != (b.y > p.y)) && (p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x))
+            inside = !inside;
+    }
+    return inside;
+}
+
 bool test_algo_surface_mesh_triangulation() {
     const std::string file = resource::directory() + "/data/girl_face.ply";
     auto mesh = SurfaceMeshIO::load(file);
@@ -755,6 +768,60 @@ bool test_algo_surface_mesh_triangulation() {
 
     test::require(mesh->n_vertices()>0 && mesh->n_faces()>0,"algorithm produced an empty surface");
     for(const auto& p:mesh->points()) test::require(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z),"algorithm produced non-finite geometry");
+
+    // A concave face must be split with triangles inside it. A diagonal that leaves the face is no
+    // triangulation of the face, and both objectives would otherwise prefer such a diagonal when its
+    // triangle is small (MIN_AREA) or well shaped (MAX_ANGLE).
+    std::cout << "triangulating concave faces..." << std::endl;
+    std::vector<std::vector<vec2> > polygons;
+    polygons.push_back({{0, 0}, {2, 0}, {2, 1}, {1, 1}, {1, 2}, {0, 2}});                 // L-shaped
+    polygons.push_back({{0, 0}, {3, 0}, {3, 3}, {2, 3}, {2, 1}, {1, 1}, {1, 3}, {0, 3}}); // U-shaped
+    std::vector<vec2> star;                                                              // 5-point star
+    for (int i = 0; i < 10; ++i) {
+        const float angle = static_cast<float>(i) * 3.14159265f / 5.0f;
+        const float radius = (i % 2 == 0) ? 1.0f : 0.4f;
+        star.emplace_back(radius * std::cos(angle), radius * std::sin(angle));
+    }
+    polygons.push_back(star);
+
+    for (const auto &polygon : polygons) {
+        for (int objective = 0; objective < 2; ++objective) {
+            const bool max_angle = objective == 1;
+            SurfaceMesh concave;
+            SurfaceMeshBuilder builder(&concave);
+            builder.begin_surface();
+            for (const auto &p : polygon)
+                builder.add_vertex(vec3(p.x, p.y, 0.0f));
+            std::vector<SurfaceMesh::Vertex> loop;
+            for (std::size_t i = 0; i < polygon.size(); ++i)
+                loop.emplace_back(static_cast<int>(i));
+            const SurfaceMesh::Face face = builder.add_face(loop);
+            builder.end_surface(false);
+            test::require(face.is_valid(), "the concave test face was rejected");
+
+            // every triangle must keep the face property of the face it was cut from
+            auto part = concave.add_face_property<int>("f:part", -1);
+            part[face] = 7;
+
+            SurfaceMeshTriangulation concave_triangulator(&concave);
+            concave_triangulator.triangulate(max_angle ? SurfaceMeshTriangulation::MAX_ANGLE
+                                                      : SurfaceMeshTriangulation::MIN_AREA);
+
+            test::require(concave.n_faces() == polygon.size() - 2,
+                          "a concave face was not split into n-2 triangles");
+            for (auto f : concave.faces()) {
+                test::require(part[f] == 7, "the triangulation lost a face property");
+                vec2 centre(0.0f, 0.0f);
+                unsigned int num = 0;
+                for (auto v : concave.vertices(f)) {
+                    centre += vec2(concave.position(v).x, concave.position(v).y);
+                    ++num;
+                }
+                test::require(inside_polygon(centre / static_cast<float>(num), polygon),
+                              "a triangle of a concave face lies outside the face");
+            }
+        }
+    }
     return true;
 }
 
