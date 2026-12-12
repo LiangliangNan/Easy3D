@@ -3524,10 +3524,9 @@ Code:
   triangle fan it falls back to share one helper, so one copy covers both.
 - `SurfaceMeshTriangulation::compute_valid_diagonals()` marks, once per face, which pairs of polygon
   vertices give a diagonal inside the face: the segment must cross no edge of the polygon and its midpoint
-  must be inside the polygon (ray crossing test). Edges of the polygon are always valid, and a face
-  without a plane (degenerate geometry) keeps the old behaviour. The face is projected to its own plane
-  for these tests, and the projection is centered on the face, so a mesh far from the origin keeps its
-  precision.
+  must be inside it (`geom::point_in_polygon`). Edges of the polygon are always valid, and a face without a
+  plane (degenerate geometry) keeps the old behaviour. The face is centered and projected by dropping the
+  axis it is most perpendicular to, so a mesh far from the origin keeps its precision.
 - `SurfaceMeshTriangulation::compute_weight()` returns the largest weight for a triangle that uses an
   invalid diagonal, so the dynamic program considers only diagonals inside the face. The rule applies to
   both `MIN_AREA` and `MAX_ANGLE`. When no split is left the face is not touched and the existing warning

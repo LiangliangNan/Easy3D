@@ -28,9 +28,8 @@ namespace easy3d {
      * \details Triangulate n-gons into n-2 triangles. Find the triangulation that minimizes the sum of squared triangle
      *      areas. See the following paper for more details:
      *          - Peter Liepa. Filling holes in meshes. SGP, 2003.
-     *      Every triangle stays inside its face, also when the face is concave: only diagonals of the face are
-     *      used. Without that rule an objective can prefer a diagonal that leaves the face, when its triangle is
-     *      small (MIN_AREA) or well shaped (MAX_ANGLE).
+     *      Only diagonals inside a face are used, so every triangle stays inside its face, also when the face is
+     *      concave. Both objectives can otherwise prefer a diagonal that leaves a concave face.
      */
     class SurfaceMeshTriangulation {
     public:
@@ -71,8 +70,7 @@ namespace easy3d {
 
         /**
          * \brief Mark the diagonals that stay inside the current face.
-         * \details Fills valid_ for the polygon of the face being triangulated. A diagonal between two vertices
-         *      of the polygon is valid when its segment crosses no edge of the polygon and its midpoint is inside
+         * \details A diagonal is valid when its segment crosses no edge of the polygon and its midpoint is inside
          *      the polygon. The edges of the polygon are always valid.
          */
         void compute_valid_diagonals();

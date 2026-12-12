@@ -740,18 +740,6 @@ bool test_algo_surface_mesh_tetrahedralization() {
 }
 
 
-// A point of the plane of a simple polygon is inside it (ray crossing test).
-static bool inside_polygon(const vec2 &p, const std::vector<vec2> &polygon) {
-    bool inside = false;
-    for (std::size_t i = 0, j = polygon.size() - 1; i < polygon.size(); j = i++) {
-        const vec2 &a = polygon[i];
-        const vec2 &b = polygon[j];
-        if (((a.y > p.y) != (b.y > p.y)) && (p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x))
-            inside = !inside;
-    }
-    return inside;
-}
-
 bool test_algo_surface_mesh_triangulation() {
     const std::string file = resource::directory() + "/data/girl_face.ply";
     auto mesh = SurfaceMeshIO::load(file);
@@ -817,7 +805,7 @@ bool test_algo_surface_mesh_triangulation() {
                     centre += vec2(concave.position(v).x, concave.position(v).y);
                     ++num;
                 }
-                test::require(inside_polygon(centre / static_cast<float>(num), polygon),
+                test::require(geom::point_in_polygon(centre / static_cast<float>(num), polygon),
                               "a triangle of a concave face lies outside the face");
             }
         }

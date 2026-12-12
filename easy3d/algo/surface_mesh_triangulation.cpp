@@ -17,26 +17,12 @@ namespace easy3d {
     namespace {
         // Two segments cross, at a point that is not an end point of both.
         bool properly_intersect(const vec2 &a, const vec2 &b, const vec2 &c, const vec2 &d) {
-            auto cross2 = [](const vec2 &u, const vec2 &v) { return u.x * v.y - u.y * v.x; };
-            const float d1 = cross2(b - a, c - a);
-            const float d2 = cross2(b - a, d - a);
-            const float d3 = cross2(d - c, a - c);
-            const float d4 = cross2(d - c, b - c);
+            const float d1 = det(b - a, c - a);
+            const float d2 = det(b - a, d - a);
+            const float d3 = det(d - c, a - c);
+            const float d4 = det(d - c, b - c);
             return ((d1 > 0.0f && d2 < 0.0f) || (d1 < 0.0f && d2 > 0.0f)) &&
                    ((d3 > 0.0f && d4 < 0.0f) || (d3 < 0.0f && d4 > 0.0f));
-        }
-
-        // Ray crossing test: a point of the plane of a simple polygon is inside it.
-        bool inside_polygon(const vec2 &p, const std::vector<vec2> &polygon) {
-            bool inside = false;
-            for (std::size_t i = 0, j = polygon.size() - 1; i < polygon.size(); j = i++) {
-                const vec2 &a = polygon[i];
-                const vec2 &b = polygon[j];
-                if (((a.y > p.y) != (b.y > p.y)) &&
-                    (p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x))
-                    inside = !inside;
-            }
-            return inside;
         }
     } // namespace
 
@@ -177,8 +163,6 @@ namespace easy3d {
     void SurfaceMeshTriangulation::compute_valid_diagonals() {
         const int n = static_cast<int>(vertices_.size());
         valid_.assign(n, std::vector<bool>(n, true));
-        if (n < 4)
-            return;
 
         // the polygon of the face in its own plane
         vec3 center(0.0f);
@@ -197,14 +181,17 @@ namespace easy3d {
         if (length(normal) < 1e-6f * scale * scale)
             return;     // a polygon without a plane has no inside to test against
 
-        const vec3 n3 = normalize(normal);
-        const vec3 axis = std::abs(n3.z) > 0.9f ? vec3(1.0f, 0.0f, 0.0f) : vec3(0.0f, 0.0f, 1.0f);
-        const vec3 u = normalize(cross(axis, n3));
-        const vec3 w = cross(n3, u);
+        // dropping the axis the face is most perpendicular to leaves the polygon with area in 2D
+        int drop = 0;
+        for (int axis = 1; axis < 3; ++axis)
+            if (std::abs(normal[axis]) > std::abs(normal[drop]))
+                drop = axis;
+        const int x = (drop + 1) % 3;
+        const int y = (drop + 2) % 3;
         std::vector<vec2> polygon(n);
         for (int i = 0; i < n; ++i) {
             const vec3 p = points_[vertices_[i]] - center;
-            polygon[i] = vec2(dot(p, u), dot(p, w));
+            polygon[i] = vec2(p[x], p[y]);
         }
 
         for (int i = 0; i < n; ++i) {
@@ -222,8 +209,8 @@ namespace easy3d {
                 }
                 // a segment can also leave the face without crossing its boundary
                 if (valid)
-                    valid = inside_polygon((polygon[i] + polygon[j]) * 0.5f, polygon);
-                valid_[i][j] = valid_[j][i] = valid;
+                    valid = geom::point_in_polygon((polygon[i] + polygon[j]) * 0.5f, polygon);
+                valid_[i][j] = valid;
             }
         }
     }
@@ -232,7 +219,7 @@ namespace easy3d {
 
     float SurfaceMeshTriangulation::compute_weight(int i, int j, int k) const {
         // the triangle must stay inside the face
-        if (!valid_.empty() && (!valid_[i][j] || !valid_[j][k] || !valid_[i][k]))
+        if (!valid_[i][j] || !valid_[j][k] || !valid_[i][k])
             return std::numeric_limits<float>::max();
 
         const SurfaceMesh::Vertex a = vertices_[i];
