@@ -71,6 +71,18 @@ namespace easy3d {
 
 
 /**
+ * \brief Tests if a screen position is on a monitor that is connected.
+ * \details A window position saved on a monitor that is no longer connected must not move the
+ *      window out of reach, so a saved position is applied only when this is true. The launch
+ *      position and File > View state both use this test.
+ * \param x Horizontal screen coordinate of the window's upper-left corner.
+ * \param y Vertical screen coordinate of the window's upper-left corner.
+ * \return True if (x, y) is inside the work area of a connected monitor.
+ */
+bool on_a_monitor(int x, int y);
+
+
+/**
  * \brief The Mapple shell: a Viewer with a menu bar, toolbar, docked-style panels and a log sink.
  * \details The class owns the ImGui context (through ImGuiLayer), routes window input through
  *      ImGui first, lays out the panels around the central 3D scene, and collects Easy3D log
@@ -81,7 +93,9 @@ public:
     /**
      * \brief Create the Mapple shell around a Viewer.
      * \param title Window title.
-     * \param window Initial size, multisample count and window flags.
+     * \param window Initial size, multisample count and window flags. The window is created hidden,
+     *      given the saved size and place of the previous run, and shown at the end of the
+     *      constructor unless `visible` is false.
      * \param options DeviceOptions for the configured Easy3D backend.
      */
     explicit MappleViewer(

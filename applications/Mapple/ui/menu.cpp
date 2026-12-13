@@ -250,21 +250,20 @@ namespace {
         return true;
     }
 
-    // A state saved on a monitor that is no longer connected must not move the
-    // window out of reach, so its position is restored only when visible.
-    bool on_a_monitor(int x, int y) {
-        int count = 0;
-        GLFWmonitor **monitors = glfwGetMonitors(&count);
-        for (int i = 0; i < count; ++i) {
-            int mx, my, mw, mh;
-            glfwGetMonitorWorkarea(monitors[i], &mx, &my, &mw, &mh);
-            if (x >= mx && x < mx + mw && y >= my && y < my + mh)
-                return true;
-        }
-        return false;
-    }
-
 } // namespace
+
+
+bool on_a_monitor(int x, int y) {
+    int count = 0;
+    GLFWmonitor **monitors = glfwGetMonitors(&count);
+    for (int i = 0; i < count; ++i) {
+        int mx, my, mw, mh;
+        glfwGetMonitorWorkarea(monitors[i], &mx, &my, &mw, &mh);
+        if (x >= mx && x < mx + mw && y >= my && y < my + mh)
+            return true;
+    }
+    return false;
+}
 
 
 void MappleViewer::save_view_state() {
