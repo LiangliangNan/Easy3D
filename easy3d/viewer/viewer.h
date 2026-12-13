@@ -189,10 +189,11 @@ namespace easy3d {
          * \return EXIT_SUCCESS when the loop exits normally, or EXIT_FAILURE
          *         when a standard exception is reported.
          * \details Initializes the viewer, optionally fits the complete scene,
-         *      and enters the event and rendering loop. WindowOptions::visible
-         *      controls initial visibility; when true, run() also shows the window.
-         *      Use show() or hide() for an explicit state. Use run_frames() when the
-         *      current camera and window visibility must be preserved.
+         *      and enters the event and rendering loop. WindowOptions::visible decides
+         *      whether the window appears; the first frame shows it, not this call
+         *      (see \ref WindowOptions). Use show() or hide() for an explicit state. Use
+         *      run_frames() when the current camera and window visibility must be
+         *      preserved.
          */
         int run(bool see_all = true) override;
         /**
@@ -234,7 +235,7 @@ namespace easy3d {
         /// Asks the close question at the start of the next frame, never inside a window callback.
         void request_close_confirmation();
 
-        /// Show the viewer window.
+        /// Show the viewer window now, without waiting for the first frame.
         void show() override;
 
         /// Hide the viewer window.
@@ -1151,7 +1152,9 @@ namespace easy3d {
         bool animation_enabled_ = false;
         // A close was requested; the question is asked at the start of the next frame.
         bool close_confirmation_pending_ = false;
-        bool visible_ = true; // the window still has to be shown with its first frame
+        // The window was created hidden and draw_frame() still has to show it, once the first
+        // frame is presented. show() and hide() clear it, so an explicit state always wins.
+        bool reveal_pending_ = true;
         bool zoom_region_ = false;
         bool show_corner_axes_ = true; // HUD toggle (key 'A'), shared by both backends
         std::exception_ptr callback_error_;
