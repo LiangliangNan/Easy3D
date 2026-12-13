@@ -436,7 +436,6 @@ namespace easy3d {
                 return false;
             }
 
-            char   s[200];
             float  x, y, z;
             std::vector<SurfaceMesh::Vertex>  vertices;
             std::vector<vec2> all_tex_coords;   //individual texture coordinates
@@ -450,22 +449,25 @@ namespace easy3d {
             // mesh, so a property created before it points to freed memory.
             SurfaceMesh::HalfedgeProperty <vec2> tex_coords = mesh->halfedge_property<vec2>("h:texcoord");
 
-
             // open file (in ASCII mode)
-            FILE* in = fopen(file_name.c_str(), "r");
+            std::ifstream in(file_name.c_str());
             if (!in) {
                 LOG(ERROR) << "could not open file: " << file_name;
                 return false;
             }
 
-
-            // clear line once
-            memset(&s, 0, 200);
-
+            // A face can be longer than a fixed buffer (a face with many vertices), so each line is
+            // read as a whole. The parser below writes '\0' into the line, so it works on a copy.
+            std::string line;
+            std::vector<char> buffer;
 
             // parse line by line (currently only supports vertex positions & faces)
-            while (in && !feof(in) && fgets(s, 200, in))
+            while (std::getline(in, line))
             {
+                buffer.assign(line.begin(), line.end());
+                buffer.push_back('\0');
+                char* s = buffer.data();
+
                 // comment
                 if (s[0] == '#' || isspace(s[0])) continue;
 
@@ -573,24 +575,28 @@ namespace easy3d {
 
 
                     // add texture coordinates
-                    if (with_tex_coord)
+                    // A face can name more texture coordinates than the file stores (the file has no
+                    // "vt" line), and a face cannot be added when it repeats a vertex. Such a face is
+                    // read without texture coordinates.
+                    if (with_tex_coord && f.is_valid())
                     {
                         SurfaceMesh::HalfedgeAroundFaceCirculator h_fit = mesh->halfedges(f);
                         SurfaceMesh::HalfedgeAroundFaceCirculator h_end = h_fit;
                         unsigned v_idx = 0;
                         do
                         {
-                            tex_coords[*h_fit] = all_tex_coords.at(halfedge_tex_idx.at(v_idx));
+                            if (v_idx >= halfedge_tex_idx.size())
+                                break;
+                            const int tex_idx = halfedge_tex_idx[v_idx];
+                            if (tex_idx >= 0 && tex_idx < static_cast<int>(all_tex_coords.size()))
+                                tex_coords[*h_fit] = all_tex_coords[tex_idx];
                             ++v_idx;
                             ++h_fit;
                         } while (h_fit != h_end);
                     }
                 }
-                // clear line
-                memset(&s, 0, 200);
             }
 
-            fclose(in);
             return mesh->n_faces() > 0;
         }
     }
