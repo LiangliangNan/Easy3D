@@ -9,8 +9,10 @@
 #include <easy3d/fileio/surface_mesh_io.h>
 #include <easy3d/util/file_system.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <fstream>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -152,6 +154,73 @@ void saves_reject_garbage() {
     // the STL writer stores no indices, so it is not affected
     test::require(SurfaceMeshIO::save(path("garbage.stl"), &mesh),
                   "saving a mesh with garbage as STL must still work");
+}
+
+// The OBJ writer stores an optional property only when its values are usable: all-zero normals and
+// all-(0,0) texture coordinates were never set, and a face must then carry no index for them.
+void obj_skips_unusable_properties() {
+    { // zero normals and zero texture coordinates must not appear in the file
+        SurfaceMesh mesh = tetrahedron();
+        mesh.add_halfedge_property<vec2>("h:texcoord", vec2(0, 0));
+        mesh.add_vertex_property<vec3>("v:normal", vec3(0, 0, 0));
+        const std::string file = path("zero_properties.obj");
+        test::require(SurfaceMeshIO::save(file, &mesh), "saving a mesh with zero properties failed");
+
+        std::size_t vt = 0, vn = 0, faces = 0;
+        bool index_in_face = false;
+        std::ifstream in(file.c_str());
+        std::string line;
+        while (std::getline(in, line)) {
+            if (line.compare(0, 3, "vt ") == 0)
+                ++vt;
+            else if (line.compare(0, 3, "vn ") == 0)
+                ++vn;
+            else if (line.compare(0, 2, "f ") == 0) {
+                ++faces;
+                if (line.find('/') != std::string::npos)
+                    index_in_face = true;
+            }
+        }
+        test::require(vt == 0, "all-zero texture coordinates must not be written to an obj");
+        test::require(vn == 0, "all-zero normals must not be written to an obj");
+        test::require(faces == mesh.n_faces(), "the number of faces of the obj changed");
+        test::require(!index_in_face, "an obj face must have no index for data that was not written");
+    }
+
+    { // usable data is still written, together with its indices
+        SurfaceMesh mesh = tetrahedron();
+        mesh.update_vertex_normals();
+        auto texcoord = mesh.add_halfedge_property<vec2>("h:texcoord");
+        unsigned int i = 0;
+        for (auto h : mesh.halfedges())
+            texcoord[h] = vec2(0.25f * static_cast<float>(i++), 0.5f);
+        const std::string file = path("valid_properties.obj");
+        test::require(SurfaceMeshIO::save(file, &mesh), "saving a mesh with valid properties failed");
+
+        std::size_t vt = 0, vn = 0;
+        bool index_in_face = false;
+        std::ifstream in(file.c_str());
+        std::string line;
+        while (std::getline(in, line)) {
+            if (line.compare(0, 3, "vt ") == 0)
+                ++vt;
+            else if (line.compare(0, 3, "vn ") == 0)
+                ++vn;
+            else if (line.compare(0, 2, "f ") == 0 && line.find('/') != std::string::npos)
+                index_in_face = true;
+        }
+        test::require(vt == mesh.n_halfedges(), "the texture coordinates must be written");
+        test::require(vn == mesh.n_vertices(), "the normals must be written");
+        test::require(index_in_face, "an obj face must carry the indices of the data written");
+    }
+
+    { // a non-finite position makes the file unreadable, so the save must fail
+        SurfaceMesh mesh = tetrahedron();
+        auto points = mesh.get_vertex_property<vec3>("v:point");
+        points[*mesh.vertices().begin()].y = std::numeric_limits<float>::quiet_NaN();
+        test::require(!SurfaceMeshIO::save(path("nan_position.obj"), &mesh),
+                      "saving a mesh with a non-finite vertex position must fail");
+    }
 }
 
 // A point cloud without segmentation information must still save (the group collector used to read
@@ -297,6 +366,7 @@ int main() {
         geojson_rings();
         truncated_stl();
         saves_reject_garbage();
+        obj_skips_unusable_properties();
         point_cloud_round_trips();
         malformed_point_cloud_blocks();
         invalid_vertex_group_index();

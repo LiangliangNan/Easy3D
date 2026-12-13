@@ -26,6 +26,7 @@
 
 #include <easy3d/fileio/surface_mesh_io.h>
 
+#include <cmath>
 #include <fstream>
 #include <unordered_map>
 
