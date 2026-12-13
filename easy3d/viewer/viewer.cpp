@@ -185,7 +185,7 @@ namespace easy3d {
             "  'm':                     Toggle smooth shading (for SurfaceMesh)            \n"
             "  'd':                     Print model information                            \n"
             "  Space:                   Align camera with world axes                       \n"
-            "  Escape / Alt + F4:       Close viewer                                       \n"
+            "  Escape / Alt + F4:       Close viewer (asks first)                         \n"
             "-------------------------------------------------------------------";
 
         // Shared by both backends so they cannot drift apart.
@@ -963,6 +963,16 @@ namespace easy3d {
         return window_ && glfwWindowShouldClose(window_) != 0;
     }
 
+    bool Viewer::confirm_close() {
+        const dialog::Response response = dialog::message("Close viewer", "Close the viewer?",
+                                                          dialog::Choice::yes_no, dialog::Type::question);
+        return response == dialog::Response::yes;
+    }
+
+    void Viewer::request_close_confirmation() {
+        close_confirmation_pending_ = true;
+    }
+
     void Viewer::show() {
         if (window_)
             glfwShowWindow(window_);
@@ -1132,6 +1142,15 @@ namespace easy3d {
     bool Viewer::draw_frame() {
         if (!window_)
             return false;
+        // The close question is asked here and not in the window callbacks: those run inside event
+        // polling, and a modal dialog must not start there.
+        if (close_confirmation_pending_) {
+            close_confirmation_pending_ = false;
+            if (confirm_close()) {
+                exit();
+                return false;
+            }
+        }
         // The pivot marker retires by itself; the loop wakes at least every 50 ms, so clearing
         // it here removes it on the next frame (this used to be a detached timer whose callback
         // captured the viewer and could run after its destruction).
@@ -1664,9 +1683,10 @@ namespace easy3d {
                 return func(this, binding->second.second);
             }
         }
-        if ((key == KEY_ESCAPE && modifiers == 0) || (key == KEY_F4 && modifiers == MODIF_ALT))
-            exit();
-        else if (key == KEY_F1 && modifiers == 0) {
+        if ((key == KEY_ESCAPE && modifiers == 0) || (key == KEY_F4 && modifiers == MODIF_ALT)) {
+            // Asked on the next frame, outside this key callback, like the close button does it.
+            request_close_confirmation();
+        } else if (key == KEY_F1 && modifiers == 0) {
             if (!manual_.empty())
                 std::cout << manual_ << '\n';
         } else if (key == KEY_F2 && modifiers == 0)
@@ -2635,8 +2655,14 @@ namespace easy3d {
         glfwSetWindowFocusCallback(window, [](GLFWwindow *win, int focused) {
             dispatch_callback(win, [&](Viewer &v) { v.handle_focus(focused != 0); });
         });
-        glfwSetWindowCloseCallback(
-            window, [](GLFWwindow *win) { dispatch_callback(win, [](Viewer &v) { v.request_close(); }); });
+        // The close button asks the same question as the keys: clear the close flag the window
+        // system has just set, and let the next frame ask.
+        glfwSetWindowCloseCallback(window, [](GLFWwindow *win) {
+            dispatch_callback(win, [win](Viewer &v) {
+                glfwSetWindowShouldClose(win, GLFW_FALSE);
+                v.request_close_confirmation();
+            });
+        });
     }
     Viewer::~Viewer() {
         cleanup();

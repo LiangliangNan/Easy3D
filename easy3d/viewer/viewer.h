@@ -226,6 +226,13 @@ namespace easy3d {
         /// \return True when a close request is pending.
         bool should_close() const override;
 
+        /// Asks whether the viewer may close. Escape, Alt + F4 and the close button ask it, so a
+        /// subclass can override it to ask in its own words.
+        virtual bool confirm_close();
+
+        /// Asks the close question at the start of the next frame, never inside a window callback.
+        void request_close_confirmation();
+
         /// Show the viewer window.
         void show() override;
 
@@ -1141,6 +1148,8 @@ namespace easy3d {
         // State shared by both backends (the frame loop, events, HUD and model management
         // are backend-independent; only rendering and window creation differ).
         bool animation_enabled_ = false;
+        // A close was requested; the question is asked at the start of the next frame.
+        bool close_confirmation_pending_ = false;
         bool visible_ = true;
         bool zoom_region_ = false;
         bool show_corner_axes_ = true; // HUD toggle (key 'A'), shared by both backends

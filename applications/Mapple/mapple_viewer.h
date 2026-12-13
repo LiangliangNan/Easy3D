@@ -106,6 +106,10 @@ public:
 
     ~MappleViewer() override;
 
+    /// Asks "Close Mapple?" before any way of closing the window ends the session: Escape,
+    /// Alt + F4, or the window's close button.
+    bool confirm_close() override;
+
     /// Receives every Easy3D log message; shown in the Log panel.
     void send(el::Level level, const std::string &msg) override;
 

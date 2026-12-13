@@ -579,7 +579,7 @@ void MappleViewer::draw_menu_bar() {
 
         ImGui::Separator();
         if (ImGui::MenuItem("Quit", "Alt+F4"))
-            request_close();
+            request_close_confirmation();   // asked on the next frame, like every other way
         ImGui::EndMenu();
     }
 

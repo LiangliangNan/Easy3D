@@ -1168,10 +1168,8 @@ bool MappleViewer::key_press_event(int key, int modifiers) {
         } else if (measure_armed_ || measure_point_count_ > 0) {
             clear_measurement();
         } else {
-            const dialog::Response response = dialog::message(
-                    "Quit Mapple", "Close Mapple?", dialog::Choice::yes_no, dialog::Type::question);
-            if (response == dialog::Response::yes)
-                request_close();
+            // The question is asked on the next frame, not inside this key callback.
+            request_close_confirmation();
         }
         return true;
     }
@@ -1543,6 +1541,11 @@ void MappleViewer::invert_selection() {
         set_select_mode(SelectMode::CLICK);
     finish_selection_change(model);
     update();
+}
+
+bool MappleViewer::confirm_close() {
+    return dialog::message("Quit Mapple", "Close Mapple?", dialog::Choice::yes_no,
+                           dialog::Type::question) == dialog::Response::yes;
 }
 
 void MappleViewer::confirm_delete_selected() {

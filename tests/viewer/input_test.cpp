@@ -385,7 +385,9 @@ int main(int argc,char**) {
         action=false; press(InputViewer::KEY_J,Viewer::MODIF_ALT); require(action,"clear_scene removed a model-free action");
         release(InputViewer::KEY_L); release(InputViewer::KEY_J);
         require(v.validation_errors()==0,"input validation errors");
-        press(InputViewer::KEY_F4,Viewer::MODIF_ALT); require(v.should_close(),"Alt-F4 did not close");
+        // Alt-F4 asks first: the question comes on the next frame, never in this key callback.
+        // The close_confirmation test covers the question and the yes answer.
+        press(InputViewer::KEY_F4,Viewer::MODIF_ALT); require(!v.should_close(),"Alt-F4 closed the viewer inside the key callback");
         std::cout << "PASS: camera/model shortcuts, modifiers, axes, region/middle zoom, focus, bindings and dialogs\n";
     } catch (const std::exception& e) { std::cerr << "FAIL: " << e.what() << '\n'; return 1; }
 }
