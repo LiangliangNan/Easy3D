@@ -889,6 +889,19 @@ namespace easy3d {
                 return false;
             }
 
+            // Positions are the geometry itself, so a non-finite one cannot be skipped: the save
+            // fails instead of writing a file that no reader can use.
+            {
+                auto points = mesh->get_vertex_property<vec3>("v:point");
+                for (auto vit = mesh->vertices_begin(); vit != mesh->vertices_end(); ++vit) {
+                    const vec3 &p = points[*vit];
+                    if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) {
+                        LOG(ERROR) << "the mesh has a vertex with a non-finite position: not saved";
+                        return false;
+                    }
+                }
+            }
+
             std::ofstream out(file_name.c_str());
             if (out.fail()) {
                 LOG(ERROR) << "could not open file: " << file_name;
@@ -914,32 +927,50 @@ namespace easy3d {
             }
 
             //normals
+            // An optional property is written only when all its values are usable. A zero or
+            // non-finite value means the data was never computed, so saving it would store a
+            // property that no one can use.
             auto normals = mesh->get_vertex_property<vec3>("v:normal");
-            if (normals) {
+            bool with_normals = static_cast<bool>(normals);
+            if (with_normals) {
                 for (auto vit = mesh->vertices_begin(); vit != mesh->vertices_end(); ++vit) {
                     const vec3 &n = normals[*vit];
-                    out << "vn " << n << "\n";
+                    if (!std::isfinite(n.x) || !std::isfinite(n.y) || !std::isfinite(n.z) || n.length() == 0.0f) {
+                        with_normals = false;
+                        break;
+                    }
                 }
+                if (!with_normals)
+                    LOG(WARNING) << "vertex normals are empty, zero, or not finite: not written";
+            }
+            if (with_normals) {
+                for (auto vit = mesh->vertices_begin(); vit != mesh->vertices_end(); ++vit)
+                    out << "vn " << normals[*vit] << "\n";
             }
 
             //optionally texture coordinates
-            // do we have them?
-            auto h_props = mesh->halfedge_properties();
+            // Texture coordinates that are all (0, 0) or not finite were never set: they are not
+            // written, and the faces then carry no texture index.
             bool with_tex_coord = false;
-            auto h_prop_end = h_props.end(), h_prop_start = h_props.begin();
-            while (h_prop_start != h_prop_end) {
-                if (*h_prop_start == "h:texcoord")
-                    with_tex_coord = true;
-                ++h_prop_start;
-            }
-
-            //if so then add
-            if (with_tex_coord) {
-                auto tex_coord = mesh->get_halfedge_property<vec2>("h:texcoord");
+            auto tex_coord = mesh->get_halfedge_property<vec2>("h:texcoord");
+            if (tex_coord) {
+                bool any_used = false, all_finite = true;
                 for (auto hit = mesh->halfedges_begin(); hit != mesh->halfedges_end(); ++hit) {
                     const vec2 &tex = tex_coord[*hit];
-                    out << "vt " << tex << "\n";
+                    if (!std::isfinite(tex.x) || !std::isfinite(tex.y)) {
+                        all_finite = false;
+                        break;
+                    }
+                    if (tex.x != 0.0f || tex.y != 0.0f)
+                        any_used = true;
                 }
+                with_tex_coord = all_finite && any_used;
+                if (!with_tex_coord)
+                    LOG(WARNING) << "texture coordinates are all zero or not finite: not written";
+            }
+            if (with_tex_coord) {
+                for (auto hit = mesh->halfedges_begin(); hit != mesh->halfedges_end(); ++hit)
+                    out << "vt " << tex_coord[*hit] << "\n";
             }
 
             //faces
@@ -954,9 +985,9 @@ namespace easy3d {
                     out << (*fvit).idx() + 1;
                     if (with_tex_coord)
                         out << "/" << (*fhit).idx() + 1;
-                    else if (normals)
+                    else if (with_normals)
                         out << "/"; // no texture coordinate, but a normal index follows
-                    if (normals)
+                    if (with_normals)
                         out << "/" << (*fvit).idx() + 1; // one normal per vertex, written in vertex order
                     if (with_tex_coord)
                         ++fhit;
