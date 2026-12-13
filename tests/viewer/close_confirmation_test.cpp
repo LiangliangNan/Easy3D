@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Every way of closing the viewer asks the close question, and it asks it on a frame, not inside
-// the window callback: Escape, Alt + F4 and the window's close button. A no answer leaves the
-// viewer running, drawing and taking input.
+// Escape and Alt + F4 ask the close question on a frame, not inside the window callback, and a
+// no answer leaves the viewer running, drawing and taking input. The close button asks nothing:
+// it closes the viewer at once.
 #include "test_window.h"
 #include <easy3d/viewer/viewer.h>
 #include <easy3d/renderer/camera.h>
@@ -24,18 +24,12 @@ struct CloseViewer : Viewer {
     void post_draw() override { ++frames; }
 };
 
-// Keeps the host callbacks so the test can send what the window system would send.
-struct Events {
-    GLFWwindow *window;
-    GLFWkeyfun key;
-    GLFWwindowclosefun close;
-    explicit Events(GLFWwindow *w) : window(w) {
-        ensure_test_glfw();
-        key = glfwSetKeyCallback(w, nullptr); glfwSetKeyCallback(w, key);
-        close = glfwSetWindowCloseCallback(w, nullptr); glfwSetWindowCloseCallback(w, close);
-        require(key && close, "host callbacks missing");
-    }
-};
+// Keeps the host key callback so the test can send what the window system would send.
+GLFWkeyfun host_key(GLFWwindow *w) {
+    auto key = glfwSetKeyCallback(w, nullptr); glfwSetKeyCallback(w, key);
+    require(key, "host key callback missing");
+    return key;
+}
 
 std::shared_ptr<CloseViewer> host() {
 #ifdef EASY3D_HAS_VULKAN
@@ -50,54 +44,61 @@ std::shared_ptr<CloseViewer> host() {
     return v;
 }
 
-void close_paths() {
+void keys() {
     auto v = host();
-    Events e(test_window(*v));
+    GLFWwindow *w = test_window(*v);
+    const auto key = host_key(w);
     require(v->run_frames(1) == 0 && v->frames > 0, "the viewer did not draw a frame");
 
     // Escape only records the request: the question comes on the next frame.
-    e.key(e.window, ViewerBase::KEY_ESCAPE, 0, GLFW_PRESS, 0);
+    key(w, ViewerBase::KEY_ESCAPE, 0, GLFW_PRESS, 0);
     require(v->asked == 0, "Escape asked inside the key callback");
     require(!v->should_close(), "Escape closed the viewer without asking");
     require(v->run_frames(1) == 0 && v->asked == 1, "Escape did not ask on the next frame");
     require(!v->should_close(), "a no answer to Escape closed the viewer");
 
     // Alt + F4 takes the same route.
-    e.key(e.window, ViewerBase::KEY_F4, 0, GLFW_PRESS, ViewerBase::MODIF_ALT);
+    key(w, ViewerBase::KEY_F4, 0, GLFW_PRESS, ViewerBase::MODIF_ALT);
     require(v->asked == 1, "Alt + F4 asked inside the key callback");
     require(!v->should_close(), "Alt + F4 closed the viewer without asking");
     require(v->run_frames(1) == 0 && v->asked == 2, "Alt + F4 did not ask on the next frame");
-    require(!v->should_close(), "a no answer to Alt + F4 closed the viewer");
-
-    // The close button: its callback clears the window system flag, and the frame asks.
-    e.close(e.window);
-    require(!v->should_close(), "the close button closed the viewer before the question");
-    require(v->asked == 2, "the close button asked inside the callback");
-    require(v->run_frames(1) == 0 && v->asked == 3, "the close button did not ask on the next frame");
 
     // After a no the viewer still draws and still takes input.
-    require(!v->should_close(), "a no answer to the close button closed the viewer");
+    require(!v->should_close(), "a no answer closed the viewer");
     const unsigned drawn = v->frames;
     const auto projection = v->camera()->type();
-    e.key(e.window, ViewerBase::KEY_P, 0, GLFW_PRESS, 0);
-    e.key(e.window, ViewerBase::KEY_P, 0, GLFW_RELEASE, 0);
+    key(w, ViewerBase::KEY_P, 0, GLFW_PRESS, 0);
+    key(w, ViewerBase::KEY_P, 0, GLFW_RELEASE, 0);
     require(v->camera()->type() != projection, "input stopped working after a no answer");
     require(v->run_frames(2) == 0 && v->frames >= drawn + 2, "drawing stopped after a no answer");
 
-    // A yes still closes it, from the close button like from the keys.
+    // A yes still closes it.
     v->answer = true;
-    e.close(e.window);
-    require(v->run_frames(1) == 0 && v->asked == 4 && v->should_close(),
+    key(w, ViewerBase::KEY_ESCAPE, 0, GLFW_PRESS, 0);
+    require(v->run_frames(1) == 0 && v->asked == 3 && v->should_close(),
             "a yes answer did not close the viewer");
+}
+
+void close_button() {
+    auto v = host();
+    GLFWwindow *w = test_window(*v);
+    require(v->run_frames(1) == 0 && v->frames > 0, "the viewer did not draw a frame");
+    // No close callback is installed, so GLFW sets the close flag itself: the button asks nothing.
+    require(!glfwSetWindowCloseCallback(w, nullptr), "the close button asks a question");
+    glfwSetWindowShouldClose(w, GLFW_TRUE);
+    require(v->should_close(), "the close button did not close the viewer");
+    require(v->run_frames(1) == 0 && v->asked == 0, "the close button asked a question");
 }
 }
 
 int main() {
     try {
         initialize(false, false, false);
-        close_paths();
-        std::cout << "PASS: the close question is deferred and covers Escape, Alt + F4 and the "
-                     "close button\n";
+        ensure_test_glfw();
+        keys();
+        close_button();
+        std::cout << "PASS: Escape and Alt + F4 ask on the next frame, and the close button "
+                     "closes at once\n";
     } catch (const std::exception &e) {
         std::cerr << "FAIL: " << e.what() << '\n';
         return 1;

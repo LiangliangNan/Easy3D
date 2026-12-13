@@ -226,8 +226,8 @@ namespace easy3d {
         /// \return True when a close request is pending.
         bool should_close() const override;
 
-        /// Asks whether the viewer may close. Escape, Alt + F4 and the close button ask it, so a
-        /// subclass can override it to ask in its own words.
+        /// Asks whether the viewer may close. Escape and Alt + F4 ask it, so a subclass can
+        /// override it to ask in its own words. The window's close button closes at once.
         virtual bool confirm_close();
 
         /// Asks the close question at the start of the next frame, never inside a window callback.

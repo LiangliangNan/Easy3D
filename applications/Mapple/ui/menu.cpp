@@ -578,8 +578,9 @@ void MappleViewer::draw_menu_bar() {
         }
 
         ImGui::Separator();
+        // A menu choice is deliberate, so Quit closes at once; Escape and Alt + F4 ask first.
         if (ImGui::MenuItem("Quit", "Alt+F4"))
-            request_close_confirmation();   // asked on the next frame, like every other way
+            exit();
         ImGui::EndMenu();
     }
 

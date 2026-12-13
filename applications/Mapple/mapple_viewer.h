@@ -106,8 +106,8 @@ public:
 
     ~MappleViewer() override;
 
-    /// Asks "Close Mapple?" before any way of closing the window ends the session: Escape,
-    /// Alt + F4, or the window's close button.
+    /// Asks "Close Mapple?" when Escape or Alt + F4 closes the window. File > Quit and the
+    /// window's close button close the session at once.
     bool confirm_close() override;
 
     /// Receives every Easy3D log message; shown in the Log panel.

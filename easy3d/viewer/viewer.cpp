@@ -803,14 +803,14 @@ namespace easy3d {
                     v.callback_event_resize(width, height);
                 });
             });
-            // The close button asks the same question as the keys: clear the close flag the
-            // window system has just set, and let the next frame ask.
-            glfwSetWindowCloseCallback(handle, [](GLFWwindow *w) {
-                dispatch(w, [w](Viewer &v) {
-                    glfwSetWindowShouldClose(w, GLFW_FALSE);
-                    v.request_close_confirmation();
-                });
-            });
+            // // The close button asks the same question as the keys: clear the close flag the
+            // // window system has just set, and let the next frame ask.
+            // glfwSetWindowCloseCallback(handle, [](GLFWwindow *w) {
+            //     dispatch(w, [w](Viewer &v) {
+            //         glfwSetWindowShouldClose(w, GLFW_FALSE);
+            //         v.request_close_confirmation();
+            //     });
+            // });
         }
     };
 } // namespace easy3d
@@ -1692,7 +1692,7 @@ namespace easy3d {
             }
         }
         if ((key == KEY_ESCAPE && modifiers == 0) || (key == KEY_F4 && modifiers == MODIF_ALT)) {
-            // Asked on the next frame, outside this key callback, like the close button does it.
+            // Asked on the next frame, outside this key callback.
             request_close_confirmation();
         } else if (key == KEY_F1 && modifiers == 0) {
             if (!manual_.empty())
@@ -2663,14 +2663,14 @@ namespace easy3d {
         glfwSetWindowFocusCallback(window, [](GLFWwindow *win, int focused) {
             dispatch_callback(win, [&](Viewer &v) { v.handle_focus(focused != 0); });
         });
-        // The close button asks the same question as the keys: clear the close flag the window
-        // system has just set, and let the next frame ask.
-        glfwSetWindowCloseCallback(window, [](GLFWwindow *win) {
-            dispatch_callback(win, [win](Viewer &v) {
-                glfwSetWindowShouldClose(win, GLFW_FALSE);
-                v.request_close_confirmation();
-            });
-        });
+        // // The close button asks the same question as the keys: clear the close flag the window
+        // // system has just set, and let the next frame ask.
+        // glfwSetWindowCloseCallback(window, [](GLFWwindow *win) {
+        //     dispatch_callback(win, [win](Viewer &v) {
+        //         glfwSetWindowShouldClose(win, GLFW_FALSE);
+        //         v.request_close_confirmation();
+        //     });
+        // });
     }
     Viewer::~Viewer() {
         cleanup();

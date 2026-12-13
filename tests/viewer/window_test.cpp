@@ -11,12 +11,8 @@
 #include <easy3d/util/resource.h>
 #include <iostream>
 #include <stdexcept>
-#include <type_traits>
 #include <set>
 #include <cmath>
-#ifdef EASY3D_HAS_VULKAN
-static_assert(std::is_same<easy3d::Viewer, easy3d::Viewer>::value, "Viewer must select Vulkan in a native-only build");
-#endif
 using namespace easy3d;
 void require(bool condition, const char* text) { if (!condition) throw std::runtime_error(text); }
 void frame(Viewer& viewer) {
@@ -284,7 +280,7 @@ int main(int argc, char**) {
             require(run_viewer.device().validation_errors()==0, "run parity validation errors");
         }
         require(viewer.device().validation_errors() == 0, "presentation validation errors");
-        // Escape only requests the close question, which is asked on the next frame.
+        // Escape only records the request; the question comes on the next frame.
         key(easy3d::test_window(viewer), Viewer::KEY_ESCAPE, 0, GLFW_PRESS, 0);
         require(!viewer.should_close(), "Escape closed the viewer inside the key callback");
         std::cout << "PASS: native WSI, scene, capture, callbacks, resize, hide/show, multiple devices/windows, deferred close\n";
