@@ -441,11 +441,14 @@ namespace easy3d {
             std::vector<SurfaceMesh::Vertex>  vertices;
             std::vector<vec2> all_tex_coords;   //individual texture coordinates
             std::vector<int> halfedge_tex_idx; //texture coordinates sorted for halfedges
-            SurfaceMesh::HalfedgeProperty <vec2> tex_coords = mesh->halfedge_property<vec2>("h:texcoord");
             bool with_tex_coord = false;
 
             // clear mesh
             mesh->clear();
+
+            // The property must be created after clear(): clear() removes all properties of the
+            // mesh, so a property created before it points to freed memory.
+            SurfaceMesh::HalfedgeProperty <vec2> tex_coords = mesh->halfedge_property<vec2>("h:texcoord");
 
 
             // open file (in ASCII mode)
@@ -637,11 +640,14 @@ namespace easy3d {
             std::vector<SurfaceMesh::Vertex>  vertices;
             std::vector<vec2> all_tex_coords;   //individual texture coordinates
             std::vector<int> halfedge_tex_idx; //texture coordinates sorted for halfedges
-            SurfaceMesh::HalfedgeProperty <vec2> tex_coords = mesh->halfedge_property<vec2>("h:texcoord");
             bool with_tex_coord = false;
 
             // clear mesh
             mesh->clear();
+
+            // The property must be created after clear(): clear() removes all properties of the
+            // mesh, so a property created before it points to freed memory.
+            SurfaceMesh::HalfedgeProperty <vec2> tex_coords = mesh->halfedge_property<vec2>("h:texcoord");
 
 
             Tokenizer tok(data, "/");
