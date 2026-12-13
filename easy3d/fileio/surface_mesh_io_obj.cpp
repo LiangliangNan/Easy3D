@@ -36,8 +36,8 @@
 #include <easy3d/util/file_system.h>
 #include <easy3d/util/logging.h>
 
-
-#define USE_TINY_OBJ_LOADER // USE_FAST_OBJ
+// Liangliang: Easy3D uses tinyobjloader, which is quite robust and can handle multi-materials
+#define USE_TINY_OBJ_LOADER // or USE_FAST_OBJ
 
 
 #ifdef USE_FAST_OBJ
