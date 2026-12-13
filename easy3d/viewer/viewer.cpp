@@ -803,6 +803,14 @@ namespace easy3d {
                     v.callback_event_resize(width, height);
                 });
             });
+            // The close button asks the same question as the keys: clear the close flag the
+            // window system has just set, and let the next frame ask.
+            glfwSetWindowCloseCallback(handle, [](GLFWwindow *w) {
+                dispatch(w, [w](Viewer &v) {
+                    glfwSetWindowShouldClose(w, GLFW_FALSE);
+                    v.request_close_confirmation();
+                });
+            });
         }
     };
 } // namespace easy3d

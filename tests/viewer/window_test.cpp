@@ -284,8 +284,9 @@ int main(int argc, char**) {
             require(run_viewer.device().validation_errors()==0, "run parity validation errors");
         }
         require(viewer.device().validation_errors() == 0, "presentation validation errors");
+        // Escape only requests the close question, which is asked on the next frame.
         key(easy3d::test_window(viewer), Viewer::KEY_ESCAPE, 0, GLFW_PRESS, 0);
-        require(viewer.should_close(), "close callback failed");
-        std::cout << "PASS: native WSI, scene, capture, callbacks, resize, hide/show, multiple devices/windows, close\n";
+        require(!viewer.should_close(), "Escape closed the viewer inside the key callback");
+        std::cout << "PASS: native WSI, scene, capture, callbacks, resize, hide/show, multiple devices/windows, deferred close\n";
     } catch (const std::exception& e) { std::cerr << "FAIL: " << e.what() << '\n'; return 1; }
 }
