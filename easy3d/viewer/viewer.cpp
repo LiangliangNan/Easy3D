@@ -701,7 +701,9 @@ namespace easy3d {
                 throw std::runtime_error("GLFW could not find Vulkan loader/driver support");
             glfwDefaultWindowHints();
             glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
-            glfwWindowHint(GLFW_VISIBLE, visible ? GLFW_TRUE : GLFW_FALSE);
+            // A requested window appears with its first frame (draw_frame()), never empty. A
+            // full-screen window shows at once.
+            glfwWindowHint(GLFW_VISIBLE, visible && full_screen ? GLFW_TRUE : GLFW_FALSE);
             glfwWindowHint(GLFW_RESIZABLE, resizable ? GLFW_TRUE : GLFW_FALSE);
             GLFWmonitor *monitor = nullptr;
             if (full_screen) {
@@ -987,6 +989,8 @@ namespace easy3d {
     }
 
     void Viewer::hide() {
+        // A window hidden before its first frame must stay hidden.
+        visible_ = false;
         if (window_)
             glfwHideWindow(window_);
     }
@@ -1205,6 +1209,12 @@ namespace easy3d {
 #ifndef EASY3D_HAS_VULKAN
         glfwSwapBuffers(window_);
 #endif
+        // The frame is ready, so a window asked to start visible can appear now. Creating it
+        // visible showed an empty white window while the device and the first frame loaded.
+        if (visible_) {
+            visible_ = false;
+            glfwShowWindow(window_);
+        }
         if (callback_error_)
             std::rethrow_exception(callback_error_);
         return true;
@@ -1220,8 +1230,8 @@ namespace easy3d {
             }
             if (see_all)
                 fit_screen();
-            if (visible_)
-                show();
+            // A window asked to start visible appears with its first frame, not here: an empty
+            // window would show while the device and the first frame are prepared.
             return run_frames();
         } catch (const std::exception &e) {
             LOG(ERROR) << "Viewer failed: " << e.what();
@@ -2252,7 +2262,7 @@ namespace easy3d {
                    const DeviceOptions &options)
         : Viewer(std::make_shared<Window>(title, window.width, window.height, window.samples, window.full_screen,
                                           window.visible, window.resizable), options) {
-        visible_ = window.visible;
+        visible_ = window.visible && !window.full_screen;
     }
     Viewer::Viewer(std::shared_ptr<Window> host, const DeviceOptions &options)
         : window_(host->handle), width_(host->width), height_(host->height), title_(host->title), camera_(new Camera),
@@ -2368,7 +2378,7 @@ namespace easy3d {
                    const WindowOptions &window,
                    const DeviceOptions &options)
         : window_(nullptr), title_(title), samples_(0), // Liangliang: actual samples received known only after window creation
-          visible_(window.visible), background_color_(setting::background_color),
+          visible_(window.visible && !window.full_screen), background_color_(setting::background_color),
           show_easy3d_logo_(true), show_pivot_point_(false), show_frame_rate_(false),
           model_idx_(-1), impl_(new Impl(*this)) {
         if (window.width <= 0 || window.height <= 0)
@@ -2498,7 +2508,7 @@ namespace easy3d {
             // make the whole window transparent
             //glfwWindowHint(GLFW_TRANSPARENT_FRAMEBUFFER, GLFW_TRUE);
 
-            glfwWindowHint(GLFW_VISIBLE, window.visible ? GLFW_TRUE : GLFW_FALSE);
+            glfwWindowHint(GLFW_VISIBLE, window.visible && window.full_screen ? GLFW_TRUE : GLFW_FALSE);
             glfwWindowHint(GLFW_RESIZABLE, window.resizable ? GLFW_TRUE : GLFW_FALSE);
 
             if (window.full_screen) {

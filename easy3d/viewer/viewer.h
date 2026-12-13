@@ -84,8 +84,9 @@ namespace easy3d {
         int samples = 1;
         /// Use the primary monitor's video mode instead of a windowed one.
         bool full_screen = false;
-        /// Show the window at construction. When true, run() also shows it;
-        /// run_frames() preserves the current visibility.
+        /// Let the window appear with its first frame. When true, the window is created
+        /// hidden and shown as soon as the first frame is ready, so it is never seen empty;
+        /// a full-screen window shows at once. When false, it stays hidden until show().
         bool visible = true;
         /// Let the user resize the window.
         bool resizable = true;
@@ -1150,7 +1151,7 @@ namespace easy3d {
         bool animation_enabled_ = false;
         // A close was requested; the question is asked at the start of the next frame.
         bool close_confirmation_pending_ = false;
-        bool visible_ = true;
+        bool visible_ = true; // the window still has to be shown with its first frame
         bool zoom_region_ = false;
         bool show_corner_axes_ = true; // HUD toggle (key 'A'), shared by both backends
         std::exception_ptr callback_error_;

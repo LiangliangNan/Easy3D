@@ -32,8 +32,9 @@ struct LoopViewer : TestHost {
     explicit LoopViewer(bool) : TestHost("Frame loop", window_options(151, 117, 4)) { ensure_test_glfw(); manual_.clear(); }
 #else
     explicit LoopViewer(bool validation) : LoopViewer(options(validation)) {}
-    explicit LoopViewer(const TestWindow& o) : TestHost("Frame loop", o.window(), o.device) { manual_.clear(); }
+    explicit LoopViewer(const TestWindow& o) : TestHost("Frame loop", o.window(), o.device) { starts_visible = o.visible; manual_.clear(); }
 #endif
+    bool starts_visible = true;
     unsigned initializations = 0;
     bool throw_init = false;
     void init() override {
@@ -103,12 +104,13 @@ void construction_visibility(bool requested) {
     Viewer viewer("Initial visibility", window_options(151, 117, 1, false, requested));
     GLFWwindow* window = easy3d::test_window(viewer);
     require(window != nullptr, "visibility test has no native window");
+    // A requested window stays hidden until it has a frame, so it is never seen empty.
+    require(glfwGetWindowAttrib(window, GLFW_VISIBLE) == GLFW_FALSE,
+            "the window appeared before its first frame");
     const int expected = requested ? GLFW_TRUE : GLFW_FALSE;
-    require(glfwGetWindowAttrib(window, GLFW_VISIBLE) == expected,
-            "Viewer construction ignored WindowOptions.visible");
     require(viewer.run_frames(1) == 0, "bounded run failed for the requested initial visibility");
     require(glfwGetWindowAttrib(window, GLFW_VISIBLE) == expected,
-            "bounded run changed the initial window visibility");
+            "the first frame did not apply WindowOptions.visible");
     ClosingViewer runner(window_options(151, 117, 1, false, requested));
     require(runner.run(false) == 0, "interactive run failed for the requested initial visibility");
     require(glfwGetWindowAttrib(easy3d::test_window(runner), GLFW_VISIBLE) == expected,
@@ -139,8 +141,11 @@ void exercise(bool validation) {
             "capture did not initialize exactly once without advancing frame hooks");
     const auto camera = viewer.camera()->model_view_projection_matrix();
     const int visibility = glfwGetWindowAttrib(easy3d::test_window(viewer), GLFW_VISIBLE);
+    require(visibility == GLFW_FALSE, "the window appeared before its first frame");
     require(viewer.run_frames(2) == 0 && viewer.before >= 2 && viewer.after == 2, "bounded frame budget was not exact");
-    require(glfwGetWindowAttrib(easy3d::test_window(viewer), GLFW_VISIBLE) == visibility, "bounded run showed/hidden the window");
+    require(glfwGetWindowAttrib(easy3d::test_window(viewer), GLFW_VISIBLE) ==
+            (viewer.starts_visible ? GLFW_TRUE : GLFW_FALSE),
+            "the first frame did not settle the window visibility");
     same_camera(camera, viewer.camera()->model_view_projection_matrix());
     const auto prepared = viewer.before;
     auto refresh = glfwSetWindowRefreshCallback(easy3d::test_window(viewer), nullptr);
