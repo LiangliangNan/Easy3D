@@ -183,21 +183,13 @@ namespace {
         return true;
     }
 
-    // No window until the constructor has given it the saved size and place, and shown it once.
-    // Otherwise it appears at the default size and place, and then jumps to the saved ones.
-    WindowOptions hidden_window(const WindowOptions &window) {
-        WindowOptions result = window;
-        result.visible = false;
-        return result;
-    }
-
 } // namespace
 
 
 MappleViewer::MappleViewer(const std::string &title,
                            const WindowOptions &window,
                            const DeviceOptions &options
-        ) : Viewer(title, hidden_window(window), options) {
+        ) : Viewer(title, window, options) {
     // The vendored GLFW is a private dependency of easy3d_viewer, so an app that also calls
     // GLFW (here through the ImGui backend) links its own static copy. On Windows that copy
     // must be initialized before it can operate on the viewer's window. See issue #178.
@@ -235,14 +227,14 @@ MappleViewer::MappleViewer(const std::string &title,
     // File > Loading option is session-only; every launch starts with no translation.
     Translator::instance()->set_status(Translator::DISABLED);
 
-    // The window is still hidden: give it the saved size and place, both unseen, and show it once,
-    // so it never appears at another size or place. The place is applied only where a monitor is
-    // connected, because the saved one may be on a screen that is gone.
+    // The window is still hidden: give it the saved size and place now, so it never appears at
+    // another size or place. The viewer shows it with the first complete frame, panels included.
+    // Showing it here would put an empty window on screen while that frame is prepared, which is
+    // noticeable on Vulkan because its first frame takes longer. The place is applied only where a
+    // monitor is connected, because the saved one may be on a screen that is gone.
     Viewer::resize(settings_.viewer_width, settings_.viewer_height);
     if (on_a_monitor(settings_.viewer_pos_x, settings_.viewer_pos_y))
         Viewer::set_position(settings_.viewer_pos_x, settings_.viewer_pos_y);
-    if (window.visible)
-        Viewer::show();
 }
 
 MappleViewer::~MappleViewer() {

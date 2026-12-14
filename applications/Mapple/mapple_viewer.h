@@ -94,8 +94,8 @@ public:
      * \brief Create the Mapple shell around a Viewer.
      * \param title Window title.
      * \param window Initial size, multisample count and window flags. The window is created hidden,
-     *      given the saved size and place of the previous run, and shown at the end of the
-     *      constructor unless `visible` is false.
+     *      given the saved size and place of the previous run, and shown with its first complete
+     *      frame unless `visible` is false.
      * \param options DeviceOptions for the configured Easy3D backend.
      */
     explicit MappleViewer(
