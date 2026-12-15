@@ -311,13 +311,20 @@ namespace easy3d {
 // Without GTK the dialogs are drawn by one of the desktop's helper programs, as
 // portable-file-dialogs did it: zenity (or its forks matedialog and qarma) and kdialog.
 
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
 #include <vector>
 
+#include <dlfcn.h>
+#include <fcntl.h>
+#include <poll.h>
 #include <sys/wait.h>
 #include <unistd.h>
+
+#include <X11/Xatom.h>
+#include <X11/Xlib.h>
 
 
 namespace easy3d {
@@ -390,18 +397,347 @@ namespace easy3d {
                 return line;
             }
 
-            // Runs a helper and collects its standard output. Some helpers initialize a toolkit of
-            // their own and complain about it, so their standard error is dropped. The exit code is
-            // -1 if the helper could not be run at all.
-            int run(const std::vector<std::string> &command, std::string &output) {
-                FILE *pipe = popen((command_line(command) + " 2>/dev/null").c_str(), "r");
-                if (!pipe)
+            // The dialogs use Xlib to give the helper's window a parent. The library is loaded
+            // at run time, so that this static library does not have to be linked against X11.
+            struct x11_api {
+                void *library = nullptr;
+                Display *(*open_display)(const char *) = nullptr;
+                int (*close_display)(Display *) = nullptr;
+                Atom (*intern_atom)(Display *, const char *, Bool) = nullptr;
+                int (*get_window_property)(Display *, Window, Atom, long, long, Bool, Atom,
+                                           Atom *, int *, unsigned long *, unsigned long *,
+                                           unsigned char **) = nullptr;
+                int (*free_memory)(void *) = nullptr;
+                int (*query_tree)(Display *, Window, Window *, Window *, Window **,
+                                  unsigned int *) = nullptr;
+                int (*get_window_attributes)(Display *, Window, XWindowAttributes *) = nullptr;
+                int (*fetch_name)(Display *, Window, char **) = nullptr;
+                int (*get_input_focus)(Display *, Window *, int *) = nullptr;
+                int (*set_transient_for_hint)(Display *, Window, Window) = nullptr;
+                int (*raise_window)(Display *, Window) = nullptr;
+                int (*send_event)(Display *, Window, Bool, long, XEvent *) = nullptr;
+                int (*flush)(Display *) = nullptr;
+
+                x11_api() {
+                    library = dlopen("libX11.so.6", RTLD_LAZY | RTLD_LOCAL);
+                    if (!library)
+                        library = dlopen("libX11.so", RTLD_LAZY | RTLD_LOCAL);
+                    if (!library)
+                        return;
+                    load("XOpenDisplay", open_display);
+                    load("XCloseDisplay", close_display);
+                    load("XInternAtom", intern_atom);
+                    load("XGetWindowProperty", get_window_property);
+                    load("XFree", free_memory);
+                    load("XQueryTree", query_tree);
+                    load("XGetWindowAttributes", get_window_attributes);
+                    load("XFetchName", fetch_name);
+                    load("XGetInputFocus", get_input_focus);
+                    load("XSetTransientForHint", set_transient_for_hint);
+                    load("XRaiseWindow", raise_window);
+                    load("XSendEvent", send_event);
+                    load("XFlush", flush);
+                    if (!open_display || !close_display || !intern_atom || !get_window_property ||
+                        !free_memory || !query_tree || !get_window_attributes || !fetch_name ||
+                        !get_input_focus || !set_transient_for_hint || !raise_window ||
+                        !send_event || !flush) {
+                        dlclose(library);
+                        library = nullptr;
+                    }
+                }
+
+                ~x11_api() {
+                    if (library)
+                        dlclose(library);
+                }
+
+                static const x11_api &instance() {
+                    static const x11_api api;
+                    return api;
+                }
+
+                bool valid() const { return library != nullptr; }
+
+            private:
+                template <typename Function>
+                void load(const char *name, Function &function) {
+                    function = reinterpret_cast<Function>(dlsym(library, name));
+                }
+            };
+
+            // Gives the helper's dialog window the active application window as its parent, so
+            // that the window manager keeps the dialog above its parent window and blocks input
+            // to it, as for a dialog that belongs to the application itself.
+            class parent_hint {
+            public:
+                parent_hint()
+                        : x11_(x11_api::instance()), display_(nullptr), root_(None), active_(None) {
+                    if (x11_.valid()) {
+                        display_ = x11_.open_display(nullptr);
+                        if (display_) {
+                            root_ = DefaultRootWindow(display_);
+                            active_ = active_window();
+                        }
+                    }
+                }
+
+                ~parent_hint() {
+                    if (display_)
+                        x11_.close_display(display_);
+                }
+
+                // Returns true when the dialog window was found (or when no hint can be set).
+                bool attach(pid_t pid, const std::string &title) {
+                    if (!display_ || root_ == None)
+                        return true;
+                    if (active_ == None)
+                        active_ = active_window();
+                    if (active_ == None)
+                        return true;
+
+                    std::vector<Window> windows;
+                    collect_windows(root_, windows);
+                    Window by_title = None;
+                    Window by_pid = None;
+                    for (Window window : windows) {
+                        if (!is_viewable(window))
+                            continue;
+                        const bool title_matches = !title.empty() && window_title(window) == title;
+                        const bool pid_matches = window_pid(window) == static_cast<unsigned long>(pid);
+                        if (title_matches && pid_matches) {
+                            attach_window(window);
+                            return true;
+                        }
+                        if (title_matches && by_title == None)
+                            by_title = window;
+                        if (pid_matches && by_pid == None)
+                            by_pid = window;
+                    }
+                    const Window window = by_title != None ? by_title : by_pid;
+                    if (window == None)
+                        return false;
+                    attach_window(window);
+                    return true;
+                }
+
+            private:
+                void collect_windows(Window parent, std::vector<Window> &windows) const {
+                    Window root_return = None, parent_return = None;
+                    Window *children = nullptr;
+                    unsigned int count = 0;
+                    if (!x11_.query_tree(display_, parent, &root_return, &parent_return, &children, &count))
+                        return;
+                    for (unsigned int i = 0; i < count; ++i) {
+                        windows.push_back(children[i]);
+                        collect_windows(children[i], windows);
+                    }
+                    if (children)
+                        x11_.free_memory(children);
+                }
+
+                bool is_viewable(Window window) const {
+                    XWindowAttributes attributes;
+                    if (!x11_.get_window_attributes(display_, window, &attributes))
+                        return false;
+                    return attributes.map_state == IsViewable && attributes.c_class == InputOutput;
+                }
+
+                unsigned long window_pid(Window window) const {
+                    const Atom atom = x11_.intern_atom(display_, "_NET_WM_PID", True);
+                    if (atom == None)
+                        return 0;
+                    Atom type = None;
+                    int format = 0;
+                    unsigned long count = 0, after = 0;
+                    unsigned char *data = nullptr;
+                    unsigned long value = 0;
+                    if (x11_.get_window_property(display_, window, atom, 0, 1, False, XA_CARDINAL,
+                                                 &type, &format, &count, &after, &data) == Success && data) {
+                        if (format == 32 && count > 0)
+                            value = *reinterpret_cast<unsigned long *>(data);
+                        x11_.free_memory(data);
+                    }
+                    return value;
+                }
+
+                std::string window_title(Window window) const {
+                    const Atom net_name = x11_.intern_atom(display_, "_NET_WM_NAME", True);
+                    if (net_name != None) {
+                        Atom type = None;
+                        int format = 0;
+                        unsigned long count = 0, after = 0;
+                        unsigned char *data = nullptr;
+                        if (x11_.get_window_property(display_, window, net_name, 0, 1024, False,
+                                                     AnyPropertyType, &type, &format, &count,
+                                                     &after, &data) == Success && data) {
+                            std::string title;
+                            if (format == 8 && count > 0)
+                                title.assign(reinterpret_cast<const char *>(data), count);
+                            x11_.free_memory(data);
+                            if (!title.empty())
+                                return title;
+                        }
+                    }
+                    char *name = nullptr;
+                    if (x11_.fetch_name(display_, window, &name) && name) {
+                        const std::string title(name);
+                        x11_.free_memory(name);
+                        return title;
+                    }
+                    return std::string();
+                }
+
+                Window active_window() const {
+                    const Atom atom = x11_.intern_atom(display_, "_NET_ACTIVE_WINDOW", True);
+                    if (atom != None) {
+                        Atom type = None;
+                        int format = 0;
+                        unsigned long count = 0, after = 0;
+                        unsigned char *data = nullptr;
+                        if (x11_.get_window_property(display_, root_, atom, 0, 1, False, XA_WINDOW,
+                                                     &type, &format, &count, &after, &data) == Success && data) {
+                            const Window window = *reinterpret_cast<unsigned long *>(data);
+                            x11_.free_memory(data);
+                            if (window != None)
+                                return window;
+                        }
+                    }
+                    Window focus = None;
+                    int revert = 0;
+                    x11_.get_input_focus(display_, &focus, &revert);
+                    if (revert == RevertToPointerRoot || focus == PointerRoot || focus == None)
+                        return None;
+                    return top_level(focus);
+                }
+
+                Window top_level(Window window) const {
+                    while (window != None) {
+                        Window root_return = None, parent_return = None;
+                        Window *children = nullptr;
+                        unsigned int count = 0;
+                        if (!x11_.query_tree(display_, window, &root_return, &parent_return, &children, &count))
+                            return window;
+                        if (children)
+                            x11_.free_memory(children);
+                        if (parent_return == root_ || parent_return == None)
+                            return window;
+                        window = parent_return;
+                    }
+                    return None;
+                }
+
+                void attach_window(Window window) {
+                    if (window == active_)
+                        return;
+                    x11_.set_transient_for_hint(display_, window, active_);
+                    x11_.raise_window(display_, window);
+                    const Atom net_active = x11_.intern_atom(display_, "_NET_ACTIVE_WINDOW", True);
+                    if (net_active != None) {
+                        XEvent event = {};
+                        event.xclient.type = ClientMessage;
+                        event.xclient.window = window;
+                        event.xclient.message_type = net_active;
+                        event.xclient.format = 32;
+                        event.xclient.data.l[0] = 1; // an application
+                        event.xclient.data.l[1] = CurrentTime;
+                        event.xclient.data.l[2] = 0;
+                        x11_.send_event(display_, root_, False,
+                                        SubstructureRedirectMask | SubstructureNotifyMask, &event);
+                    }
+                    x11_.flush(display_);
+                }
+
+                const x11_api &x11_;
+                Display *display_;
+                Window root_;
+                Window active_;
+            };
+
+            // Runs a helper directly (without a shell) and collects its standard output. Some
+            // helpers initialize a toolkit of their own and complain about it, so their standard
+            // error is dropped.
+            int start_process(const std::vector<std::string> &command, int &read_fd) {
+                read_fd = -1;
+                int fds[2];
+                if (pipe(fds) != 0)
                     return -1;
+                const pid_t pid = fork();
+                if (pid < 0) {
+                    close(fds[0]);
+                    close(fds[1]);
+                    return -1;
+                }
+                if (pid == 0) {
+                    close(fds[0]);
+                    dup2(fds[1], STDOUT_FILENO);
+                    close(fds[1]);
+                    const int null_fd = ::open("/dev/null", O_WRONLY);
+                    if (null_fd >= 0) {
+                        dup2(null_fd, STDERR_FILENO);
+                        close(null_fd);
+                    }
+                    std::vector<char *> argv;
+                    argv.reserve(command.size() + 1);
+                    for (const std::string &arg : command)
+                        argv.push_back(const_cast<char *>(arg.c_str()));
+                    argv.push_back(nullptr);
+                    execvp(argv[0], argv.data());
+                    _exit(127);
+                }
+                close(fds[1]);
+                read_fd = fds[0];
+                return pid;
+            }
+
+            // Runs a helper and collects its standard output. The exit code is -1 if the helper
+            // could not be run at all.
+            int run(const std::vector<std::string> &command, std::string &output,
+                    const std::string &title) {
+                parent_hint hint;
+                int fd = -1;
+                const pid_t pid = start_process(command, fd);
+                if (pid < 0)
+                    return -1;
+
+                bool attached = false;
+                int attempts = 0;
                 char buffer[512];
-                while (std::fgets(buffer, sizeof(buffer), pipe))
-                    output += buffer;
-                const int status = pclose(pipe);
-                if (status == -1 || !WIFEXITED(status))
+                while (true) {
+                    struct pollfd descriptor;
+                    descriptor.fd = fd;
+                    descriptor.events = POLLIN;
+                    descriptor.revents = 0;
+                    const int timeout = (attached || attempts >= 500) ? -1 : 20;
+                    const int ready = poll(&descriptor, 1, timeout);
+                    if (ready < 0) {
+                        if (errno == EINTR)
+                            continue;
+                        break;
+                    }
+                    if (ready > 0 && (descriptor.revents & (POLLIN | POLLHUP | POLLERR))) {
+                        const ssize_t count = read(fd, buffer, sizeof(buffer));
+                        if (count > 0) {
+                            output.append(buffer, static_cast<std::size_t>(count));
+                            continue;
+                        }
+                        if (count == 0)
+                            break;
+                        if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)
+                            continue;
+                        break;
+                    }
+                    if (!attached && attempts < 500) {
+                        ++attempts;
+                        attached = hint.attach(pid, title);
+                    }
+                }
+                close(fd);
+                int status = 0;
+                pid_t waited = -1;
+                do {
+                    waited = waitpid(pid, &status, 0);
+                } while (waited < 0 && errno == EINTR);
+                if (waited < 0 || !WIFEXITED(status))
                     return -1;
                 return WEXITSTATUS(status);
             }
@@ -530,6 +866,7 @@ namespace easy3d {
                         if (buttons.size() > 2)
                             command.push_back("--extra-button=" + buttons[1]);
                     }
+                    command.push_back("--modal");
                     command.push_back("--title");
                     command.push_back(title);
                     command.push_back("--text");
@@ -539,7 +876,7 @@ namespace easy3d {
                 }
 
                 std::string output;
-                const int code = run(command, output);
+                const int code = run(command, output, title);
                 if (code < 0)
                     return -1;
                 if (buttons.size() == 1)
@@ -582,6 +919,7 @@ namespace easy3d {
                 }
             } else {
                 command.push_back("--file-selection");
+                command.push_back("--modal");
                 command.push_back("--title");
                 command.push_back(title);
                 if (!default_directory.empty())
@@ -594,7 +932,7 @@ namespace easy3d {
             }
 
             std::string output;
-            if (run(command, output) != 0) // a cancelled dialog exits with a non-zero code
+            if (run(command, output, title) != 0) // a cancelled dialog exits with a non-zero code
                 return files;
             return selected_files(output);
         }
@@ -624,6 +962,7 @@ namespace easy3d {
             } else {
                 command.push_back("--file-selection");
                 command.push_back("--save");
+                command.push_back("--modal");
                 command.push_back("--title");
                 command.push_back(title);
                 if (!default_file_name.empty())
@@ -632,7 +971,7 @@ namespace easy3d {
             }
 
             std::string output;
-            if (run(command, output) != 0)
+            if (run(command, output, title) != 0)
                 return std::string();
             return selected_path(output);
         }
@@ -652,6 +991,7 @@ namespace easy3d {
             } else {
                 command.push_back("--file-selection");
                 command.push_back("--directory");
+                command.push_back("--modal");
                 command.push_back("--title");
                 command.push_back(title);
                 if (!default_directory.empty())
@@ -659,7 +999,7 @@ namespace easy3d {
             }
 
             std::string output;
-            if (run(command, output) != 0)
+            if (run(command, output, title) != 0)
                 return std::string();
             return selected_path(output);
         }
