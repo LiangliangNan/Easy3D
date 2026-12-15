@@ -282,8 +282,8 @@ private:
         float clamp_upper = 0.05f;
     };
 
-    // A highlight range configured in the Rendering panel. The indices are rendered
-    // primitives (points, lines, or triangles, i.e., polygons are triangulated).
+    // A highlight range configured in the Rendering panel. The indices are faces of a
+    // surface mesh's face drawable, or rendered primitives (points or lines) otherwise.
     struct HighlightRange {
         bool enabled = false;
         int first = 0;

@@ -116,6 +116,63 @@ bool is_vector_field_drawable(const std::string &name) {
     return name.rfind("vector - ", 0) == 0;
 }
 
+// Tint the faces in [first, last] of the active drawable with the highlight color.
+// The highlight mask has one value per rendered triangle, so a face range on a
+// surface mesh must be mapped through the face provenance of each triangle
+// (buffers.source_faces). A triangle mesh works through the same path because each
+// mesh face is one triangle. When the drawable has no matching provenance (points,
+// lines, or a mesh without triangle face ids), fall back to the rendered primitive
+// range used by buffer::update_highlight_mask. A negative or empty range clears
+// the mask.
+void apply_highlight_range(Model *model, Drawable *drawable, int first, int last) {
+    constexpr float strength = 0.8f;
+    // A face range needs a surface mesh and its triangles drawable. Other models
+    // (e.g. a point cloud) or other drawables (points, lines) keep the rendered
+    // primitive index range used by buffer::update_highlight_mask.
+    const auto triangles = dynamic_cast<TrianglesDrawable *>(drawable);
+    if (!dynamic_cast<SurfaceMesh *>(model) || !triangles) {
+        buffer::update_highlight_mask(drawable, first, last, strength);
+        return;
+    }
+    if (first < 0 || last < first) {
+        triangles->update_highlight_mask({});
+        return;
+    }
+    // The geometry is either indexed or not: use its indices when present, else its vertices.
+    const auto &buffers = triangles->cpu_buffers();
+    const std::size_t base = buffers.indices.empty() ? buffers.vertices.size()
+                                                   : buffers.indices.size();
+    // Each rendered triangle uses 3 entries (indices, or vertices when unindexed),
+    // so count is the number of rendered triangles.
+    const std::size_t count = base / 3;
+    // source_faces holds one mesh face id per rendered triangle when the renderer filled it. If its size
+    // differs from count, the face ids are missing or do not match the geometry, so mesh faces cannot be
+    // mapped to triangles; fall back to the rendered triangle index range.
+    if (buffers.source_faces.size() != count) {
+        buffer::update_highlight_mask(drawable, first, last, strength);
+        return;
+    }
+    std::vector<float> mask(count, 0.0f);
+    bool any = false;
+    for (std::size_t i = 0; i < count; ++i) {
+        // Face id of rendered triangle i.
+        // Triangle mesh: face i is triangle i, so this selects only triangle i when face i is in the range.
+        // General polygonal face: one face owns several triangles that all carry its face id, so this selects
+        // all of them (the whole polygon) when that face is in the range.
+        const int face = buffers.source_faces[i];
+        if (face >= first && face <= last) {
+            // Mark the triangle (for a triangle mesh) or every triangle of the
+            // polygon (for a general polygonal face).
+            mask[i] = strength;
+            any = true;
+        }
+    }
+    if (any)
+        triangles->update_highlight_mask(mask);
+    else
+        triangles->update_highlight_mask({});
+}
+
 // Scalar fields supported by the buffer update: the numeric property types plus
 // what the renderer can turn into texture coordinates. Bool selection properties
 // are excluded; the selection has its own display.
@@ -847,8 +904,8 @@ void MappleViewer::draw_rendering_panel(float x, float y, float w, float h) {
     ImGui::Spacing();
     HighlightRange &highlight = highlight_ranges_[model][active->name()];
     bool highlight_changed = ImGui::Checkbox("Highlight range", &highlight.enabled);
-    ImGui::SetItemTooltip("Tints a range of rendered primitives (points, lines, or "
-                          "triangles; polygons are triangulated).");
+    ImGui::SetItemTooltip("Tints a range of faces of a surface mesh, or rendered "
+                          "points or lines of another drawable.");
     if (highlight.enabled) {
         int first = highlight.first;
         int last = highlight.last;
@@ -869,9 +926,9 @@ void MappleViewer::draw_rendering_panel(float x, float y, float w, float h) {
 
     if (highlight_changed) {
         if (highlight.enabled)
-            buffer::update_highlight_mask(active, highlight.first, highlight.last);
+            apply_highlight_range(model, active, highlight.first, highlight.last);
         else
-            buffer::update_highlight_mask(active, -1, -1);
+            apply_highlight_range(model, active, -1, -1);
         update();
     }
 

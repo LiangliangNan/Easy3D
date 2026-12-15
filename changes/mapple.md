@@ -3568,6 +3568,23 @@ Code:
 Checked: `Mapple` builds (Vulkan release tree). The gesture was not driven in the window, so the
 plane-only drag and the box visibility were not seen on screen.
 
+### 2026-12-15 — Highlight range counts faces on a surface mesh
+
+Why: the Rendering panel's `Highlight range` sent its From/To indices straight to the
+drawable's rendered triangles. On a polygonal mesh, range `0 - 13` therefore tinted the
+first 14 triangles, which were all triangles of face 0 in `gemstone_blocks.obj` (a 16-gon),
+not faces 0 to 13.
+
+Code:
+
+- The panel now maps a range to faces for a surface mesh's face drawable, using each
+  triangle's face provenance (`source_faces`, which also serves OBJ material parts), so
+  every polygon in the range lights up whole. Other drawables keep the rendered points or
+  lines range. The tooltip and the `HighlightRange` comment say so.
+
+Checked: `Mapple` builds (Vulkan release tree). The panel was not driven in the window, so
+faces 0 to 13 were not seen highlighted.
+
 ### 2026-12-15 — OBJ faces with duplicate vertices are skipped, not fatal
 
 Why: loading `glbscene_All_camTrue_meshTrue_blackFalse_whiteFalse.obj` failed with `face has
