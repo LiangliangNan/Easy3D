@@ -588,7 +588,8 @@ void MappleViewer::draw_rendering_panel(float x, float y, float w, float h) {
     const std::string clipping_label = std::string("Clipping Plane") +
                                        (clipping_enabled ? " (on)" : "") + "###clipping";
     const bool clipping_open = ImGui::CollapsingHeader(clipping_label.c_str());
-    ImGui::SetItemTooltip("Alt + LMB/RMB drag moves the plane");
+    ImGui::SetItemTooltip("Alt + LMB/RMB drag moves the plane. While the plane is enabled,\n"
+                          "Alt does not manipulate the model.");
     if (clipping_open) {
         bool enabled = clipping_enabled;
         if (ImGui::Checkbox("Enabled", &enabled)) {

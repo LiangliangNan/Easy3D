@@ -886,10 +886,10 @@ bool MappleViewer::mouse_press_event(int x, int y, int button, int modifiers) {
         return true;
     }
 
-    // Alt + left-drag rotates the current model, Alt + right-drag moves it. While the
-    // clipping plane is enabled Alt belongs to the plane (the Viewer handles it), and in
-    // Camera Path editing mode (the Camera Path window is open) Alt belongs to the
-    // keyframe handles instead, whether or not the path is drawn.
+    // Alt + left-drag rotates the current model, Alt + right-drag moves it. Model
+    // manipulation is disabled while the clipping plane is enabled and in Camera Path
+    // editing mode (the Camera Path window is open): there Alt belongs to the plane (the
+    // Viewer handles it) or to the keyframe handles, whether or not the path is drawn.
     if ((modifiers & MODIF_ALT) && !ClippingPlane::instance()->is_enabled() &&
         !camera_path_editing_mode() &&
         (button == BUTTON_LEFT || button == BUTTON_RIGHT) && point_in_scene(x, y)) {
@@ -1030,17 +1030,27 @@ bool MappleViewer::mouse_drag_event(int x, int y, int dx, int dy, int button, in
 
     if (manipulating_model_) {
         Model *model = current_model();
-        if (model && model->manipulator()) {
-            auto *frame = model->manipulator()->frame();
-            const ivec2 origin = interaction_origin();
-            const int cx = x - origin.x, cy = y - origin.y;
-            if (button == BUTTON_LEFT)
-                frame->action_rotate(cx, cy, dx, dy, camera(), ManipulatedFrame::NONE);
-            else if (button == BUTTON_RIGHT)
-                frame->action_translate(cx, cy, dx, dy, camera(), ManipulatedFrame::NONE);
+        if (ClippingPlane::instance()->is_enabled() || camera_path_editing_mode()) {
+            // The clipping plane or Camera Path editing took Alt over during this gesture
+            // (e.g. Alt+C while the button is held): end the model gesture and let it have
+            // the rest of the drag.
+            manipulating_model_ = false;
+            if (model && model->manipulator())
+                model->manipulator()->frame()->action_end();
+            update();
+        } else {
+            if (model && model->manipulator()) {
+                auto *frame = model->manipulator()->frame();
+                const ivec2 origin = interaction_origin();
+                const int cx = x - origin.x, cy = y - origin.y;
+                if (button == BUTTON_LEFT)
+                    frame->action_rotate(cx, cy, dx, dy, camera(), ManipulatedFrame::NONE);
+                else if (button == BUTTON_RIGHT)
+                    frame->action_translate(cx, cy, dx, dy, camera(), ManipulatedFrame::NONE);
+            }
+            update();
+            return true;
         }
-        update();
-        return true;
     }
 
     if (selecting_) {
@@ -2057,26 +2067,21 @@ void MappleViewer::append_path_stroke_overlay(std::vector<graphics::DrawCommand>
 }
 
 void MappleViewer::append_manipulator_frame(std::vector<graphics::DrawCommand> &commands) const {
-    Model *model = current_model();
-    auto *manipulator = model ? model->manipulator() : nullptr;
-    if (!manipulator)
-        return;
-    // In Camera Path editing mode Alt is the keyframe handles' modifier, so it never
-    // touches the model: no gesture, and no box either, whether or not a transform is
-    // still pending (the Camera Path window carries that state).
-    if (camera_path_editing_mode())
-        return;
-    // Alt announces the manipulation gesture; a transformed model also keeps its box
-    // visible so the pending transform (apply or give up) stays apparent. The announcement
-    // follows the app's own Alt state rather than ImGui's: the key is read from the
-    // modifier bits of the events the scene receives (see set_alt_held()).
-    if (!alt_held_ && manipulator->matrix() == mat4::identity())
-        return;
+    // Every visible model with a pending transformation shows its box, so several
+    // manipulated models can be seen at once. The box is only that indicator: Alt, the
+    // clipping plane and the Camera Path window do not change it.
     int fw = 0, fh = 0;
     framebuffer_size(fw, fh);
     if (fw <= 0 || fh <= 0)
         return;
-    graphics::DrawCommand command = manipulator->draw_frame(camera(), fw, fh, dpi_scaling());
-    if (command.geometry)
-        commands.push_back(command);
+    for (const auto &model : models()) {
+        if (!model || !model->renderer() || !model->renderer()->is_visible())
+            continue;
+        Manipulator *manipulator = model->manipulator();
+        if (!manipulator || manipulator->matrix() == mat4::identity())
+            continue;
+        graphics::DrawCommand command = manipulator->draw_frame(camera(), fw, fh, dpi_scaling());
+        if (command.geometry)
+            commands.push_back(command);
+    }
 }

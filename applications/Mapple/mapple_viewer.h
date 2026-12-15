@@ -928,8 +928,9 @@ private:
     // video records, and come back when it stops.
     void append_scene_axes_overlay(std::vector<easy3d::graphics::DrawCommand> &commands) const;
 
-    // Appends the current model's manipulated-frame box while Alt is held (the
-    // manipulation gesture) or while its transform is not the identity.
+    // Appends the manipulated-frame box of every visible model whose transform is not the
+    // identity. The box only indicates a pending transformation, so Alt, the clipping
+    // plane and Camera Path editing do not change its visibility.
     void append_manipulator_frame(std::vector<easy3d::graphics::DrawCommand> &commands) const;
 
 private:

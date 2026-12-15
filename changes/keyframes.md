@@ -111,10 +111,11 @@ while the window is open, and inside it `Alt` belongs to the keyframes and never
   and a release that did not move queues the same deferred surface pick the other tools use; its
   answer turns the selected pose toward the picked point, keeping the pose's roll. A move instead
   cancels the arm — that gesture is the camera's.
-- **`Alt` means nothing else in this mode.** It neither manipulates the model nor announces its
-  box, which is what `Alt` does outside the window. A press that grabs no glyph or handle falls
-  through, so the clipping plane keeps its `Alt` drag and `Shift` its pivot, while `Alt`+`K` and
-  `Alt`+`D` (add/delete a keyframe) are keys of their own and unchanged.
+- **`Alt` means nothing else in this mode.** It does not manipulate the model. The model's
+  bounding box only marks a pending transformation, so this mode does not change it either. A
+  press that grabs no glyph or handle falls through, so the clipping plane keeps its `Alt` drag
+  and `Shift` its pivot, while `Alt`+`K` and `Alt`+`D` (add/delete a keyframe) are keys of their
+  own and unchanged.
 - **`Dwell (s)` sits immediately below the timeline strip**, next to the bars it edits.
 
 ## User interaction goals
@@ -236,9 +237,9 @@ above):
 
 - The Camera Path window is the editing mode (`camera_path_editing_mode()` is
   `show_animation_window_`), and inside it `Alt` is the keyframes' modifier and never the model's:
-  `sync_keyframe_editing()` keys the handles on the modifier, `mouse_press_event()` gives such a
-  press to the handles or to the aim, and `append_manipulator_frame()` announces nothing. With the
-  window closed, all three keep their old meaning.
+  `sync_keyframe_editing()` keys the handles on the modifier, and `mouse_press_event()` gives such
+  a press to the handles or to the aim. With the window closed, both keep their old meaning; the
+  model's bounding box is independent of this mode.
 - The key is read from the modifier bits of the events the scene receives — `set_alt_held()` from
   the two key handlers and the three mouse handlers, cleared on `focus_event(false)` — rather than
   from Alt's own key events or from ImGui's `IO.KeyAlt`. Only the modifier bits are sure to arrive

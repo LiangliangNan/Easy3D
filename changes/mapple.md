@@ -3545,3 +3545,25 @@ faces, both objectives, every triangle centre inside the source polygon, every t
 pass. Each test was also run with its fix disabled: it fails with "insert_edge lost a face property",
 "triangulate lost a face property" and "a triangle of a concave face lies outside the face". Not checked:
 the Mapple window itself was not driven, so the fixed view was not seen on screen.
+
+### 2026-12-15 — Alt manipulates the clipping plane or the model, never both
+
+Why: with the clipping plane enabled, `Alt` + drag could also manipulate the model instead of
+only the plane.
+
+Code:
+
+- `MappleViewer::mouse_press_event()` starts model manipulation only while the clipping plane is
+  disabled and not in Camera Path editing mode; the plane keeps its `Alt` drag from `Viewer`.
+- `MappleViewer::mouse_drag_event()` ends a model manipulation gesture if the clipping plane
+  becomes enabled or Camera Path editing mode starts while the button is held, then falls
+  through to `Viewer::mouse_drag_event()`, which moves the plane.
+- `MappleViewer::append_manipulator_frame()` draws the bounding box of every visible model
+  whose transform is not the identity, not only the current model's, so several manipulated
+  models show their boxes at once. The box only marks a pending manipulation transform, so
+  Alt, the clipping plane and Camera Path editing do not change its visibility.
+- The Clipping Plane tooltip in the Rendering panel says that `Alt` does not manipulate the
+  model while the plane is enabled.
+
+Checked: `Mapple` builds (Vulkan release tree). The gesture was not driven in the window, so the
+plane-only drag and the box visibility were not seen on screen.
