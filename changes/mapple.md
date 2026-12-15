@@ -3567,3 +3567,21 @@ Code:
 
 Checked: `Mapple` builds (Vulkan release tree). The gesture was not driven in the window, so the
 plane-only drag and the box visibility were not seen on screen.
+
+### 2026-12-15 — OBJ faces with duplicate vertices are skipped, not fatal
+
+Why: loading `glbscene_All_camTrue_meshTrue_blackFalse_whiteFalse.obj` failed with `face has
+duplicate vertices` and `invalid OBJ (face rejected by mesh builder)`. One bad face stopped the
+whole file from loading.
+
+Code:
+
+- `load_obj_materials()` checks each face for repeated vertices and skips it with a warning
+  (`face skipped: duplicate vertices`), so `SurfaceMeshBuilder` never sees it and does not log an
+  error. A face with fewer than three vertices is skipped the same way.
+- A face still rejected by the mesh builder (`add_face()` fails) is skipped with a warning
+  (`face skipped: rejected by the mesh builder`) instead of throwing. File-level errors (invalid
+  indices, non-finite data, unreadable or empty files) still throw as before.
+
+Checked: `Mapple` builds (Vulkan release tree). The named file was not loaded in the window, so
+the warning and the loaded model were not seen on screen.

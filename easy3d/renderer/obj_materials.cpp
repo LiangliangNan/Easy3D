@@ -96,7 +96,12 @@ namespace easy3d {
         std::size_t offset = 0;
         for (unsigned i = 0; i < obj.face_count && error.empty(); ++i) {
             const unsigned count = obj.face_vertices[i];
-            if (count < 3 || offset > std::numeric_limits<std::size_t>::max() - count) {
+            if (count < 3) {
+                LOG_N_TIMES(3, WARNING) << "face skipped: less than 3 vertices. " << COUNTER;
+                offset += count;
+                continue;
+            }
+            if (offset > std::numeric_limits<std::size_t>::max() - count) {
                 error = "invalid face size";
                 break;
             }
@@ -126,10 +131,23 @@ namespace easy3d {
             offset += count;
             if (!error.empty())
                 break;
+            // A face that repeats a vertex cannot be added to a surface mesh. Real OBJ
+            // files contain such faces; skip them with a warning instead of failing the file.
+            bool duplicate = false;
+            for (unsigned j = 0; j < count && !duplicate; ++j)
+                for (unsigned k = j + 1; k < count; ++k)
+                    if (vertices[j] == vertices[k]) {
+                        duplicate = true;
+                        break;
+                    }
+            if (duplicate) {
+                LOG_N_TIMES(3, WARNING) << "face skipped: duplicate vertices. " << COUNTER;
+                continue;
+            }
             const auto face = builder.add_face(vertices);
             if (!face.is_valid()) {
-                error = "face rejected by mesh builder";
-                break;
+                LOG_N_TIMES(3, WARNING) << "face skipped: rejected by the mesh builder. " << COUNTER;
+                continue;
             }
             // Builder may duplicate vertices; its ordered face_vertices preserves the
             // source corner order. The mesh circulator's starting corner is arbitrary.
