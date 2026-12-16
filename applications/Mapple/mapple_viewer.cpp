@@ -59,8 +59,10 @@
 #include <easy3d/renderer/render_device.h>
 #include <easy3d/renderer/render_settings.h>
 #include <easy3d/renderer/shape.h>
+#include <easy3d/renderer/text_layout.h>
 #include <easy3d/util/dialogs.h>
 #include <easy3d/util/file_system.h>
+#include <easy3d/util/resource.h>
 #include <easy3d/util/setting.h>
 
 #define GLFW_INCLUDE_NONE
@@ -1946,10 +1948,10 @@ void MappleViewer::append_measure_overlay(std::vector<graphics::DrawCommand> &co
     if (fw == 0 || fh == 0)
         return;
 
-    // Warm orange, distinct from the red selection/hover highlight. Same coordinate
+    // Pure blue, distinct from the red selection/hover highlight. Same coordinate
     // contract as the selection overlay: logical values in, framebuffer pixels out.
     const float dpi = dpi_scaling();
-    const vec4 color(1.0f, 0.55f, 0.1f, 1.0f);
+    const vec4 color(0.0f, 0.0f, 1.0f, 1.0f);
     auto project = [this, dpi](const vec3 &point, vec2 &screen) {
         vec2 logical;
         if (!project_to_screen(camera(), point, logical))
@@ -1973,6 +1975,35 @@ void MappleViewer::append_measure_overlay(std::vector<graphics::DrawCommand> &co
         marker(start);
     if (end_visible)
         marker(end);
+
+    // Once the second point is set, print the distance at the middle of the segment.
+    if (start_visible && end_visible && measure_point_count_ == 2) {
+        if (!measure_text_engine_ && !measure_text_font_tried_) {
+            measure_text_font_tried_ = true;
+            try {
+                std::unique_ptr<graphics::TextLayoutEngine> engine(new graphics::TextLayoutEngine);
+                engine->add_font(file_system::append_path(resource::directory(),
+                                                          "fonts/en_Roboto-Medium.ttf"));
+                measure_text_engine_ = std::move(engine);
+            } catch (const std::exception &e) {
+                LOG(WARNING) << "distance label font unavailable: " << e.what();
+            }
+        }
+        if (measure_text_engine_) {
+            char label[64];
+            std::snprintf(label, sizeof(label), "%.4f", measure_distance_);
+            const vec2 center = 0.5f * (start + end);
+            graphics::TextOptions options;
+            options.size = 18.0f * dpi;
+            options.color = color;
+            // Center the ink bounds, not the line box, on the segment midpoint.
+            graphics::TextLayout measured = measure_text_engine_->layout(label, fw, fh, options);
+            options.x = center.x - 0.5f * (measured.bounds.x_min() + measured.bounds.x_max());
+            options.y = center.y - 0.5f * (measured.bounds.y_min() + measured.bounds.y_max());
+            graphics::TextLayout laid_out = measure_text_engine_->layout(label, fw, fh, options);
+            commands.insert(commands.end(), laid_out.commands.begin(), laid_out.commands.end());
+        }
+    }
 }
 
 void MappleViewer::append_scene_axes_overlay(std::vector<graphics::DrawCommand> &commands) const {

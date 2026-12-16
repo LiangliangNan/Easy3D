@@ -66,7 +66,7 @@ namespace easy3d {
     class SurfaceMeshPicker;
     class Texture;
     class VideoEncoder;
-    namespace graphics { struct DrawCommand; }
+    namespace graphics { struct DrawCommand; class TextLayoutEngine; }
 }
 
 
@@ -1052,6 +1052,9 @@ private:
     easy3d::vec3 measure_start_ = easy3d::vec3(0);
     easy3d::vec3 measure_end_ = easy3d::vec3(0);
     float measure_distance_ = 0.0f;
+    // Draws the distance label at the segment midpoint; created on first use.
+    mutable std::unique_ptr<easy3d::graphics::TextLayoutEngine> measure_text_engine_;
+    mutable bool measure_text_font_tried_ = false;
 
     // Deferred work: input callbacks record requests, draw_gui() executes them.
     bool pending_mode_ = false;
