@@ -26,6 +26,7 @@
 
 #include <easy3d/algo/tessellator.h>
 
+#include <cmath>
 #include <vector>
 #include <unordered_map>
 
@@ -361,7 +362,7 @@ namespace easy3d {
     //   Combine callback for the tessellator that gets called when new vertices
     //   need to be created by combining existing vertices.
     // ****************************************************************************
-    void Tessellator::combineCallback(const double coords[3], void *vertex_data[4], const float weight[4], void **dataOut,
+    void Tessellator::combineCallback(const double coords[3], void *vertex_data[4], const double weight[4], void **dataOut,
                                       void *cbdata) {
         auto tessellator = reinterpret_cast<Tessellator *>(cbdata);
 
@@ -370,14 +371,46 @@ namespace easy3d {
         for (std::size_t i = 0; i < 3; ++i)
             v[i] = coords[i];
 
-        // Blend the other data fields for the vertex.
+        // Blend the other data fields for the vertex. GLU passes double weights (they used to be
+        // read as float, which made the blended normal non-finite). A weight can still be
+        // non-finite when an intersection lies on an edge end: keep only finite weights and use
+        // a contributing vertex's data when none is left or the blend is not finite.
         auto vd = reinterpret_cast<Vertex **>(vertex_data);
-        for (std::size_t i = 3; i < size; ++i) {
-            v[i] = (vd[0] ? (weight[0] * vd[0]->at(i)) : 0.) +
-                   (vd[1] ? (weight[1] * vd[1]->at(i)) : 0.) +
-                   (vd[2] ? (weight[2] * vd[2]->at(i)) : 0.) +
-                   (vd[3] ? (weight[3] * vd[3]->at(i)) : 0.);
+        double kept[4] = {0, 0, 0, 0};
+        double sum = 0;
+        const Vertex *fallback = nullptr;
+        for (std::size_t k = 0; k < 4; ++k) {
+            if (!vd[k])
+                continue;
+            if (!fallback)
+                fallback = vd[k];
+            if (std::isfinite(weight[k]) && weight[k] > 0) {
+                kept[k] = weight[k];
+                sum += weight[k];
+            }
         }
+        for (std::size_t i = 3; i < size; ++i) {
+            double value = fallback ? fallback->at(i) : 0;
+            if (sum > 0) {
+                double blended = 0;
+                for (std::size_t k = 0; k < 4; ++k)
+                    if (kept[k] > 0)
+                        blended += kept[k] * vd[k]->at(i);
+                if (std::isfinite(blended))
+                    value = blended;
+            }
+            v[i] = value;
+        }
+
+        // Liangliang: the following commented code blocks may give non-finite values.
+        // // Blend the other data fields for the vertex.
+        // auto vd = reinterpret_cast<Vertex **>(vertex_data);
+        // for (std::size_t i = 3; i < size; ++i) {
+        //     v[i] = (vd[0] ? (weight[0] * vd[0]->at(i)) : 0.) +
+        //            (vd[1] ? (weight[1] * vd[1]->at(i)) : 0.) +
+        //            (vd[2] ? (weight[2] * vd[2]->at(i)) : 0.) +
+        //            (vd[3] ? (weight[3] * vd[3]->at(i)) : 0.);
+        // }
 
         *dataOut = reinterpret_cast<internal::VertexManager *>(tessellator->vertex_manager_)->find_or_create(v);
     }

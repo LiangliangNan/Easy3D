@@ -3602,3 +3602,22 @@ Code:
 
 Checked: `Mapple` builds (Vulkan release tree). The named file was not loaded in the window, so
 the warning and the loaded model were not seen on screen.
+
+### 2026-12-16 — Polygon tessellation keeps vertex attributes finite
+
+Why: loading `smoothed_bunny.obj` (10632 vertices, 10630 quad faces, no normals) failed with
+`Viewer failed: non-finite vertex normal`. The mesh and its computed normals were finite; the
+NaN came from `Tessellator::combineCallback()`, which read the blend weights as `float` although
+the GLU tessellator passes `double`, so new intersection vertices blended attributes with
+garbage weights (two split vertices got NaN normals).
+
+Code:
+
+- `Tessellator::combineCallback()` now takes `const double weight[4]`, matching the GLU
+  callback. It also blends only finite positive weights and falls back to a contributing
+  vertex's data when no valid weight remains or the blend is not finite, so a generated
+  intersection vertex always gets finite attributes.
+
+Checked: `easy3d_algo` and `Mapple` build (Vulkan release tree). A probe loading the OBJ
+through `load_obj_materials()` now reports 0 non-finite normals in the tessellated part
+(before the fix: 2). The model was not opened in the Mapple window.
