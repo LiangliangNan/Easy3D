@@ -290,6 +290,49 @@ void line_stream_before_first_line() {
     test::require(!in.fail(), "reading a valid line must not fail");
 }
 
+// A self-intersecting quad makes GLU create an intersection vertex through the combine
+// callback. The callback used to read GLU's double weights as float, so the new vertex blended
+// its normal with garbage weights and could get a non-finite normal. Every generated vertex
+// attribute must be finite, and a blended normal of unit normals must not exceed unit length.
+void tessellator_combine_attributes() {
+    const std::vector<vec3> positions = {
+        vec3(0, 0, 0), vec3(1, 1, 0), vec3(1, 0, 0), vec3(0, 1, 0)}; // bowtie: edges 0-1 and 2-3 cross
+    const std::vector<vec3> normals = {
+        vec3(0, 0, 1), normalize(vec3(1, 0, 2)), vec3(0, 0, 1), normalize(vec3(0, 1, 2))};
+
+    Tessellator tessellator;
+    tessellator.begin_polygon(vec3(0, 0, 1));
+    tessellator.set_winding_rule(Tessellator::WINDING_NONZERO);
+    tessellator.begin_contour();
+    for (std::size_t i = 0; i < positions.size(); ++i) {
+        Tessellator::Vertex vertex(positions[i], int(i));
+        vertex.append(normals[i]);
+        vertex.append(vec2(0.25f * float(i), 0.5f));
+        tessellator.add_vertex(vertex);
+    }
+    tessellator.end_contour();
+    tessellator.end_polygon();
+
+    test::require(!tessellator.elements().empty(), "the bowtie must tessellate into triangles");
+    bool generated = false;
+    for (const auto *vertex : tessellator.vertices()) {
+        test::require(vertex->size() == 8, "a vertex must hold position, normal and texture coordinate");
+        for (double value : *vertex)
+            test::require(std::isfinite(value), "every generated vertex attribute must be finite");
+        const vec3 normal{static_cast<float>((*vertex)[3]), static_cast<float>((*vertex)[4]),
+                          static_cast<float>((*vertex)[5])};
+        test::require(length(normal) <= 1.0f + 1e-4f,
+                      "a blended normal of unit normals must not exceed unit length");
+        if (vertex->index < 0) {
+            generated = true;
+            test::require(std::abs(float((*vertex)[0]) - 0.5f) < 1e-5f &&
+                          std::abs(float((*vertex)[1]) - 0.5f) < 1e-5f,
+                          "the intersection vertex must lie where the two edges cross");
+        }
+    }
+    test::require(generated, "the bowtie must create an intersection vertex through the combine callback");
+}
+
 } // namespace
 
 int main() {
@@ -307,5 +350,6 @@ int main() {
         intersection_of_opposite_orientation();
         curvature_keeps_caller_property();
         line_stream_before_first_line();
+        tessellator_combine_attributes();
     });
 }
