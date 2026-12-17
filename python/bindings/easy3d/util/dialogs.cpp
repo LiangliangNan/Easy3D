@@ -18,7 +18,7 @@
 void bind_easy3d_util_dialog(pybind11::module_& m)
 {
 	// easy3d::dialog::open(const std::string &, const std::string &, const class std::vector<std::string> &, bool) file:easy3d/util/dialogs.h
-	m.def("open", [](const std::string & title, const std::string & default_dir, const class std::vector<std::string> & filters, bool multiple) -> class std::vector<std::string> {
+	m.def("open", [](const std::string & title, const std::string & default_dir, const class std::vector<std::string> & filters, bool multiple) -> std::vector<std::string> {
 		return easy3d::dialog::open(title, default_dir, filters, multiple);
 	}, "Open a native file open dialog.\n \n\n The title of the dialog, e.g., \"Please choose the file(s) to open\".\n \n\n The default directory, e.g., resource::directory() + \"/data/\".\n \n\n The accepted file filters. A filter lists the patterns it accepts in\n              parentheses, e.g.,\n              const std::vector<std::string> filters = {\n                  \"Mesh Files (*.obj *.ply)\",\n                  \"Point Cloud Files (*.bin *.xyz *.ply)\",\n                  \"All Files (*.*)\"\n              };\n \n\n Allow choosing multiple files when true.\n \n\n The chosen file names (empty if the dialog was cancelled).\n\nC++: easy3d::dialog::open(const std::string &, const std::string &, const class std::vector<std::string> &, bool) --> class std::vector<std::string>", pybind11::arg("title"), pybind11::arg("default_dir"), pybind11::arg("filters"), pybind11::arg("multiple"));
 
