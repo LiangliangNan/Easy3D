@@ -51,10 +51,45 @@ namespace easy3d {
             // The application has to be active, or macOS shows the panel belonging to it without
             // keyboard focus and the click that activates the panel is swallowed.
             void activate() {
-                if (@available(macOS 14.0, *))
+                if (@available(macOS 14.0, *)) {
                     [NSApp activate];
-                else
-                    [NSApp activateIgnoringOtherApps:YES];
+                    return;
+                }
+
+                // On macOS 13 and earlier, opening the application bundle through LaunchServices
+                // is the non-deprecated way to bring the application to the front, even when
+                // another application is active. Do nothing when it is already active, so the
+                // reopen request has no side effect.
+                if ([NSApp isActive])
+                    return;
+
+                NSURL *bundle_url = [[NSBundle mainBundle] bundleURL];
+                if (bundle_url && [[bundle_url pathExtension] caseInsensitiveCompare:@"app"] == NSOrderedSame) {
+                    // Defaults bring the running instance to the front and do not start a copy.
+                    [[NSWorkspace sharedWorkspace]
+                            openApplicationAtURL:bundle_url
+                                   configuration:[NSWorkspaceOpenConfiguration configuration]
+                               completionHandler:nil];
+                    return;
+                }
+
+                // A plain executable has no application bundle for LaunchServices to open.
+                // This request is best effort and may not override the active app.
+                [[NSRunningApplication currentApplication]
+                        activateWithOptions:NSApplicationActivateAllWindows];
+            }
+
+            // The parent window when an NSWindow pointer was given, or nil otherwise.
+            NSWindow *parent_window(const WindowHandle &parent) {
+                if (parent.system != WindowSystem::cocoa || !parent.handle)
+                    return nil;
+                return static_cast<NSWindow *>(parent.handle);
+            }
+
+            // Keeps the parent in front while a modal panel or alert belongs to the application.
+            void raise_window(NSWindow *window) {
+                if (window)
+                    [window makeKeyAndOrderFront:nil];
             }
 
             // The extensions accepted by a filter list, or nil when it accepts every file.
@@ -76,8 +111,8 @@ namespace easy3d {
                 return result.count ? result : nil;
             }
 
-            // The filter list as content types. Unknown extensions have no type, so the caller
-            // falls back to the plain extension list for those.
+            // The filter list as content types. Extensions macOS does not know get a dynamic type,
+            // so every extension can be expressed with allowedContentTypes.
             NSArray<UTType *> *content_types(NSArray<NSString *> *exts) {
                 NSMutableArray<UTType *> *result = [NSMutableArray array];
                 for (NSString *ext in exts) {
@@ -91,17 +126,7 @@ namespace easy3d {
                 NSArray<NSString *> *exts = extensions(filters);
                 if (!exts)
                     return;
-                NSArray<UTType *> *types = content_types(exts);
-                if (types.count == exts.count)
-                    panel.allowedContentTypes = types;
-                else {
-                    // Extensions macOS has no type for (e.g. the project's own formats) can only
-                    // be expressed as plain extensions.
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-                    panel.allowedFileTypes = exts;
-#pragma clang diagnostic pop
-                }
+                panel.allowedContentTypes = content_types(exts);
             }
 
             // The screen-space path of a chosen URL, empty for a cancelled panel.
@@ -149,8 +174,11 @@ namespace easy3d {
                     const std::string &title,
                     const std::string &message,
                     Type type,
-                    const std::vector<std::string> &buttons) {
+                    const std::vector<std::string> &buttons,
+                    const WindowHandle &parent) {
                 @autoreleasepool {
+                    NSWindow *owner = parent_window(parent);
+                    raise_window(owner);
                     NSAlert *box = [[[NSAlert alloc] init] autorelease];
                     box.messageText = ns(title);
                     box.informativeText = ns(message);
@@ -159,7 +187,9 @@ namespace easy3d {
                         [box addButtonWithTitle:ns(label)];
 
                     activate();
-                    return int([box runModal] - NSAlertFirstButtonReturn);
+                    const int response = int([box runModal] - NSAlertFirstButtonReturn);
+                    raise_window(owner);
+                    return response;
                 }
             }
 
@@ -168,10 +198,13 @@ namespace easy3d {
 
         std::vector<std::string> open(
                 const std::string &title,
-                const std::string &default_directory,
+                const std::string &default_dir,
                 const std::vector<std::string> &filters,
-                bool multiple) {
+                bool multiple,
+                const WindowHandle &parent) {
             @autoreleasepool {
+                NSWindow *owner = parent_window(parent);
+                raise_window(owner);
                 NSOpenPanel *panel = [NSOpenPanel openPanel];
                 panel.title = ns(title);
                 panel.canChooseFiles = YES;
@@ -179,8 +212,8 @@ namespace easy3d {
                 panel.resolvesAliases = YES;
                 panel.allowsMultipleSelection = multiple;
                 restrict(panel, filters);
-                if (!default_directory.empty() && file_system::is_directory(default_directory))
-                    panel.directoryURL = [NSURL fileURLWithPath:ns(default_directory) isDirectory:YES];
+                if (!default_dir.empty() && file_system::is_directory(default_dir))
+                    panel.directoryURL = [NSURL fileURLWithPath:ns(default_dir) isDirectory:YES];
 
                 activate();
                 std::vector<std::string> files;
@@ -188,6 +221,7 @@ namespace easy3d {
                     for (NSURL *url in panel.URLs)
                         files.push_back(path_of(url));
                 }
+                raise_window(owner);
                 return files;
             }
         }
@@ -197,9 +231,12 @@ namespace easy3d {
                 const std::string &title,
                 const std::string &default_file_name,
                 const std::vector<std::string> &filters,
-                bool confirm_overwrite) {
+                bool confirm_overwrite,
+                const WindowHandle &parent) {
             (void) confirm_overwrite; // macOS always asks before replacing a file
             @autoreleasepool {
+                NSWindow *owner = parent_window(parent);
+                raise_window(owner);
                 NSSavePanel *panel = [NSSavePanel savePanel];
                 panel.title = ns(title);
                 panel.canCreateDirectories = YES;
@@ -215,49 +252,45 @@ namespace easy3d {
                     panel.directoryURL = [NSURL fileURLWithPath:ns(directory) isDirectory:YES];
 
                 activate();
-                if ([panel runModal] != NSModalResponseOK)
-                    return std::string();
-                return path_of(panel.URL);
+                std::string path;
+                if ([panel runModal] == NSModalResponseOK)
+                    path = path_of(panel.URL);
+                raise_window(owner);
+                return path;
             }
         }
 
 
-        std::string open_folder(const std::string &title, const std::string &default_directory) {
+        std::string open_folder(
+                const std::string &title,
+                const std::string &default_dir,
+                const WindowHandle &parent) {
             @autoreleasepool {
+                NSWindow *owner = parent_window(parent);
+                raise_window(owner);
                 NSOpenPanel *panel = [NSOpenPanel openPanel];
                 panel.title = ns(title);
                 panel.canChooseFiles = NO;
                 panel.canChooseDirectories = YES;
                 panel.canCreateDirectories = YES;
                 panel.allowsMultipleSelection = NO;
-                if (!default_directory.empty() && file_system::is_directory(default_directory))
-                    panel.directoryURL = [NSURL fileURLWithPath:ns(default_directory) isDirectory:YES];
+                if (!default_dir.empty() && file_system::is_directory(default_dir))
+                    panel.directoryURL = [NSURL fileURLWithPath:ns(default_dir) isDirectory:YES];
 
                 activate();
-                if ([panel runModal] != NSModalResponseOK)
-                    return std::string();
-                return path_of(panel.URL);
+                std::string path;
+                if ([panel runModal] == NSModalResponseOK)
+                    path = path_of(panel.URL);
+                raise_window(owner);
+                return path;
             }
         }
 
 
         void notify(const std::string &title, const std::string &message, Type type) {
-            (void) type; // the notification centre picks the presentation
+            (void) type; // the notification style is chosen by the system
             @autoreleasepool {
-                // A bundled application posts to the notification centre itself. A plain
-                // executable (a tutorial binary) has no identity to post under, so the AppleScript
-                // notifier stands in.
-                if ([[NSBundle mainBundle] bundleIdentifier]) {
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-                    NSUserNotification *note = [[[NSUserNotification alloc] init] autorelease];
-                    note.title = ns(title);
-                    note.informativeText = ns(message);
-                    [[NSUserNotificationCenter defaultUserNotificationCenter] deliverNotification:note];
-#pragma clang diagnostic pop
-                    return;
-                }
-
+                // osascript posts the notification for both bundled and plain executables.
                 NSString *script = [NSString stringWithFormat:@"display notification \"%@\" with title \"%@\"",
                                     ns(quote_for_applescript(message)), ns(quote_for_applescript(title))];
                 NSTask *task = [[[NSTask alloc] init] autorelease];
@@ -270,25 +303,32 @@ namespace easy3d {
 
         std::string open(
                 const std::string &title,
-                const std::string &default_directory,
-                const std::vector<std::string> &filters) {
-            const std::vector<std::string> files = open(title, default_directory, filters, false);
+                const std::string &default_dir,
+                const std::vector<std::string> &filters,
+                const WindowHandle &parent) {
+            const std::vector<std::string> files = open(title, default_dir, filters, false, parent);
             return files.empty() ? std::string() : files.front();
         }
 
 
-        Response message(const std::string &title, const std::string &message, Choice choice, Type type) {
+        Response message(
+                const std::string &title,
+                const std::string &message,
+                Choice choice,
+                Type type,
+                const WindowHandle &parent) {
             const int count = detail::button_count(choice);
             std::vector<std::string> buttons;
             buttons.reserve(count);
             for (int i = 0; i < count; ++i)
                 buttons.push_back(detail::button_label(choice, i));
 
-            const int pressed = alert(title, message, type, buttons);
+            const int pressed = alert(title, message, type, buttons, parent);
             if (pressed >= 0 && pressed < count)
                 return detail::response_of(choice, pressed);
             return Response::cancel;
         }
+
 
     } // namespace dialog
 

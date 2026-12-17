@@ -241,11 +241,19 @@ namespace easy3d {
                 return result;
             }
 
+            // The owner of a dialog: the explicit parent window when one was given, and the
+            // active window of the thread otherwise (the behavior without a parent handle).
+            HWND parent_window(const WindowHandle &parent) {
+                if (parent.system == WindowSystem::windows && parent.handle)
+                    return static_cast<HWND>(parent.handle);
+                return GetActiveWindow();
+            }
+
             // The message box used when TaskDialogIndirect() is unavailable, because that needs
             // ComCtl32 v6 (an application manifest). Its buttons are fixed, so the set matching
             // these labels is chosen and the result mapped back onto their index.
-            int plain_alert(const std::wstring &title, const std::wstring &message, Type type,
-                            const std::vector<std::string> &buttons) {
+            int plain_alert(HWND owner, const std::wstring &title, const std::wstring &message,
+                            Type type, const std::vector<std::string> &buttons) {
                 UINT flags = MB_SETFOREGROUND;
                 switch (type) {
                     case Type::warning:
@@ -273,7 +281,7 @@ namespace easy3d {
 
                 // IDRETRY is the first button when the box offers Retry and the second one when
                 // it offers Retry after Abort, so the mapping follows the button set chosen above.
-                const int result = MessageBoxW(GetActiveWindow(), message.c_str(), title.c_str(), flags);
+                const int result = MessageBoxW(owner, message.c_str(), title.c_str(), flags);
                 if (buttons.size() < 2)
                     return result == IDOK ? 0 : -1;
                 if (first == "Retry")
@@ -349,7 +357,8 @@ namespace easy3d {
                     const std::string &title,
                     const std::string &message,
                     Type type,
-                    const std::vector<std::string> &buttons) {
+                    const std::vector<std::string> &buttons,
+                    const WindowHandle &parent) {
                 std::vector<std::wstring> labels;
                 labels.reserve(buttons.size());
                 for (const std::string &label : buttons)
@@ -365,9 +374,10 @@ namespace easy3d {
                 const std::wstring wtitle = widen(title);
                 const std::wstring wmessage = widen(message);
 
+                const HWND owner = parent_window(parent);
                 TASKDIALOGCONFIG config = {};
                 config.cbSize = sizeof(config);
-                config.hwndParent = GetActiveWindow();
+                config.hwndParent = owner;
                 config.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION;
                 config.pszWindowTitle = wtitle.c_str();
                 config.pszContent = wmessage.c_str();
@@ -393,7 +403,7 @@ namespace easy3d {
                         return pressed - 100;
                     return -1; // dismissed with Escape or the close box
                 }
-                return plain_alert(wtitle, wmessage, type, buttons);
+                return plain_alert(owner, wtitle, wmessage, type, buttons);
             }
 
         } // namespace
@@ -401,12 +411,14 @@ namespace easy3d {
 
         std::vector<std::string> open(
                 const std::string &title,
-                const std::string &default_directory,
+                const std::string &default_dir,
                 const std::vector<std::string> &filters,
-                bool multiple) {
+                bool multiple,
+                const WindowHandle &parent) {
             std::vector<std::string> files;
             const com_scope com;
             const system_functions &api = functions();
+            const HWND owner = parent_window(parent);
 
             IFileOpenDialog *dialog = nullptr;
             if (!api.co_create_instance ||
@@ -423,9 +435,9 @@ namespace easy3d {
             }
             dialog->SetTitle(widen(title).c_str());
             set_types(dialog, filters);
-            set_folder(dialog, default_directory);
+            set_folder(dialog, default_dir);
 
-            if (SUCCEEDED(dialog->Show(GetActiveWindow()))) {
+            if (SUCCEEDED(dialog->Show(owner))) {
                 IShellItemArray *items = nullptr;
                 if (SUCCEEDED(dialog->GetResults(&items))) {
                     DWORD count = 0;
@@ -451,9 +463,11 @@ namespace easy3d {
                 const std::string &title,
                 const std::string &default_file_name,
                 const std::vector<std::string> &filters,
-                bool confirm_overwrite) {
+                bool confirm_overwrite,
+                const WindowHandle &parent) {
             const com_scope com;
             const system_functions &api = functions();
+            const HWND owner = parent_window(parent);
 
             IFileSaveDialog *dialog = nullptr;
             if (!api.co_create_instance ||
@@ -484,7 +498,7 @@ namespace easy3d {
                 dialog->SetFileName(widen(name).c_str());
 
             std::string path;
-            if (SUCCEEDED(dialog->Show(GetActiveWindow()))) {
+            if (SUCCEEDED(dialog->Show(owner))) {
                 IShellItem *item = nullptr;
                 if (SUCCEEDED(dialog->GetResult(&item))) {
                     path = path_of(item);
@@ -496,9 +510,13 @@ namespace easy3d {
         }
 
 
-        std::string open_folder(const std::string &title, const std::string &default_directory) {
+        std::string open_folder(
+                const std::string &title,
+                const std::string &default_dir,
+                const WindowHandle &parent) {
             const com_scope com;
             const system_functions &api = functions();
+            const HWND owner = parent_window(parent);
 
             IFileOpenDialog *dialog = nullptr;
             if (!api.co_create_instance ||
@@ -512,10 +530,10 @@ namespace easy3d {
                 dialog->SetOptions(options);
             }
             dialog->SetTitle(widen(title).c_str());
-            set_folder(dialog, default_directory);
+            set_folder(dialog, default_dir);
 
             std::string path;
-            if (SUCCEEDED(dialog->Show(GetActiveWindow()))) {
+            if (SUCCEEDED(dialog->Show(owner))) {
                 IShellItem *item = nullptr;
                 if (SUCCEEDED(dialog->GetResult(&item))) {
                     path = path_of(item);
@@ -573,25 +591,32 @@ namespace easy3d {
 
         std::string open(
                 const std::string &title,
-                const std::string &default_directory,
-                const std::vector<std::string> &filters) {
-            const std::vector<std::string> files = open(title, default_directory, filters, false);
+                const std::string &default_dir,
+                const std::vector<std::string> &filters,
+                const WindowHandle &parent) {
+            const std::vector<std::string> files = open(title, default_dir, filters, false, parent);
             return files.empty() ? std::string() : files.front();
         }
 
 
-        Response message(const std::string &title, const std::string &message, Choice choice, Type type) {
+        Response message(
+                const std::string &title,
+                const std::string &message,
+                Choice choice,
+                Type type,
+                const WindowHandle &parent) {
             const int count = detail::button_count(choice);
             std::vector<std::string> buttons;
             buttons.reserve(count);
             for (int i = 0; i < count; ++i)
                 buttons.push_back(detail::button_label(choice, i));
 
-            const int pressed = alert(title, message, type, buttons);
+            const int pressed = alert(title, message, type, buttons, parent);
             if (pressed >= 0 && pressed < count)
                 return detail::response_of(choice, pressed);
             return Response::cancel;
         }
+
 
     } // namespace dialog
 
