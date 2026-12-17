@@ -171,9 +171,7 @@ void MappleViewer::open_recent_file(const std::string &file) {
 namespace {
 
     const std::vector<std::string> &view_state_filters() {
-        static const std::vector<std::string> filters = {
-                "Viewer state (*.view)",
-                "All Files (*.*)"};
+        static const std::vector<std::string> filters = {"Viewer state (*.view)"};
         return filters;
     }
 
