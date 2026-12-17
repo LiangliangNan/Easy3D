@@ -78,8 +78,6 @@ namespace easy3d {
             // GTK matches filter patterns case-sensitively. Latin letters become character
             // classes (a -> [Aa]), as nativefiledialog-extended does.
             std::string case_insensitive_glob(const std::string &pattern) {
-                if (pattern == "*")
-                    return pattern;
                 std::string result;
                 result.reserve(pattern.size() * 4);
                 for (char c : pattern) {
@@ -104,7 +102,7 @@ namespace easy3d {
                     if (pattern.compare(0, 2, "*.") != 0)
                         continue;
                     const std::string ext = pattern.substr(2);
-                    if (ext.empty() || ext.find_first_of("*?[]/\\") != std::string::npos)
+                    if (ext.empty() || ext.find_first_of("*?[]/\\,") != std::string::npos)
                         continue;
                     return ext;
                 }

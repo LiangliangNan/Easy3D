@@ -206,7 +206,7 @@ namespace easy3d {
                     if (pattern.compare(0, 2, "*.") != 0)
                         continue;
                     const std::string ext = pattern.substr(2);
-                    if (ext.empty() || ext.find_first_of("*?[]/\\") != std::string::npos)
+                    if (ext.empty() || ext.find_first_of("*?[]/\\,") != std::string::npos)
                         continue;
                     return ext;
                 }
