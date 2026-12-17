@@ -339,8 +339,10 @@ namespace easy3d {
                 return std::string();
             }
 
-            // The filters as GTK filters: a named filter accepting its globs.
+            // The filters as GTK filters: a named filter accepting its globs. GTK keeps no
+            // filter active (shown as "(None)") until one is selected, so select the first.
             void set_filters(GtkFileChooser *chooser, const std::vector<std::string> &filters) {
+                GtkFileFilter *first = nullptr;
                 for (const detail::filter_pair &pair : detail::filter_pairs(filters)) {
                     GtkFileFilter *filter = gtk_file_filter_new();
                     gtk_file_filter_set_name(filter, pair.label.c_str());
@@ -356,7 +358,11 @@ namespace easy3d {
                         g_object_set_data_full(G_OBJECT(filter), "easy3d-save-extension",
                                                g_strdup(ext.c_str()), g_free);
                     gtk_file_chooser_add_filter(chooser, filter);
+                    if (!first)
+                        first = filter;
                 }
+                if (first)
+                    gtk_file_chooser_set_filter(chooser, first);
             }
 
             // Gives the dialog the keyboard focus before it runs, as nativefiledialog-extended
