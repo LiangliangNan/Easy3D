@@ -187,11 +187,14 @@ namespace easy3d {
                 return specs;
             }
 
+            // Makes the first filter active, both for an open and for a save dialog.
             void set_types(IFileDialog *dialog, const std::vector<std::string> &filters) {
                 std::vector<std::wstring> names, globs;
                 const std::vector<COMDLG_FILTERSPEC> specs = filter_specs(filters, names, globs);
-                if (!specs.empty())
+                if (!specs.empty()) {
                     dialog->SetFileTypes(UINT(specs.size()), specs.data());
+                    dialog->SetFileTypeIndex(1); // one-based: the first filter
+                }
             }
 
             // The extension of the first real pattern in the first filter, e.g. "obj" for
@@ -351,6 +354,13 @@ namespace easy3d {
         } // namespace
 
 
+        WindowHandle active_window() {
+            if (const HWND window = GetActiveWindow())
+                return WindowHandle(WindowSystem::windows, static_cast<void *>(window));
+            return WindowHandle();
+        }
+
+
         namespace {
 
             int alert(
@@ -413,9 +423,9 @@ namespace easy3d {
                 const std::string &title,
                 const std::string &default_dir,
                 const std::vector<std::string> &filters,
-                bool multiple,
-                const WindowHandle &parent) {
+                bool multiple) {
             std::vector<std::string> files;
+            const WindowHandle parent = active_window();
             const com_scope com;
             const system_functions &api = functions();
             const HWND owner = parent_window(parent);
@@ -463,8 +473,8 @@ namespace easy3d {
                 const std::string &title,
                 const std::string &default_file_name,
                 const std::vector<std::string> &filters,
-                bool confirm_overwrite,
-                const WindowHandle &parent) {
+                bool confirm_overwrite) {
+            const WindowHandle parent = active_window();
             const com_scope com;
             const system_functions &api = functions();
             const HWND owner = parent_window(parent);
@@ -487,7 +497,6 @@ namespace easy3d {
             dialog->SetTitle(widen(title).c_str());
             set_types(dialog, filters);
             if (!filters.empty()) {
-                dialog->SetFileTypeIndex(1);
                 const std::string ext = first_extension(filters);
                 if (!ext.empty())
                     dialog->SetDefaultExtension(widen(ext).c_str());
@@ -512,8 +521,8 @@ namespace easy3d {
 
         std::string open_folder(
                 const std::string &title,
-                const std::string &default_dir,
-                const WindowHandle &parent) {
+                const std::string &default_dir) {
+            const WindowHandle parent = active_window();
             const com_scope com;
             const system_functions &api = functions();
             const HWND owner = parent_window(parent);
@@ -592,9 +601,8 @@ namespace easy3d {
         std::string open(
                 const std::string &title,
                 const std::string &default_dir,
-                const std::vector<std::string> &filters,
-                const WindowHandle &parent) {
-            const std::vector<std::string> files = open(title, default_dir, filters, false, parent);
+                const std::vector<std::string> &filters) {
+            const std::vector<std::string> files = open(title, default_dir, filters, false);
             return files.empty() ? std::string() : files.front();
         }
 
@@ -603,8 +611,8 @@ namespace easy3d {
                 const std::string &title,
                 const std::string &message,
                 Choice choice,
-                Type type,
-                const WindowHandle &parent) {
+                Type type) {
+            const WindowHandle parent = active_window();
             const int count = detail::button_count(choice);
             std::vector<std::string> buttons;
             buttons.reserve(count);

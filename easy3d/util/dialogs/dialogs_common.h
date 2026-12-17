@@ -39,6 +39,28 @@ namespace easy3d {
 
     namespace dialog {
 
+        // Internal to the platform implementations: the native window a dialog belongs to.
+        enum class WindowSystem {
+            automatic = 0, // no explicit parent: use the active window if one is found
+            windows,       // the handle is an HWND
+            cocoa,         // the handle is an NSWindow pointer
+            x11,           // the handle is an X11 window id
+            wayland,       // the handle is a wl_surface pointer
+        };
+
+        struct WindowHandle {
+            WindowSystem system;
+            void *handle;
+            void *display;
+
+            explicit WindowHandle(WindowSystem s = WindowSystem::automatic, void *h = nullptr,
+                                  void *d = nullptr)
+                    : system(s), handle(h), display(d) {}
+        };
+
+        // The active window of this application, used as the parent of every dialog.
+        WindowHandle active_window();
+
         namespace detail {
 
             inline int button_count(Choice choice) {

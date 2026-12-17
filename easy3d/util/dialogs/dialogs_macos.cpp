@@ -168,6 +168,18 @@ namespace easy3d {
         } // namespace
 
 
+        WindowHandle active_window() {
+            @autoreleasepool {
+                NSWindow *window = [NSApp keyWindow];
+                if (!window)
+                    window = [NSApp mainWindow];
+                if (window)
+                    return WindowHandle(WindowSystem::cocoa, static_cast<void *>(window));
+            }
+            return WindowHandle();
+        }
+
+
         namespace {
 
             int alert(
@@ -200,8 +212,8 @@ namespace easy3d {
                 const std::string &title,
                 const std::string &default_dir,
                 const std::vector<std::string> &filters,
-                bool multiple,
-                const WindowHandle &parent) {
+                bool multiple) {
+            const WindowHandle parent = active_window();
             @autoreleasepool {
                 NSWindow *owner = parent_window(parent);
                 raise_window(owner);
@@ -231,9 +243,9 @@ namespace easy3d {
                 const std::string &title,
                 const std::string &default_file_name,
                 const std::vector<std::string> &filters,
-                bool confirm_overwrite,
-                const WindowHandle &parent) {
+                bool confirm_overwrite) {
             (void) confirm_overwrite; // macOS always asks before replacing a file
+            const WindowHandle parent = active_window();
             @autoreleasepool {
                 NSWindow *owner = parent_window(parent);
                 raise_window(owner);
@@ -263,8 +275,8 @@ namespace easy3d {
 
         std::string open_folder(
                 const std::string &title,
-                const std::string &default_dir,
-                const WindowHandle &parent) {
+                const std::string &default_dir) {
+            const WindowHandle parent = active_window();
             @autoreleasepool {
                 NSWindow *owner = parent_window(parent);
                 raise_window(owner);
@@ -304,9 +316,8 @@ namespace easy3d {
         std::string open(
                 const std::string &title,
                 const std::string &default_dir,
-                const std::vector<std::string> &filters,
-                const WindowHandle &parent) {
-            const std::vector<std::string> files = open(title, default_dir, filters, false, parent);
+                const std::vector<std::string> &filters) {
+            const std::vector<std::string> files = open(title, default_dir, filters, false);
             return files.empty() ? std::string() : files.front();
         }
 
@@ -315,8 +326,8 @@ namespace easy3d {
                 const std::string &title,
                 const std::string &message,
                 Choice choice,
-                Type type,
-                const WindowHandle &parent) {
+                Type type) {
+            const WindowHandle parent = active_window();
             const int count = detail::button_count(choice);
             std::vector<std::string> buttons;
             buttons.reserve(count);

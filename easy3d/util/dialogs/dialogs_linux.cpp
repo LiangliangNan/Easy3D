@@ -483,11 +483,11 @@ namespace easy3d {
                 const std::string &title,
                 const std::string &default_dir,
                 const std::vector<std::string> &filters,
-                bool multiple,
-                const WindowHandle &parent) {
+                bool multiple) {
             std::vector<std::string> files;
             if (!ensure_gtk())
                 return files;
+            const WindowHandle parent = active_window();
 
             GtkWidget *dialog = chooser_dialog(title, GTK_FILE_CHOOSER_ACTION_OPEN);
             GtkFileChooser *chooser = GTK_FILE_CHOOSER(dialog);
@@ -514,10 +514,10 @@ namespace easy3d {
                 const std::string &title,
                 const std::string &default_file_name,
                 const std::vector<std::string> &filters,
-                bool confirm_overwrite,
-                const WindowHandle &parent) {
+                bool confirm_overwrite) {
             if (!ensure_gtk())
                 return std::string();
+            const WindowHandle parent = active_window();
 
             GtkWidget *dialog = chooser_dialog(title, GTK_FILE_CHOOSER_ACTION_SAVE);
             GtkFileChooser *chooser = GTK_FILE_CHOOSER(dialog);
@@ -544,10 +544,10 @@ namespace easy3d {
 
         std::string open_folder(
                 const std::string &title,
-                const std::string &default_dir,
-                const WindowHandle &parent) {
+                const std::string &default_dir) {
             if (!ensure_gtk())
                 return std::string();
+            const WindowHandle parent = active_window();
 
             GtkWidget *dialog = chooser_dialog(title, GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER);
             GtkFileChooser *chooser = GTK_FILE_CHOOSER(dialog);
@@ -612,9 +612,8 @@ namespace easy3d {
         std::string open(
                 const std::string &title,
                 const std::string &default_dir,
-                const std::vector<std::string> &filters,
-                const WindowHandle &parent) {
-            const std::vector<std::string> files = open(title, default_dir, filters, false, parent);
+                const std::vector<std::string> &filters) {
+            const std::vector<std::string> files = open(title, default_dir, filters, false);
             return files.empty() ? std::string() : files.front();
         }
 
@@ -623,8 +622,8 @@ namespace easy3d {
                 const std::string &title,
                 const std::string &message,
                 Choice choice,
-                Type type,
-                const WindowHandle &parent) {
+                Type type) {
+            const WindowHandle parent = active_window();
             const int count = detail::button_count(choice);
             std::vector<std::string> buttons;
             buttons.reserve(count);
@@ -635,6 +634,45 @@ namespace easy3d {
             if (pressed >= 0 && pressed < count)
                 return detail::response_of(choice, pressed);
             return Response::cancel;
+        }
+
+
+        WindowHandle active_window() {
+            if (!ensure_gtk())
+                return WindowHandle();
+            GdkDisplay *display = gdk_display_get_default();
+            if (!display)
+                return WindowHandle();
+#if defined(GDK_WINDOWING_X11)
+            if (GDK_IS_X11_DISPLAY(display)) {
+                GdkScreen *screen = gdk_display_get_default_screen(display);
+                GdkWindow *root = screen ? gdk_screen_get_root_window(screen) : nullptr;
+                if (root) {
+                    GdkAtom actual_type = 0;
+                    gint actual_format = 0;
+                    gint actual_length = 0;
+                    guchar *data = nullptr;
+                    if (gdk_property_get(root,
+                            gdk_atom_intern_static_string("_NET_ACTIVE_WINDOW"),
+                            gdk_atom_intern_static_string("WINDOW"),
+                            0, sizeof(unsigned long), FALSE,
+                            &actual_type, &actual_format, &actual_length, &data)) {
+                        unsigned long xid = 0;
+                        if (actual_format == 32 && actual_length > 0 && data) {
+                            const std::size_t size = static_cast<std::size_t>(actual_length)
+                                    < sizeof(xid) ? static_cast<std::size_t>(actual_length) : sizeof(xid);
+                            std::memcpy(&xid, data, size);
+                        }
+                        if (data)
+                            g_free(data);
+                        if (xid)
+                            return WindowHandle(WindowSystem::x11,
+                                    reinterpret_cast<void *>(static_cast<uintptr_t>(xid)));
+                    }
+                }
+            }
+#endif
+            return WindowHandle();
         }
 
 
@@ -1260,9 +1298,9 @@ namespace easy3d {
                 const std::string &title,
                 const std::string &default_dir,
                 const std::vector<std::string> &filters,
-                bool multiple,
-                const WindowHandle &parent) {
+                bool multiple) {
             std::vector<std::string> files;
+            const WindowHandle parent = active_window();
             const helper_program &helper = desktop_helper();
             if (helper.executable.empty())
                 return files;
@@ -1303,12 +1341,12 @@ namespace easy3d {
                 const std::string &title,
                 const std::string &default_file_name,
                 const std::vector<std::string> &filters,
-                bool confirm_overwrite,
-                const WindowHandle &parent) {
+                bool confirm_overwrite) {
             // zenity's --confirm-overwrite is deprecated and does nothing, and kdialog's save
             // dialog asks by itself, so only the signature shared with the other platforms
             // carries the flag.
             (void) confirm_overwrite;
+            const WindowHandle parent = active_window();
 
             const helper_program &helper = desktop_helper();
             if (helper.executable.empty())
@@ -1341,8 +1379,8 @@ namespace easy3d {
 
         std::string open_folder(
                 const std::string &title,
-                const std::string &default_dir,
-                const WindowHandle &parent) {
+                const std::string &default_dir) {
+            const WindowHandle parent = active_window();
             const helper_program &helper = desktop_helper();
             if (helper.executable.empty())
                 return std::string();
@@ -1397,9 +1435,8 @@ namespace easy3d {
         std::string open(
                 const std::string &title,
                 const std::string &default_dir,
-                const std::vector<std::string> &filters,
-                const WindowHandle &parent) {
-            const std::vector<std::string> files = open(title, default_dir, filters, false, parent);
+                const std::vector<std::string> &filters) {
+            const std::vector<std::string> files = open(title, default_dir, filters, false);
             return files.empty() ? std::string() : files.front();
         }
 
@@ -1408,8 +1445,8 @@ namespace easy3d {
                 const std::string &title,
                 const std::string &message,
                 Choice choice,
-                Type type,
-                const WindowHandle &parent) {
+                Type type) {
+            const WindowHandle parent = active_window();
             const int count = detail::button_count(choice);
             std::vector<std::string> buttons;
             buttons.reserve(count);
@@ -1420,6 +1457,36 @@ namespace easy3d {
             if (pressed >= 0 && pressed < count)
                 return detail::response_of(choice, pressed);
             return Response::cancel;
+        }
+
+
+        WindowHandle active_window() {
+            const x11_api &api = x11_api::instance();
+            if (!api.valid())
+                return WindowHandle();
+            Display *display = api.open_display(nullptr);
+            if (!display)
+                return WindowHandle();
+            const Window root = DefaultRootWindow(display);
+            const Atom atom = api.intern_atom(display, "_NET_ACTIVE_WINDOW", True);
+            Window xid = None;
+            if (atom != None) {
+                Atom type = None;
+                int format = 0;
+                unsigned long count = 0, after = 0;
+                unsigned char *data = nullptr;
+                if (api.get_window_property(display, root, atom, 0, 1, False, XA_WINDOW,
+                                            &type, &format, &count, &after, &data) == Success && data) {
+                    if (format == 32 && count > 0)
+                        xid = *reinterpret_cast<Window *>(data);
+                    api.free_memory(data);
+                }
+            }
+            api.close_display(display);
+            if (xid != None)
+                return WindowHandle(WindowSystem::x11,
+                        reinterpret_cast<void *>(static_cast<uintptr_t>(xid)));
+            return WindowHandle();
         }
 
 
