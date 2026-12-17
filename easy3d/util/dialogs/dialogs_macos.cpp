@@ -203,6 +203,8 @@ namespace easy3d {
                 NSSavePanel *panel = [NSSavePanel savePanel];
                 panel.title = ns(title);
                 panel.canCreateDirectories = YES;
+                panel.extensionHidden = NO;
+                panel.allowsOtherFileTypes = YES;
                 restrict(panel, filters);
 
                 const std::string name = file_name_of(default_file_name);

@@ -36,6 +36,9 @@
 
 #include <gtk/gtk.h>
 #include <gio/gio.h>
+#if defined(GDK_WINDOWING_X11)
+#include <gdk/gdkx.h>
+#endif
 
 #include <sstream>
 #include <string>
@@ -72,6 +75,42 @@ namespace easy3d {
                 return slash == std::string::npos ? path : path.substr(slash + 1);
             }
 
+            // GTK matches filter patterns case-sensitively. Latin letters become character
+            // classes (a -> [Aa]), as nativefiledialog-extended does.
+            std::string case_insensitive_glob(const std::string &pattern) {
+                if (pattern == "*")
+                    return pattern;
+                std::string result;
+                result.reserve(pattern.size() * 4);
+                for (char c : pattern) {
+                    if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) {
+                        result += '[';
+                        result += c;
+                        result += char(c ^ 0x20);
+                        result += ']';
+                    } else {
+                        result += c;
+                    }
+                }
+                return result;
+            }
+
+            // The extension of the first real pattern in a filter, e.g. "obj" for
+            // "*.obj *.ply". Empty when the patterns name no extension.
+            std::string first_extension(const std::string &patterns_text) {
+                std::istringstream patterns(patterns_text);
+                std::string pattern;
+                while (patterns >> pattern) {
+                    if (pattern.compare(0, 2, "*.") != 0)
+                        continue;
+                    const std::string ext = pattern.substr(2);
+                    if (ext.empty() || ext.find_first_of("*?[]/\\") != std::string::npos)
+                        continue;
+                    return ext;
+                }
+                return std::string();
+            }
+
             // The filters as GTK filters: a named filter accepting its globs.
             void set_filters(GtkFileChooser *chooser, const std::vector<std::string> &filters) {
                 for (const detail::filter_pair &pair : detail::filter_pairs(filters)) {
@@ -82,10 +121,52 @@ namespace easy3d {
                     while (patterns >> pattern) {
                         if (pattern == "*.*")
                             pattern = "*";
-                        gtk_file_filter_add_pattern(filter, pattern.c_str());
+                        gtk_file_filter_add_pattern(filter, case_insensitive_glob(pattern).c_str());
                     }
+                    const std::string ext = first_extension(pair.patterns);
+                    if (!ext.empty())
+                        g_object_set_data_full(G_OBJECT(filter), "easy3d-save-extension",
+                                               g_strdup(ext.c_str()), g_free);
                     gtk_file_chooser_add_filter(chooser, filter);
                 }
+            }
+
+            // Gives the dialog the keyboard focus before it runs, as nativefiledialog-extended
+            // does on X11 and Wayland.
+            gint run_dialog(GtkWidget *dialog) {
+                gtk_widget_show_all(dialog);
+#if defined(GDK_WINDOWING_X11)
+                GdkWindow *window = gtk_widget_get_window(dialog);
+                if (window && GDK_IS_X11_DISPLAY(gtk_widget_get_display(dialog))) {
+                    gdk_window_set_events(window, static_cast<GdkEventMask>(
+                            gdk_window_get_events(window) | GDK_PROPERTY_CHANGE_MASK));
+                    gtk_window_present_with_time(GTK_WINDOW(dialog), gdk_x11_get_server_time(window));
+                } else
+#endif
+                {
+                    gtk_window_present(GTK_WINDOW(dialog));
+                }
+                return gtk_dialog_run(GTK_DIALOG(dialog));
+            }
+
+            // Adds the extension of the selected filter when the typed save name has no dot.
+            void append_save_extension(GtkButton *, gpointer data) {
+                GtkFileChooser *chooser = GTK_FILE_CHOOSER(data);
+                gchar *current = gtk_file_chooser_get_current_name(chooser);
+                if (!current)
+                    return;
+                const std::string name(current);
+                g_free(current);
+                if (name.empty() || name.find('.') != std::string::npos)
+                    return;
+                GtkFileFilter *filter = gtk_file_chooser_get_filter(chooser);
+                if (!filter)
+                    return;
+                const char *ext = static_cast<const char *>(
+                        g_object_get_data(G_OBJECT(filter), "easy3d-save-extension"));
+                if (!ext || !*ext)
+                    return;
+                gtk_file_chooser_set_current_name(chooser, (name + "." + ext).c_str());
             }
 
             void set_folder(GtkFileChooser *chooser, const std::string &directory) {
@@ -150,7 +231,7 @@ namespace easy3d {
                     gtk_dialog_add_button(GTK_DIALOG(dialog), buttons[i].c_str(), int(100 + i));
                 gtk_dialog_set_default_response(GTK_DIALOG(dialog), 100);
 
-                const gint pressed = gtk_dialog_run(GTK_DIALOG(dialog));
+                const gint pressed = run_dialog(dialog);
                 gtk_widget_destroy(dialog);
                 flush_events();
 
@@ -177,7 +258,7 @@ namespace easy3d {
             set_filters(chooser, filters);
             set_folder(chooser, default_directory);
 
-            if (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT) {
+            if (run_dialog(dialog) == GTK_RESPONSE_ACCEPT) {
                 GSList *names = gtk_file_chooser_get_filenames(chooser);
                 for (GSList *item = names; item; item = item->next) {
                     files.emplace_back(static_cast<const char *>(item->data));
@@ -208,8 +289,12 @@ namespace easy3d {
             if (!name.empty())
                 gtk_file_chooser_set_current_name(chooser, name.c_str());
 
+            GtkWidget *accept = gtk_dialog_get_widget_for_response(GTK_DIALOG(dialog), GTK_RESPONSE_ACCEPT);
+            if (accept)
+                g_signal_connect(G_OBJECT(accept), "pressed", G_CALLBACK(append_save_extension), chooser);
+
             std::string path;
-            if (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT)
+            if (run_dialog(dialog) == GTK_RESPONSE_ACCEPT)
                 path = chosen_file(chooser);
             gtk_widget_destroy(dialog);
             flush_events();
@@ -226,7 +311,7 @@ namespace easy3d {
             set_folder(chooser, default_directory);
 
             std::string path;
-            if (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT)
+            if (run_dialog(dialog) == GTK_RESPONSE_ACCEPT)
                 path = chosen_file(chooser);
             gtk_widget_destroy(dialog);
             flush_events();

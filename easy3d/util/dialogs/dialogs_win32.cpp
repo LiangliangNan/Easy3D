@@ -41,6 +41,7 @@
 #include <shlobj.h>
 #include <shobjidl.h>
 
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -191,6 +192,25 @@ namespace easy3d {
                 const std::vector<COMDLG_FILTERSPEC> specs = filter_specs(filters, names, globs);
                 if (!specs.empty())
                     dialog->SetFileTypes(UINT(specs.size()), specs.data());
+            }
+
+            // The extension of the first real pattern in the first filter, e.g. "obj" for
+            // "Mesh Files (*.obj *.ply)". Empty when no filter names an extension.
+            std::string first_extension(const std::vector<std::string> &filters) {
+                const std::vector<detail::filter_pair> pairs = detail::filter_pairs(filters);
+                if (pairs.empty())
+                    return std::string();
+                std::istringstream patterns(pairs.front().patterns);
+                std::string pattern;
+                while (patterns >> pattern) {
+                    if (pattern.compare(0, 2, "*.") != 0)
+                        continue;
+                    const std::string ext = pattern.substr(2);
+                    if (ext.empty() || ext.find_first_of("*?[]/\\") != std::string::npos)
+                        continue;
+                    return ext;
+                }
+                return std::string();
             }
 
             void set_folder(IFileDialog *dialog, const std::string &directory) {
@@ -452,6 +472,12 @@ namespace easy3d {
             }
             dialog->SetTitle(widen(title).c_str());
             set_types(dialog, filters);
+            if (!filters.empty()) {
+                dialog->SetFileTypeIndex(1);
+                const std::string ext = first_extension(filters);
+                if (!ext.empty())
+                    dialog->SetDefaultExtension(widen(ext).c_str());
+            }
             set_folder(dialog, parent_of(default_file_name));
             const std::string name = file_name_of(default_file_name);
             if (!name.empty())
