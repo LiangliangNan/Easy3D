@@ -137,8 +137,9 @@ are skipped and counted.
 ## Tests and benchmarks
 
 The tests in `tests/easysplat/` compare `SplatModel` and both render backends
-with an independent CPU reference implementation. The build generates the
-reference fixtures with Python 3, numpy, and Pillow. See
+with an independent CPU reference implementation. An optional target generates
+images from Inria's original 3DGS CUDA rasterizer for comparison. The build
+generates the reference fixtures with Python 3, numpy, and Pillow. See
 `tests/easysplat/README.md` for details.
 
 Performance measurements and the rendering architecture decision are in

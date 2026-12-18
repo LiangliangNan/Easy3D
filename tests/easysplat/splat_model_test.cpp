@@ -99,13 +99,18 @@ bool load_reference(std::vector<std::array<double, 12>> &rows, const std::string
     return !rows.empty();
 }
 
-bool load_reference_image(std::vector<unsigned char> &rgba, const std::string &name,
-                          int expected_width, int expected_height) {
+bool load_png(std::vector<unsigned char> &rgba, const std::string &path,
+              int expected_width, int expected_height) {
     int width = 0, height = 0, channels = 0;
-    if (!ImageIO::load(kReferenceDir + "/" + name + ".png", rgba, width, height, channels, 4, false))
+    if (!ImageIO::load(path, rgba, width, height, channels, 4, false))
         return false;
     return width == expected_width && height == expected_height &&
            rgba.size() == static_cast<std::size_t>(width) * height * 4;
+}
+
+bool load_reference_image(std::vector<unsigned char> &rgba, const std::string &name,
+                          int expected_width, int expected_height) {
+    return load_png(rgba, kReferenceDir + "/" + name + ".png", expected_width, expected_height);
 }
 
 std::string point_message(const std::string &name, const std::string &message) {
@@ -182,7 +187,8 @@ void check_frames_match(const graphics::FrameImage &frame, const graphics::Frame
 
 void check_reference_case(graphics::RenderDevice &device, const std::string &name,
                           const std::string &ply_name, const vec3 &camera,
-                          const vec3 &background, int width, int height) {
+                          const vec3 &background, int width, int height,
+                          bool use_external_reference) {
     SplatModel model;
     SplatRenderer renderer(SplatRenderer::Mode::cpu_reference);
     std::string error;
@@ -258,6 +264,19 @@ void check_reference_case(graphics::RenderDevice &device, const std::string &nam
           point_message(name, "cannot read reference image"));
     check_image_match(frame, reference, width, height, name);
 
+    // The original CUDA rasterizer cannot define the stable tie-break, the
+    // original near-plane cull, or the SuperSplat screen-size clamp. Those
+    // three cases are compared only with the CPU reference.
+    const bool has_external = use_external_reference &&
+                              name != "tie" && name != "near_plane" && name != "large_radius";
+    std::vector<unsigned char> external;
+    if (has_external) {
+        check(load_png(external, std::string(EASYSPLAT_EXTERNAL_REFERENCE_DIR) + "/" + name + ".png",
+                       width, height),
+              point_message(name, "cannot read original-rasterizer reference image"));
+        check_image_match(frame, external, width, height, name + "_external_cpu");
+    }
+
     if (device.capabilities().splat) {
         SplatRenderer gpu_renderer;
         std::vector<graphics::DrawCommand> gpu_commands;
@@ -267,6 +286,8 @@ void check_reference_case(graphics::RenderDevice &device, const std::string &nam
               point_message(name + "_gpu", "expected one GPU splat command"));
         const graphics::FrameImage gpu_frame = device.render(width, height, gpu_commands, options);
         check_image_match(gpu_frame, reference, width, height, name + "_gpu");
+        if (has_external)
+            check_image_match(gpu_frame, external, width, height, name + "_external_gpu");
     }
 }
 
@@ -299,9 +320,18 @@ void test_reference_cases(graphics::RenderDevice &device) {
             {"background_light", "overlap.ply", vec3(0.0f, 0.0f, 4.0f), vec3(0.85f, 0.82f, 0.72f), kWidth, kHeight},
             {"background_dark", "overlap.ply", vec3(0.0f, 0.0f, 4.0f), vec3(0.02f, 0.04f, 0.08f), kWidth, kHeight},
     };
+    const std::string external_dir = EASYSPLAT_EXTERNAL_REFERENCE_DIR;
+    const bool use_external_reference =
+            std::ifstream(external_dir + "/sh0.png", std::ios::binary).good();
+    if (use_external_reference)
+        std::cout << "  external reference: original CUDA rasterizer images in "
+                  << external_dir << '\n';
+    else
+        std::cout << "  external reference: not generated (build target "
+                     "easysplat_external_reference enables it)\n";
     for (const ReferenceCase &item : cases)
         check_reference_case(device, item.name, item.ply, item.camera, item.background,
-                             item.width, item.height);
+                             item.width, item.height, use_external_reference);
 }
 
 bool reference_pick_splat(const splat_math::SplatData &splats, const splat_math::FrameView &frame,

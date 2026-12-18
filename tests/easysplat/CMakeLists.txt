@@ -10,6 +10,7 @@ if(NOT EASYSPLAT_PYTHON_MODULES EQUAL 0)
     message(FATAL_ERROR "EasySplat tests need Python 3 with numpy and Pillow (PIL) installed.")
 endif()
 set(EASYSPLAT_REFERENCE_DIR ${CMAKE_CURRENT_BINARY_DIR}/reference)
+set(EASYSPLAT_EXTERNAL_REFERENCE_DIR ${CMAKE_CURRENT_BINARY_DIR}/external_reference)
 set(EASYSPLAT_REFERENCE_FILES
         alpha_edge.ply alpha_edge.png alpha_edge.txt
         all_invalid.ply
@@ -48,6 +49,18 @@ add_custom_command(
         VERBATIM)
 add_custom_target(easysplat_reference DEPENDS ${EASYSPLAT_REFERENCE_OUTPUTS})
 
+# Optional developer target: render the same fixtures with Inria's original
+# 3DGS CUDA rasterizer. It needs PyTorch CUDA and diff-gaussian-rasterization,
+# so normal builds and CI do not run it. EasySplat's model test compares
+# against these images automatically when the output directory exists.
+add_custom_target(easysplat_external_reference
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/external_reference.py
+                --reference-dir ${EASYSPLAT_REFERENCE_DIR}
+                --out-dir ${EASYSPLAT_EXTERNAL_REFERENCE_DIR} --write
+        DEPENDS easysplat_reference ${CMAKE_CURRENT_SOURCE_DIR}/external_reference.py
+        COMMENT "Generating EasySplat original-rasterizer reference images"
+        VERBATIM)
+
 add_executable(easy3d_easysplat_test
         splat_model_test.cpp
         ../../applications/EasySplat/splat_model.cpp
@@ -57,7 +70,8 @@ add_executable(easy3d_easysplat_test
 add_dependencies(easy3d_easysplat_test easysplat_reference)
 target_include_directories(easy3d_easysplat_test PRIVATE ../../applications/EasySplat)
 target_compile_definitions(easy3d_easysplat_test PRIVATE
-        EASYSPLAT_REFERENCE_DIR="${EASYSPLAT_REFERENCE_DIR}")
+        EASYSPLAT_REFERENCE_DIR="${EASYSPLAT_REFERENCE_DIR}"
+        EASYSPLAT_EXTERNAL_REFERENCE_DIR="${EASYSPLAT_EXTERNAL_REFERENCE_DIR}")
 target_link_libraries(easy3d_easysplat_test PRIVATE
         easy3d::renderer
         easy3d::fileio
