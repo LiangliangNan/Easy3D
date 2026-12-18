@@ -22,6 +22,8 @@
 #include <string>
 #include <vector>
 
+#include "easy3d/util/resource.h"
+
 using namespace easy3d;
 
 namespace {
@@ -79,7 +81,7 @@ std::string arg_value(int argc, char **argv, const std::string &name, const std:
 } // namespace
 
 int main(int argc, char **argv) {
-    const std::string ply = arg_value(argc, argv, "--ply", "resources/data/3dgs_fly.ply");
+    const std::string ply = arg_value(argc, argv, "--ply", resource::directory() + "/data/3dgs_fly.ply");
     const int frames = std::atoi(arg_value(argc, argv, "--frames", "5").c_str());
     const int width = std::atoi(arg_value(argc, argv, "--width", "1280").c_str());
     const int height = std::atoi(arg_value(argc, argv, "--height", "720").c_str());
