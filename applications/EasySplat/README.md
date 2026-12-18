@@ -113,3 +113,29 @@ reference fixtures with Python 3, numpy, and Pillow. See
 
 Performance measurements and the rendering architecture decision are in
 `changes/easysplat-performance.md`.
+
+
+
+Overlay vs. Non-overlay?
+
+Keep the current overlay approach for EasySplat. For the current scope, it is the more elegant design. A non-overlay splat renderer is only more elegant if splats must become general scene objects in Easy3D.
+
+Why overlay fits now
+- The whole splat renderer stays inside EasySplat. The engine needs no splat-specific logic in its scene, depth, or picking passes.
+- The overlay still uses the scene depth buffer. This is enough because EasySplat shows splats alone. The background, camera, SH degree, and pivot marker all work in one small command path.
+- Picking needs only a small app-level override. The picker reuses the same CPU projection math as the reference renderer. It is easy to test.
+
+What overlay does not give you
+- Overlays are drawn after the scene. They do not write depth or object IDs, and scene picking skips them. That is why SplatViewer::point_under_pixel() must scan splats on the CPU.
+- A mixed scene with meshes and splats would have weak points: transparency order, clipping, shadows, object selection, and GPU picking would need special handling.
+- Every new feature that expects normal scene objects will add another app-level exception. Too many such exceptions make the code less clear.
+
+When to change. Move splats into the scene as a first-class drawable only when you need at least one of these:
+- Splats and meshes in the same scene.
+- Per-splat selection, editing, or clipping.
+- Fast hover picking or object IDs through the normal scene pass.
+- Several splat models with separate visibility and order.
+
+That work belongs in the engine and must cover both render backends and the depth and picking passes. Simply turning off the overlay flag is not enough.
+
+So the recommendation is: keep the overlay now, and keep the SplatRenderer and picker boundary clean. Do not build the engine integration until a concrete feature needs it.
