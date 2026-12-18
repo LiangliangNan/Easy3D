@@ -72,6 +72,11 @@ set(${module}_SOURCES
     )
 
 add_3rdparty_module(3rd_${module} "${${module}_SOURCES}" "${${module}_HEADERS}")
+# The kd-tree implementations are private to easy3d_kdtree and easy3d_algo;
+# keep their symbols local so both shared libraries can embed this static archive safely.
+set_target_properties(3rd_${module} PROPERTIES
+        CXX_VISIBILITY_PRESET hidden
+        VISIBILITY_INLINES_HIDDEN ON)
 
 
 if (NOT ${Easy3D_BUILD_SHARED_LIBS})
