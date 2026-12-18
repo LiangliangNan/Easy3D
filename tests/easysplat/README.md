@@ -21,12 +21,18 @@ in `reference_rasterizer.py`.
 - Near-plane crossing and large-radius handling.
 - Compact degree-aware SH/model storage, load progress, cancellation, and memory budget limits.
 - Rendered images on OpenGL and Vulkan: white and dark backgrounds, transparent
-  background/alpha readback, overlapping splats, rotated Gaussians, portrait and
-  wide viewports, scene depth compositing, and GPU sorting of multi-block scenes
-  (777 splats) against the CPU reference frame.
+  background/alpha readback, transparent splats over opaque scene geometry
+  (blend, occlusion, frame alpha, tails outside the scene, and GPU-vs-CPU frame
+  match), overlapping splats, rotated Gaussians, portrait and wide viewports,
+  scene depth compositing, and GPU sorting of multi-block scenes (777 splats)
+  against the CPU reference frame.
 - SH degree selection and overlay cache invalidation on camera/viewport changes.
 - Repeated load/unload stability, empty files, missing files, and clear load
   errors.
+- A 1M-splat SH3 stress test (`easy3d_easysplat_stress`) checks compact memory,
+  a too-small memory budget, repeated full-size load/unload, and file removal.
+  It can also load an external PLY with `--ply <path>` and print its count,
+  SH degree, skipped splats, and memory use.
 - A windowed `easy3d_easysplat_viewer_test` checks EasySplat shortcuts before
   and after loading, async loading, background and SH-degree keys, `F` camera
   fit, HiDPI/window resize, hide/show, and minimize/restore.
@@ -45,9 +51,12 @@ equations in double precision on the CPU:
 The reference is an independent CPU implementation of the original equations,
 not output from the compiled CUDA rasterizer or `gsplat`. The synthetic PLY
 fixtures use the channel-major `f_rest_*` layout that the parser expects; the
-variant fixtures cover common exporter layouts, but no external graphdeco or
-`gsplat` fixture anchors the SH layout yet. Transparent-background/alpha
-readback is covered; a transparent splat over scene geometry is still open.
+variant fixtures cover common exporter layouts. A real 4,816,679-splat SH3
+LuluSplat scene with the standard graphdeco `f_rest_0..44` layout loaded with
+0 skipped splats and a 1.12 GB compact model, which anchors loading of an
+external file but not rendered output from an external rasterizer.
+Transparent-background/alpha readback and transparent splats over scene
+geometry are covered.
 
 The generated PLY fixtures, reference tables, and reference PNG images are not
 committed. The build generates them in the build tree with
@@ -83,6 +92,33 @@ The windowed viewer test uses the same reference fixtures:
 cmake --build cmake-build-relwithdebinfo --target easy3d_easysplat_viewer_test
 ./cmake-build-relwithdebinfo/bin/easy3d_easysplat_viewer_test
 ```
+
+The 1M-splat stress test and the external PLY check:
+
+```sh
+cmake --build cmake-build-relwithdebinfo --target easy3d_easysplat_stress
+./cmake-build-relwithdebinfo/bin/easy3d_easysplat_stress
+./cmake-build-relwithdebinfo/bin/easy3d_easysplat_stress --ply /path/to/scene.ply
+```
+
+Local macOS validation on 2026-12-18 (Apple M4 Pro): Release Vulkan through
+MoltenVK 1.4.2 passed the full model suite on the GPU splat path with Vulkan
+validation layers, the windowed viewer test, and the 1M stress test. The
+model suite includes the transparent-over-scene GPU-vs-CPU frame match (mean
+error 0.006/255, max 1/255). RelWithDebInfo OpenGL 4.1 used the CPU fallback
+and passed the model and stress tests. Debug OpenGL ASan/UBSan passed the
+model, viewer, and stress tests; Debug OpenGL TSan passed the model and viewer
+tests, including the async loader; `leaks --atExit` reported 0 leaks on the 1M
+stress test. OpenGL 4.3 GPU parity and hosted Windows and macOS desktop OpenGL
+runs are not available on this machine.
+
+## Adding test scenes
+
+Add small synthetic splats in `build_fixtures()` and a camera/background entry
+in `CASES` in `reference_rasterizer.py`, then add the generated PLY, PNG, and
+TXT names to `EASYSPLAT_REFERENCE_FILES` in `CMakeLists.txt`. Add C++ checks in
+`splat_model_test.cpp`. For large or external files, use
+`easy3d_easysplat_stress --ply <path>` and keep the file outside the repository.
 
 In builds with Vulkan validation layers, pass `--validation` to
 `easy3d_easysplat_test`. CTest names are `opengl.easysplat`,

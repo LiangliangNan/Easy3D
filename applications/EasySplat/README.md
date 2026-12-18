@@ -142,6 +142,19 @@ reference fixtures with Python 3, numpy, and Pillow. See
 Performance measurements and the rendering architecture decision are in
 `changes/easysplat-performance.md`.
 
+## Limitations
+
+- PLY is the only supported input format. Compressed formats such as `.spz`,
+  `.splat`, and `.ksplat` are not read. Optional loaders can be added later
+  without changing the PLY path.
+- EasySplat shows one splat model as an overlay. It does not edit or clip
+  splats, and it does not mix several splat models in one scene. Shift click
+  only picks a splat to set the orbit pivot, using the CPU projection path.
+- Camera animation, camera paths, snapshots, and video export are not part of
+  this milestone. The rendering core stays independent of them.
+- The OpenGL GPU splat path needs OpenGL 4.3. On OpenGL 4.1 (for example macOS),
+  EasySplat uses the CPU reference renderer, which is slower for large scenes.
+
 
 
 Overlay vs. Non-overlay?

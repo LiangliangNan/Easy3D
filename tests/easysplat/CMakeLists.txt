@@ -82,6 +82,22 @@ target_link_libraries(easy3d_easysplat_viewer_test PRIVATE
         3rd_glfw
         )
 
+file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/stress)
+add_executable(easy3d_easysplat_stress
+        stress_test.cpp
+        ../../applications/EasySplat/splat_model.cpp
+        ../../applications/EasySplat/splat_math.cpp
+        )
+add_dependencies(easy3d_easysplat_stress easysplat_reference)
+target_include_directories(easy3d_easysplat_stress PRIVATE ../../applications/EasySplat)
+target_compile_definitions(easy3d_easysplat_stress PRIVATE
+        EASYSPLAT_STRESS_DIR="${CMAKE_CURRENT_BINARY_DIR}/stress")
+target_link_libraries(easy3d_easysplat_stress PRIVATE
+        easy3d::fileio
+        easy3d::core
+        easy3d::util
+        )
+
 add_executable(easy3d_easysplat_benchmark
         splat_benchmark.cpp
         ../../applications/EasySplat/splat_model.cpp

@@ -67,6 +67,22 @@ mat4 make_projection(int width = kWidth, int height = kHeight) {
     return projection;
 }
 
+graphics::DrawCommand make_scene_quad(float z, const vec4 &color, std::uint32_t id = 0) {
+    std::vector<graphics::Vertex> vertices(4);
+    const float xs[4] = {-1.0f, 0.0f, 0.0f, -1.0f}; // left half of the target
+    const float ys[4] = {-1.0f, -1.0f, 1.0f, 1.0f};
+    for (int i = 0; i < 4; ++i) {
+        vertices[i].position = vec3(xs[i], ys[i], z);
+        vertices[i].color = color;
+    }
+    graphics::DrawCommand command;
+    command.geometry = std::make_shared<graphics::Geometry>(
+            std::move(vertices), std::vector<std::uint32_t>{0, 1, 2, 0, 2, 3});
+    command.color = color;
+    command.object_id = id;
+    return command;
+}
+
 bool load_reference(std::vector<std::array<double, 12>> &rows, const std::string &name) {
     std::ifstream input(kReferenceDir + "/" + name + ".txt");
     if (!input)
@@ -592,7 +608,8 @@ void test_validation_and_bounds() {
 }
 
 void test_opaque_bounds() {
-    const std::string path = "/tmp/easysplat_opaque_bounds.ply";
+    const std::string path = kReferenceDir + "/easysplat_opaque_bounds.ply";
+    TempFile guard(path);
     {
         std::ofstream out(path, std::ios::binary);
         out << "ply\n"
@@ -618,7 +635,6 @@ void test_opaque_bounds() {
     check(lo.x > -1.0f && hi.x < 1.0f && lo.y > -1.0f && hi.y < 1.0f &&
           lo.z > -1.0f && hi.z < 1.0f,
           "transparent splat expanded the bounds used for camera fitting");
-    std::remove(path.c_str());
 }
 
 void test_near_plane() {
@@ -1127,6 +1143,92 @@ void test_repeated_load_and_edge_files() {
     check(model.splat_count() == 1, "edge-file failures changed the previous model");
 }
 
+void test_transparent_scene_compositing(graphics::RenderDevice &device) {
+    SplatModel model;
+    std::string error;
+    check(model.load_splat_ply(kReferenceDir + "/sh0.ply", error),
+          "transparent scene fixture failed to load");
+    const vec3 camera(0.0f, 0.0f, 4.0f);
+    graphics::RenderOptions options;
+    options.background = vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    options.samples = 1;
+    options.readback = graphics::FrameReadback::color;
+
+    const std::size_t corner = std::size_t(kWidth - 1) * 4; // outside the left-half quad
+    const std::size_t covered = (std::size_t(kHeight / 2) * kWidth + 50) * 4;
+    const std::size_t splat_only = (std::size_t(kHeight / 2) * kWidth + 78) * 4;
+
+    graphics::FrameImage cpu_combined;
+    const auto modes = {SplatRenderer::Mode::cpu_reference, SplatRenderer::Mode::gpu};
+    for (SplatRenderer::Mode mode : modes) {
+        if (mode == SplatRenderer::Mode::gpu && !device.capabilities().splat)
+            continue;
+        const bool gpu = mode == SplatRenderer::Mode::gpu;
+        SplatRenderer renderer(mode);
+        std::vector<graphics::DrawCommand> splat_commands;
+        check(renderer.update_overlay(model, kWidth, kHeight, make_view(camera), make_projection(),
+                                      camera, splat_commands),
+              gpu ? "GPU transparent scene overlay failed" : "CPU transparent scene overlay failed");
+
+        const graphics::FrameImage alone = device.render(kWidth, kHeight, splat_commands, options);
+        check(alone.rgba[corner + 3] == 0,
+              gpu ? "GPU transparent background corner has alpha"
+                  : "CPU transparent background corner has alpha");
+        check(alone.rgba[splat_only + 3] > 0,
+              gpu ? "GPU splat tail has no alpha on a transparent background"
+                  : "CPU splat tail has no alpha on a transparent background");
+
+        // Scene behind the splat: the splat blends over opaque geometry and keeps
+        // full frame alpha. The scene is visible through the splat tail outside the quad.
+        graphics::DrawCommand behind = make_scene_quad(0.98f, vec4(0.1f, 0.2f, 0.9f, 1.0f));
+        const graphics::FrameImage scene_only = device.render(
+                kWidth, kHeight, std::vector<graphics::DrawCommand>{behind}, options);
+        std::vector<graphics::DrawCommand> combined_commands{behind, splat_commands[0]};
+        graphics::FrameImage combined = device.render(kWidth, kHeight, combined_commands, options);
+        check(scene_only.rgba[covered + 3] == 255,
+              "transparent background test scene was not opaque");
+        check(combined.rgba[corner + 3] == 0,
+              gpu ? "GPU transparent scene corner has alpha" : "CPU transparent scene corner has alpha");
+        check(combined.rgba[covered + 3] == 255,
+              gpu ? "GPU splat over opaque geometry lost frame alpha"
+                  : "CPU splat over opaque geometry lost frame alpha");
+        check(combined.rgba[covered + 0] > scene_only.rgba[covered + 0] &&
+              combined.rgba[covered + 2] < scene_only.rgba[covered + 2],
+              gpu ? "GPU splat did not blend over scene geometry"
+                  : "CPU splat did not blend over scene geometry");
+        check(combined.rgba[splat_only + 3] == alone.rgba[splat_only + 3] &&
+              combined.rgba[splat_only + 0] == alone.rgba[splat_only + 0] &&
+              combined.rgba[splat_only + 1] == alone.rgba[splat_only + 1] &&
+              combined.rgba[splat_only + 2] == alone.rgba[splat_only + 2],
+              gpu ? "GPU splat outside scene geometry changed with the scene"
+                  : "CPU splat outside scene geometry changed with the scene");
+
+        // Scene in front of the splat: opaque geometry hides the splat and keeps
+        // the frame opaque; the splat tail outside the quad still composites.
+        graphics::DrawCommand front = make_scene_quad(0.0f, vec4(0.1f, 0.2f, 0.9f, 1.0f));
+        const graphics::FrameImage front_only = device.render(
+                kWidth, kHeight, std::vector<graphics::DrawCommand>{front}, options);
+        std::vector<graphics::DrawCommand> occluded_commands{front, splat_commands[0]};
+        const graphics::FrameImage occluded = device.render(kWidth, kHeight, occluded_commands, options);
+        check(occluded.rgba[covered + 3] == 255 &&
+              occluded.rgba[covered + 0] == front_only.rgba[covered + 0] &&
+              occluded.rgba[covered + 1] == front_only.rgba[covered + 1] &&
+              occluded.rgba[covered + 2] == front_only.rgba[covered + 2],
+              gpu ? "GPU scene geometry did not hide the splat"
+                  : "CPU scene geometry did not hide the splat");
+        check(occluded.rgba[splat_only + 3] == alone.rgba[splat_only + 3] &&
+              occluded.rgba[splat_only + 2] == alone.rgba[splat_only + 2],
+              gpu ? "GPU splat tail outside occluding geometry changed"
+                  : "CPU splat tail outside occluding geometry changed");
+
+        if (gpu) {
+            check_frames_match(combined, cpu_combined, "transparent_scene_gpu_vs_cpu");
+        } else {
+            cpu_combined = combined;
+        }
+    }
+}
+
 void test_scene_depth_compositing(graphics::RenderDevice &device) {
     SplatModel model;
     SplatRenderer renderer(device.capabilities().splat ? SplatRenderer::Mode::gpu : SplatRenderer::Mode::cpu_reference);
@@ -1137,22 +1239,6 @@ void test_scene_depth_compositing(graphics::RenderDevice &device) {
     check(renderer.update_overlay(model, kWidth, kHeight, make_view(camera), make_projection(), camera, splat_commands),
           "compositing splat overlay failed");
 
-    auto scene_quad = [](float z, const vec4 &color, std::uint32_t id) {
-        std::vector<graphics::Vertex> vertices(4);
-        const float xs[4] = {-1.0f, 0.0f, 0.0f, -1.0f}; // left half of the target
-        const float ys[4] = {-1.0f, -1.0f, 1.0f, 1.0f};
-        for (int i = 0; i < 4; ++i) {
-            vertices[i].position = vec3(xs[i], ys[i], z);
-            vertices[i].color = color;
-        }
-        graphics::DrawCommand command;
-        command.geometry = std::make_shared<graphics::Geometry>(
-                std::move(vertices), std::vector<std::uint32_t>{0, 1, 2, 0, 2, 3});
-        command.color = color;
-        command.object_id = id;
-        return command;
-    };
-
     graphics::RenderOptions options;
     options.background = vec4(1.0f);
     options.samples = 1;
@@ -1161,7 +1247,7 @@ void test_scene_depth_compositing(graphics::RenderDevice &device) {
     // Scene closer than the splat center (scene depth 0.5, splat depth about 0.976).
     {
         std::vector<graphics::DrawCommand> frame_commands;
-        frame_commands.push_back(scene_quad(0.0f, vec4(0.1f, 0.2f, 0.9f, 1.0f), 42));
+        frame_commands.push_back(make_scene_quad(0.0f, vec4(0.1f, 0.2f, 0.9f, 1.0f), 42));
         frame_commands.push_back(splat_commands[0]);
         const graphics::FrameImage frame = device.render(kWidth, kHeight, frame_commands, options);
         const std::size_t left = (std::size_t(kHeight / 2) * kWidth + 10) * 4;
@@ -1175,7 +1261,7 @@ void test_scene_depth_compositing(graphics::RenderDevice &device) {
     // Scene farther than the splat center: splat must draw over the scene.
     {
         std::vector<graphics::DrawCommand> frame_commands;
-        frame_commands.push_back(scene_quad(0.98f, vec4(0.9f, 0.9f, 0.1f, 1.0f), 43));
+        frame_commands.push_back(make_scene_quad(0.98f, vec4(0.9f, 0.9f, 0.1f, 1.0f), 43));
         frame_commands.push_back(splat_commands[0]);
         const graphics::FrameImage frame = device.render(kWidth, kHeight, frame_commands, options);
         const std::size_t center = (std::size_t(kHeight / 2) * kWidth + 64) * 4;
@@ -1215,6 +1301,7 @@ int main(int argc, char **) {
         test_gpu_multiblock_sort(*device);
         test_antialiased_loading_and_rendering(*device);
         test_scene_depth_compositing(*device);
+        test_transparent_scene_compositing(*device);
         test_ply_compatibility();
         test_sh_layout_validation();
         test_transparent_background_readback(*device);
