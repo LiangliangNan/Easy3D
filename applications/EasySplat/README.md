@@ -6,7 +6,7 @@ It is built on Easy3D and runs on Vulkan or OpenGL.
 ## Features
 
 - Loads 3D Gaussian Splatting PLY files with SH degree 0 to 3.
-- Reads logit `opacity` and linear `opacity_linear` opacity.
+- Reads `opacity` (logit) and `opacity_linear` (linear).
 - Supports `SplatRenderMode: mip` anti-aliased opacity compensation.
 - Loads scenes in a worker thread with progress and cancel support.
 - Renders splats on the GPU with projection, SH evaluation, and radix sorting.
