@@ -75,6 +75,9 @@ public:
     /// Open a PLY file through the native file dialog.
     bool open() override;
 
+    /// Return the world point on the frontmost visible splat under a window pixel.
+    easy3d::vec3 point_under_pixel(int x, int y, bool &found) const override;
+
     /// Set command-line camera overrides. They apply to the next loaded scene.
     void set_startup_camera(const SplatCameraOptions &options);
 

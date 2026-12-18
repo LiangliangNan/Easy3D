@@ -283,6 +283,72 @@ bool splat_math::project_splat(const SplatData &splats, std::size_t index,
     return true;
 }
 
+bool splat_math::pick_splat(const SplatData &splats, const FrameView &frame,
+                            const easy3d::vec2 &pixel, float &depth_01) {
+    if (splats.empty() || !(frame.width > 0.0f) || !(frame.height > 0.0f) ||
+        !std::isfinite(pixel.x) || !std::isfinite(pixel.y) ||
+        pixel.x < 0.0f || pixel.y < 0.0f || pixel.x >= frame.width || pixel.y >= frame.height)
+        return false;
+    const float edge = std::exp(-4.5f);
+    const float min_alpha = 1.0f / 255.0f;
+    const float pixel_scale = std::max(0.5f * frame.width * std::abs(frame.projection(0, 0)),
+                                       0.5f * frame.height * std::abs(frame.projection(1, 1)));
+    const float vmin = std::min(1024.0f, std::min(frame.width, frame.height));
+    const float max_radius = 3.0f * vmin / std::sqrt(8.0f) + 2.0f;
+    bool found = false;
+    float best_depth = 0.0f;
+    float best_ndc_z = 0.0f;
+    for (std::size_t i = 0; i < splats.size(); ++i) {
+        const easy3d::vec3 &position = splats.positions[i];
+        if (!std::isfinite(position.x) || !std::isfinite(position.y) || !std::isfinite(position.z))
+            continue;
+        const easy3d::vec4 view_pos = frame.view * easy3d::vec4(position, 1.0f);
+        const float view_depth = -view_pos.z;
+        if (!std::isfinite(view_depth) || view_depth <= frame.near_plane)
+            continue;
+        const easy3d::vec4 clip = frame.projection * view_pos;
+        if (!(clip.w > 1e-6f) || !std::isfinite(clip.x) || !std::isfinite(clip.y))
+            continue;
+        const float screen_x = (clip.x / clip.w * 0.5f + 0.5f) * frame.width;
+        const float screen_y = (0.5f - clip.y / clip.w * 0.5f) * frame.height;
+        const SymmetricCovariance &cov = splats.covariances[i];
+        const float trace = cov.xx + cov.yy + cov.zz;
+        if (!std::isfinite(trace) || trace < 0.0f)
+            continue;
+        const float radius_bound = std::min(
+                max_radius, pixel_scale * 3.0f * std::sqrt(trace) / clip.w + 2.0f);
+        if (std::abs(pixel.x - screen_x) > radius_bound || std::abs(pixel.y - screen_y) > radius_bound)
+            continue;
+
+        ProjectedSplat projected;
+        if (!project_splat(splats, i, frame, projected))
+            continue;
+        if (found && projected.depth >= best_depth)
+            continue;
+        const float dx = pixel.x - projected.center.x;
+        const float dy = pixel.y - projected.center.y;
+        const float axis1_len2 = easy3d::dot(projected.axis1, projected.axis1);
+        const float axis2_len2 = easy3d::dot(projected.axis2, projected.axis2);
+        if (!(axis1_len2 > 1e-12f) || !(axis2_len2 > 1e-12f))
+            continue;
+        const float u = (dx * projected.axis1.x + dy * projected.axis1.y) / axis1_len2;
+        const float v = (dx * projected.axis2.x + dy * projected.axis2.y) / axis2_len2;
+        const float r2 = u * u + v * v;
+        if (!(r2 < 1.0f))
+            continue;
+        const float alpha = projected.opacity * (std::exp(-4.5f * r2) - edge) / (1.0f - edge);
+        if (!(alpha >= min_alpha))
+            continue;
+        best_depth = projected.depth;
+        best_ndc_z = projected.ndc_z;
+        found = true;
+    }
+    if (!found)
+        return false;
+    depth_01 = best_ndc_z * 0.5f + 0.5f;
+    return std::isfinite(depth_01) && depth_01 >= 0.0f && depth_01 <= 1.0f;
+}
+
 void splat_math::project_splats(const SplatData &splats,
                                 const FrameView &frame, int active_sh_degree,
                                 std::vector<ProjectedSplat> &projected,

@@ -280,6 +280,146 @@ void test_reference_cases(graphics::RenderDevice &device) {
                              item.width, item.height);
 }
 
+bool reference_pick_splat(const splat_math::SplatData &splats, const splat_math::FrameView &frame,
+                          const vec2 &pixel, float &depth_01) {
+    if (splats.empty() || !(frame.width > 0.0f) || !(frame.height > 0.0f) ||
+        !std::isfinite(pixel.x) || !std::isfinite(pixel.y) ||
+        pixel.x < 0.0f || pixel.y < 0.0f || pixel.x >= frame.width || pixel.y >= frame.height)
+        return false;
+    const float edge = std::exp(-4.5f);
+    bool found = false;
+    float best_depth = 0.0f;
+    float best_ndc_z = 0.0f;
+    for (std::size_t i = 0; i < splats.size(); ++i) {
+        splat_math::ProjectedSplat projected;
+        if (!splat_math::project_splat(splats, i, frame, projected))
+            continue;
+        if (found && projected.depth >= best_depth)
+            continue;
+        const float dx = pixel.x - projected.center.x;
+        const float dy = pixel.y - projected.center.y;
+        const float det = projected.axis1.x * projected.axis2.y - projected.axis1.y * projected.axis2.x;
+        if (!std::isfinite(det) || std::abs(det) < 1e-12f)
+            continue;
+        const float u = (dx * projected.axis2.y - dy * projected.axis2.x) / det;
+        const float v = (projected.axis1.x * dy - projected.axis1.y * dx) / det;
+        const float r2 = u * u + v * v;
+        if (!(r2 < 1.0f))
+            continue;
+        const float alpha = projected.opacity * (std::exp(-4.5f * r2) - edge) / (1.0f - edge);
+        if (!(alpha >= 1.0f / 255.0f))
+            continue;
+        best_depth = projected.depth;
+        best_ndc_z = projected.ndc_z;
+        found = true;
+    }
+    if (!found)
+        return false;
+    depth_01 = best_ndc_z * 0.5f + 0.5f;
+    return std::isfinite(depth_01) && depth_01 >= 0.0f && depth_01 <= 1.0f;
+}
+
+void test_splat_picking() {
+    const vec3 camera(0.0f, 0.0f, 4.0f);
+    const splat_math::FrameView frame = splat_math::make_frame_view(
+            kWidth, kHeight, make_view(camera), make_projection(), camera);
+    const vec2 center(64.5f, 48.5f);
+    float depth = 0.0f;
+
+    splat_math::SplatData data;
+    data.positions = {vec3(0.0f, 0.0f, 3.0f), vec3(0.0f, 0.0f, 2.0f), vec3(1.2f, 0.0f, 3.0f)};
+    data.covariances.resize(3);
+    for (auto &covariance : data.covariances) {
+        covariance.xx = 0.04f;
+        covariance.yy = 0.04f;
+        covariance.zz = 0.04f;
+    }
+    data.opacities = {1.0f, 1.0f, 1.0f};
+    splat_math::ProjectedSplat near_splat, far_splat;
+    check(splat_math::project_splat(data, 0, frame, near_splat), "near pick fixture did not project");
+    check(splat_math::project_splat(data, 1, frame, far_splat), "far pick fixture did not project");
+    check(splat_math::pick_splat(data, frame, center, depth), "splat picking missed the center splats");
+    check(std::abs(depth - (near_splat.ndc_z * 0.5f + 0.5f)) < 1e-4f,
+          "splat picking did not choose the frontmost splat");
+
+    data.opacities[0] = 0.0f;
+    check(splat_math::pick_splat(data, frame, center, depth), "splat picking missed the far splat");
+    check(std::abs(depth - (far_splat.ndc_z * 0.5f + 0.5f)) < 1e-4f,
+          "splat picking did not choose the far splat after hiding the near splat");
+    check(!splat_math::pick_splat(data, frame, vec2(0.5f, 0.5f), depth),
+          "splat picking hit a pixel with no covering splat");
+    check(!splat_math::pick_splat(data, frame, vec2(-1.0f, 0.5f), depth),
+          "splat picking accepted an out-of-range pixel");
+    check(!splat_math::pick_splat(data, frame, vec2(float(kWidth), 0.5f), depth) &&
+          !splat_math::pick_splat(data, frame, vec2(0.5f, float(kHeight)), depth),
+          "splat picking accepted a pixel on the far edge");
+    check(!splat_math::pick_splat(data, frame, vec2(std::numeric_limits<float>::quiet_NaN(), 0.5f), depth),
+          "splat picking accepted a non-finite pixel");
+    splat_math::FrameView empty_frame = frame;
+    empty_frame.width = 0.0f;
+    check(!splat_math::pick_splat(data, empty_frame, center, depth),
+          "splat picking accepted an empty frame");
+    splat_math::SplatData empty;
+    check(!splat_math::pick_splat(empty, frame, center, depth), "splat picking hit in an empty scene");
+
+    const auto make_cov = [](float xx, float xy, float xz, float yy, float yz, float zz) {
+        splat_math::SymmetricCovariance covariance;
+        covariance.xx = xx;
+        covariance.xy = xy;
+        covariance.xz = xz;
+        covariance.yy = yy;
+        covariance.yz = yz;
+        covariance.zz = zz;
+        return covariance;
+    };
+
+    // Alpha cutoff: a splat pixel just inside the quad corner is too faint to pick.
+    splat_math::SplatData single;
+    single.positions = {vec3(0.0f, 0.0f, 3.0f)};
+    single.covariances = {make_cov(0.0025f, 0.0f, 0.0f, 0.0025f, 0.0f, 0.0025f)};
+    single.opacities = {1.0f};
+    splat_math::ProjectedSplat single_splat;
+    check(splat_math::project_splat(single, 0, frame, single_splat), "alpha pick fixture did not project");
+    check(splat_math::pick_splat(single, frame,
+                                 single_splat.center + single_splat.axis1 * 0.8f, depth),
+          "splat picking missed an opaque part of the splat");
+    check(!splat_math::pick_splat(single, frame,
+                                  single_splat.center + single_splat.axis1 * 0.99f, depth),
+          "splat picking accepted a splat corner below the alpha cutoff");
+
+    // Varied fixture: check the optimized picker against a simple full-scan reference.
+    splat_math::SplatData varied;
+    varied.positions = {
+            vec3(0.4f, -0.3f, 2.6f), vec3(-0.6f, 0.4f, 3.2f), vec3(0.0f, 0.0f, 0.5f),
+            vec3(-0.9f, -0.5f, 1.5f), vec3(0.7f, 0.6f, 3.5f), vec3(0.315f, -0.177f, 3.0f),
+            vec3(0.1f, 0.1f, 5.0f), vec3(0.2f, -0.2f, 3.0f)};
+    varied.covariances = {
+            make_cov(0.12f, 0.08f, 0.02f, 0.12f, -0.01f, 0.03f),
+            make_cov(0.30f, 0.0f, 0.0f, 0.02f, 0.0f, 0.02f),
+            make_cov(0.5f, 0.0f, 0.0f, 0.5f, 0.0f, 0.5f),
+            make_cov(0.02f, 0.0f, 0.0f, 0.02f, 0.0f, 0.02f),
+            make_cov(0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f),
+            make_cov(0.04f, 0.0f, 0.0f, 0.04f, 0.0f, 0.04f),
+            make_cov(0.04f, 0.0f, 0.0f, 0.04f, 0.0f, 0.04f),
+            make_cov(0.06f, 0.05f, 0.0f, 0.06f, 0.0f, 0.04f)};
+    varied.opacities = {0.8f, 1.0f, 0.6f, 0.15f, 1.0f, 1.0f, 0.00005f, 0.4f};
+    for (int aa = 0; aa < 2; ++aa) {
+        varied.antialiased = (aa != 0);
+        for (int y = 0; y < kHeight; y += 4) {
+            for (int x = 0; x < kWidth; x += 4) {
+                const vec2 pixel(float(x) + 0.5f, float(y) + 0.5f);
+                float actual_depth = 0.0f, expected_depth = 0.0f;
+                const bool actual = splat_math::pick_splat(varied, frame, pixel, actual_depth);
+                const bool expected = reference_pick_splat(varied, frame, pixel, expected_depth);
+                check(actual == expected, "optimized splat picker disagrees with the full-scan reference");
+                if (actual)
+                    check(std::abs(actual_depth - expected_depth) < 1e-4f,
+                          "optimized splat picker depth disagrees with the full-scan reference");
+            }
+        }
+    }
+}
+
 void test_sh_degree_control() {
     SplatModel model;
     SplatRenderer renderer(SplatRenderer::Mode::cpu_reference);
@@ -907,6 +1047,7 @@ int main(int argc, char **) {
         std::unique_ptr<graphics::RenderDevice> device = graphics::create_device(device_options);
 #endif
         test_sh_degree_control();
+        test_splat_picking();
         test_cache_and_resize();
         test_tie_break_and_overlap();
         test_validation_and_bounds();

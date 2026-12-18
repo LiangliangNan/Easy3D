@@ -115,6 +115,13 @@ void project_splats(const SplatData &splats, const FrameView &frame,
                     int active_sh_degree, std::vector<ProjectedSplat> &projected,
                     BuildTimings &timings);
 
+/// Pick the frontmost visible splat at a framebuffer pixel.
+/// Pixel coordinates use a top-left origin with pixel centers at (i + 0.5).
+/// Returns true and sets depth_01 to the normalized depth in [0, 1] when a
+/// splat covers the pixel with visible alpha.
+bool pick_splat(const SplatData &splats, const FrameView &frame,
+                const easy3d::vec2 &pixel, float &depth_01);
+
 } // namespace splat_math
 
 #endif // EASYSPLAT_SPLAT_MATH_H

@@ -44,12 +44,6 @@
 #include <easy3d/util/resource.h>
 
 namespace {
-constexpr float kPi = 3.14159265358979323846f;
-
-std::string base_name(const std::string &path) {
-    const std::size_t slash = path.find_last_of("/\\");
-    return slash == std::string::npos ? path : path.substr(slash + 1);
-}
 
 std::string view_file_path(const std::string &scene_path) {
     return easy3d::file_system::replace_extension(scene_path, "txt");
@@ -84,7 +78,7 @@ bool save_view_file(const std::string &scene_path, const easy3d::Camera *camera)
            << "position " << position.x << ' ' << position.y << ' ' << position.z << '\n'
            << "target " << target.x << ' ' << target.y << ' ' << target.z << '\n'
            << "up " << up.x << ' ' << up.y << ' ' << up.z << '\n'
-           << "fov " << camera->field_of_view() * 180.0f / kPi << '\n';
+           << "fov " << camera->field_of_view() * 180.0f / M_PI << '\n';
     output.close();
     return output.good();
 }
@@ -164,7 +158,7 @@ SplatViewer::SplatViewer(const std::string &title)
       load_total_count_(0) {
     // set_background_color(easy3d::vec4(0.06f, 0.06f, 0.07f, 1.0f));
     set_background_color(easy3d::vec4(1.0f, 1.0f, 1.0f, 1.0f));
-    set_usage("", "EasySplat: Ctrl+O open PLY, C cancel load, F fit, 1-4 SH degree, B background, drag orbit, wheel zoom");
+    set_usage("", "EasySplat: Ctrl+O open PLY, C cancel load, F fit, 1-4 SH degree, B background, drag orbit, wheel zoom, Shift+click pivot");
     if (renderer_.mode() != SplatRenderer::Mode::gpu)
         LOG(WARNING) << "EasySplat: GPU splat rendering is unavailable; using the CPU reference renderer";
 
@@ -335,6 +329,33 @@ bool SplatViewer::open() {
     return load_async(file_name);
 }
 
+easy3d::vec3 SplatViewer::point_under_pixel(int x, int y, bool &found) const {
+    found = false;
+    if (model_.empty())
+        return easy3d::vec3(0.0f);
+    int px = 0, py = 0;
+    if (!window_pixel(x, y, px, py))
+        return easy3d::vec3(0.0f);
+    int fw = 0, fh = 0;
+    framebuffer_size(fw, fh);
+    if (fw <= 0 || fh <= 0)
+        return easy3d::vec3(0.0f);
+    const easy3d::Camera *cam = camera();
+    const splat_math::FrameView frame = splat_math::make_frame_view(
+            fw, fh, cam->model_view_matrix(), cam->projection_matrix(), cam->position());
+    float depth = 1.0f;
+    if (!splat_math::pick_splat(model_.data(), frame,
+                                easy3d::vec2(float(px) + 0.5f, float(py) + 0.5f), depth))
+        return easy3d::vec3(0.0f);
+    try {
+        const easy3d::vec3 point = pixel_to_world(px, py, depth);
+        found = std::isfinite(point.x) && std::isfinite(point.y) && std::isfinite(point.z);
+        return found ? point : easy3d::vec3(0.0f);
+    } catch (const std::exception &) {
+        return easy3d::vec3(0.0f);
+    }
+}
+
 void SplatViewer::fit_camera() {
     // SplatModel bounds cover the opaque splats. show_entire_scene() uses the
     // current field of view and aspect ratio to fit those bounds.
@@ -349,7 +370,7 @@ void SplatViewer::apply_camera_pose(const easy3d::vec3 &position, const easy3d::
                                     const easy3d::vec3 &up, float fov_degrees) {
     const easy3d::Box3 &bounds = model_.bounds();
     camera()->set_scene_bounding_box(bounds.min_point(), bounds.max_point());
-    const float fov = std::min(179.0f, std::max(1.0f, fov_degrees)) * kPi / 180.0f;
+    const float fov = std::min(179.0f, std::max(1.0f, fov_degrees)) * M_PI / 180.0f;
     camera()->set_field_of_view(fov);
 
     easy3d::vec3 view_direction = target - position;
@@ -376,11 +397,11 @@ void SplatViewer::apply_initial_camera(const std::string &file_name) {
             const easy3d::vec3 target = options.has_target ? options.target : center;
             const easy3d::vec3 up = options.has_up ? options.up : easy3d::vec3(0.0f, -1.0f, 0.0f);
             const float fov_degrees = options.has_fov
-                    ? options.fov_degrees : camera()->field_of_view() * 180.0f / kPi;
+                    ? options.fov_degrees : camera()->field_of_view() * 180.0f / M_PI;
             apply_camera_pose(options.position, target, up, fov_degrees);
         } else {
             if (options.has_fov)
-                camera()->set_field_of_view(options.fov_degrees * kPi / 180.0f);
+                camera()->set_field_of_view(options.fov_degrees * M_PI / 180.0f);
             fit_camera();
             if (options.has_target)
                 camera()->look_at(options.target);
@@ -427,7 +448,7 @@ void SplatViewer::poll_loader() {
                 std::lock_guard<std::mutex> lock(loader_mutex_);
                 name = pending_file_name_;
             }
-            std::string title = "EasySplat - loading " + base_name(name);
+            std::string title = "EasySplat - loading " + easy3d::file_system::base_name(name);
             if (percent >= 0)
                 title += " (" + std::to_string(percent) + "%)";
             set_title(title);

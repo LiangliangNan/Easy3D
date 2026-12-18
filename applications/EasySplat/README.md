@@ -100,6 +100,8 @@ EasySplat cannot write the file, it logs a warning and the view is not saved.
 - `C`: cancel a running load.
 - `F`: fit the opaque splats to the current view.
 - `1`, `2`, `3`, `4`: select the SH degree.
+- `Shift` + left click: set the orbit pivot to the splat under the cursor.
+- `Shift` + right click: reset the pivot to the scene center.
 - `B`: toggle the background between white and dark.
 
 ## Tests and benchmarks
