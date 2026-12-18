@@ -20,12 +20,15 @@ in `reference_rasterizer.py`.
 - Invalid splat rejection, extreme-scale clamping, outlier-resistant bounds, and tiny/zero-opacity culling.
 - Near-plane crossing and large-radius handling.
 - Compact degree-aware SH/model storage, load progress, cancellation, and memory budget limits.
-- Rendered images on OpenGL and Vulkan: white and dark backgrounds, transparent
-  background/alpha readback, transparent splats over opaque scene geometry
-  (blend, occlusion, frame alpha, tails outside the scene, and GPU-vs-CPU frame
-  match), overlapping splats, rotated Gaussians, portrait and wide viewports,
-  scene depth compositing, and GPU sorting of multi-block scenes (777 splats)
-  against the CPU reference frame.
+- Rendered images on OpenGL and Vulkan: white and colored backgrounds
+  (`background_light`, `background_dark`), transparent background/alpha
+  readback, transparent splats over opaque scene geometry (blend, occlusion,
+  frame alpha, tails outside the scene, and GPU-vs-CPU frame match), overlapping
+  splats, rotated Gaussians, low-opacity alpha edges (`alpha_edge`), near-plane
+  crossing with clamped radius (`near_plane`), large-radius splats
+  (`large_radius`), portrait and wide viewports, scene depth compositing, and
+  GPU sorting of multi-block scenes (777 splats) against the CPU reference
+  frame.
 - SH degree selection and overlay cache invalidation on camera/viewport changes.
 - Repeated load/unload stability, empty files, missing files, and clear load
   errors.
@@ -44,9 +47,11 @@ equations in double precision on the CPU:
 
 - SH constants and sign/order from the original implementation.
 - Quaternion rotation and covariance from the original `computeCov3D` layout.
+- Near-plane center culling and the SuperSplat screen-radius clamp.
 - Low-pass `+0.3` screen covariance and 3-sigma quad extent.
-- Per-pixel conic Gaussian alpha with 0.99 cap, 1/255 cutoff, and far-to-near
-  blending.
+- Per-pixel conic Gaussian alpha over the 3-sigma quad with a zero edge, 0.99
+  cap, 1/255 cutoff, and far-to-near blending, matching the CPU radial texture
+  and GPU fragment shader.
 
 The reference is an independent CPU implementation of the original equations,
 not output from the compiled CUDA rasterizer or `gsplat`. The synthetic PLY

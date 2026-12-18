@@ -47,11 +47,7 @@ struct TempFile {
 };
 
 mat4 make_view(const vec3 &camera) {
-    mat4 view = mat4::identity();
-    view(0, 3) = -camera.x;
-    view(1, 3) = -camera.y;
-    view(2, 3) = -camera.z;
-    return view;
+    return mat4::translation(-camera);
 }
 
 mat4 make_projection(int width = kWidth, int height = kHeight) {
@@ -297,6 +293,11 @@ void test_reference_cases(graphics::RenderDevice &device) {
             {"tie", "tie.ply", vec3(0.0f, 0.0f, 4.0f), white, kWidth, kHeight},
             {"overlap_portrait", "overlap.ply", vec3(0.0f, 0.0f, 4.0f), white, 80, 128},
             {"rotated_wide", "rotated.ply", vec3(0.0f, 0.0f, 4.0f), white, 160, 72},
+            {"near_plane", "near_plane.ply", vec3(0.0f, 0.0f, 4.05f), white, kWidth, kHeight},
+            {"large_radius", "large_radius.ply", vec3(0.0f, 0.0f, 4.0f), white, kWidth, kHeight},
+            {"alpha_edge", "alpha_edge.ply", vec3(0.0f, 0.0f, 4.0f), white, kWidth, kHeight},
+            {"background_light", "overlap.ply", vec3(0.0f, 0.0f, 4.0f), vec3(0.85f, 0.82f, 0.72f), kWidth, kHeight},
+            {"background_dark", "overlap.ply", vec3(0.0f, 0.0f, 4.0f), vec3(0.02f, 0.04f, 0.08f), kWidth, kHeight},
     };
     for (const ReferenceCase &item : cases)
         check_reference_case(device, item.name, item.ply, item.camera, item.background,

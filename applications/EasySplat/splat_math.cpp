@@ -44,6 +44,13 @@ bool finite_matrix(const easy3d::mat3 &matrix) {
     return true;
 }
 
+// Match SuperSplat's screen-size clamp: limit the projected 3-sigma radius
+// to 3/sqrt(8) * min(1024, min(width, height)).
+float screen_radius_limit(float width, float height) {
+    const float vmin = std::min(1024.0f, std::min(width, height));
+    return 3.0f * vmin / std::sqrt(8.0f);
+}
+
 } // namespace
 
 float splat_math::sigmoid(float value) {
@@ -229,10 +236,10 @@ bool splat_math::project_splat(const SplatData &splats, std::size_t index,
     if (splats.antialiased) {
         const float det_orig = a_raw * c_raw - b * b;
         const float det_blur = a * c - b * b;
-        if (!(det_blur > 0.0f) || !std::isfinite(det_blur))
+        if (!(det_blur > 0.0f) || easy3d::is_nan(det_blur))
             return false;
         aa_factor = det_orig > 0.0f ? std::sqrt(std::max(0.0f, det_orig / det_blur)) : 0.0f;
-        if (!(aa_factor > 0.0f) || !std::isfinite(aa_factor))
+        if (!(aa_factor > 0.0f) || easy3d::is_nan(aa_factor))
             return false;
     }
 
@@ -250,12 +257,9 @@ bool splat_math::project_splat(const SplatData &splats, std::size_t index,
         easy3d::is_nan(radius1) || easy3d::is_nan(radius2))
         return false;
 
-    // Match SuperSplat's screen-size clamp: a projected 3-sigma radius is
-    // limited to 3/sqrt(8) * min(1024, min(width, height)), which clamps the
-    // drawn half-extent to min(1024, min(width, height)). Extreme near-camera
-    // splats then cannot extend off-screen and tint the whole frame.
-    const float vmin = std::min(1024.0f, std::min(float(frame.width), float(frame.height)));
-    const float max_radius_limit = 3.0f * vmin / std::sqrt(8.0f);
+    // Extreme near-camera splats cannot extend far off-screen and tint the
+    // whole frame.
+    const float max_radius_limit = screen_radius_limit(frame.width, frame.height);
     const float max_radius_unclamped = std::max(radius1, radius2);
     if (!(max_radius_unclamped > 0.0f) || easy3d::is_nan(max_radius_unclamped))
         return false;
@@ -286,34 +290,33 @@ bool splat_math::project_splat(const SplatData &splats, std::size_t index,
 bool splat_math::pick_splat(const SplatData &splats, const FrameView &frame,
                             const easy3d::vec2 &pixel, float &depth_01) {
     if (splats.empty() || !(frame.width > 0.0f) || !(frame.height > 0.0f) ||
-        !std::isfinite(pixel.x) || !std::isfinite(pixel.y) ||
+        easy3d::is_nan(pixel.x) || easy3d::is_nan(pixel.y) ||
         pixel.x < 0.0f || pixel.y < 0.0f || pixel.x >= frame.width || pixel.y >= frame.height)
         return false;
     const float edge = std::exp(-4.5f);
     const float min_alpha = 1.0f / 255.0f;
     const float pixel_scale = std::max(0.5f * frame.width * std::abs(frame.projection(0, 0)),
                                        0.5f * frame.height * std::abs(frame.projection(1, 1)));
-    const float vmin = std::min(1024.0f, std::min(frame.width, frame.height));
-    const float max_radius = 3.0f * vmin / std::sqrt(8.0f) + 2.0f;
+    const float max_radius = screen_radius_limit(frame.width, frame.height) + 2.0f;
     bool found = false;
     float best_depth = 0.0f;
     float best_ndc_z = 0.0f;
     for (std::size_t i = 0; i < splats.size(); ++i) {
         const easy3d::vec3 &position = splats.positions[i];
-        if (!std::isfinite(position.x) || !std::isfinite(position.y) || !std::isfinite(position.z))
+        if (easy3d::is_nan(position.x) || easy3d::is_nan(position.y) || easy3d::is_nan(position.z))
             continue;
         const easy3d::vec4 view_pos = frame.view * easy3d::vec4(position, 1.0f);
         const float view_depth = -view_pos.z;
-        if (!std::isfinite(view_depth) || view_depth <= frame.near_plane)
+        if (easy3d::is_nan(view_depth) || view_depth <= frame.near_plane)
             continue;
         const easy3d::vec4 clip = frame.projection * view_pos;
-        if (!(clip.w > 1e-6f) || !std::isfinite(clip.x) || !std::isfinite(clip.y))
+        if (!(clip.w > 1e-6f) || easy3d::is_nan(clip.x) || easy3d::is_nan(clip.y))
             continue;
         const float screen_x = (clip.x / clip.w * 0.5f + 0.5f) * frame.width;
         const float screen_y = (0.5f - clip.y / clip.w * 0.5f) * frame.height;
         const SymmetricCovariance &cov = splats.covariances[i];
         const float trace = cov.xx + cov.yy + cov.zz;
-        if (!std::isfinite(trace) || trace < 0.0f)
+        if (easy3d::is_nan(trace) || trace < 0.0f)
             continue;
         const float radius_bound = std::min(
                 max_radius, pixel_scale * 3.0f * std::sqrt(trace) / clip.w + 2.0f);
@@ -346,7 +349,7 @@ bool splat_math::pick_splat(const SplatData &splats, const FrameView &frame,
     if (!found)
         return false;
     depth_01 = best_ndc_z * 0.5f + 0.5f;
-    return std::isfinite(depth_01) && depth_01 >= 0.0f && depth_01 <= 1.0f;
+    return !easy3d::is_nan(depth_01) && depth_01 >= 0.0f && depth_01 <= 1.0f;
 }
 
 void splat_math::project_splats(const SplatData &splats,

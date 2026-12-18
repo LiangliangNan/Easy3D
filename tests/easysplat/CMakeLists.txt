@@ -11,10 +11,14 @@ if(NOT EASYSPLAT_PYTHON_MODULES EQUAL 0)
 endif()
 set(EASYSPLAT_REFERENCE_DIR ${CMAKE_CURRENT_BINARY_DIR}/reference)
 set(EASYSPLAT_REFERENCE_FILES
+        alpha_edge.ply alpha_edge.png alpha_edge.txt
         all_invalid.ply
+        background_dark.png background_dark.txt
+        background_light.png background_light.txt
         clamp.ply clamp.png clamp.txt
         invisible.ply
-        near_plane.ply
+        large_radius.ply large_radius.png large_radius.txt
+        near_plane.ply near_plane.png near_plane.txt
         outliers.ply
         overlap.ply overlap.png overlap_portrait.png overlap_portrait.txt overlap.txt
         rotated.ply rotated.png rotated.txt rotated_wide.png rotated_wide.txt

@@ -1236,7 +1236,8 @@ void main() {
     if (!(radius1 > 0.0) || !(radius2 > 0.0) || isnan(radius1) || isnan(radius2)) {
         write_culled(i); return;
     }
-    // Match SuperSplat's screen-size clamp (half-extent <= min(1024, min(w, h))).
+    // Match SuperSplat's screen-size clamp: limit the projected 3-sigma radius
+    // to 3/sqrt(8) * min(1024, min(width, height)).
     float vmin = min(1024.0, min(u_width, u_height));
     float max_radius_limit = 3.0 * vmin / sqrt(8.0);
     float max_radius_unclamped = max(radius1, radius2);

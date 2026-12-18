@@ -5,7 +5,7 @@
 The equations follow the original 3D Gaussian Splatting implementation
 (graphdeco-inria/gaussian-splatting and diff-gaussian-rasterization):
 SH constants/order, quaternion-to-rotation, covariance, low-pass sigma,
-2D conic alpha blending, and far-to-near tile order. The rasterizer uses
+2D conic Gaussian alpha with a zero edge, and far-to-near tile order. The rasterizer uses
 double precision on the CPU so it is independent from SplatModel's code.
 
 The build generates the reference fixtures and images with this script:
@@ -204,18 +204,22 @@ def project_splats(ply_path, camera_position, width=WIDTH, height=HEIGHT):
     view = view_matrix(camera_position)
     projection = projection_matrix(width, height)
     camera = np.asarray(camera_position, dtype=np.float64)
+    max_radius_limit = 3.0 * min(1024.0, float(min(width, height))) / math.sqrt(8.0)
     splats = []
 
     for i in range(count):
         position = np.array([props["x"][i], props["y"][i], props["z"][i]], dtype=np.float64)
         log_scale = (props["scale_0"][i], props["scale_1"][i], props["scale_2"][i])
         w, x, y, z = (props["rot_0"][i], props["rot_1"][i], props["rot_2"][i], props["rot_3"][i])
+        opacity = min(0.99, sigmoid(props["opacity"][i]))
+        if opacity <= 1e-4:
+            continue
         cov = covariance_from_scale_quaternion(log_scale, w, x, y, z)
 
         view_pos = np.array([position[0] - camera[0], position[1] - camera[1], position[2] - camera[2], 1.0])
         view_p = view_pos[:3]
         depth = -view_p[2]
-        if depth <= 1e-6:
+        if depth <= NEAR:
             continue
         clip = projection @ view_pos
         cx, cy, cw = clip[0], clip[1], clip[3]
@@ -243,6 +247,24 @@ def project_splats(ply_path, camera_position, width=WIDTH, height=HEIGHT):
         lambda2 = max(1e-6, mid - disc)
         radius1 = 3.0 * math.sqrt(lambda1)
         radius2 = 3.0 * math.sqrt(lambda2)
+        max_radius_unclamped = max(radius1, radius2)
+        if not (max_radius_unclamped > 0.0) or not math.isfinite(max_radius_unclamped):
+            continue
+        # Match SuperSplat's screen-size clamp: limit the projected 3-sigma
+        # radius to 3/sqrt(8) * min(1024, min(width, height)). The renderers
+        # use the clamped axes, which is equivalent to scaling the 2D
+        # covariance by the squared scale.
+        if max_radius_unclamped > max_radius_limit:
+            scale = max_radius_limit / max_radius_unclamped
+            radius1 *= scale
+            radius2 *= scale
+            a *= scale * scale
+            b *= scale * scale
+            c *= scale * scale
+        max_radius = max(radius1, radius2)
+        if screen_x + max_radius < 0.0 or screen_x - max_radius > width or \
+                screen_y + max_radius < 0.0 or screen_y - max_radius > height:
+            continue
         theta = 0.5 * math.atan2(2.0 * b, a - c)
         ct, st = math.cos(theta), math.sin(theta)
         axis1 = np.array([ct * radius1, st * radius1])
@@ -263,7 +285,6 @@ def project_splats(ply_path, camera_position, width=WIDTH, height=HEIGHT):
                     rest[channel * 15 + k] = props[f"f_rest_{channel * per_channel + k}"][i]
         direction = position - camera
         color = evaluate_sh(dc, rest, degree, direction)
-        opacity = min(0.99, sigmoid(props["opacity"][i]))
         splats.append({
             "index": i,
             "depth": depth,
@@ -285,6 +306,7 @@ def render_image(splats, background=BACKGROUND, width=WIDTH, height=HEIGHT):
     pixels_x = np.arange(width, dtype=np.float64) + 0.5
     pixels_y = np.arange(height, dtype=np.float64) + 0.5
     xx, yy = np.meshgrid(pixels_x, pixels_y)
+    edge = math.exp(-4.5)
     for splat in splats:
         a, b, c = splat["cov2"]
         det = a * c - b * b
@@ -295,8 +317,11 @@ def render_image(splats, background=BACKGROUND, width=WIDTH, height=HEIGHT):
         dx = splat["center"][0] - xx
         dy = splat["center"][1] - yy
         power = -0.5 * (conic_xx * dx * dx + conic_yy * dy * dy) - conic_xy * dx * dy
-        alpha = np.minimum(0.99, splat["opacity"] * np.exp(np.minimum(power, 0.0)))
-        alpha = np.where(power <= 0.0, alpha, 0.0)
+        # The 3-sigma quad maps r2 = u^2 + v^2 = -power / 4.5, like the CPU
+        # radial texture and the GPU fragment shader.
+        r2 = np.maximum(-power / 4.5, 0.0)
+        radial = np.where((r2 < 1.0), (np.exp(-4.5 * np.minimum(r2, 1.0)) - edge) / (1.0 - edge), 0.0)
+        alpha = np.minimum(0.99, splat["opacity"] * np.clip(radial, 0.0, 1.0))
         alpha = np.where(alpha >= 1.0 / 255.0, alpha, 0.0)
         image = image * (1.0 - alpha[..., None]) + splat["color"] * alpha[..., None]
     image = np.clip(image, 0.0, 1.0)
@@ -401,9 +426,24 @@ def build_fixtures(out_dir):
                    log_scale=(-1.5, -1.5, -1.5)),
     ])
 
-    # Single splat for near-plane robustness checks (not an image reference).
+    # Near-plane crossing: the center is just in front of the near plane at depth 0.15,
+    # so the radius must clamp to the screen-size limit.
     fixtures["near_plane.ply"] = (0, [
         make_splat((0.0, 0.0, 3.9), (-1.063, 1.063, -1.063), 0, opacity=1.0, log_scale=(0.0, 0.0, 0.0)),
+    ])
+
+    # Large-radius splat with a moderate depth: the projected radius is clamped.
+    fixtures["large_radius.ply"] = (0, [
+        make_splat((0.0, 0.0, 3.4), (1.3, -1.0, -1.2), 0, opacity=1.5,
+                   log_scale=(0.1, -0.1, 0.15)),
+    ])
+
+    # Low-opacity splats: the 1/255 alpha cutoff shapes their visible edges.
+    fixtures["alpha_edge.ply"] = (0, [
+        make_splat((0.0, 0.0, 0.0), (1.22, -1.08, -1.42), 0, opacity=-1.2,
+                   log_scale=(-1.5, -1.5, -1.5)),
+        make_splat((0.12, 0.05, 0.05), (-1.42, -1.06, 1.42), 0, opacity=-3.2,
+                   log_scale=(-1.9, -1.9, -1.9)),
     ])
 
     # Zero/tiny-opacity culling: the low-opacity splat must be dropped before projection.
@@ -490,6 +530,11 @@ CASES = [
     ("tie", "tie.ply", (0.0, 0.0, 4.0), BACKGROUND, WIDTH, HEIGHT),
     ("overlap_portrait", "overlap.ply", (0.0, 0.0, 4.0), BACKGROUND, 80, 128),
     ("rotated_wide", "rotated.ply", (0.0, 0.0, 4.0), BACKGROUND, 160, 72),
+    ("near_plane", "near_plane.ply", (0.0, 0.0, 4.05), BACKGROUND, WIDTH, HEIGHT),
+    ("large_radius", "large_radius.ply", (0.0, 0.0, 4.0), BACKGROUND, WIDTH, HEIGHT),
+    ("alpha_edge", "alpha_edge.ply", (0.0, 0.0, 4.0), BACKGROUND, WIDTH, HEIGHT),
+    ("background_light", "overlap.ply", (0.0, 0.0, 4.0), (0.85, 0.82, 0.72), WIDTH, HEIGHT),
+    ("background_dark", "overlap.ply", (0.0, 0.0, 4.0), (0.02, 0.04, 0.08), WIDTH, HEIGHT),
 ]
 
 

@@ -37,11 +37,7 @@ constexpr float kFar = 100.0f;
 using splat_timing::elapsed_ms;
 
 mat4 make_view(const vec3 &camera) {
-    mat4 view = mat4::identity();
-    view(0, 3) = -camera.x;
-    view(1, 3) = -camera.y;
-    view(2, 3) = -camera.z;
-    return view;
+    return mat4::translation(-camera);
 }
 
 mat4 make_projection(int width, int height) {
