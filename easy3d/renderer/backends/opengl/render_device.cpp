@@ -2284,7 +2284,7 @@ void main() {
                 glGenVertexArrays(1, &splat_vao);
             }
 
-            bool linked_lists_supported() const {
+            bool opengl_43_supported() const {
                 return gl_major > 4 || (gl_major == 4 && gl_minor >= 3);
             }
 
@@ -2316,7 +2316,7 @@ void main() {
                 if (!oit_composite_program)
                     oit_composite_program = create_effect_program(effect_vertex_shader, oit_composite_fragment_shader,
                                                                   false);
-                if (linked && linked_lists_supported()) {
+                if (linked && opengl_43_supported()) {
                     if (!linked_program)
                         linked_program = create_effect_program(linked_vertex_shader, linked_build_fragment_shader, true);
                     if (!linked_resolve_program)
@@ -2360,6 +2360,8 @@ void main() {
             }
 
             void validate_splat_command(const DrawCommand &d, uint32_t width, uint32_t height) {
+                if (!opengl_43_supported())
+                    reject("OpenGL splat rendering requires OpenGL 4.3");
                 if (!d.splats || d.splats->size() == 0)
                     reject("splat draw command has no splat cloud");
                 if (d.geometry)
@@ -3539,7 +3541,7 @@ void main() {
                 // choice so unsupported methods degrade with an explicit one-time
                 // diagnostic instead of being rejected before the device can explain.
                 transparency = method;
-                if (method == TransparencyMethod::linked_lists && !linked_lists_supported()) {
+                if (method == TransparencyMethod::linked_lists && !opengl_43_supported()) {
                     LOG_N_TIMES(1, WARNING) << "OpenGL per-pixel linked lists require OpenGL 4.3; falling back to depth peeling";
                     transparency = TransparencyMethod::peeling;
                 } else if (method == TransparencyMethod::average && !float_blending_supported()) {
@@ -3570,7 +3572,7 @@ void main() {
                 OitResult oit;
                 if (present_effects) {
                     ensure_effect_programs(transparency == TransparencyMethod::linked_lists &&
-                                          linked_lists_supported());
+                                          opengl_43_supported());
                     unsigned shadow_size = 0;
                     bool shadow_soft = false;
                     for (const auto &d : commands) {
@@ -3702,7 +3704,7 @@ void main() {
 
         DeviceCapabilities OpenGLDevice::capabilities() const {
             DeviceCapabilities result;
-            result.splat = impl_->gl_major > 4 || (impl_->gl_major == 4 && impl_->gl_minor >= 3);
+            result.splat = impl_->opengl_43_supported();
             result.shadow = true;
             result.ambient_occlusion = true;
             result.eye_dome_lighting = true;

@@ -100,7 +100,7 @@ int main(int argc, char **argv) {
         using Clock = std::chrono::steady_clock;
 
         SplatModel model;
-        SplatRenderer renderer;
+        SplatRenderer renderer(SplatRenderer::preferred_mode(*device));
         std::string error;
         const auto load_start = Clock::now();
         const bool loaded = model.load_splat_ply(ply, error);

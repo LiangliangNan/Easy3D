@@ -49,6 +49,13 @@ public:
 
     explicit SplatRenderer(Mode mode = Mode::gpu);
 
+    /// Choose GPU mode when the device supports persistent GPU splats, otherwise CPU reference.
+    static Mode preferred_mode(const easy3d::graphics::RenderDevice &device) {
+        return device.capabilities().splat ? Mode::gpu : Mode::cpu_reference;
+    }
+
+    Mode mode() const { return mode_; }
+
     /**
      * Prepare overlay commands for the current camera and viewport.
      *

@@ -155,6 +155,7 @@ bool load_view_file(const std::string &scene_path, SavedCameraView &view) {
 
 SplatViewer::SplatViewer(const std::string &title)
     : Viewer(title),
+      renderer_(SplatRenderer::preferred_mode(device())),
       load_running_(false),
       load_cancel_(false),
       load_done_(false),
@@ -164,6 +165,8 @@ SplatViewer::SplatViewer(const std::string &title)
     // set_background_color(easy3d::vec4(0.06f, 0.06f, 0.07f, 1.0f));
     set_background_color(easy3d::vec4(1.0f, 1.0f, 1.0f, 1.0f));
     set_usage("", "EasySplat: Ctrl+O open PLY, C cancel load, F fit, 1-4 SH degree, B background, drag orbit, wheel zoom");
+    if (renderer_.mode() != SplatRenderer::Mode::gpu)
+        LOG(WARNING) << "EasySplat: GPU splat rendering is unavailable; using the CPU reference renderer";
 
     // bind_shortcut needs a callback that takes a viewer and returns bool.
     bind_shortcut([this](easy3d::Viewer *) {

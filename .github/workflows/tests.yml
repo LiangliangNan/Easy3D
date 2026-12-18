@@ -172,6 +172,7 @@ jobs:
           test -n "$VULKAN_SDK"
           cmake -S . -B build-vulkan -G "Visual Studio 17 2022" -A x64 \
             -DCMAKE_PREFIX_PATH="$CONDA_PREFIX/Library" \
+            -DPython3_EXECUTABLE="$CONDA_PREFIX/python.exe" \
             -DCMAKE_INSTALL_PREFIX="${{ github.workspace }}/install" \
             -DEasy3D_ENABLE_VULKAN=ON \
             -DEasy3D_BUILD_SHARED_LIBS=ON \
@@ -185,6 +186,7 @@ jobs:
         run: |
           cmake -S . -B build-vulkan -G "Visual Studio 17 2022" -A x64 \
             -DCMAKE_PREFIX_PATH="$CONDA_PREFIX/Library" \
+            -DPython3_EXECUTABLE="$CONDA_PREFIX/python.exe" \
             -DCMAKE_INSTALL_PREFIX="${{ github.workspace }}/install" \
             -DEasy3D_ENABLE_VULKAN=OFF \
             -DEasy3D_BUILD_SHARED_LIBS=ON \

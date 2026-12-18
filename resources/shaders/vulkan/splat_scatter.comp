@@ -30,8 +30,15 @@ void main() {
     bool input_a = ((pc.info.y & 1u) == 0u);
     bool live = id < p.splat_count;
     KeyId item = KeyId(0xFFFFFFFFu, id);
-    if (live)
-        item = input_a ? keys_a[id] : keys_b[id];
+    if (live) {
+        if (input_a) {
+            item.key = keys_a[id].key;
+            item.index = keys_a[id].index;
+        } else {
+            item.key = keys_b[id].key;
+            item.index = keys_b[id].index;
+        }
+    }
     uint is_zero = (live && ((item.key >> pc.info.y) & 1u) == 0u) ? 1u : 0u;
     scan0[lid] = is_zero;
     barrier();
