@@ -43,7 +43,7 @@ SplatViewer::SplatViewer(const std::string &title)
 
     // bind_shortcut needs a callback that takes a viewer and returns bool.
     bind_shortcut([this](easy3d::Viewer *) {
-        camera()->set_scene_bounding_box(model_.bounds_min(), model_.bounds_max());
+        camera()->set_scene_bounding_box(model_.bounds().min_point(), model_.bounds().max_point());
         camera()->show_entire_scene();
         return true;
     }, KEY_F);
@@ -83,7 +83,7 @@ bool SplatViewer::open() {
 void SplatViewer::fit_camera() {
     if (model_.empty())
         return;
-    camera()->set_scene_bounding_box(model_.bounds_min(), model_.bounds_max());
+    camera()->set_scene_bounding_box(model_.bounds().min_point(), model_.bounds().max_point());
     camera()->set_view_direction(easy3d::vec3(0.0f, 0.0f, -1.0f));
     camera()->set_up_vector(easy3d::vec3(0.0f, -1.0f, 0.0f));
     camera()->show_entire_scene();

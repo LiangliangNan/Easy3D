@@ -62,8 +62,7 @@ public:
     bool empty() const { return splats_.empty(); }
     std::size_t splat_count() const { return splats_.size(); }
     int sh_degree() const { return sh_degree_; }
-    const easy3d::vec3 &bounds_min() const { return bounds_min_; }
-    const easy3d::vec3 &bounds_max() const { return bounds_max_; }
+    const easy3d::Box3 &bounds() const { return bounds_; }
 
     /**
      * Prepare the overlay commands for the current camera and viewport.
@@ -80,8 +79,7 @@ private:
     /*
      * One 3D Gaussian splat in world space.
      *
-     * cov stores the symmetric 3x3 world-space covariance in this order:
-     * xx, xy, xz, yy, yz, zz.
+     * cov stores the symmetric 3x3 world-space covariance.
      *
      * sh stores the spherical harmonic coefficients in 3DGS PLY order:
      * sh[0..2] are the DC terms for R, G, B, followed by up to 45
@@ -90,18 +88,15 @@ private:
     struct Splat {
         easy3d::vec3 position;
         float opacity;
-        float cov[6];
+        easy3d::mat3 cov;
         float sh[48];
     };
 
     struct ProjectedSplat {
         float depth;
-        float x;
-        float y;
-        float axis1x;
-        float axis1y;
-        float axis2x;
-        float axis2y;
+        easy3d::vec2 center;
+        easy3d::vec2 axis1;
+        easy3d::vec2 axis2;
         easy3d::vec3 color;
         float opacity;
     };
@@ -115,16 +110,12 @@ private:
     };
 
     static float sigmoid(float value);
-    static bool has_prefix(const std::string &value, const std::string &prefix);
 
     void update_bounds();
     void invalidate_overlay();
 
     /// Build the radial Gaussian texture used by the splat quads.
     void build_splat_texture();
-
-    /// Get one element of the symmetric covariance stored as xx, xy, xz, yy, yz, zz.
-    float covariance_at(const float cov[6], int row, int col) const;
 
     /// Evaluate the spherical harmonic color for one splat and camera position.
     easy3d::vec3 evaluate_sh(const Splat &splat, const easy3d::vec3 &camera_position) const;
@@ -139,8 +130,7 @@ private:
     // Splat data.
     std::vector<Splat> splats_;
     int sh_degree_ = 0;
-    easy3d::vec3 bounds_min_;
-    easy3d::vec3 bounds_max_;
+    easy3d::Box3 bounds_;
     std::shared_ptr<const easy3d::graphics::Image> splat_texture_;
 
     // Projection scratch buffer.
