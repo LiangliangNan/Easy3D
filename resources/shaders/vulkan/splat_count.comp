@@ -1,0 +1,46 @@
+#version 450
+// Counts zero bits for one 256-element block of the current radix pass.
+layout(local_size_x=256) in;
+struct KeyId { uint key; uint index; };
+struct SplatParams {
+    mat4 view;
+    mat4 projection;
+    vec4 camera_position;
+    float near_plane;
+    uint width;
+    uint height;
+    uint sh_coefficients;
+    uint sh_degree;
+    uint splat_count;
+    uint pad0;
+    uint pad1;
+};
+layout(std430,set=0,binding=3) readonly buffer KeysA { KeyId keys_a[]; };
+layout(std430,set=0,binding=4) readonly buffer KeysB { KeyId keys_b[]; };
+layout(std430,set=0,binding=5) writeonly buffer Zeros { uint zeros[]; };
+layout(std430,set=0,binding=7) readonly buffer Params { SplatParams params[]; };
+layout(push_constant) uniform Info { uvec4 info; } pc; // x=param slot, y=bit
+shared uint scan0[256];
+shared uint scan1[256];
+void main() {
+    SplatParams p = params[pc.info.x];
+    uint lid = gl_LocalInvocationID.x;
+    uint block = gl_WorkGroupID.y * gl_NumWorkGroups.x + gl_WorkGroupID.x;
+    uint id = block * 256u + lid;
+    uint key = 0xFFFFFFFFu;
+    if (id < p.splat_count)
+        key = ((pc.info.y & 1u) == 0u) ? keys_a[id].key : keys_b[id].key;
+    uint is_zero = (id < p.splat_count && ((key >> pc.info.y) & 1u) == 0u) ? 1u : 0u;
+    scan0[lid] = is_zero;
+    barrier();
+    for (uint offset = 1u, src = 0u; offset < 256u; offset <<= 1u, src ^= 1u) {
+        uint add = 0u;
+        if (lid >= offset)
+            add = (src == 0u) ? scan0[lid - offset] : scan1[lid - offset];
+        uint value = ((src == 0u) ? scan0[lid] : scan1[lid]) + add;
+        if (src == 0u) scan1[lid] = value; else scan0[lid] = value;
+        barrier();
+    }
+    if (lid == 255u)
+        zeros[block] = scan0[255];
+}

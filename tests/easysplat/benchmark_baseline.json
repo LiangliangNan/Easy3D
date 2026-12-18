@@ -1,0 +1,46 @@
+{
+  "25000": {
+    "load_ms": 12.875,
+    "first_frame_ms": 60.179,
+    "first_upload_ms": 7.707,
+    "camera_update_ms": 43.467,
+    "render_ms": 43.464,
+    "cached_render_ms": 42.899,
+    "presentation_ms": 1.328,
+    "rss_peak_kb": 207876,
+    "sampled_gpu_peak_kb": 30720
+  },
+  "250000": {
+    "load_ms": 103.332,
+    "first_frame_ms": 129.434,
+    "first_upload_ms": 39.452,
+    "camera_update_ms": 45.817,
+    "render_ms": 45.815,
+    "cached_render_ms": 45.206,
+    "presentation_ms": 2.323,
+    "rss_peak_kb": 393840,
+    "sampled_gpu_peak_kb": 101376
+  },
+  "1000000": {
+    "load_ms": 405.862,
+    "first_frame_ms": 355.819,
+    "first_upload_ms": 138.013,
+    "camera_update_ms": 55.482,
+    "render_ms": 55.480,
+    "cached_render_ms": 54.892,
+    "presentation_ms": 12.471,
+    "rss_peak_kb": 1043340,
+    "sampled_gpu_peak_kb": 335872
+  },
+  "4000000": {
+    "load_ms": 1612.072,
+    "first_frame_ms": 1253.163,
+    "first_upload_ms": 536.017,
+    "camera_update_ms": 87.243,
+    "render_ms": 87.241,
+    "cached_render_ms": 79.222,
+    "presentation_ms": 34.815,
+    "rss_peak_kb": 3668256,
+    "sampled_gpu_peak_kb": 1272832
+  }
+}

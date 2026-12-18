@@ -70,6 +70,7 @@ namespace easy3d {
             unsigned validation_errors() const override;
             std::vector<std::uint32_t> select_points(const PointSelectionRequest &request) override;
             std::uint64_t point_upload_count() const override;
+            double last_upload_ms() const override;
             std::uint32_t oit_dropped_fragments() const override;
 
         private:

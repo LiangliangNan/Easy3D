@@ -26,6 +26,7 @@
 
 
 #include <cstdlib>
+#include <fstream>
 #include <iostream>
 #include <string>
 
@@ -38,11 +39,14 @@ int main(int argc, char **argv) {
     easy3d::initialize();
 
     SplatViewer viewer;
-    const std::string file_name = easy3d::resource::directory() + "/data/3dgs_fly.ply";
-    if (!viewer.load(file_name)) {
+    std::string file_name = easy3d::resource::directory() + "/data/3dgs_fly.ply";
+    if (argc > 1 && argv[1][0] != '\0')
+        file_name = argv[1];
+    if (!std::ifstream(file_name)) {
         std::cerr << "EasySplat: failed to load " << file_name << '\n';
         return EXIT_FAILURE;
     }
+    viewer.load_async(file_name);
 
     return viewer.run(false);
 }

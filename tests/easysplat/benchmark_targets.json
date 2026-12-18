@@ -1,0 +1,39 @@
+{
+  "1280x720": {
+    "25000": {
+      "camera_update_ms": 60.0,
+      "presentation_ms": 5.0,
+      "upload_ms": 0.01
+    },
+    "250000": {
+      "camera_update_ms": 65.0,
+      "presentation_ms": 5.0,
+      "upload_ms": 0.01
+    },
+    "1000000": {
+      "camera_update_ms": 85.0,
+      "presentation_ms": 14.0,
+      "upload_ms": 0.01,
+      "sampled_rss_peak_kb": 1572864,
+      "sampled_gpu_peak_kb": 524288
+    },
+    "4000000": {
+      "load_ms": 2000.0,
+      "first_frame_ms": 1800.0,
+      "first_upload_ms": 800.0,
+      "camera_update_ms": 140.0,
+      "presentation_ms": 40.0,
+      "upload_ms": 0.01,
+      "sampled_rss_peak_kb": 4718592,
+      "sampled_gpu_peak_kb": 1572864
+    }
+  },
+  "1920x1080": {
+    "1000000": {
+      "presentation_ms": 16.667
+    },
+    "4000000": {
+      "presentation_ms": 50.0
+    }
+  }
+}

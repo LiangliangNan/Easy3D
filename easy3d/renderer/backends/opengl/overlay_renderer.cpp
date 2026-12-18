@@ -27,6 +27,7 @@
 #include "overlay_renderer.h"
 #include <easy3d/renderer/backends/opengl/opengl.h>
 #include <easy3d/renderer/backends/opengl/shader_program.h>
+#include <chrono>
 #include <stdexcept>
 #include <cstddef>
 #include <cmath>
@@ -71,6 +72,7 @@ namespace easy3d {
         }
         void OverlayRenderer::draw(
             bool foreground, int sw, int sh, const ivec4 &tile, const std::function<void(int, int)> &draw_depth) {
+            last_upload_ms_ = 0.0;
             if (foreground != foreground_ || draws_.empty())
                 return;
             if (!shader_) {
@@ -219,6 +221,7 @@ void main() {
                     }
                     glBindVertexArray(d.vao);
                     if (d.update_geometry) {
+                        const auto upload_start = std::chrono::steady_clock::now();
                         glBindBuffer(GL_ARRAY_BUFFER, d.vertices);
                         const auto &v = c.geometry->vertices();
                         glBufferData(GL_ARRAY_BUFFER, v.size() * sizeof(graphics::Vertex), v.data(), GL_STATIC_DRAW);
@@ -246,6 +249,8 @@ void main() {
                                          GL_STATIC_DRAW);
                         }
                         d.update_geometry = false;
+                        last_upload_ms_ += std::chrono::duration<double, std::milli>(
+                                std::chrono::steady_clock::now() - upload_start).count();
                     }
                     if (d.update_texture) {
                         glBindTexture(GL_TEXTURE_2D, d.texture);

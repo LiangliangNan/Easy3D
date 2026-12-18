@@ -46,6 +46,7 @@ namespace easy3d {
                       int source_height,
                       const ivec4 &tile,
                       const std::function<void(int, int)> &draw_depth);
+            double last_upload_ms() const { return last_upload_ms_; }
 
         private:
             struct Draw {
@@ -58,6 +59,7 @@ namespace easy3d {
             std::unique_ptr<ShaderProgram> shader_;
             std::unique_ptr<FramebufferObject> depth_, hud_;
             bool foreground_ = false;
+            double last_upload_ms_ = 0.0;
         };
     } // namespace opengl
 } // namespace easy3d

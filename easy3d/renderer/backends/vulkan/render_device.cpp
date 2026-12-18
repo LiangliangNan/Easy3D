@@ -89,6 +89,12 @@ namespace easy3d {
 #include "shadow_frag.inc"
 #include "shadow_depth_frag.inc"
 #include "point_selection_comp.inc"
+#include "splat_vert.inc"
+#include "splat_frag.inc"
+#include "splat_project_comp.inc"
+#include "splat_count_comp.inc"
+#include "splat_scan_comp.inc"
+#include "splat_scatter_comp.inc"
 #include "oit_quad_vert.inc"
 #include "oit_average_frag.inc"
 #include "oit_peel_frag.inc"
@@ -899,6 +905,7 @@ namespace easy3d {
                 VkPipeline pipelines[7] = {};
                 VkPipeline overlay_pipeline = VK_NULL_HANDLE;
                 VkPipeline depth_overlay_pipeline = VK_NULL_HANDLE;
+                VkPipeline splat_pipeline = VK_NULL_HANDLE;
                 VkPipeline depth_overlay_lit_pipeline = VK_NULL_HANDLE;
                 VkPipeline hud_3d_pipeline = VK_NULL_HANDLE;
                 VkPipeline depth_texture_pipeline = VK_NULL_HANDLE;
@@ -923,6 +930,8 @@ namespace easy3d {
                         c.vkDestroyPipeline(c.device, overlay_pipeline, nullptr);
                     if (depth_overlay_pipeline)
                         c.vkDestroyPipeline(c.device, depth_overlay_pipeline, nullptr);
+                    if (splat_pipeline)
+                        c.vkDestroyPipeline(c.device, splat_pipeline, nullptr);
                     if (depth_overlay_lit_pipeline)
                         c.vkDestroyPipeline(c.device, depth_overlay_lit_pipeline, nullptr);
                     if (hud_3d_pipeline)
@@ -1253,6 +1262,13 @@ namespace easy3d {
             template <class Record>
             FrameImage capture_frame(Context &c, Target &target, const Record &record,
                                      FrameReadback readback = FrameReadback::color_depth_ids) {
+                if (readback == FrameReadback::none) {
+                    FrameImage result;
+                    result.width = target.width;
+                    result.height = target.height;
+                    c.execute([&](VkCommandBuffer cmd) { record(cmd); });
+                    return result;
+                }
                 const size_t pixels = size_t(target.width) * target.height;
                 const bool complete = readback == FrameReadback::color_depth_ids;
                 const size_t id_offset = complete ? (pixels * 4 + 7) & ~size_t(7) : 0;
@@ -1728,13 +1744,16 @@ namespace easy3d {
                 Context &c_;
                 VkPipelineLayout layout_;
                 VkPipelineLayout oit_composite_layout_;
+                VkPipelineLayout splat_layout_;
 
             public:
-                PipelineBuilder(Context &context, VkPipelineLayout layout, VkPipelineLayout oit_composite_layout)
-                    : c_(context), layout_(layout), oit_composite_layout_(oit_composite_layout) {}
+                PipelineBuilder(Context &context, VkPipelineLayout layout, VkPipelineLayout oit_composite_layout,
+                                VkPipelineLayout splat_layout)
+                    : c_(context), layout_(layout), oit_composite_layout_(oit_composite_layout),
+                      splat_layout_(splat_layout) {}
 
                 void create(RenderPass &pass) {
-                    VkShaderModule modules[19] = {};
+                    VkShaderModule modules[21] = {};
                     try {
                         VkShaderModuleCreateInfo mi{};
                         mi.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
@@ -1815,6 +1834,14 @@ namespace easy3d {
                             mi.pCode = oit_peel_composite_frag;
                             check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[17]),
                                   "create peeling transparency composite shader");
+                            mi.codeSize = sizeof(splat_vert);
+                            mi.pCode = splat_vert;
+                            check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[19]),
+                                  "create splat vertex shader");
+                            mi.codeSize = sizeof(splat_frag);
+                            mi.pCode = splat_frag;
+                            check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[20]),
+                                  "create splat fragment shader");
                         }
                         VkPipelineShaderStageCreateInfo stages[2] = {};
                         for (unsigned i = 0; i < 2; ++i) {
@@ -2201,6 +2228,39 @@ namespace easy3d {
                                                                    &pass.shadow_pipeline),
                                       "create shadow overlay pipeline");
                             }
+                            // Persistent Gaussian splat cloud: instanced quads with scene
+                            // depth testing, no depth write, straight-alpha blending.
+                            {
+                                VkPipelineShaderStageCreateInfo splat_stages[2] = {stages[0], stages[1]};
+                                splat_stages[0].module = modules[19];
+                                splat_stages[0].pSpecializationInfo = nullptr;
+                                splat_stages[1].module = modules[20];
+                                splat_stages[1].pSpecializationInfo = nullptr;
+                                VkPipelineVertexInputStateCreateInfo splat_vertex{};
+                                splat_vertex.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
+                                assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
+                                ms.sampleShadingEnable = VK_FALSE;
+                                ms.minSampleShading = 0;
+                                ms.alphaToCoverageEnable = VK_FALSE;
+                                ms.alphaToOneEnable = VK_FALSE;
+                                depth.depthTestEnable = VK_TRUE;
+                                depth.depthWriteEnable = VK_FALSE;
+                                depth.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
+                                VkPipelineColorBlendAttachmentState splat_blend = alpha;
+                                blending.attachmentCount = 1;
+                                blending.pAttachments = &splat_blend;
+                                pi.pStages = splat_stages;
+                                pi.pVertexInputState = &splat_vertex;
+                                pi.layout = splat_layout_;
+                                pi.renderPass = pass.handle;
+                                pi.subpass = 1;
+                                check(c_.vkCreateGraphicsPipelines(c_.device, VK_NULL_HANDLE, 1, &pi, nullptr,
+                                                                   &pass.splat_pipeline),
+                                      "create splat pipeline");
+                                pi.pStages = stages;
+                                pi.pVertexInputState = &vertex;
+                                pi.layout = layout_;
+                            }
                             // Order-independent transparency composites cover the scene. Draw
                             // them in the color-only annotation subpass so the integer picking
                             // attachment is not part of the pipeline at all; relying on a zero
@@ -2269,29 +2329,85 @@ namespace easy3d {
                         c.vkFreeDescriptorSets(c.device, pool, 1, &set);
                 }
             };
+            // Explicit packing for persistent splat GPU resources.
+            struct SplatBaseGpu {
+                float position_opacity[4];
+                float cov0[4];
+                float cov1[4];
+            };
+            static_assert(sizeof(SplatBaseGpu) == 48, "splat base GPU layout");
+            struct SplatProjectedGpu {
+                float center_op[4];
+                float axis1_vis[4];
+                float axis2[4];
+                float color[4];
+            };
+            static_assert(sizeof(SplatProjectedGpu) == 64, "splat projected GPU layout");
+            struct SplatKeyIdGpu {
+                uint32_t key;
+                uint32_t index;
+            };
+            static_assert(sizeof(SplatKeyIdGpu) == 8, "splat key/index GPU layout");
+            struct SplatParamsGpu {
+                float view[16];
+                float projection[16];
+                float camera_position[4];
+                float near_plane;
+                uint32_t width, height, sh_coefficients, sh_degree, splat_count, antialiased, pad1;
+            };
+            static_assert(sizeof(SplatParamsGpu) == 176, "splat params GPU layout");
+
+            struct GpuSplatCloud {
+                Context &c;
+                VkDescriptorPool pool;
+                std::weak_ptr<const SplatCloud> source;
+                Buffer base, sh, projected, keys_a, keys_b, zeros, offsets, params;
+                VkDescriptorSet set = VK_NULL_HANDLE;
+                uint32_t count = 0;
+                int sh_coefficients = 0;
+                size_t param_capacity = 0;
+                GpuSplatCloud(Context &context, VkDescriptorPool descriptor_pool)
+                    : c(context), pool(descriptor_pool), base(context), sh(context), projected(context),
+                      keys_a(context), keys_b(context), zeros(context), offsets(context), params(context) {}
+                GpuSplatCloud(const GpuSplatCloud &) = delete;
+                GpuSplatCloud &operator=(const GpuSplatCloud &) = delete;
+                ~GpuSplatCloud() {
+                    if (set)
+                        c.vkFreeDescriptorSets(c.device, pool, 1, &set);
+                }
+            };
+
             class GpuResources {
                 Context &c_;
                 VkDescriptorPool descriptor_pool_;
                 VkDescriptorSetLayout descriptors_;
                 const VkSampler *samplers_;
+                VkDescriptorPool splat_pool_;
+                VkDescriptorSetLayout splat_descriptors_;
                 std::map<const PointData *, std::unique_ptr<GpuPoints>> points_;
                 std::map<const Geometry *, std::unique_ptr<GpuGeometry>> geometry_;
                 std::map<const Image *, std::unique_ptr<GpuTexture>> textures_;
+                std::map<const SplatCloud *, std::unique_ptr<GpuSplatCloud>> splats_;
                 std::unique_ptr<Buffer> staging_;
                 uint64_t point_uploads_ = 0;
+                double upload_ms_ = 0.0;
 
             public:
                 GpuResources(Context &context,
                              VkDescriptorPool descriptor_pool,
                              VkDescriptorSetLayout descriptors,
-                             const VkSampler *samplers)
-                    : c_(context), descriptor_pool_(descriptor_pool), descriptors_(descriptors), samplers_(samplers) {}
+                             const VkSampler *samplers,
+                             VkDescriptorPool splat_pool,
+                             VkDescriptorSetLayout splat_descriptors)
+                    : c_(context), descriptor_pool_(descriptor_pool), descriptors_(descriptors), samplers_(samplers),
+                      splat_pool_(splat_pool), splat_descriptors_(splat_descriptors) {}
                 GpuResources(const GpuResources &) = delete;
                 GpuResources &operator=(const GpuResources &) = delete;
                 ~GpuResources() {
                     clear();
                 }
                 void clear() {
+                    splats_.clear();
                     geometry_.clear();
                     textures_.clear();
                     points_.clear();
@@ -2318,6 +2434,12 @@ namespace easy3d {
                     return *staging_;
                 }
                 void prune() {
+                    for (auto it = splats_.begin(); it != splats_.end();) {
+                        if (it->second->source.expired())
+                            it = splats_.erase(it);
+                        else
+                            ++it;
+                    }
                     for (auto it = geometry_.begin(); it != geometry_.end();) {
                         if (it->second->source.expired())
                             it = geometry_.erase(it);
@@ -2340,6 +2462,8 @@ namespace easy3d {
                 uint64_t point_upload_count() const {
                     return point_uploads_;
                 }
+                void begin_upload_timing() { upload_ms_ = 0.0; }
+                double last_upload_ms() const { return upload_ms_; }
                 GpuPoints &point(const std::shared_ptr<const PointData> &data) {
                     for (auto it = points_.begin(); it != points_.end();) {
                         if (it->second->source.expired())
@@ -2403,6 +2527,7 @@ namespace easy3d {
                             return *found->second;
                         geometry_.erase(found);
                     }
+                    const auto upload_start = std::chrono::steady_clock::now();
                     std::unique_ptr<GpuGeometry> gpu(new GpuGeometry(c_));
                     gpu->source = data;
                     const size_t count = data->indices().empty() ? data->vertices().size() : data->indices().size();
@@ -2474,9 +2599,155 @@ namespace easy3d {
                                                     nullptr);
                         });
                     }
+                    upload_ms_ += std::chrono::duration<double, std::milli>(
+                            std::chrono::steady_clock::now() - upload_start).count();
                     auto *result = gpu.get();
                     geometry_.emplace(data.get(), std::move(gpu));
                     return *result;
+                }
+                GpuSplatCloud &splat(const std::shared_ptr<const SplatCloud> &data) {
+                    auto found = splats_.find(data.get());
+                    if (found != splats_.end()) {
+                        if (found->second->source.lock() == data)
+                            return *found->second;
+                        splats_.erase(found);
+                    }
+                    const auto upload_start = std::chrono::steady_clock::now();
+                    std::unique_ptr<GpuSplatCloud> gpu(new GpuSplatCloud(c_, splat_pool_));
+                    gpu->source = data;
+                    const size_t count = data->size();
+                    const size_t sh_floats = data->sh().size();
+                    const VkDeviceSize base_bytes = VkDeviceSize(count) * sizeof(SplatBaseGpu);
+                    const VkDeviceSize sh_bytes = VkDeviceSize(sh_floats) * sizeof(float);
+                    const VkDeviceSize projected_bytes = VkDeviceSize(count) * sizeof(SplatProjectedGpu);
+                    const VkDeviceSize key_bytes = VkDeviceSize(count) * sizeof(SplatKeyIdGpu);
+                    const uint32_t blocks = uint32_t((count + 255) / 256);
+                    const VkDeviceSize count_bytes = VkDeviceSize(blocks) * sizeof(uint32_t);
+                    const VkDeviceSize offset_bytes = VkDeviceSize(blocks + 1) * sizeof(uint32_t);
+                    if (blocks == 0 || base_bytes > c_.properties.limits.maxStorageBufferRange ||
+                        sh_bytes > c_.properties.limits.maxStorageBufferRange ||
+                        projected_bytes > c_.properties.limits.maxStorageBufferRange ||
+                        key_bytes > c_.properties.limits.maxStorageBufferRange ||
+                        count_bytes > c_.properties.limits.maxStorageBufferRange ||
+                        offset_bytes > c_.properties.limits.maxStorageBufferRange)
+                        throw std::invalid_argument("splat cloud exceeds device storage-buffer range");
+
+                    VkDescriptorSetAllocateInfo ai{};
+                    ai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+                    ai.descriptorPool = splat_pool_;
+                    ai.descriptorSetCount = 1;
+                    ai.pSetLayouts = &splat_descriptors_;
+                    check(c_.vkAllocateDescriptorSets(c_.device, &ai, &gpu->set),
+                          "allocate splat descriptor set (maximum 1024 live splat clouds)");
+
+                    std::vector<SplatBaseGpu> packed(count);
+                    for (size_t i = 0; i < count; ++i) {
+                        const vec3 &position = data->positions()[i];
+                        const SplatCovariance &cov = data->covariances()[i];
+                        auto &item = packed[i];
+                        item.position_opacity[0] = position.x;
+                        item.position_opacity[1] = position.y;
+                        item.position_opacity[2] = position.z;
+                        item.position_opacity[3] = data->opacities()[i];
+                        item.cov0[0] = cov.xx;
+                        item.cov0[1] = cov.xy;
+                        item.cov0[2] = cov.xz;
+                        item.cov0[3] = 0.0f;
+                        item.cov1[0] = cov.yy;
+                        item.cov1[1] = cov.yz;
+                        item.cov1[2] = cov.zz;
+                        item.cov1[3] = 0.0f;
+                    }
+                    Buffer &staging = staging_buffer(std::max(base_bytes, sh_bytes));
+                    staging.transfer(packed.data(), size_t(base_bytes), true);
+                    gpu->base.init(base_bytes,
+                                   VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, false);
+                    c_.execute([&](VkCommandBuffer cmd) {
+                        VkBufferCopy copy = {0, 0, base_bytes};
+                        c_.vkCmdCopyBuffer(cmd, staging.handle, gpu->base.handle, 1, &copy);
+                        VkBufferMemoryBarrier barrier{};
+                        barrier.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
+                        barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+                        barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+                        barrier.srcQueueFamilyIndex = barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                        barrier.buffer = gpu->base.handle;
+                        barrier.size = VK_WHOLE_SIZE;
+                        c_.vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                                VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 1, &barrier,
+                                                0, nullptr);
+                    });
+                    staging.transfer(const_cast<float *>(data->sh().data()), size_t(sh_bytes), true);
+                    gpu->sh.init(sh_bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+                                 false);
+                    c_.execute([&](VkCommandBuffer cmd) {
+                        VkBufferCopy copy = {0, 0, sh_bytes};
+                        c_.vkCmdCopyBuffer(cmd, staging.handle, gpu->sh.handle, 1, &copy);
+                        VkBufferMemoryBarrier barrier{};
+                        barrier.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
+                        barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+                        barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+                        barrier.srcQueueFamilyIndex = barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                        barrier.buffer = gpu->sh.handle;
+                        barrier.size = VK_WHOLE_SIZE;
+                        c_.vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                                VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 1, &barrier,
+                                                0, nullptr);
+                    });
+                    gpu->projected.init(projected_bytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, false);
+                    gpu->keys_a.init(key_bytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, false);
+                    gpu->keys_b.init(key_bytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, false);
+                    gpu->zeros.init(count_bytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, false);
+                    gpu->offsets.init(offset_bytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, false);
+                    gpu->count = uint32_t(count);
+                    gpu->sh_coefficients = data->sh_coefficients_per_channel();
+                    gpu->param_capacity = 16;
+                    gpu->params.init(VkDeviceSize(gpu->param_capacity) * sizeof(SplatParamsGpu),
+                                     VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true);
+                    VkDescriptorBufferInfo infos[8] = {
+                        {gpu->base.handle, 0, base_bytes},
+                        {gpu->sh.handle, 0, sh_bytes},
+                        {gpu->projected.handle, 0, projected_bytes},
+                        {gpu->keys_a.handle, 0, key_bytes},
+                        {gpu->keys_b.handle, 0, key_bytes},
+                        {gpu->zeros.handle, 0, count_bytes},
+                        {gpu->offsets.handle, 0, offset_bytes},
+                        {gpu->params.handle, 0, gpu->params.size}};
+                    VkWriteDescriptorSet writes[8] = {};
+                    for (unsigned i = 0; i < 8; ++i) {
+                        writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+                        writes[i].dstSet = gpu->set;
+                        writes[i].dstBinding = i;
+                        writes[i].descriptorCount = 1;
+                        writes[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+                        writes[i].pBufferInfo = &infos[i];
+                    }
+                    c_.vkUpdateDescriptorSets(c_.device, 8, writes, 0, nullptr);
+                    upload_ms_ += std::chrono::duration<double, std::milli>(
+                            std::chrono::steady_clock::now() - upload_start).count();
+                    auto *result = gpu.get();
+                    splats_.emplace(data.get(), std::move(gpu));
+                    return *result;
+                }
+                void upload_splat_params(GpuSplatCloud &cloud, const std::vector<SplatParamsGpu> &values) {
+                    if (values.empty())
+                        return;
+                    if (cloud.param_capacity < values.size()) {
+                        const size_t capacity = std::max<size_t>(values.size(), 16);
+                        cloud.params.init(VkDeviceSize(capacity) * sizeof(SplatParamsGpu),
+                                          VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true);
+                        cloud.param_capacity = capacity;
+                        VkDescriptorBufferInfo info{cloud.params.handle, 0, cloud.params.size};
+                        VkWriteDescriptorSet write{};
+                        write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+                        write.dstSet = cloud.set;
+                        write.dstBinding = 7;
+                        write.descriptorCount = 1;
+                        write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+                        write.pBufferInfo = &info;
+                        c_.vkUpdateDescriptorSets(c_.device, 1, &write, 0, nullptr);
+                    }
+                    cloud.params.transfer(const_cast<SplatParamsGpu *>(values.data()),
+                                          values.size() * sizeof(SplatParamsGpu), true);
                 }
                 GpuTexture &texture(const std::shared_ptr<const Image> &data) {
                     auto found = textures_.find(data.get());
@@ -2573,6 +2844,15 @@ namespace easy3d {
                 float depth_range[2];
             };
             static_assert(sizeof(Push) == required_push_constant_bytes, "shader push-constant layout changed");
+            struct SplatComputePush {
+                uint32_t info[4]; // x = params slot, y = radix bit
+            };
+            static_assert(sizeof(SplatComputePush) == 16, "splat compute push layout");
+            struct SplatDrawPush {
+                float tint[4];
+                float dims[4]; // width, height
+            };
+            static_assert(sizeof(SplatDrawPush) == 32, "splat draw push layout");
 
             // Order-independent transparency targets. Both effects are single sampled and
             // ignore opaque depth, matching the legacy OpenGL transparency classes.
@@ -3622,6 +3902,7 @@ namespace easy3d {
                 VkPipelineLayout layout_;
                 VkDescriptorSet impostor_set_;
                 VkPipelineLayout oit_composite_layout_;
+                VkPipelineLayout splat_layout_;
                 Oit *oit_;
                 bool oit_active_;
                 TransparencyMethod oit_method_;
@@ -3632,13 +3913,15 @@ namespace easy3d {
                                  VkPipelineLayout layout,
                                  VkDescriptorSet impostor_set,
                                  VkPipelineLayout oit_composite_layout,
+                                 VkPipelineLayout splat_layout,
                                  Oit *oit,
                                  bool oit_active,
                                  TransparencyMethod oit_method,
                                  VkBuffer transparent_indices)
                     : c_(context), layout_(layout), impostor_set_(impostor_set),
-                      oit_composite_layout_(oit_composite_layout), oit_(oit), oit_active_(oit_active),
-                      oit_method_(oit_method), transparent_indices_(transparent_indices) {}
+                      oit_composite_layout_(oit_composite_layout), splat_layout_(splat_layout), oit_(oit),
+                      oit_active_(oit_active), oit_method_(oit_method),
+                      transparent_indices_(transparent_indices) {}
 
                 template <typename Prepared>
                 void encode(VkCommandBuffer cmd,
@@ -3834,6 +4117,20 @@ namespace easy3d {
                                     continue;
                                 set_view(d);
                                 c_.vkCmdSetDepthBias(cmd, 0.0f, 0.0f, 0.0f);
+                                if (d.splats) {
+                                    c_.vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pass.splat_pipeline);
+                                    c_.vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, splat_layout_, 0, 1,
+                                                               &draw.splats->set, 0, nullptr);
+                                    SplatDrawPush push{};
+                                    for (unsigned i = 0; i < 4; ++i)
+                                        push.tint[i] = d.color[i];
+                                    push.dims[0] = float(width);
+                                    push.dims[1] = float(height);
+                                    c_.vkCmdPushConstants(cmd, splat_layout_, VK_SHADER_STAGE_VERTEX_BIT, 0,
+                                                          sizeof(push), &push);
+                                    c_.vkCmdDraw(cmd, 4, draw.splats->count, 0, 0);
+                                    continue;
+                                }
                                 const auto pipeline = d.shadow                ? pass.shadow_pipeline
                                                       : d.ambient_occlusion   ? pass.ao_pipeline
                                                       : d.eye_dome_lighting   ? pass.edl_pipeline
@@ -4076,6 +4373,44 @@ namespace easy3d {
                     for (const auto &command : commands) {
                         if (pixel_query && command.overlay)
                             continue;
+                        if (command.splats) {
+                            if (command.geometry || command.texture)
+                                throw std::invalid_argument("splat draw requires null geometry and texture");
+                            if (!command.overlay || !command.overlay_depth_test || command.overlay_independent_depth ||
+                                command.transparent || command.scene_depth_texture || command.eye_dome_lighting ||
+                                command.ambient_occlusion || command.shadow || command.shadow_caster ||
+                                command.shadow_background || command.lighting || command.material_lighting)
+                                throw std::invalid_argument("invalid splat draw flags");
+                            const auto &splat_vp = command.viewport;
+                            const bool full_viewport =
+                                splat_vp == ivec4(0) ||
+                                (splat_vp.x == 0 && splat_vp.y == 0 && splat_vp.z == int(width) &&
+                                 splat_vp.w == int(height));
+                            if (!full_viewport)
+                                throw std::invalid_argument("splat draws require the full render target viewport");
+                            if (command.depth_range().x != 0.0f || command.depth_range().y != 1.0f)
+                                throw std::invalid_argument("splat draws require the default depth range");
+                            if (!std::isfinite(command.splat_near_plane) || !(command.splat_near_plane > 0.0f))
+                                throw std::invalid_argument("splat draw requires a positive finite near plane");
+                            if (command.splat_sh_degree < 0 || command.splat_sh_degree > 3)
+                                throw std::invalid_argument("splat SH degree must be in [0, 3]");
+                            const int coeff = command.splats->sh_coefficients_per_channel();
+                            const int available = coeff >= 15 ? 3 : (coeff >= 8 ? 2 : (coeff >= 3 ? 1 : 0));
+                            if (command.splat_sh_degree > available)
+                                throw std::invalid_argument("splat SH degree exceeds the cloud coefficients");
+                            for (unsigned col = 0; col < 4; ++col)
+                                for (unsigned row = 0; row < 4; ++row)
+                                    if (!std::isfinite(command.splat_view(row, col)) ||
+                                        !std::isfinite(command.splat_projection(row, col)))
+                                        throw std::invalid_argument("non-finite splat transform");
+                            for (unsigned i = 0; i < 3; ++i)
+                                if (!std::isfinite(command.splat_camera_position[i]))
+                                    throw std::invalid_argument("non-finite splat camera position");
+                            for (unsigned i = 0; i < 4; ++i)
+                                if (!std::isfinite(command.color[i]))
+                                    throw std::invalid_argument("non-finite draw color");
+                            continue;
+                        }
                         const auto &vp = command.viewport;
                         if (vp != ivec4(0) &&
                             (vp.z <= 0 || vp.w <= 0 ||
@@ -4550,6 +4885,14 @@ namespace easy3d {
                 VkDescriptorPool descriptor_pool_ = VK_NULL_HANDLE;
                 VkSampler samplers_[4] = {};
                 VkPipelineLayout layout_ = VK_NULL_HANDLE;
+                VkDescriptorSetLayout splat_descriptors_ = VK_NULL_HANDLE;
+                VkDescriptorPool splat_descriptor_pool_ = VK_NULL_HANDLE;
+                VkPipelineLayout splat_compute_layout_ = VK_NULL_HANDLE;
+                VkPipelineLayout splat_draw_layout_ = VK_NULL_HANDLE;
+                VkPipeline splat_project_pipeline_ = VK_NULL_HANDLE;
+                VkPipeline splat_count_pipeline_ = VK_NULL_HANDLE;
+                VkPipeline splat_scan_pipeline_ = VK_NULL_HANDLE;
+                VkPipeline splat_scatter_pipeline_ = VK_NULL_HANDLE;
                 VkDescriptorSetLayout ao_descriptors_ = VK_NULL_HANDLE;
                 VkPipelineLayout ao_layout_ = VK_NULL_HANDLE;
                 VkPipeline ao_horizons_ = VK_NULL_HANDLE, ao_denoise_ = VK_NULL_HANDLE;
@@ -4617,6 +4960,18 @@ namespace easy3d {
                         c_.vkDestroyDescriptorSetLayout(c_.device, oit_scene_descriptors_, nullptr);
                     if (oit_composite_descriptors_)
                         c_.vkDestroyDescriptorSetLayout(c_.device, oit_composite_descriptors_, nullptr);
+                    for (auto pipeline : {splat_project_pipeline_, splat_count_pipeline_, splat_scan_pipeline_,
+                                          splat_scatter_pipeline_})
+                        if (pipeline)
+                            c_.vkDestroyPipeline(c_.device, pipeline, nullptr);
+                    if (splat_compute_layout_)
+                        c_.vkDestroyPipelineLayout(c_.device, splat_compute_layout_, nullptr);
+                    if (splat_draw_layout_)
+                        c_.vkDestroyPipelineLayout(c_.device, splat_draw_layout_, nullptr);
+                    if (splat_descriptor_pool_)
+                        c_.vkDestroyDescriptorPool(c_.device, splat_descriptor_pool_, nullptr);
+                    if (splat_descriptors_)
+                        c_.vkDestroyDescriptorSetLayout(c_.device, splat_descriptors_, nullptr);
                     if (layout_)
                         c_.vkDestroyPipelineLayout(c_.device, layout_, nullptr);
                     for (auto sampler : samplers_)
@@ -4640,6 +4995,7 @@ namespace easy3d {
                 }
                 DeviceCapabilities capabilities() const override {
                     DeviceCapabilities result;
+                    result.splat = true;
                     result.shadow = true;
                     result.ambient_occlusion = true;
                     result.eye_dome_lighting = true;
@@ -4661,6 +5017,9 @@ namespace easy3d {
                 }
                 uint64_t point_upload_count() const override {
                     return resources_ ? resources_->point_upload_count() : 0;
+                }
+                double last_upload_ms() const override {
+                    return resources_ ? resources_->last_upload_ms() : 0.0;
                 }
                 uint32_t oit_dropped_fragments() const override {
                     return oit_dropped_;
@@ -4735,8 +5094,10 @@ namespace easy3d {
                     }
                     create_descriptors();
                     draw_buffers_.reset(new DrawBufferCache(c_, impostor_set_));
-                    resources_.reset(new GpuResources(c_, descriptor_pool_, descriptors_, samplers_));
+                    resources_.reset(new GpuResources(c_, descriptor_pool_, descriptors_, samplers_,
+                                                      splat_descriptor_pool_, splat_descriptors_));
                     create_layout();
+                    create_splat_pipelines();
                     AmbientOcclusionPipelineBuilder(c_, ao_descriptors_, ao_layout_, ao_horizons_, ao_denoise_)
                         .create();
                     color_pass(1);
@@ -4788,6 +5149,26 @@ namespace easy3d {
                     OitDescriptorLayoutBuilder(c_, oit_scene_descriptors_, oit_composite_descriptors_,
                                                oit_lists_descriptors_)
                         .create();
+                    VkDescriptorSetLayoutBinding splat_binding[8] = {};
+                    for (unsigned i = 0; i < 8; ++i) {
+                        splat_binding[i].binding = i;
+                        splat_binding[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+                        splat_binding[i].descriptorCount = 1;
+                        splat_binding[i].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_VERTEX_BIT;
+                    }
+                    li.bindingCount = 8;
+                    li.pBindings = splat_binding;
+                    check(c_.vkCreateDescriptorSetLayout(c_.device, &li, nullptr, &splat_descriptors_),
+                          "create splat descriptor layout");
+                    VkDescriptorPoolSize splat_size = {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 8 * 1024};
+                    VkDescriptorPoolCreateInfo splat_pool_info{};
+                    splat_pool_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+                    splat_pool_info.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
+                    splat_pool_info.maxSets = 1024;
+                    splat_pool_info.poolSizeCount = 1;
+                    splat_pool_info.pPoolSizes = &splat_size;
+                    check(c_.vkCreateDescriptorPool(c_.device, &splat_pool_info, nullptr, &splat_descriptor_pool_),
+                          "create splat descriptor pool");
                     VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 8200},
                                                     {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1},
                                                     {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 4},
@@ -4857,9 +5238,60 @@ namespace easy3d {
                     li.pPushConstantRanges = nullptr;
                     check(c_.vkCreatePipelineLayout(c_.device, &li, nullptr, &oit_resolve_layout_),
                           "create linked lists resolve pipeline layout");
+                    const VkPushConstantRange compute_push = {VK_SHADER_STAGE_COMPUTE_BIT, 0,
+                                                              sizeof(SplatComputePush)};
+                    li.setLayoutCount = 1;
+                    li.pSetLayouts = &splat_descriptors_;
+                    li.pushConstantRangeCount = 1;
+                    li.pPushConstantRanges = &compute_push;
+                    check(c_.vkCreatePipelineLayout(c_.device, &li, nullptr, &splat_compute_layout_),
+                          "create splat compute pipeline layout");
+                    const VkPushConstantRange draw_push = {VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(SplatDrawPush)};
+                    li.pPushConstantRanges = &draw_push;
+                    check(c_.vkCreatePipelineLayout(c_.device, &li, nullptr, &splat_draw_layout_),
+                          "create splat draw pipeline layout");
+                }
+                void create_splat_pipelines() {
+                    VkShaderModule modules[4] = {};
+                    const uint32_t *codes[4] = {splat_project_comp, splat_count_comp, splat_scan_comp,
+                                                splat_scatter_comp};
+                    const size_t code_sizes[4] = {sizeof(splat_project_comp), sizeof(splat_count_comp),
+                                                  sizeof(splat_scan_comp), sizeof(splat_scatter_comp)};
+                    VkPipeline *pipelines[4] = {&splat_project_pipeline_, &splat_count_pipeline_,
+                                                &splat_scan_pipeline_, &splat_scatter_pipeline_};
+                    try {
+                        for (unsigned i = 0; i < 4; ++i) {
+                            VkShaderModuleCreateInfo mi{};
+                            mi.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
+                            mi.codeSize = code_sizes[i];
+                            mi.pCode = codes[i];
+                            check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[i]),
+                                  "create splat compute shader");
+                        }
+                        for (unsigned i = 0; i < 4; ++i) {
+                            VkComputePipelineCreateInfo ci{};
+                            ci.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
+                            ci.stage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+                            ci.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
+                            ci.stage.module = modules[i];
+                            ci.stage.pName = "main";
+                            ci.layout = splat_compute_layout_;
+                            check(c_.vkCreateComputePipelines(c_.device, VK_NULL_HANDLE, 1, &ci, nullptr,
+                                                              pipelines[i]),
+                                  "create splat compute pipeline");
+                        }
+                    } catch (...) {
+                        for (auto module : modules)
+                            if (module)
+                                c_.vkDestroyShaderModule(c_.device, module, nullptr);
+                        throw;
+                    }
+                    for (auto module : modules)
+                        if (module)
+                            c_.vkDestroyShaderModule(c_.device, module, nullptr);
                 }
                 void create_pipelines(RenderPass &pass) {
-                    PipelineBuilder(c_, layout_, oit_composite_layout_).create(pass);
+                    PipelineBuilder(c_, layout_, oit_composite_layout_, splat_draw_layout_).create(pass);
                 }
                 GpuGeometry &geometry(const std::shared_ptr<const Geometry> &data) {
                     return resources_->geometry(data);
@@ -4874,6 +5306,8 @@ namespace easy3d {
                     uint32_t uniform_offset;
                     float sort_depth;                   // NDC depth of the geometry center; larger is farther
                     uint32_t index_offset, index_count; // transparent far-to-near triangle order
+                    GpuSplatCloud *splats;
+                    uint32_t splat_param_index;
                 };
                 std::vector<Prepared> prepare(uint32_t width,
                                               uint32_t height,
@@ -4893,6 +5327,7 @@ namespace easy3d {
                             throw std::invalid_argument("non-finite background color");
                     DrawCommandValidator(c_).validate(width, height, pixel_query, commands);
                     // The preceding call's fence has completed. Retire expired resources now.
+                    resources_->begin_upload_timing();
                     clipped_.prune();
                     resources_->prune();
                     if (!pixel_query) {
@@ -4923,10 +5358,43 @@ namespace easy3d {
                     std::vector<unsigned char> uniforms;
                     std::vector<Prepared> draws;
                     std::vector<uint32_t> transparent_indices;
+                    std::map<GpuSplatCloud *, std::vector<SplatParamsGpu>> splat_params;
                     for (const auto &original : commands) {
                         if (pixel_query && original.overlay)
                             continue;
                         auto command = clipped_.apply(original);
+                        if (command.splats) {
+                            auto &cloud = resources_->splat(command.splats);
+                            auto &slots = splat_params[&cloud];
+                            if (slots.size() >= UINT32_MAX)
+                                throw std::invalid_argument("too many splat draw commands in one frame");
+                            SplatParamsGpu values{};
+                            for (unsigned col = 0; col < 4; ++col)
+                                for (unsigned row = 0; row < 4; ++row) {
+                                    values.view[col * 4 + row] = command.splat_view(row, col);
+                                    values.projection[col * 4 + row] = command.splat_projection(row, col);
+                                }
+                            for (unsigned i = 0; i < 3; ++i)
+                                values.camera_position[i] = command.splat_camera_position[i];
+                            values.camera_position[3] = 0.0f;
+                            values.near_plane = command.splat_near_plane;
+                            values.width = width;
+                            values.height = height;
+                            values.sh_coefficients = uint32_t(cloud.sh_coefficients);
+                            values.sh_degree = uint32_t(command.splat_sh_degree);
+                            values.splat_count = cloud.count;
+                            values.antialiased = command.splats->antialiased() ? 1u : 0u;
+                            const uint32_t slot = uint32_t(slots.size());
+                            slots.push_back(values);
+                            Prepared prepared{};
+                            prepared.command = std::move(command);
+                            prepared.uniform_offset = 0;
+                            prepared.sort_depth = 0.0f;
+                            prepared.splats = &cloud;
+                            prepared.splat_param_index = slot;
+                            draws.push_back(std::move(prepared));
+                            continue;
+                        }
                         auto &g = geometry(command.geometry);
                         if (!g.count)
                             continue;
@@ -4959,8 +5427,11 @@ namespace easy3d {
                                 index_count = range.count;
                             }
                         }
-                        draws.push_back({std::move(command), &g, &t, offset, sort_depth, index_offset, index_count});
+                        draws.push_back({std::move(command), &g, &t, offset, sort_depth, index_offset, index_count,
+                                         nullptr, 0});
                     }
+                    for (auto &entry : splat_params)
+                        resources_->upload_splat_params(*entry.first, entry.second);
                     draw_buffers_->upload(uniforms, transparent_indices);
                     return draws;
                 }
@@ -4972,9 +5443,72 @@ namespace easy3d {
                                  VkFramebuffer framebuffer,
                                  const VkOffset2D *pixel = nullptr) {
                     ScenePassEncoder encoder(
-                        c_, layout_, impostor_set_, oit_composite_layout_, oit_.get(), oit_active_, oit_method_,
-                        draw_buffers_->transparent_index_buffer());
+                        c_, layout_, impostor_set_, oit_composite_layout_, splat_draw_layout_, oit_.get(),
+                        oit_active_, oit_method_, draw_buffers_->transparent_index_buffer());
                     encoder.encode(cmd, draws, background, target, pass, framebuffer, pixel);
+                }
+                void dispatch_splat_compute(VkCommandBuffer cmd, const Prepared &draw) {
+                    GpuSplatCloud *cloud = draw.splats;
+                    if (!cloud || !cloud->count)
+                        return;
+                    const uint32_t count = cloud->count;
+                    const uint32_t blocks = (count + 255u) / 256u;
+                    const uint32_t max_x = c_.properties.limits.maxComputeWorkGroupCount[0];
+                    const uint32_t max_y = c_.properties.limits.maxComputeWorkGroupCount[1];
+                    const auto dispatch_groups = [&](uint32_t groups) {
+                        const uint32_t x = std::min(groups, max_x);
+                        const uint32_t y = (groups + x - 1u) / x;
+                        if (!x || y > max_y)
+                            throw std::runtime_error("splat compute dispatch exceeds device workgroup limits");
+                        c_.vkCmdDispatch(cmd, x, y, 1);
+                    };
+                    VkMemoryBarrier host{};
+                    host.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+                    host.srcAccessMask = VK_ACCESS_HOST_WRITE_BIT;
+                    host.dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
+                    c_.vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_HOST_BIT,
+                                            VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &host, 0, nullptr, 0,
+                                            nullptr);
+                    c_.vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, splat_compute_layout_, 0, 1,
+                                               &cloud->set, 0, nullptr);
+                    const auto compute_barrier = [&]() {
+                        VkMemoryBarrier barrier{};
+                        barrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+                        barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+                        barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
+                        c_.vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                                                VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &barrier, 0, nullptr,
+                                                0, nullptr);
+                    };
+                    const auto bind = [&](VkPipeline pipeline, uint32_t bit) {
+                        SplatComputePush push{};
+                        push.info[0] = draw.splat_param_index;
+                        push.info[1] = bit;
+                        c_.vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
+                        c_.vkCmdPushConstants(cmd, splat_compute_layout_, VK_SHADER_STAGE_COMPUTE_BIT, 0,
+                                              sizeof(push), &push);
+                    };
+                    bind(splat_project_pipeline_, 0);
+                    dispatch_groups((count + 63u) / 64u);
+                    compute_barrier();
+                    for (uint32_t bit = 0; bit < 32u; ++bit) {
+                        bind(splat_count_pipeline_, bit);
+                        dispatch_groups(blocks);
+                        compute_barrier();
+                        bind(splat_scan_pipeline_, bit);
+                        c_.vkCmdDispatch(cmd, 1, 1, 1);
+                        compute_barrier();
+                        bind(splat_scatter_pipeline_, bit);
+                        dispatch_groups(blocks);
+                        compute_barrier();
+                    }
+                    VkMemoryBarrier read{};
+                    read.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+                    read.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+                    read.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+                    c_.vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                                            VK_PIPELINE_STAGE_VERTEX_SHADER_BIT, 0, 1, &read, 0, nullptr, 0,
+                                            nullptr);
                 }
                 // Order-independent transparency targets are created on first use and
                 // recreated with the scene target. Both methods stay single sampled.
@@ -5459,6 +5993,9 @@ namespace easy3d {
                                 const std::vector<Prepared> &draws,
                                 const vec4 &background,
                                 bool capture) {
+                        for (const auto &draw : draws)
+                            if (draw.splats)
+                                device_.dispatch_splat_compute(cmd, draw);
                         device_.encode_shadow(cmd, draws);
                         OitFrameCoordinator(device_).encode(cmd, draws);
                         // Ambient occlusion and multisampled previews both read the center-sample
@@ -5515,7 +6052,8 @@ namespace easy3d {
                                   uint32_t height,
                                   const std::vector<DrawCommand> &commands,
                                   const RenderOptions &options) override {
-                    if (options.readback != FrameReadback::color && options.readback != FrameReadback::color_depth_ids)
+                    if (options.readback != FrameReadback::color && options.readback != FrameReadback::color_depth_ids &&
+                        options.readback != FrameReadback::none)
                         throw std::invalid_argument("unknown frame readback mode");
                     oit_method_ = options.transparency;
                     oit_layers_ = options.peel_layers ? options.peel_layers : 16u;

@@ -12,6 +12,10 @@ add_executable(EasySplat
         main.cpp
         splat_model.h
         splat_model.cpp
+        splat_math.h
+        splat_math.cpp
+        splat_renderer.h
+        splat_renderer.cpp
         splat_viewer.h
         splat_viewer.cpp
         )

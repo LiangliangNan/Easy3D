@@ -46,6 +46,7 @@ add_subdirectory(algo)
 add_subdirectory(fileio)
 add_subdirectory(util)
 add_subdirectory(kdtree)
+add_subdirectory(easysplat)
 add_subdirectory(python)
 include(native_tutorials/test_sources.cmake)
 

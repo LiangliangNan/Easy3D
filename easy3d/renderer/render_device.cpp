@@ -149,6 +149,32 @@ namespace easy3d {
             result(1, 3) = 1;
             return result;
         }
+        SplatCloud::SplatCloud(std::vector<vec3> positions,
+                               std::vector<SplatCovariance> covariances,
+                               std::vector<float> opacities,
+                               std::vector<float> sh,
+                               int sh_coefficients_per_channel,
+                               bool antialiased)
+            : positions_(std::move(positions)),
+              covariances_(std::move(covariances)),
+              opacities_(std::move(opacities)),
+              sh_(std::move(sh)),
+              sh_coefficients_per_channel_(sh_coefficients_per_channel),
+              antialiased_(antialiased) {
+            if (sh_coefficients_per_channel != 0 && sh_coefficients_per_channel != 3 &&
+                sh_coefficients_per_channel != 8 && sh_coefficients_per_channel != 15)
+                throw std::invalid_argument("invalid splat SH coefficient count");
+            if (positions_.size() == 0 || covariances_.size() != positions_.size() ||
+                opacities_.size() != positions_.size())
+                throw std::invalid_argument("splat arrays must be non-empty and have matching sizes");
+            if (positions_.size() > std::numeric_limits<std::uint32_t>::max())
+                throw std::invalid_argument("splat count exceeds 32-bit indexing");
+            const std::size_t stride = static_cast<std::size_t>(sh_floats_per_splat());
+            if (positions_.size() > std::numeric_limits<std::size_t>::max() / stride ||
+                sh_.size() != positions_.size() * stride)
+                throw std::invalid_argument("splat SH data does not match splat count and SH degree");
+        }
+
         Image::Image(std::uint32_t width, std::uint32_t height, std::vector<unsigned char> rgba, Sampler sampler)
             : width_(width), height_(height), rgba_(std::move(rgba)), sampler_(sampler) {
             if ((sampler.wrap != TextureWrap::clamp_to_edge && sampler.wrap != TextureWrap::repeat) ||

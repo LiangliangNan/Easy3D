@@ -1,0 +1,196 @@
+#version 450
+// Projects one Gaussian splat, evaluates its SH color and writes an initial
+// far-to-near sort key. Matches applications/EasySplat/splat_math.cpp.
+layout(local_size_x=64) in;
+
+struct SplatBase { vec4 position_opacity; vec4 cov0; vec4 cov1; };
+struct Projected { vec4 center_op; vec4 axis1_vis; vec4 axis2; vec4 color; };
+struct KeyId { uint key; uint index; };
+struct SplatParams {
+    mat4 view;
+    mat4 projection;
+    vec4 camera_position;
+    float near_plane;
+    uint width;
+    uint height;
+    uint sh_coefficients;
+    uint sh_degree;
+    uint splat_count;
+    uint antialiased;
+    uint pad1;
+};
+layout(std430,set=0,binding=0) readonly buffer Base { SplatBase base[]; };
+layout(std430,set=0,binding=1) readonly buffer Sh { float sh[]; };
+layout(std430,set=0,binding=2) writeonly buffer ProjectedBuffer { Projected projected[]; };
+layout(std430,set=0,binding=3) writeonly buffer Keys { KeyId keys[]; };
+layout(std430,set=0,binding=7) readonly buffer Params { SplatParams params[]; };
+layout(push_constant) uniform Info { uvec4 info; } pc;
+
+void cull(uint id) {
+    projected[id] = Projected(vec4(0),vec4(0),vec4(0),vec4(0));
+    keys[id] = KeyId(0xFFFFFFFFu, id);
+}
+
+vec3 evaluate_sh(SplatParams p, uint id, vec3 position) {
+    const float SH_C0 = 0.28209479177387814;
+    const float SH_C1 = 0.4886025119029199;
+    const float SH_C2[5] = float[5](
+        1.0925484305920792, -1.0925484305920792, 0.31539156525252005,
+        -1.0925484305920792, 0.5462742152960396);
+    const float SH_C3[7] = float[7](
+        -0.5900435899266435, 2.890611442640554, -0.4570457994644658,
+        0.3731763325901154, -0.4570457994644658, 1.445305721320277,
+        -0.5900435899266435);
+    int coeff = int(p.sh_coefficients);
+    int available = coeff >= 15 ? 3 : (coeff >= 8 ? 2 : (coeff >= 3 ? 1 : 0));
+    int degree = min(int(p.sh_degree), available);
+    uint stride = uint(3 + 3 * coeff);
+    uint offset = id * stride;
+    vec3 dir = position - p.camera_position.xyz;
+    float len = length(dir);
+    if (len > 1.0e-8) dir /= len;
+    else dir = vec3(0,0,1);
+    float x = dir.x, y = dir.y, z = dir.z;
+    float xx = x*x, yy = y*y, zz = z*z;
+    float xy = x*y, yz = y*z, xz = x*z;
+    float rgb[3];
+    for (int c = 0; c < 3; ++c) {
+        uint rest = offset + 3u + uint(c * coeff);
+        float value = SH_C0 * sh[offset + uint(c)];
+        if (degree > 0) {
+            value += -SH_C1*y*sh[rest+0u] + SH_C1*z*sh[rest+1u] - SH_C1*x*sh[rest+2u];
+            if (degree > 1) {
+                value += SH_C2[0]*xy*sh[rest+3u] +
+                         SH_C2[1]*yz*sh[rest+4u] +
+                         SH_C2[2]*(2.0*zz - xx - yy)*sh[rest+5u] +
+                         SH_C2[3]*xz*sh[rest+6u] +
+                         SH_C2[4]*(xx - yy)*sh[rest+7u];
+                if (degree > 2) {
+                    value += SH_C3[0]*y*(3.0*xx - yy)*sh[rest+8u] +
+                             SH_C3[1]*xy*z*sh[rest+9u] +
+                             SH_C3[2]*y*(4.0*zz - xx - yy)*sh[rest+10u] +
+                             SH_C3[3]*z*(2.0*zz - 3.0*xx - 3.0*yy)*sh[rest+11u] +
+                             SH_C3[4]*x*(4.0*zz - xx - yy)*sh[rest+12u] +
+                             SH_C3[5]*z*(xx - yy)*sh[rest+13u] +
+                             SH_C3[6]*x*(xx - 3.0*yy)*sh[rest+14u];
+                }
+            }
+        }
+        rgb[c] = max(value + 0.5, 0.0);
+    }
+    return vec3(rgb[0], rgb[1], rgb[2]);
+}
+
+void main() {
+    uint group = gl_WorkGroupID.y * gl_NumWorkGroups.x + gl_WorkGroupID.x;
+    uint id = group * 64u + gl_LocalInvocationID.x;
+    SplatParams p = params[pc.info.x];
+    if (id >= p.splat_count) return;
+
+    SplatBase b = base[id];
+    float opacity = b.position_opacity.w;
+    if (!(opacity > 0.0001) || isnan(opacity)) { cull(id); return; }
+
+    vec3 position = b.position_opacity.xyz;
+    vec4 view_pos = p.view * vec4(position, 1.0);
+    if (isnan(view_pos.x) || isnan(view_pos.y) || isnan(view_pos.z)) { cull(id); return; }
+
+    // World covariance to view covariance: R * C * R^T.
+    mat3 cov = mat3(vec3(b.cov0.x, b.cov0.y, b.cov0.z),
+                    vec3(b.cov0.y, b.cov1.x, b.cov1.y),
+                    vec3(b.cov0.z, b.cov1.y, b.cov1.z));
+    mat3 rotation = mat3(p.view);
+    mat3 view_cov = rotation * cov * transpose(rotation);
+    if (any(isnan(view_cov[0])) || any(isnan(view_cov[1])) || any(isnan(view_cov[2]))) {
+        cull(id); return;
+    }
+
+    // Cull splats whose center is at or behind the near plane, like SuperSplat
+    // and the reference 3DGS rasterizer. Splats that cross the camera plane
+    // behind the viewer would otherwise become huge near-plane blobs.
+    float view_depth = -view_pos.z;
+    if (isnan(view_depth) || view_depth <= p.near_plane) {
+        cull(id); return;
+    }
+    float depth = view_depth;
+    vec4 clip_pos = p.projection * view_pos;
+    float cx = clip_pos.x, cy = clip_pos.y, cz = clip_pos.z, cw = clip_pos.w;
+    if (!(cw > 0.000001) || isnan(cx) || isnan(cy) || isnan(cz) || isnan(cw)) {
+        cull(id); return;
+    }
+    float ndc_x = cx / cw, ndc_y = cy / cw, ndc_z = cz / cw;
+    if (isnan(ndc_z)) { cull(id); return; }
+    float width = float(p.width), height = float(p.height);
+    float screen_x = (ndc_x * 0.5 + 0.5) * width;
+    float screen_y = (0.5 - ndc_y * 0.5) * height;
+    if (isnan(screen_x) || isnan(screen_y) || isnan(depth)) { cull(id); return; }
+
+    // Screen-space pixel Jacobian of the projection at the splat center.
+    float inv_w2 = 1.0 / (cw * cw);
+    float sx_scale = 0.5 * width;
+    float sy_scale = -0.5 * height;
+    vec3 j0, j1;
+    for (int k = 0; k < 3; ++k) {
+        // Easy3D/OpenGL matrix element (row, column) is GLSL m[column][row].
+        float p0k = p.projection[k][0];
+        float p1k = p.projection[k][1];
+        float p3k = p.projection[k][3];
+        float dx = (p0k * cw - cx * p3k) * inv_w2;
+        float dy = (p1k * cw - cy * p3k) * inv_w2;
+        j0[k] = sx_scale * dx;
+        j1[k] = sy_scale * dy;
+    }
+    float a_raw = dot(j0, view_cov * j0);
+    float b_cov = dot(j0, view_cov * j1);
+    float c_raw = dot(j1, view_cov * j1);
+    float filter_size = p.antialiased != 0u ? 0.1 : 0.3;
+    float a = a_raw + filter_size;
+    float c = c_raw + filter_size;
+    float aa_factor = 1.0;
+    if (p.antialiased != 0u) {
+        float det_orig = a_raw * c_raw - b_cov * b_cov;
+        float det_blur = a * c - b_cov * b_cov;
+        if (!(det_blur > 0.0) || isnan(det_blur)) { cull(id); return; }
+        aa_factor = det_orig > 0.0 ? sqrt(max(det_orig / det_blur, 0.0)) : 0.0;
+        if (!(aa_factor > 0.0) || isnan(aa_factor)) { cull(id); return; }
+    }
+    if (isnan(a) || isnan(b_cov) || isnan(c) || a <= 0.0 || c <= 0.0) { cull(id); return; }
+
+    float mid = 0.5 * (a + c);
+    float half_diff = 0.5 * (a - c);
+    float disc = sqrt(max(0.0, half_diff * half_diff + b_cov * b_cov));
+    float lambda1 = max(0.000001, mid + disc);
+    float lambda2 = max(0.000001, mid - disc);
+    float radius1 = 3.0 * sqrt(lambda1);
+    float radius2 = 3.0 * sqrt(lambda2);
+    if (!(radius1 > 0.0) || !(radius2 > 0.0) || isnan(radius1) || isnan(radius2)) { cull(id); return; }
+
+    // Match SuperSplat's screen-size clamp (half-extent <= min(1024, min(w, h))).
+    float vmin = min(1024.0, min(width, height));
+    float max_radius_limit = 3.0 * vmin / sqrt(8.0);
+    float max_radius_unclamped = max(radius1, radius2);
+    if (!(max_radius_unclamped > 0.0) || isnan(max_radius_unclamped)) { cull(id); return; }
+    if (max_radius_unclamped > max_radius_limit) {
+        float scale = max_radius_limit / max_radius_unclamped;
+        radius1 *= scale;
+        radius2 *= scale;
+    }
+    float max_radius = max(radius1, radius2);
+    if (screen_x + max_radius < 0.0 || screen_x - max_radius > width ||
+        screen_y + max_radius < 0.0 || screen_y - max_radius > height) {
+        cull(id); return;
+    }
+
+    float theta = 0.5 * atan(2.0 * b_cov, a - c);
+    float ct = cos(theta), st = sin(theta);
+    vec2 axis1 = vec2(ct * radius1, st * radius1);
+    vec2 axis2 = vec2(-st * radius2, ct * radius2);
+
+    vec3 color = evaluate_sh(p, id, position);
+    projected[id] = Projected(vec4(screen_x, screen_y, ndc_z, opacity * aa_factor),
+                              vec4(axis1, 1.0, 0.0),
+                              vec4(axis2, 0.0, 0.0),
+                              vec4(color, 0.0));
+    // Ascending key for far-to-near order (larger depth -> smaller complement).
+    keys[id] = KeyId(~floatBitsToUint(depth), id);
+}

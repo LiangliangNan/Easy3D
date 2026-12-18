@@ -209,6 +209,40 @@ namespace easy3d {
             const Sampler sampler_;
         };
 
+        /// Symmetric 3x3 world-space covariance stored as six unique entries.
+        struct SplatCovariance {
+            float xx = 0.0f, xy = 0.0f, xz = 0.0f;
+            float yy = 0.0f, yz = 0.0f, zz = 0.0f;
+        };
+
+        /// Immutable compact Gaussian splat snapshot for persistent GPU rendering.
+        class SplatCloud {
+        public:
+            SplatCloud(std::vector<vec3> positions,
+                       std::vector<SplatCovariance> covariances,
+                       std::vector<float> opacities,
+                       std::vector<float> sh,
+                       int sh_coefficients_per_channel,
+                       bool antialiased = false);
+            const std::vector<vec3> &positions() const { return positions_; }
+            const std::vector<SplatCovariance> &covariances() const { return covariances_; }
+            const std::vector<float> &opacities() const { return opacities_; }
+            const std::vector<float> &sh() const { return sh_; }
+            int sh_coefficients_per_channel() const { return sh_coefficients_per_channel_; }
+            /// True for mip/anti-aliased-trained scenes that need opacity compensation.
+            bool antialiased() const { return antialiased_; }
+            std::size_t size() const { return positions_.size(); }
+            int sh_floats_per_splat() const { return 3 + 3 * sh_coefficients_per_channel_; }
+
+        private:
+            std::vector<vec3> positions_;
+            std::vector<SplatCovariance> covariances_;
+            std::vector<float> opacities_;
+            std::vector<float> sh_;
+            int sh_coefficients_per_channel_;
+            bool antialiased_ = false;
+        };
+
         enum class PointStyle { plain, sphere, surfel };
         enum class LineStyle { plain, cylinder, cone };
 
@@ -219,7 +253,13 @@ namespace easy3d {
          */
         struct DrawCommand {
             std::shared_ptr<const Geometry> geometry; ///< Geometry snapshot to draw.
+            std::shared_ptr<const SplatCloud> splats; ///< Optional persistent Gaussian splat cloud; requires overlay=true and overlay_depth_test=true, geometry must be null. Submit at most one splat command per cloud per frame; use a distinct SplatCloud snapshot for different views or models.
             std::shared_ptr<const Image> texture;     ///< Optional texture; null selects white.
+            mat4 splat_view = mat4::identity();       ///< Splat camera view matrix (world to view).
+            mat4 splat_projection = mat4::identity(); ///< Splat projection matrix in Easy3D/OpenGL convention.
+            vec3 splat_camera_position = vec3(0);     ///< Splat eye position for SH evaluation.
+            float splat_near_plane = 1e-4f;           ///< Positive splat near clip distance from projection.
+            int splat_sh_degree = 3;                   ///< Active splat SH degree, clamped by the cloud coefficients.
             // Existing Easy3D/OpenGL camera convention: Y up, clip depth [-w, w].
             // Backend conversion to Vulkan is applied exactly once in the vertex shader.
             mat4 model_view_projection = mat4::identity(); ///< Model-to-clip transform in Easy3D/OpenGL convention.
@@ -418,7 +458,9 @@ namespace easy3d {
             /// RGBA color only; depth and IDs remain empty.
             color,
             /// Color plus per-pixel scene depth and object/primitive IDs.
-            color_depth_ids
+            color_depth_ids,
+            /// No pixels are copied back; rgba, depth, and ids remain empty.
+            none
         };
 
         /// Common diagnostics and physical-device selection parameters.
@@ -484,6 +526,8 @@ namespace easy3d {
 
         /// Optional effects and implementation choices reported by a device.
         struct DeviceCapabilities {
+            /// Persistent GPU Gaussian splat rendering is available.
+            bool splat = false;
             /// Shadow mapping is available.
             bool shadow = false;
             /// Screen-space ambient occlusion is available.
@@ -647,6 +691,13 @@ namespace easy3d {
             /// Return cumulative point-position resource realizations.
             /// \return Cumulative number of point-position resource realizations.
             virtual std::uint64_t point_upload_count() const = 0;
+            /// Return geometry/splat upload time in milliseconds for the most recent render.
+            /// \details Measures new geometry or splat resource realization in that frame:
+            /// CPU packing, staging writes, and GPU buffer upload/wait. Cached
+            /// resources contribute zero. This is diagnostic timing for
+            /// benchmarks; it does not change rendering behavior.
+            /// \return Milliseconds spent realizing new geometry resources in the last frame.
+            virtual double last_upload_ms() const { return 0.0; }
             /// Return transparent fragments dropped by linked-list OIT pool overflow in
             /// the most recent frame. Zero unless that frame used
             /// TransparencyMethod::linked_lists and exhausted its node pool; raise the

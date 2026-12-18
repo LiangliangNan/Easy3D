@@ -1,0 +1,52 @@
+#version 450
+// Exclusive prefix sum of per-block zero counts. One workgroup handles all
+// blocks in contiguous chunks so arbitrary scene sizes need no extra pass.
+layout(local_size_x=256) in;
+struct SplatParams {
+    mat4 view;
+    mat4 projection;
+    vec4 camera_position;
+    float near_plane;
+    uint width;
+    uint height;
+    uint sh_coefficients;
+    uint sh_degree;
+    uint splat_count;
+    uint pad0;
+    uint pad1;
+};
+layout(std430,set=0,binding=5) readonly buffer Zeros { uint zeros[]; };
+layout(std430,set=0,binding=6) writeonly buffer Offsets { uint offsets[]; };
+layout(std430,set=0,binding=7) readonly buffer Params { SplatParams params[]; };
+layout(push_constant) uniform Info { uvec4 info; } pc;
+shared uint chunk_totals[256];
+void main() {
+    SplatParams p = params[pc.info.x];
+    uint blocks = (p.splat_count + 255u) / 256u;
+    uint chunk = (blocks + 255u) / 256u;
+    uint lid = gl_LocalInvocationID.x;
+    uint begin = lid * chunk;
+    uint end = min(blocks, begin + chunk);
+    uint total = 0u;
+    for (uint b = begin; b < end; ++b)
+        total += zeros[b];
+    chunk_totals[lid] = total;
+    barrier();
+    if (lid == 0u) {
+        uint running = 0u;
+        for (uint i = 0u; i < 256u; ++i) {
+            uint value = chunk_totals[i];
+            chunk_totals[i] = running;
+            running += value;
+        }
+    }
+    barrier();
+    uint running = chunk_totals[lid];
+    for (uint b = begin; b < end; ++b) {
+        offsets[b] = running;
+        running += zeros[b];
+    }
+    // Store the total zero count after the per-block offsets for scatter.
+    if (lid == 255u)
+        offsets[blocks] = running;
+}

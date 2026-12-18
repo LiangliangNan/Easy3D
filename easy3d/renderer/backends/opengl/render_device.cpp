@@ -34,6 +34,7 @@
 #include <easy3d/util/logging.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <limits>
@@ -1047,6 +1048,358 @@ void main() {
     out_color = accum;
 })";
 
+            struct BaseSplatGPU {
+                vec4 position_opacity;
+                vec4 cov0;
+                vec4 cov1;
+            };
+            static_assert(sizeof(BaseSplatGPU) == 48, "base splat GPU layout must be 48 bytes");
+
+            struct ProjectedSplatGPU {
+                vec4 center_opacity;
+                vec4 axis1_visible;
+                vec4 axis2_pad;
+                vec4 color_pad;
+            };
+            static_assert(sizeof(ProjectedSplatGPU) == 64, "projected splat GPU layout must be 64 bytes");
+
+            struct KeyIdGPU {
+                std::uint32_t key;
+                std::uint32_t index;
+            };
+            static_assert(sizeof(KeyIdGPU) == 8, "sort key/index GPU layout must be 8 bytes");
+
+            const char *splat_project_compute_shader = R"GLSL(#version 430
+layout(local_size_x = 256) in;
+
+struct BaseSplat { vec4 p; vec4 c0; vec4 c1; };
+struct Projected { vec4 center_opacity; vec4 axis1_visible; vec4 axis2_pad; vec4 color_pad; };
+struct KeyId { uint key; uint index; };
+
+layout(std430, binding = 0) readonly buffer BaseBuffer { BaseSplat base[]; };
+layout(std430, binding = 1) readonly buffer ShBuffer { float shdata[]; };
+layout(std430, binding = 2) writeonly buffer ProjBuffer { Projected projected[]; };
+layout(std430, binding = 3) writeonly buffer SortBuffer { KeyId sortbuf[]; };
+
+uniform mat4 u_view;
+uniform mat4 u_projection;
+uniform vec3 u_camera;
+uniform float u_near;
+uniform float u_width;
+uniform float u_height;
+uniform int u_degree;
+uniform int u_sh_coeff;
+uniform int u_count;
+uniform int u_antialias;
+
+const float SH_C0 = 0.28209479177387814;
+const float SH_C1 = 0.4886025119029199;
+const float SH_C2_0 = 1.0925484305920792;
+const float SH_C2_1 = -1.0925484305920792;
+const float SH_C2_2 = 0.31539156525252005;
+const float SH_C2_3 = -1.0925484305920792;
+const float SH_C2_4 = 0.5462742152960396;
+const float SH_C3_0 = -0.5900435899266435;
+const float SH_C3_1 = 2.890611442640554;
+const float SH_C3_2 = -0.4570457994644658;
+const float SH_C3_3 = 0.3731763325901154;
+const float SH_C3_4 = -0.4570457994644658;
+const float SH_C3_5 = 1.445305721320277;
+const float SH_C3_6 = -0.5900435899266435;
+
+void write_culled(uint i) {
+    projected[i].center_opacity = vec4(0.0);
+    projected[i].axis1_visible = vec4(0.0);
+    projected[i].axis2_pad = vec4(0.0);
+    projected[i].color_pad = vec4(0.0);
+    sortbuf[i].key = 0xFFFFFFFFu;
+    sortbuf[i].index = i;
+}
+
+vec3 evaluate_sh(uint i, vec3 position) {
+    int coeff = u_sh_coeff;
+    int available = coeff >= 15 ? 3 : (coeff >= 8 ? 2 : (coeff >= 3 ? 1 : 0));
+    int degree = min(u_degree, available);
+    int base_index = int(i) * (3 + 3 * coeff);
+    vec3 direction = position - u_camera;
+    float len = length(direction);
+    if (len > 1e-8) direction /= len;
+    else direction = vec3(0.0, 0.0, 1.0);
+    float x = direction.x, y = direction.y, z = direction.z;
+    float xx = x * x, yy = y * y, zz = z * z;
+    float xy = x * y, yz = y * z, xz = x * z;
+    float rgb[3];
+    for (int c = 0; c < 3; ++c) {
+        int rest_base = base_index + 3 + c * coeff;
+        float value = SH_C0 * shdata[base_index + c];
+        if (degree > 0) {
+            value += -SH_C1 * y * shdata[rest_base + 0] +
+                     SH_C1 * z * shdata[rest_base + 1] -
+                     SH_C1 * x * shdata[rest_base + 2];
+            if (degree > 1) {
+                value += SH_C2_0 * xy * shdata[rest_base + 3] +
+                         SH_C2_1 * yz * shdata[rest_base + 4] +
+                         SH_C2_2 * (2.0 * zz - xx - yy) * shdata[rest_base + 5] +
+                         SH_C2_3 * xz * shdata[rest_base + 6] +
+                         SH_C2_4 * (xx - yy) * shdata[rest_base + 7];
+                if (degree > 2) {
+                    value += SH_C3_0 * y * (3.0 * xx - yy) * shdata[rest_base + 8] +
+                             SH_C3_1 * xy * z * shdata[rest_base + 9] +
+                             SH_C3_2 * y * (4.0 * zz - xx - yy) * shdata[rest_base + 10] +
+                             SH_C3_3 * z * (2.0 * zz - 3.0 * xx - 3.0 * yy) * shdata[rest_base + 11] +
+                             SH_C3_4 * x * (4.0 * zz - xx - yy) * shdata[rest_base + 12] +
+                             SH_C3_5 * z * (xx - yy) * shdata[rest_base + 13] +
+                             SH_C3_6 * x * (xx - 3.0 * yy) * shdata[rest_base + 14];
+                }
+            }
+        }
+        rgb[c] = max(value + 0.5, 0.0);
+    }
+    return vec3(rgb[0], rgb[1], rgb[2]);
+}
+
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= uint(u_count)) return;
+    BaseSplat b = base[i];
+    float opacity = b.p.w;
+    if (!(opacity > 1e-4) || isnan(opacity)) { write_culled(i); return; }
+    vec4 view_pos = u_view * vec4(b.p.xyz, 1.0);
+    if (isnan(view_pos.x) || isnan(view_pos.y) || isnan(view_pos.z)) { write_culled(i); return; }
+
+    float xx = b.c0.x, xy = b.c0.y, xz = b.c0.z;
+    float yy = b.c1.x, yz = b.c1.y, zz = b.c1.z;
+    mat3 R = mat3(u_view);
+    mat3 C = mat3(xx, xy, xz, xy, yy, yz, xz, yz, zz);
+    mat3 view_cov = R * C * transpose(R);
+    for (int c = 0; c < 3; ++c)
+        for (int r = 0; r < 3; ++r)
+            if (isnan(view_cov[c][r])) { write_culled(i); return; }
+
+    // Cull splats whose center is at or behind the near plane, like SuperSplat
+    // and the reference 3DGS rasterizer. Splats that cross the camera plane
+    // behind the viewer would otherwise become huge near-plane blobs.
+    float view_depth = -view_pos.z;
+    if (isnan(view_depth) || view_depth <= u_near) {
+        write_culled(i); return;
+    }
+    float depth = view_depth;
+    vec4 clip_pos = u_projection * view_pos;
+    float cx = clip_pos.x, cy = clip_pos.y, cz = clip_pos.z, cw = clip_pos.w;
+    if (!(cw > 1e-6) || isnan(cx) || isnan(cy) || isnan(cz) || isnan(cw)) { write_culled(i); return; }
+    float ndc_x = cx / cw;
+    float ndc_y = cy / cw;
+    float ndc_z = cz / cw;
+    if (isnan(ndc_z)) { write_culled(i); return; }
+    float screen_x = (ndc_x * 0.5 + 0.5) * u_width;
+    float screen_y = (0.5 - ndc_y * 0.5) * u_height;
+    if (isnan(screen_x) || isnan(screen_y) || isnan(depth)) { write_culled(i); return; }
+
+    float inv_w2 = 1.0 / (cw * cw);
+    float sx_scale = 0.5 * u_width;
+    float sy_scale = -0.5 * u_height;
+    float jac[2][3];
+    for (int k = 0; k < 3; ++k) {
+        float dx = (u_projection[k][0] * cw - cx * u_projection[k][3]) * inv_w2;
+        float dy = (u_projection[k][1] * cw - cy * u_projection[k][3]) * inv_w2;
+        jac[0][k] = sx_scale * dx;
+        jac[1][k] = sy_scale * dy;
+    }
+    float a_raw = 0.0, bval = 0.0, cval_raw = 0.0;
+    for (int ii = 0; ii < 3; ++ii) {
+        for (int jj = 0; jj < 3; ++jj) {
+            float v = view_cov[jj][ii];
+            a_raw += jac[0][ii] * jac[0][jj] * v;
+            bval += jac[0][ii] * jac[1][jj] * v;
+            cval_raw += jac[1][ii] * jac[1][jj] * v;
+        }
+    }
+    float filter_size = (u_antialias != 0) ? 0.1 : 0.3;
+    float a = a_raw + filter_size;
+    float cval = cval_raw + filter_size;
+    float aa_factor = 1.0;
+    if (u_antialias != 0) {
+        float det_orig = a_raw * cval_raw - bval * bval;
+        float det_blur = a * cval - bval * bval;
+        if (!(det_blur > 0.0) || isnan(det_blur)) { write_culled(i); return; }
+        aa_factor = det_orig > 0.0 ? sqrt(max(det_orig / det_blur, 0.0)) : 0.0;
+        if (!(aa_factor > 0.0) || isnan(aa_factor)) { write_culled(i); return; }
+    }
+    if (isnan(a) || isnan(bval) || isnan(cval) || a <= 0.0 || cval <= 0.0) { write_culled(i); return; }
+    float mid = 0.5 * (a + cval);
+    float half_diff = 0.5 * (a - cval);
+    float disc = sqrt(max(0.0, half_diff * half_diff + bval * bval));
+    float lambda1 = max(1e-6, mid + disc);
+    float lambda2 = max(1e-6, mid - disc);
+    float radius1 = 3.0 * sqrt(lambda1);
+    float radius2 = 3.0 * sqrt(lambda2);
+    if (!(radius1 > 0.0) || !(radius2 > 0.0) || isnan(radius1) || isnan(radius2)) {
+        write_culled(i); return;
+    }
+    // Match SuperSplat's screen-size clamp (half-extent <= min(1024, min(w, h))).
+    float vmin = min(1024.0, min(u_width, u_height));
+    float max_radius_limit = 3.0 * vmin / sqrt(8.0);
+    float max_radius_unclamped = max(radius1, radius2);
+    if (!(max_radius_unclamped > 0.0) || isnan(max_radius_unclamped)) { write_culled(i); return; }
+    if (max_radius_unclamped > max_radius_limit) {
+        float scale = max_radius_limit / max_radius_unclamped;
+        radius1 *= scale;
+        radius2 *= scale;
+    }
+    float max_radius = max(radius1, radius2);
+    if (screen_x + max_radius < 0.0 || screen_x - max_radius > u_width ||
+        screen_y + max_radius < 0.0 || screen_y - max_radius > u_height) {
+        write_culled(i); return;
+    }
+    float theta = 0.5 * atan(2.0 * bval, a - cval);
+    float ct = cos(theta), st = sin(theta);
+    vec3 color = evaluate_sh(i, b.p.xyz);
+    projected[i].center_opacity = vec4(screen_x, screen_y, ndc_z, opacity * aa_factor);
+    projected[i].axis1_visible = vec4(ct * radius1, st * radius1, 1.0, 0.0);
+    projected[i].axis2_pad = vec4(-st * radius2, ct * radius2, 0.0, 0.0);
+    projected[i].color_pad = vec4(color, 0.0);
+    sortbuf[i].key = ~floatBitsToUint(depth);
+    sortbuf[i].index = i;
+}
+)GLSL";
+
+            const char *splat_count_compute_shader = R"GLSL(#version 430
+layout(local_size_x = 256) in;
+struct KeyId { uint key; uint index; };
+layout(std430, binding = 0) readonly buffer Source { KeyId src[]; };
+layout(std430, binding = 1) writeonly buffer Counts { uint zeros[]; };
+uniform int u_count;
+uniform uint u_bit;
+shared uint scan[256];
+void main() {
+    uint lane = gl_LocalInvocationID.x;
+    uint gid = gl_GlobalInvocationID.x;
+    uint zero = 0u;
+    if (gid < uint(u_count) && (src[gid].key & u_bit) == 0u) zero = 1u;
+    scan[lane] = zero;
+    barrier();
+    for (uint stride = 128u; stride > 0u; stride >>= 1u) {
+        if (lane < stride) scan[lane] += scan[lane + stride];
+        barrier();
+    }
+    if (lane == 0u) zeros[gl_WorkGroupID.x] = scan[0];
+}
+)GLSL";
+
+            const char *splat_scan_compute_shader = R"GLSL(#version 430
+layout(local_size_x = 256) in;
+layout(std430, binding = 0) buffer Counts { uint data[]; };
+uniform int u_numBlocks;
+shared uint scan[256];
+void main() {
+    uint lane = gl_LocalInvocationID.x;
+    uint carry = 0u;
+    int chunks = (u_numBlocks + 255) / 256;
+    for (int chunk_index = 0; chunk_index < chunks; ++chunk_index) {
+        int block = chunk_index * 256 + int(lane);
+        uint value = (block < u_numBlocks) ? data[block] : 0u;
+        scan[lane] = value;
+        barrier();
+        for (uint offset = 1u; offset < 256u; offset <<= 1u) {
+            uint add = (lane >= offset) ? scan[lane - offset] : 0u;
+            barrier();
+            scan[lane] += add;
+            barrier();
+        }
+        uint exclusive = scan[lane] - value + carry;
+        if (block < u_numBlocks) data[block] = exclusive;
+        barrier();
+        carry += scan[255];
+        barrier();
+    }
+    if (lane == 0u) data[u_numBlocks] = carry;
+}
+)GLSL";
+
+            const char *splat_scatter_compute_shader = R"GLSL(#version 430
+layout(local_size_x = 256) in;
+struct KeyId { uint key; uint index; };
+layout(std430, binding = 0) readonly buffer Source { KeyId src[]; };
+layout(std430, binding = 1) writeonly buffer Destination { KeyId dst[]; };
+layout(std430, binding = 2) readonly buffer Counts { uint blockOffsets[]; };
+uniform int u_count;
+uniform int u_numBlocks;
+uniform uint u_bit;
+shared uint scan[256];
+void main() {
+    uint lane = gl_LocalInvocationID.x;
+    uint gid = gl_GlobalInvocationID.x;
+    uint block = gl_WorkGroupID.x;
+    bool is_zero = false;
+    uint zero = 0u;
+    if (gid < uint(u_count)) {
+        is_zero = ((src[gid].key & u_bit) == 0u);
+        zero = is_zero ? 1u : 0u;
+    }
+    scan[lane] = zero;
+    barrier();
+    for (uint offset = 1u; offset < 256u; offset <<= 1u) {
+        uint add = (lane >= offset) ? scan[lane - offset] : 0u;
+        barrier();
+        scan[lane] += add;
+        barrier();
+    }
+    if (gid < uint(u_count)) {
+        uint zeros_before = scan[lane] - zero;
+        uint block_zeros_before = blockOffsets[block];
+        uint total_zeros = blockOffsets[u_numBlocks];
+        uint out_index = is_zero
+            ? block_zeros_before + zeros_before
+            : total_zeros + (block * 256u - block_zeros_before) + (lane - zeros_before);
+        dst[out_index] = src[gid];
+    }
+}
+)GLSL";
+
+            const char *splat_draw_vertex_shader = R"GLSL(#version 430
+uniform float u_width;
+uniform float u_height;
+uniform vec4 u_color;
+struct Projected { vec4 center_opacity; vec4 axis1_visible; vec4 axis2_pad; vec4 color_pad; };
+struct KeyId { uint key; uint index; };
+layout(std430, binding = 0) readonly buffer ProjBuffer { Projected projected[]; };
+layout(std430, binding = 1) readonly buffer SortedBuffer { KeyId sorted_keys[]; };
+out vec2 v_local;
+out vec4 v_color;
+void main() {
+    uint idx = sorted_keys[gl_InstanceID].index;
+    Projected p = projected[idx];
+    if (p.axis1_visible.z < 0.5) {
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        v_local = vec2(0.0);
+        v_color = vec4(0.0);
+        return;
+    }
+    vec2 corner = vec2((gl_VertexID & 1) == 0 ? -1.0 : 1.0,
+                      (gl_VertexID & 2) == 0 ? -1.0 : 1.0);
+    vec2 pos = p.center_opacity.xy + corner.x * p.axis1_visible.xy + corner.y * p.axis2_pad.xy;
+    float ndc_x = 2.0 * pos.x / u_width - 1.0;
+    float ndc_y = 1.0 - 2.0 * pos.y / u_height;
+    gl_Position = vec4(ndc_x, ndc_y, p.center_opacity.z, 1.0);
+    v_local = corner;
+    v_color = vec4(p.color_pad.rgb * u_color.rgb, p.center_opacity.w * u_color.a);
+}
+)GLSL";
+
+            const char *splat_draw_fragment_shader = R"GLSL(#version 430
+in vec2 v_local;
+in vec4 v_color;
+out vec4 out_color;
+void main() {
+    float r2 = dot(v_local, v_local);
+    if (r2 >= 1.0) discard;
+    const float edge = 0.011108996538242306;
+    float alpha = (exp(-4.5 * r2) - edge) / (1.0 - edge);
+    alpha = clamp(alpha, 0.0, 1.0);
+    out_color = vec4(v_color.rgb, clamp(v_color.a * alpha, 0.0, 1.0));
+}
+)GLSL";
+
             GLuint compile_shader(GLenum type, const char *source) {
                 std::string portable_source(source);
                 size_t cursor = 0;
@@ -1195,6 +1548,13 @@ void main() {
                 uint32_t count = 0;
             };
 
+            struct SplatCloudResource {
+                std::shared_ptr<const graphics::SplatCloud> owner;
+                GLuint base = 0, sh = 0, projected = 0, sort_a = 0, sort_b = 0, block_offsets = 0;
+                std::uint32_t count = 0;
+                std::uint32_t num_blocks = 0;
+            };
+
             class ResourceCache {
             public:
                 ~ResourceCache() {
@@ -1232,6 +1592,12 @@ void main() {
                         else
                             ++it;
                     }
+                    for (auto it = splats_.begin(); it != splats_.end();) {
+                        if (it->second.owner.use_count() <= 1)
+                            it = erase_splat(it);
+                        else
+                            ++it;
+                    }
                 }
 
                 void clear() {
@@ -1248,6 +1614,8 @@ void main() {
                         erase_proxy_value(entry.second);
                     for (auto &entry : textures_)
                         glDeleteTextures(1, &entry.second.texture);
+                    for (auto &entry : splats_)
+                        delete_splat_buffers(entry.second);
                     if (white_)
                         glDeleteTextures(1, &white_);
                     geometries_.clear();
@@ -1255,7 +1623,69 @@ void main() {
                     point_proxies_.clear();
                     line_proxies_.clear();
                     points_.clear();
+                    splats_.clear();
                     white_ = 0;
+                }
+
+                void begin_upload_timing() { upload_ms_ = 0.0; }
+                double last_upload_ms() const { return upload_ms_; }
+                void add_upload_ms(double milliseconds) { upload_ms_ += milliseconds; }
+
+                SplatCloudResource &splat_cloud(const std::shared_ptr<const graphics::SplatCloud> &data) {
+                    auto found = splats_.find(data.get());
+                    if (found != splats_.end() && found->second.owner == data)
+                        return found->second;
+                    if (found != splats_.end())
+                        erase_splat(found);
+                    const auto upload_start = std::chrono::steady_clock::now();
+                    SplatCloudResource resource;
+                    resource.owner = data;
+                    resource.count = static_cast<std::uint32_t>(data->size());
+                    resource.num_blocks = (resource.count + 255u) / 256u;
+                    const auto &positions = data->positions();
+                    const auto &covariances = data->covariances();
+                    const auto &opacities = data->opacities();
+                    std::vector<BaseSplatGPU> base(resource.count);
+                    for (std::uint32_t i = 0; i < resource.count; ++i) {
+                        BaseSplatGPU &b = base[i];
+                        b.position_opacity = vec4(positions[i].x, positions[i].y, positions[i].z, opacities[i]);
+                        const auto &c = covariances[i];
+                        b.cov0 = vec4(c.xx, c.xy, c.xz, 0.0f);
+                        b.cov1 = vec4(c.yy, c.yz, c.zz, 0.0f);
+                    }
+                    glGenBuffers(1, &resource.base);
+                    glBindBuffer(GL_SHADER_STORAGE_BUFFER, resource.base);
+                    glBufferData(GL_SHADER_STORAGE_BUFFER, GLsizeiptr(base.size() * sizeof(BaseSplatGPU)),
+                                 base.data(), GL_STATIC_DRAW);
+                    glGenBuffers(1, &resource.sh);
+                    glBindBuffer(GL_SHADER_STORAGE_BUFFER, resource.sh);
+                    const auto &sh = data->sh();
+                    glBufferData(GL_SHADER_STORAGE_BUFFER, GLsizeiptr(sh.size() * sizeof(float)),
+                                 sh.empty() ? nullptr : sh.data(), GL_STATIC_DRAW);
+                    glGenBuffers(1, &resource.projected);
+                    glBindBuffer(GL_SHADER_STORAGE_BUFFER, resource.projected);
+                    glBufferData(GL_SHADER_STORAGE_BUFFER,
+                                 GLsizeiptr(size_t(resource.count) * sizeof(ProjectedSplatGPU)),
+                                 nullptr, GL_DYNAMIC_COPY);
+                    glGenBuffers(1, &resource.sort_a);
+                    glBindBuffer(GL_SHADER_STORAGE_BUFFER, resource.sort_a);
+                    glBufferData(GL_SHADER_STORAGE_BUFFER,
+                                 GLsizeiptr(size_t(resource.count) * sizeof(KeyIdGPU)),
+                                 nullptr, GL_DYNAMIC_COPY);
+                    glGenBuffers(1, &resource.sort_b);
+                    glBindBuffer(GL_SHADER_STORAGE_BUFFER, resource.sort_b);
+                    glBufferData(GL_SHADER_STORAGE_BUFFER,
+                                 GLsizeiptr(size_t(resource.count) * sizeof(KeyIdGPU)),
+                                 nullptr, GL_DYNAMIC_COPY);
+                    glGenBuffers(1, &resource.block_offsets);
+                    glBindBuffer(GL_SHADER_STORAGE_BUFFER, resource.block_offsets);
+                    glBufferData(GL_SHADER_STORAGE_BUFFER,
+                                 GLsizeiptr(size_t(resource.num_blocks + 1u) * sizeof(std::uint32_t)),
+                                 nullptr, GL_DYNAMIC_COPY);
+                    glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+                    upload_ms_ += std::chrono::duration<double, std::milli>(
+                            std::chrono::steady_clock::now() - upload_start).count();
+                    return splats_.emplace(data.get(), std::move(resource)).first->second;
                 }
 
                 GeometryResource &geometry(const std::shared_ptr<const Geometry> &data) {
@@ -1264,6 +1694,7 @@ void main() {
                         return found->second;
                     if (found != geometries_.end())
                         erase_geometry(found);
+                    const auto upload_start = std::chrono::steady_clock::now();
                     GeometryResource resource;
                     resource.owner = data;
                     glGenVertexArrays(1, &resource.vao);
@@ -1298,6 +1729,8 @@ void main() {
                     glGenTextures(1, &resource.primitive_texture);
                     glBindTexture(GL_TEXTURE_BUFFER, resource.primitive_texture);
                     glTexBuffer(GL_TEXTURE_BUFFER, GL_R32UI, resource.primitive_buffer);
+                    upload_ms_ += std::chrono::duration<double, std::milli>(
+                            std::chrono::steady_clock::now() - upload_start).count();
                     return geometries_.emplace(data.get(), std::move(resource)).first->second;
                 }
 
@@ -1446,6 +1879,21 @@ void main() {
                     glDeleteBuffers(1, &resource.buffer);
                 }
 
+                static void delete_splat_buffers(SplatCloudResource &resource) {
+                    if (resource.base) glDeleteBuffers(1, &resource.base);
+                    if (resource.sh) glDeleteBuffers(1, &resource.sh);
+                    if (resource.projected) glDeleteBuffers(1, &resource.projected);
+                    if (resource.sort_a) glDeleteBuffers(1, &resource.sort_a);
+                    if (resource.sort_b) glDeleteBuffers(1, &resource.sort_b);
+                    if (resource.block_offsets) glDeleteBuffers(1, &resource.block_offsets);
+                }
+
+                std::unordered_map<const graphics::SplatCloud *, SplatCloudResource>::iterator
+                erase_splat(std::unordered_map<const graphics::SplatCloud *, SplatCloudResource>::iterator it) {
+                    delete_splat_buffers(it->second);
+                    return splats_.erase(it);
+                }
+
                 template<typename Map>
                 static typename Map::iterator erase_proxy(Map &map, typename Map::iterator it) {
                     erase_proxy_value(it->second);
@@ -1487,8 +1935,10 @@ void main() {
                 std::unordered_map<const PointData *, PointResource> points_;
                 std::unordered_map<const Geometry *, ProxyResource> point_proxies_;
                 std::unordered_map<const Geometry *, ProxyResource> line_proxies_;
+                std::unordered_map<const graphics::SplatCloud *, SplatCloudResource> splats_;
                 GLuint white_ = 0;
                 std::uint64_t uploads_ = 0;
+                double upload_ms_ = 0.0;
             };
 
             class FrameTarget {
@@ -1771,12 +2221,15 @@ void main() {
             GLuint ao_program = 0, ao_blur_program = 0, darkness_program = 0, edl_program = 0;
             GLuint oit_program = 0, oit_peel_program = 0, oit_composite_program = 0;
             GLuint linked_program = 0, linked_resolve_program = 0;
+            GLuint splat_project_program = 0, splat_count_program = 0, splat_scan_program = 0;
+            GLuint splat_scatter_program = 0, splat_draw_program = 0, splat_vao = 0;
             ResourceCache resources;
             FrameTarget target;
             EffectResources effects;
             // One renderer per overlay batch slot (depth-tested, independent, then each flat run),
             // so a stable frame reuses its GL objects instead of rebuilding when batch sizes differ.
             std::vector<std::unique_ptr<opengl::OverlayRenderer>> overlay_slots;
+            double overlay_upload_ms = 0.0;
             TransparencyMethod transparency = TransparencyMethod::sorted;
             unsigned peel_layers = 4;
             std::uint32_t dropped_fragments = 0;
@@ -1791,10 +2244,44 @@ void main() {
                                            texture_program, depth_copy_program, shadow_depth_program, shadow_program, ao_program,
                                            ao_blur_program, darkness_program, edl_program, oit_program,
                                            oit_peel_program, oit_composite_program, linked_program,
-                                           linked_resolve_program};
+                                           linked_resolve_program, splat_project_program, splat_count_program,
+                                           splat_scan_program, splat_scatter_program, splat_draw_program};
                 for (GLuint p : programs)
                     if (p)
                         glDeleteProgram(p);
+                if (splat_vao)
+                    glDeleteVertexArrays(1, &splat_vao);
+            }
+
+            GLuint create_compute_program(const char *source) {
+                const GLuint shader = compile_shader(GL_COMPUTE_SHADER, source);
+                const GLuint program = glCreateProgram();
+                glAttachShader(program, shader);
+                glLinkProgram(program);
+                glDeleteShader(shader);
+                GLint linked = GL_FALSE;
+                glGetProgramiv(program, GL_LINK_STATUS, &linked);
+                if (!linked) {
+                    GLint length = 0;
+                    glGetProgramiv(program, GL_INFO_LOG_LENGTH, &length);
+                    std::string log(length > 1 ? size_t(length) : 1, '\0');
+                    if (length > 1)
+                        glGetProgramInfoLog(program, length, nullptr, &log[0]);
+                    glDeleteProgram(program);
+                    throw std::runtime_error("OpenGL RenderDevice compute program linking failed: " + log);
+                }
+                return program;
+            }
+
+            void ensure_splat_programs() {
+                if (splat_draw_program)
+                    return;
+                splat_project_program = create_compute_program(splat_project_compute_shader);
+                splat_count_program = create_compute_program(splat_count_compute_shader);
+                splat_scan_program = create_compute_program(splat_scan_compute_shader);
+                splat_scatter_program = create_compute_program(splat_scatter_compute_shader);
+                splat_draw_program = create_effect_program(splat_draw_vertex_shader, splat_draw_fragment_shader, false);
+                glGenVertexArrays(1, &splat_vao);
             }
 
             bool linked_lists_supported() const {
@@ -1872,7 +2359,45 @@ void main() {
                     reject("unsupported OpenGL MSAA sample count");
             }
 
+            void validate_splat_command(const DrawCommand &d, uint32_t width, uint32_t height) {
+                if (!d.splats || d.splats->size() == 0)
+                    reject("splat draw command has no splat cloud");
+                if (d.geometry)
+                    reject("splat draw command cannot carry geometry");
+                if (d.texture)
+                    reject("splat draw command cannot carry a texture");
+                if (!d.overlay || !d.overlay_depth_test)
+                    reject("splat draw requires overlay=true and overlay_depth_test=true");
+                if (d.overlay_independent_depth || d.transparent || d.scene_depth_texture ||
+                    d.eye_dome_lighting || d.ambient_occlusion || d.shadow || d.shadow_caster ||
+                    d.shadow_background || d.lighting || d.material_lighting)
+                    reject("splat draw has an incompatible rendering mode");
+                if (!finite(d.splat_view) || !finite(d.splat_projection) ||
+                    !finite(d.splat_camera_position) || !finite(d.color))
+                    reject("splat draw contains non-finite camera or color state");
+                if (!std::isfinite(d.splat_near_plane) || d.splat_near_plane <= 0.0f)
+                    reject("splat near plane must be positive and finite");
+                if (d.splat_sh_degree < 0 || d.splat_sh_degree > 3)
+                    reject("splat SH degree must be in [0, 3]");
+                const int coeff = d.splats->sh_coefficients_per_channel();
+                const int available = coeff >= 15 ? 3 : (coeff >= 8 ? 2 : (coeff >= 3 ? 1 : 0));
+                if (d.splat_sh_degree > available)
+                    reject("splat SH degree exceeds the cloud coefficients");
+                if (!(d.viewport == ivec4(0) || d.viewport == ivec4(0, 0, int(width), int(height))))
+                    reject("splat draw requires the full viewport");
+                const auto range = d.depth_range();
+                if (!(range.x == 0.0f && range.y == 1.0f))
+                    reject("splat draw requires the full depth range");
+                if (!d.clipping_planes.empty() || !d.object_clipping_planes.empty() ||
+                    d.discard_clipped_primitives)
+                    reject("splat draw does not support clipping flags");
+            }
+
             void validate(const DrawCommand &d, uint32_t width, uint32_t height) {
+                if (d.splats) {
+                    validate_splat_command(d, width, height);
+                    return;
+                }
                 if (!d.geometry)
                     reject("draw command has no geometry");
                 viewport_of(d, width, height);
@@ -2397,6 +2922,97 @@ void main() {
                 glDisable(GL_SCISSOR_TEST);
             }
 
+            void draw_splat(const DrawCommand &d, uint32_t width, uint32_t height) {
+                ensure_splat_programs();
+                auto &resource = resources.splat_cloud(d.splats);
+                const std::uint32_t count = resource.count;
+                const std::uint32_t groups = resource.num_blocks;
+                const auto location = [](GLuint program, const char *name) {
+                    return glGetUniformLocation(program, name);
+                };
+
+                glUseProgram(splat_project_program);
+                glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, resource.base);
+                glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, resource.sh);
+                glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, resource.projected);
+                glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 3, resource.sort_a);
+                glUniformMatrix4fv(location(splat_project_program, "u_view"), 1, GL_FALSE,
+                                   static_cast<const float *>(d.splat_view));
+                glUniformMatrix4fv(location(splat_project_program, "u_projection"), 1, GL_FALSE,
+                                   static_cast<const float *>(d.splat_projection));
+                glUniform3f(location(splat_project_program, "u_camera"), d.splat_camera_position.x,
+                            d.splat_camera_position.y, d.splat_camera_position.z);
+                glUniform1f(location(splat_project_program, "u_near"), d.splat_near_plane);
+                glUniform1f(location(splat_project_program, "u_width"), float(width));
+                glUniform1f(location(splat_project_program, "u_height"), float(height));
+                glUniform1i(location(splat_project_program, "u_degree"), d.splat_sh_degree);
+                glUniform1i(location(splat_project_program, "u_sh_coeff"),
+                            d.splats->sh_coefficients_per_channel());
+                glUniform1i(location(splat_project_program, "u_count"), int(count));
+                glUniform1i(location(splat_project_program, "u_antialias"), d.splats->antialiased() ? 1 : 0);
+                glDispatchCompute(groups, 1, 1);
+                glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
+
+                const int num_blocks = int(resource.num_blocks);
+                for (int bit = 0; bit < 32; ++bit) {
+                    const GLuint source = (bit & 1) == 0 ? resource.sort_a : resource.sort_b;
+                    const GLuint target = (bit & 1) == 0 ? resource.sort_b : resource.sort_a;
+                    const GLuint bit_mask = GLuint(1u) << GLuint(bit);
+
+                    glUseProgram(splat_count_program);
+                    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, source);
+                    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, resource.block_offsets);
+                    glUniform1i(location(splat_count_program, "u_count"), int(count));
+                    glUniform1ui(location(splat_count_program, "u_bit"), bit_mask);
+                    glDispatchCompute(groups, 1, 1);
+                    glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
+
+                    glUseProgram(splat_scan_program);
+                    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, resource.block_offsets);
+                    glUniform1i(location(splat_scan_program, "u_numBlocks"), num_blocks);
+                    glDispatchCompute(1, 1, 1);
+                    glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
+
+                    glUseProgram(splat_scatter_program);
+                    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, source);
+                    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, target);
+                    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, resource.block_offsets);
+                    glUniform1i(location(splat_scatter_program, "u_count"), int(count));
+                    glUniform1i(location(splat_scatter_program, "u_numBlocks"), num_blocks);
+                    glUniform1ui(location(splat_scatter_program, "u_bit"), bit_mask);
+                    glDispatchCompute(groups, 1, 1);
+                    glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
+                }
+
+                auto &output = target.color();
+                output.bind();
+                output.activate_draw_buffer(0);
+                glViewport(0, 0, int(width), int(height));
+                glDisable(GL_SCISSOR_TEST);
+                glDisable(GL_STENCIL_TEST);
+                glDisable(GL_CULL_FACE);
+                glDisable(GL_POLYGON_OFFSET_FILL);
+                glDisable(GL_RASTERIZER_DISCARD);
+                glEnable(GL_DEPTH_TEST);
+                glDepthFunc(GL_LEQUAL);
+                glDepthMask(GL_FALSE);
+                glDepthRange(0.0, 1.0);
+                glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+                glEnable(GL_BLEND);
+                glBlendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
+                glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+                glUseProgram(splat_draw_program);
+                glBindVertexArray(splat_vao);
+                glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, resource.projected);
+                glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, resource.sort_a);
+                glUniform1f(location(splat_draw_program, "u_width"), float(width));
+                glUniform1f(location(splat_draw_program, "u_height"), float(height));
+                glUniform4f(location(splat_draw_program, "u_color"), d.color.x, d.color.y, d.color.z,
+                            d.color.w);
+                glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, GLsizei(count));
+                glBindVertexArray(0);
+            }
+
             void draw_overlay_batch(const std::vector<DrawCommand> &commands, size_t slot, uint32_t width,
                                     uint32_t height) {
                 if (commands.empty())
@@ -2409,6 +3025,7 @@ void main() {
                 output.activate_draw_buffer(0);
                 overlays.set(commands, false);
                 overlays.draw(false, int(width), int(height), ivec4(0), {});
+                overlay_upload_ms += overlays.last_upload_ms();
             }
 
             void composite_effect(const DrawCommand &d, uint32_t width, uint32_t height) {
@@ -2435,10 +3052,27 @@ void main() {
                 }
                 // Vulkan renders scene-depth annotations, then independent-depth HUD,
                 // then flat overlays and full-screen effects in submitted order.
-                draw_overlay_batch(depth_tested, 0, width, height);
-                draw_overlay_batch(independent, 1, width, height);
+                // Splat commands draw directly in submitted order alongside geometry annotations.
+                size_t slot = 0;
+                std::vector<DrawCommand> run;
+                const auto flush_run = [&]() {
+                    if (!run.empty()) {
+                        draw_overlay_batch(run, slot++, width, height);
+                        run.clear();
+                    }
+                };
+                for (const auto &d : depth_tested) {
+                    if (d.splats) {
+                        flush_run();
+                        draw_splat(d, width, height);
+                    } else {
+                        run.push_back(d);
+                    }
+                }
+                flush_run();
+                if (!independent.empty())
+                    draw_overlay_batch(independent, slot++, width, height);
                 std::vector<DrawCommand> flat;
-                size_t slot = 2;
                 const auto flush = [&]() {
                     if (flat.empty())
                         return;
@@ -2894,6 +3528,8 @@ void main() {
                         TransparencyMethod method, unsigned layers) {
                 require_context();
                 drain_errors();
+                resources.begin_upload_timing();
+                overlay_upload_ms = 0.0;
                 resources.prune();
                 // Collect the previous linked-list diagnostic if its copy has completed.
                 effects.resolve_counter(false, dropped_fragments);
@@ -3066,6 +3702,7 @@ void main() {
 
         DeviceCapabilities OpenGLDevice::capabilities() const {
             DeviceCapabilities result;
+            result.splat = impl_->gl_major > 4 || (impl_->gl_major == 4 && impl_->gl_minor >= 3);
             result.shadow = true;
             result.ambient_occlusion = true;
             result.eye_dome_lighting = true;
@@ -3087,7 +3724,8 @@ void main() {
 
         FrameImage OpenGLDevice::render(uint32_t width, uint32_t height, const std::vector<DrawCommand> &commands,
                                         const RenderOptions &options) {
-            if (options.readback != FrameReadback::color && options.readback != FrameReadback::color_depth_ids)
+            if (options.readback != FrameReadback::color && options.readback != FrameReadback::color_depth_ids &&
+                options.readback != FrameReadback::none)
                 impl_->reject("unknown frame readback mode");
             opengl::QueryState state;
             state.prepare(int(width), int(height));
@@ -3095,6 +3733,15 @@ void main() {
             impl_->effects.resolve_counter(true, impl_->dropped_fragments);
             impl_->render(width, height, commands, options.background, options.samples, options.readback,
                           true, true, false, options.transparency, options.peel_layers);
+            if (options.readback == FrameReadback::none) {
+                glFinish();
+                impl_->effects.resolve_counter(true, impl_->dropped_fragments);
+                impl_->check_error();
+                FrameImage result;
+                result.width = width;
+                result.height = height;
+                return result;
+            }
             FrameImage result = impl_->capture(width, height, options.readback);
             // The readback already waited for the GPU, so the diagnostic is exact and free here.
             impl_->effects.resolve_counter(true, impl_->dropped_fragments);
@@ -3318,6 +3965,10 @@ void main() {
 
         std::uint64_t OpenGLDevice::point_upload_count() const {
             return impl_->resources.uploads();
+        }
+
+        double OpenGLDevice::last_upload_ms() const {
+            return impl_->resources.last_upload_ms() + impl_->overlay_upload_ms;
         }
 
         std::uint32_t OpenGLDevice::oit_dropped_fragments() const {
