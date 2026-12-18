@@ -25,6 +25,8 @@
  \endcond */
 
 
+#include <cerrno>
+#include <cmath>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
@@ -35,17 +37,115 @@
 
 #include "splat_viewer.h"
 
+namespace {
+
+void print_usage(const char *program) {
+    std::cout << "Usage: " << program << " [scene.ply] [options]\n"
+              << "Options:\n"
+              << "  --camera x y z   camera position\n"
+              << "  --target x y z   point to look at (default: scene center)\n"
+              << "  --up x y z       camera up vector (default: 0 -1 0)\n"
+              << "  --fov degrees    vertical field of view in degrees (1-179)\n"
+              << "  -h, --help       show this help\n"
+              << "The last camera view is saved next to the scene as <scene>.txt and restored on the next open.\n"
+              << "Giving any camera option uses the default fit plus those options, not the saved view.\n";
+}
+
+bool parse_float(const char *text, float &value) {
+    if (!text || *text == '\0')
+        return false;
+    errno = 0;
+    char *end = nullptr;
+    const float parsed = std::strtof(text, &end);
+    if (errno != 0 || end == text || *end != '\0' || !std::isfinite(parsed))
+        return false;
+    value = parsed;
+    return true;
+}
+
+bool parse_vec3(int argc, char **argv, int &index, easy3d::vec3 &value) {
+    if (index + 3 >= argc)
+        return false;
+    float x = 0.0f, y = 0.0f, z = 0.0f;
+    if (!parse_float(argv[index + 1], x) || !parse_float(argv[index + 2], y) ||
+        !parse_float(argv[index + 3], z))
+        return false;
+    value = easy3d::vec3(x, y, z);
+    index += 3;
+    return true;
+}
+
+} // namespace
+
 int main(int argc, char **argv) {
     easy3d::initialize();
-
-    SplatViewer viewer;
     std::string file_name = easy3d::resource::directory() + "/data/3dgs_fly.ply";
-    if (argc > 1 && argv[1][0] != '\0')
-        file_name = argv[1];
+    bool has_scene_argument = false;
+    SplatCameraOptions camera_options;
+
+    for (int i = 1; i < argc; ++i) {
+        const std::string arg = argv[i];
+        if (arg == "-h" || arg == "--help") {
+            print_usage(argv[0]);
+            return EXIT_SUCCESS;
+        }
+        if (arg == "--camera") {
+            if (!parse_vec3(argc, argv, i, camera_options.position)) {
+                std::cerr << "EasySplat: --camera needs three finite numbers\n";
+                return EXIT_FAILURE;
+            }
+            camera_options.has_position = true;
+        } else if (arg == "--target") {
+            if (!parse_vec3(argc, argv, i, camera_options.target)) {
+                std::cerr << "EasySplat: --target needs three finite numbers\n";
+                return EXIT_FAILURE;
+            }
+            camera_options.has_target = true;
+        } else if (arg == "--up") {
+            if (!parse_vec3(argc, argv, i, camera_options.up)) {
+                std::cerr << "EasySplat: --up needs three finite numbers\n";
+                return EXIT_FAILURE;
+            }
+            if (camera_options.up.length2() < 1e-12f) {
+                std::cerr << "EasySplat: --up must not be the zero vector\n";
+                return EXIT_FAILURE;
+            }
+            camera_options.has_up = true;
+        } else if (arg == "--fov") {
+            if (i + 1 >= argc || !parse_float(argv[i + 1], camera_options.fov_degrees) ||
+                !(camera_options.fov_degrees >= 1.0f && camera_options.fov_degrees <= 179.0f)) {
+                std::cerr << "EasySplat: --fov needs one number between 1 and 179 degrees\n";
+                return EXIT_FAILURE;
+            }
+            ++i;
+            camera_options.has_fov = true;
+        } else if (!arg.empty() && arg[0] == '-') {
+            std::cerr << "EasySplat: unknown option " << arg << '\n';
+            print_usage(argv[0]);
+            return EXIT_FAILURE;
+        } else {
+            if (has_scene_argument) {
+                std::cerr << "EasySplat: more than one scene file was given\n";
+                return EXIT_FAILURE;
+            }
+            file_name = arg;
+            has_scene_argument = true;
+        }
+    }
+
+    if (camera_options.has_position && camera_options.has_target &&
+        (camera_options.target - camera_options.position).length2() < 1e-12f) {
+        std::cerr << "EasySplat: --camera and --target must be different points\n";
+        return EXIT_FAILURE;
+    }
+
     if (!std::ifstream(file_name)) {
         std::cerr << "EasySplat: failed to load " << file_name << '\n';
         return EXIT_FAILURE;
     }
+
+    SplatViewer viewer;
+    viewer.set_startup_camera(camera_options);
     viewer.load_async(file_name);
 
     return viewer.run(false);

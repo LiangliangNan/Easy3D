@@ -636,8 +636,10 @@ void SplatModel::update_bounds(const splat_math::SplatData &data) {
         return;
     }
 
-    // Per-axis 3-sigma boxes. For larger scenes use 0.5/99.5 percentiles so a
-    // few extreme splats do not make camera fitting unusable.
+    // Frame opaque splats only. Transparent splats and tiny haze splats are
+    // often far outside the visible scene and must not expand the fit box.
+    // Fall back to all splats if no opaque splat exists.
+    constexpr float kMinOpaqueOpacity = 0.05f;
     const std::size_t count = data.size();
     std::vector<float> mins[3];
     std::vector<float> maxs[3];
@@ -645,31 +647,48 @@ void SplatModel::update_bounds(const splat_math::SplatData &data) {
         mins[axis].reserve(count);
         maxs[axis].reserve(count);
     }
-    float global_min[3] = {std::numeric_limits<float>::max(), std::numeric_limits<float>::max(),
-                           std::numeric_limits<float>::max()};
-    float global_max[3] = {-std::numeric_limits<float>::max(), -std::numeric_limits<float>::max(),
-                           -std::numeric_limits<float>::max()};
+    float global_min[3];
+    float global_max[3];
 
-    for (std::size_t i = 0; i < count; ++i) {
-        const easy3d::vec3 &position = data.positions[i];
-        const splat_math::SymmetricCovariance &cov = data.covariances[i];
-        const float diag[3] = {cov.xx, cov.yy, cov.zz};
+    // Per-axis 3-sigma boxes. For larger scenes use 0.5/99.5 percentiles so a
+    // few extreme splats do not make camera fitting unusable.
+    const auto collect = [&](bool opaque_only) -> std::size_t {
         for (int axis = 0; axis < 3; ++axis) {
-            const float extent = 3.0f * std::sqrt(std::max(0.0f, diag[axis]));
-            const float lo = position[axis] - extent;
-            const float hi = position[axis] + extent;
-            mins[axis].push_back(lo);
-            maxs[axis].push_back(hi);
-            global_min[axis] = std::min(global_min[axis], lo);
-            global_max[axis] = std::max(global_max[axis], hi);
+            mins[axis].clear();
+            maxs[axis].clear();
+            global_min[axis] = std::numeric_limits<float>::max();
+            global_max[axis] = -std::numeric_limits<float>::max();
         }
-    }
+        std::size_t used = 0;
+        for (std::size_t i = 0; i < count; ++i) {
+            if (opaque_only && !(data.opacities[i] >= kMinOpaqueOpacity))
+                continue;
+            ++used;
+            const easy3d::vec3 &position = data.positions[i];
+            const splat_math::SymmetricCovariance &cov = data.covariances[i];
+            const float diag[3] = {cov.xx, cov.yy, cov.zz};
+            for (int axis = 0; axis < 3; ++axis) {
+                const float extent = 3.0f * std::sqrt(std::max(0.0f, diag[axis]));
+                const float lo = position[axis] - extent;
+                const float hi = position[axis] + extent;
+                mins[axis].push_back(lo);
+                maxs[axis].push_back(hi);
+                global_min[axis] = std::min(global_min[axis], lo);
+                global_max[axis] = std::max(global_max[axis], hi);
+            }
+        }
+        return used;
+    };
 
+    if (collect(true) == 0)
+        collect(false);
+
+    const std::size_t used = mins[0].size();
     float lo[3], hi[3];
-    if (count >= 256) {
-        const std::size_t low_index = static_cast<std::size_t>(std::floor(static_cast<double>(count) * 0.005));
+    if (used >= 256) {
+        const std::size_t low_index = static_cast<std::size_t>(std::floor(static_cast<double>(used) * 0.005));
         const std::size_t high_index = std::min(
-                count - 1, static_cast<std::size_t>(std::ceil(static_cast<double>(count) * 0.995)) - 1);
+                used - 1, static_cast<std::size_t>(std::ceil(static_cast<double>(used) * 0.995)) - 1);
         for (int axis = 0; axis < 3; ++axis) {
             std::nth_element(mins[axis].begin(), mins[axis].begin() + low_index, mins[axis].end());
             std::nth_element(maxs[axis].begin(), maxs[axis].begin() + high_index, maxs[axis].end());

@@ -27,20 +27,129 @@
 
 #include "splat_viewer.h"
 
+#include <algorithm>
+#include <cmath>
 #include <exception>
+#include <fstream>
+#include <iomanip>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <easy3d/renderer/camera.h>
 #include <easy3d/util/dialogs.h>
+#include <easy3d/util/file_system.h>
 #include <easy3d/util/logging.h>
 #include <easy3d/util/resource.h>
 
 namespace {
+constexpr float kPi = 3.14159265358979323846f;
+
 std::string base_name(const std::string &path) {
     const std::size_t slash = path.find_last_of("/\\");
     return slash == std::string::npos ? path : path.substr(slash + 1);
+}
+
+std::string view_file_path(const std::string &scene_path) {
+    return easy3d::file_system::replace_extension(scene_path, "txt");
+}
+
+struct SavedCameraView {
+    easy3d::vec3 position = easy3d::vec3(0.0f);
+    easy3d::vec3 target = easy3d::vec3(0.0f);
+    easy3d::vec3 up = easy3d::vec3(0.0f);
+    float fov_degrees = 45.0f;
+};
+
+bool read_vec3(std::istringstream &stream, easy3d::vec3 &value) {
+    float x = 0.0f, y = 0.0f, z = 0.0f;
+    if (!(stream >> x >> y >> z) || !std::isfinite(x) || !std::isfinite(y) ||
+        !std::isfinite(z))
+        return false;
+    value = easy3d::vec3(x, y, z);
+    return true;
+}
+
+bool save_view_file(const std::string &scene_path, const easy3d::Camera *camera) {
+    if (scene_path.empty() || !camera)
+        return false;
+    const easy3d::vec3 position = camera->position();
+    const easy3d::vec3 target = position + camera->view_direction();
+    const easy3d::vec3 up = camera->up_vector();
+    std::ofstream output(view_file_path(scene_path));
+    if (!output)
+        return false;
+    output << std::setprecision(9)
+           << "position " << position.x << ' ' << position.y << ' ' << position.z << '\n'
+           << "target " << target.x << ' ' << target.y << ' ' << target.z << '\n'
+           << "up " << up.x << ' ' << up.y << ' ' << up.z << '\n'
+           << "fov " << camera->field_of_view() * 180.0f / kPi << '\n';
+    output.close();
+    return output.good();
+}
+
+easy3d::vec3 usable_up_vector(const easy3d::vec3 &up, const easy3d::vec3 &view_direction) {
+    easy3d::vec3 usable_up = up;
+    if (usable_up.length2() < 1e-10f)
+        usable_up = easy3d::vec3(0.0f, -1.0f, 0.0f);
+    if (easy3d::cross(view_direction, usable_up).length2() < 1e-10f) {
+        usable_up = std::abs(view_direction.y) < 0.9f * view_direction.length()
+                ? easy3d::vec3(0.0f, -1.0f, 0.0f) : easy3d::vec3(0.0f, 0.0f, 1.0f);
+        if (easy3d::cross(view_direction, usable_up).length2() < 1e-10f)
+            usable_up = easy3d::vec3(1.0f, 0.0f, 0.0f);
+    }
+    return usable_up;
+}
+
+bool load_view_file(const std::string &scene_path, SavedCameraView &view) {
+    const std::string path = view_file_path(scene_path);
+    std::ifstream input(path);
+    if (!input)
+        return false;
+    SavedCameraView parsed;
+    bool has_position = false, has_target = false, has_up = false, has_fov = false;
+    bool valid = true;
+    std::string line;
+    while (valid && std::getline(input, line)) {
+        std::istringstream stream(line);
+        std::string key;
+        if (!(stream >> key) || key[0] == '#')
+            continue;
+        if (key == "position") {
+            if (!read_vec3(stream, parsed.position))
+                valid = false;
+            else
+                has_position = true;
+        } else if (key == "target") {
+            if (!read_vec3(stream, parsed.target))
+                valid = false;
+            else
+                has_target = true;
+        } else if (key == "up") {
+            if (!read_vec3(stream, parsed.up))
+                valid = false;
+            else
+                has_up = true;
+        } else if (key == "fov") {
+            if (!(stream >> parsed.fov_degrees) || !std::isfinite(parsed.fov_degrees))
+                valid = false;
+            else
+                has_fov = true;
+        }
+    }
+    if (valid && has_position && has_target && has_up && has_fov &&
+        parsed.fov_degrees >= 1.0f && parsed.fov_degrees <= 179.0f) {
+        const float target_distance2 = (parsed.target - parsed.position).length2();
+        const float up_length2 = parsed.up.length2();
+        if (std::isfinite(target_distance2) && target_distance2 >= 1e-10f &&
+            std::isfinite(up_length2) && up_length2 >= 1e-10f) {
+            view = parsed;
+            return true;
+        }
+    }
+    LOG(WARNING) << "EasySplat: ignoring invalid camera view file " << path;
+    return false;
 }
 } // namespace
 
@@ -99,7 +208,14 @@ SplatViewer::SplatViewer(const std::string &title)
 }
 
 SplatViewer::~SplatViewer() {
+    save_current_view();
     cancel_and_join_loader();
+}
+
+void SplatViewer::set_startup_camera(const SplatCameraOptions &options) {
+    startup_camera_ = options;
+    has_startup_camera_ = options.has_position || options.has_target ||
+                          options.has_up || options.has_fov;
 }
 
 void SplatViewer::cancel_and_join_loader() {
@@ -111,6 +227,7 @@ void SplatViewer::cancel_and_join_loader() {
 }
 
 bool SplatViewer::load(const std::string &file_name) {
+    save_current_view();
     cancel_and_join_loader();
     if (loading_animation_) {
         set_animation(false);
@@ -127,11 +244,13 @@ bool SplatViewer::load(const std::string &file_name) {
 
     std::string error;
     if (!model_.load_splat_ply(file_name, error)) {
+        has_startup_camera_ = false;
         LOG(ERROR) << "EasySplat: " << error;
         return false;
     }
     renderer_.invalidate_cache();
-    fit_camera();
+    current_file_ = file_name;
+    apply_initial_camera(file_name);
     update();
     LOG(INFO) << "EasySplat: loaded " << model_.splat_count() << " splats (SH degree "
               << model_.sh_degree() << ", " << (model_.memory_usage_bytes() / (1024 * 1024))
@@ -143,6 +262,7 @@ bool SplatViewer::load(const std::string &file_name) {
 }
 
 bool SplatViewer::load_async(const std::string &file_name) {
+    save_current_view();
     cancel_and_join_loader();
     if (loading_animation_) {
         set_animation(false);
@@ -213,12 +333,76 @@ bool SplatViewer::open() {
 }
 
 void SplatViewer::fit_camera() {
-    // SplatModel always provides a valid box, including the empty-scene fallback.
+    // SplatModel bounds cover the opaque splats. show_entire_scene() uses the
+    // current field of view and aspect ratio to fit those bounds.
     const easy3d::Box3 &bounds = model_.bounds();
     camera()->set_scene_bounding_box(bounds.min_point(), bounds.max_point());
     camera()->set_view_direction(easy3d::vec3(0.0f, 0.0f, -1.0f));
     camera()->set_up_vector(easy3d::vec3(0.0f, -1.0f, 0.0f));
     camera()->show_entire_scene();
+}
+
+void SplatViewer::apply_camera_pose(const easy3d::vec3 &position, const easy3d::vec3 &target,
+                                    const easy3d::vec3 &up, float fov_degrees) {
+    const easy3d::Box3 &bounds = model_.bounds();
+    camera()->set_scene_bounding_box(bounds.min_point(), bounds.max_point());
+    const float fov = std::min(179.0f, std::max(1.0f, fov_degrees)) * kPi / 180.0f;
+    camera()->set_field_of_view(fov);
+
+    easy3d::vec3 view_direction = target - position;
+    if (view_direction.length2() < 1e-10f) {
+        const easy3d::vec3 center =
+                (bounds.min_point() + bounds.max_point()) * 0.5f;
+        view_direction = center - position;
+        if (view_direction.length2() < 1e-10f)
+            view_direction = easy3d::vec3(0.0f, 0.0f, -1.0f);
+    }
+    camera()->set_position(position);
+    camera()->set_up_vector(usable_up_vector(up, view_direction));
+    camera()->look_at(position + view_direction);
+}
+
+void SplatViewer::apply_initial_camera(const std::string &file_name) {
+    const easy3d::Box3 &bounds = model_.bounds();
+    const easy3d::vec3 center = (bounds.min_point() + bounds.max_point()) * 0.5f;
+
+    if (has_startup_camera_) {
+        const SplatCameraOptions options = startup_camera_;
+        has_startup_camera_ = false;
+        if (options.has_position) {
+            const easy3d::vec3 target = options.has_target ? options.target : center;
+            const easy3d::vec3 up = options.has_up ? options.up : easy3d::vec3(0.0f, -1.0f, 0.0f);
+            const float fov_degrees = options.has_fov
+                    ? options.fov_degrees : camera()->field_of_view() * 180.0f / kPi;
+            apply_camera_pose(options.position, target, up, fov_degrees);
+        } else {
+            if (options.has_fov)
+                camera()->set_field_of_view(options.fov_degrees * kPi / 180.0f);
+            fit_camera();
+            if (options.has_target)
+                camera()->look_at(options.target);
+            if (options.has_up)
+                camera()->set_up_vector(usable_up_vector(options.up, camera()->view_direction()));
+        }
+        LOG(INFO) << "EasySplat: using command-line camera options";
+        return;
+    }
+
+    SavedCameraView saved;
+    if (load_view_file(file_name, saved)) {
+        apply_camera_pose(saved.position, saved.target, saved.up, saved.fov_degrees);
+        LOG(INFO) << "EasySplat: restored the last camera view for " << file_name;
+        return;
+    }
+    fit_camera();
+}
+
+void SplatViewer::save_current_view() {
+    if (current_file_.empty() || model_.empty())
+        return;
+    if (!save_view_file(current_file_, camera()))
+        LOG(WARNING) << "EasySplat: could not save the camera view to "
+                     << view_file_path(current_file_);
 }
 
 void SplatViewer::poll_loader() {
@@ -269,7 +453,8 @@ void SplatViewer::poll_loader() {
     if (load_success_.load() && loaded) {
         model_ = std::move(*loaded);
         renderer_.invalidate_cache();
-        fit_camera();
+        current_file_ = file_name;
+        apply_initial_camera(file_name);
         update();
         LOG(INFO) << "EasySplat: loaded " << model_.splat_count() << " splats (SH degree "
                   << model_.sh_degree() << ", " << (model_.memory_usage_bytes() / (1024 * 1024))
@@ -279,6 +464,7 @@ void SplatViewer::poll_loader() {
                          << " invalid splat(s) in " << file_name;
         set_title("EasySplat");
     } else {
+        has_startup_camera_ = false;
         if (error.empty())
             error = "load failed";
         LOG(ERROR) << "EasySplat: " << error;

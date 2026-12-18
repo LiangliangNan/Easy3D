@@ -444,6 +444,36 @@ void test_validation_and_bounds() {
     check(invalid.bounds().is_valid(), "empty model must have a valid fallback bounds box");
 }
 
+void test_opaque_bounds() {
+    const std::string path = "/tmp/easysplat_opaque_bounds.ply";
+    {
+        std::ofstream out(path, std::ios::binary);
+        out << "ply\n"
+            << "format binary_little_endian 1.0\n"
+            << "element vertex 2\n"
+            << "property float x\nproperty float y\nproperty float z\n"
+            << "property float rot_0\nproperty float rot_1\nproperty float rot_2\nproperty float rot_3\n"
+            << "property float scale_0\nproperty float scale_1\nproperty float scale_2\n"
+            << "property float opacity\n"
+            << "property float f_dc_0\nproperty float f_dc_1\nproperty float f_dc_2\n"
+            << "end_header\n";
+        const float opaque[14] = {0, 0, 0, 1, 0, 0, 0, -2, -2, -2, 10.0f, 0, 0, 0};
+        const float transparent[14] = {1000, 1000, 1000, 1, 0, 0, 0, -1, -1, -1, -10.0f, 0, 0, 0};
+        out.write(reinterpret_cast<const char *>(opaque), sizeof(opaque));
+        out.write(reinterpret_cast<const char *>(transparent), sizeof(transparent));
+        check(out.good(), "failed to write opaque-bounds fixture");
+    }
+    SplatModel model;
+    std::string error;
+    check(model.load_splat_ply(path, error), "opaque-bounds fixture failed to load: " + error);
+    const vec3 lo = model.bounds().min_point();
+    const vec3 hi = model.bounds().max_point();
+    check(lo.x > -1.0f && hi.x < 1.0f && lo.y > -1.0f && hi.y < 1.0f &&
+          lo.z > -1.0f && hi.z < 1.0f,
+          "transparent splat expanded the bounds used for camera fitting");
+    std::remove(path.c_str());
+}
+
 void test_near_plane() {
     SplatModel model;
     SplatRenderer renderer(SplatRenderer::Mode::cpu_reference);
@@ -880,6 +910,7 @@ int main(int argc, char **) {
         test_cache_and_resize();
         test_tie_break_and_overlap();
         test_validation_and_bounds();
+        test_opaque_bounds();
         test_near_plane();
         test_loading_options_and_memory();
         test_opacity_culling();

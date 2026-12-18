@@ -35,9 +35,23 @@
 #include <string>
 #include <thread>
 
+#include <easy3d/core/types.h>
 #include <easy3d/viewer/viewer.h>
 
 #include "splat_renderer.h"
+
+/// Optional camera view from the command line. When any field is set, the
+/// scene uses the default fit plus these overrides instead of the saved view.
+struct SplatCameraOptions {
+    bool has_position = false;
+    bool has_target = false;
+    bool has_up = false;
+    bool has_fov = false;
+    easy3d::vec3 position = easy3d::vec3(0.0f);
+    easy3d::vec3 target = easy3d::vec3(0.0f);
+    easy3d::vec3 up = easy3d::vec3(0.0f, -1.0f, 0.0f);
+    float fov_degrees = 45.0f;
+};
 
 /**
  * Easy3D viewer wrapper for EasySplat.
@@ -51,7 +65,7 @@ public:
     explicit SplatViewer(const std::string &title = "EasySplat");
     ~SplatViewer() override;
 
-    /// Load one 3D Gaussian Splatting PLY file synchronously and fit the camera.
+    /// Load one 3D Gaussian Splatting PLY file synchronously and set the camera.
     bool load(const std::string &file_name);
 
     /// Load a PLY file on a worker thread. Progress and cancellation are handled
@@ -61,17 +75,27 @@ public:
     /// Open a PLY file through the native file dialog.
     bool open() override;
 
+    /// Set command-line camera overrides. They apply to the next loaded scene.
+    void set_startup_camera(const SplatCameraOptions &options);
+
 protected:
     void pre_draw() override;
 
 private:
     void fit_camera();
+    void apply_camera_pose(const easy3d::vec3 &position, const easy3d::vec3 &target,
+                           const easy3d::vec3 &up, float fov_degrees);
+    void apply_initial_camera(const std::string &file_name);
+    void save_current_view();
     void cancel_and_join_loader();
     void poll_loader();
 
     SplatModel model_;
     SplatRenderer renderer_;
     bool dark_background_ = false;
+    std::string current_file_;
+    SplatCameraOptions startup_camera_;
+    bool has_startup_camera_ = false;
 
     std::thread loader_thread_;
     mutable std::mutex loader_mutex_;
