@@ -16,9 +16,9 @@ It is built on Easy3D and runs on Vulkan or OpenGL.
 - Loads scenes in a worker thread with progress and cancel support.
 - Shows a status HUD with the file name, splat count, SH degree, load progress,
   load errors, and an FPS readout.
-- Renders splats on the GPU with projection, SH evaluation, and radix sorting.
-  OpenGL needs version 4.3 for this path; OpenGL 4.1 uses the CPU reference
-  fallback.
+- Renders splats on the GPU. OpenGL 4.3 and Vulkan use GPU projection, SH
+  evaluation, and radix sorting. OpenGL 4.1 uses a GPU projection and drawing
+  path with CPU depth sorting. Older contexts use the CPU reference fallback.
 - Includes a CPU reference renderer for tests.
 - Supports scene depth compositing, near-plane culling, and the SuperSplat
   screen-size clamp for large splats.
@@ -36,8 +36,10 @@ It is built on Easy3D and runs on Vulkan or OpenGL.
 - `SplatRenderer` builds the draw commands for the current camera and viewport,
   and caches them to avoid rebuilding unchanged frames. The app uses its GPU
   path. The tests also use its CPU reference path.
-- The Vulkan and OpenGL render devices contain the GPU projection, SH, and
-  radix-sort shaders. The Vulkan shader files are in
+- The Vulkan and OpenGL render devices contain the GPU projection and SH
+  shaders. Vulkan and OpenGL 4.3 sort on the GPU; the OpenGL 4.1 path projects
+  with transform feedback, sorts depth keys on the CPU, and draws instanced
+  splat quads on the GPU. The Vulkan shader files are in
   `resources/shaders/vulkan/`.
 - `SplatViewer` owns the viewer window, camera, file dialog, loading thread,
   keyboard shortcuts, and saved camera views.
@@ -152,8 +154,9 @@ Performance measurements and the rendering architecture decision are in
   only picks a splat to set the orbit pivot, using the CPU projection path.
 - Camera animation, camera paths, snapshots, and video export are not part of
   this milestone. The rendering core stays independent of them.
-- The OpenGL GPU splat path needs OpenGL 4.3. On OpenGL 4.1 (for example macOS),
-  EasySplat uses the CPU reference renderer, which is slower for large scenes.
+- The full OpenGL compute splat path needs OpenGL 4.3. OpenGL 4.1 (for example
+  macOS) uses a GPU projection and drawing path but sorts depth keys on the CPU.
+  Contexts without the OpenGL 4.1 path use the CPU reference renderer.
 
 
 

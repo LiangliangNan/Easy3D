@@ -182,7 +182,8 @@ void main() {
         cull(id); return;
     }
 
-    float theta = 0.5 * atan(2.0 * b_cov, a - c);
+    float theta_diff = a - c;
+    float theta = (b_cov == 0.0 && theta_diff == 0.0) ? 0.0 : 0.5 * atan(2.0 * b_cov, theta_diff);
     float ct = cos(theta), st = sin(theta);
     vec2 axis1 = vec2(ct * radius1, st * radius1);
     vec2 axis2 = vec2(-st * radius2, ct * radius2);

@@ -805,6 +805,69 @@ void test_opacity_linear_loading() {
     std::remove(ascii_path.c_str());
 }
 
+class NoGpuSplatDevice : public graphics::RenderDevice {
+public:
+    const std::string &name() const override { return name_; }
+    const std::string &driver_version() const override { return driver_; }
+    graphics::Backend backend() const override { return graphics::Backend::opengl; }
+    graphics::DeviceCapabilities capabilities() const override { return {}; }
+    std::uint32_t supported_sample_counts(graphics::PointStyle) const override { return 1; }
+    std::uint32_t supported_sample_counts(graphics::LineStyle) const override { return 1; }
+    graphics::FrameImage render(std::uint32_t width, std::uint32_t height,
+                                const std::vector<graphics::DrawCommand> &,
+                                const graphics::RenderOptions &) override {
+        graphics::FrameImage frame;
+        frame.width = width;
+        frame.height = height;
+        return frame;
+    }
+    graphics::ScenePixel sample_pixel(std::uint32_t, std::uint32_t,
+                                      const std::vector<graphics::DrawCommand> &,
+                                      std::uint32_t, std::uint32_t) override {
+        return {};
+    }
+    std::vector<graphics::FrameImage::Id> sample_ids(
+            std::uint32_t, std::uint32_t, const std::vector<graphics::DrawCommand> &,
+            std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t) override {
+        return {};
+    }
+    unsigned validation_errors() const override { return 0; }
+    std::vector<std::uint32_t> select_points(const graphics::PointSelectionRequest &request) override {
+        return request.words;
+    }
+    std::uint64_t point_upload_count() const override { return 0; }
+    std::uint32_t oit_dropped_fragments() const override { return 0; }
+
+private:
+    std::string name_ = "NoGpuSplatDevice";
+    std::string driver_ = "mock";
+};
+
+void test_preferred_mode_falls_back_to_cpu_without_gpu_splats() {
+    NoGpuSplatDevice device;
+    check(!device.capabilities().splat,
+          "mock device unexpectedly reports GPU splat support");
+    const SplatRenderer::Mode mode = SplatRenderer::preferred_mode(device);
+    check(mode == SplatRenderer::Mode::cpu_reference,
+          "preferred_mode did not select CPU fallback when GPU splats are unavailable");
+
+    SplatRenderer renderer(mode);
+    check(renderer.mode() == SplatRenderer::Mode::cpu_reference,
+          "renderer did not use the CPU fallback mode");
+    SplatModel model;
+    std::string error;
+    check(model.load_splat_ply(kReferenceDir + "/sh0.ply", error),
+          "fallback fixture failed to load: " + error);
+    const vec3 camera(0.0f, 0.0f, 4.0f);
+    std::vector<graphics::DrawCommand> commands;
+    check(renderer.update_overlay(model, kWidth, kHeight, make_view(camera),
+                                  make_projection(), camera, commands),
+          "CPU fallback overlay failed");
+    check(commands.size() == 1 && commands[0].geometry && !commands[0].splats &&
+          commands[0].geometry->vertices().size() == 4,
+          "CPU fallback did not build overlay geometry without a GPU splat command");
+}
+
 void test_renderer_model_reuse() {
     SplatModel first, second;
     SplatRenderer renderer(SplatRenderer::Mode::cpu_reference);
@@ -1296,6 +1359,7 @@ int main(int argc, char **) {
         test_loading_options_and_memory();
         test_opacity_culling();
         test_opacity_linear_loading();
+        test_preferred_mode_falls_back_to_cpu_without_gpu_splats();
         test_renderer_model_reuse();
         std::cout << "  reference device: " << device->name() << '\n';
         test_reference_cases(*device);

@@ -110,12 +110,14 @@ Local macOS validation on 2026-12-18 (Apple M4 Pro): Release Vulkan through
 MoltenVK 1.4.2 passed the full model suite on the GPU splat path with Vulkan
 validation layers, the windowed viewer test, and the 1M stress test. The
 model suite includes the transparent-over-scene GPU-vs-CPU frame match (mean
-error 0.006/255, max 1/255). RelWithDebInfo OpenGL 4.1 used the CPU fallback
-and passed the model and stress tests. Debug OpenGL ASan/UBSan passed the
-model, viewer, and stress tests; Debug OpenGL TSan passed the model and viewer
-tests, including the async loader; `leaks --atExit` reported 0 leaks on the 1M
-stress test. OpenGL 4.3 GPU parity and hosted Windows and macOS desktop OpenGL
-runs are not available on this machine.
+error 0.006/255, max 1/255). RelWithDebInfo OpenGL 4.1 used the OpenGL 4.1
+GPU path and passed the model, viewer, and stress tests; its reference frames
+matched the CPU reference and the Vulkan results within the same tolerances.
+Debug OpenGL ASan/UBSan passed the model, viewer, and stress tests; Debug
+OpenGL TSan passed the model and viewer tests, including the async loader;
+`leaks --atExit` reported 0 leaks on the 1M stress test. OpenGL 4.3 GPU parity
+and hosted Windows and macOS desktop OpenGL runs are not available on this
+machine.
 
 ## Adding test scenes
 
@@ -153,6 +155,8 @@ staging/copy and wait; OpenGL measures host-side buffer submission); cached
 command lists report zero upload. `--baseline` compares median metrics with
 `benchmark_baseline.json` (multiplied by `--tolerance`, default 1.25) and exits
 nonzero on regressions. `--device` is optional and selects a Vulkan device by
-name substring. The benchmark scenes are large and generated
+name substring. `--mode cpu` or `--mode gpu` forces the renderer path for a
+direct benchmark run; by default it uses the GPU path when the device supports
+it. The benchmark scenes are large and generated
 under `/tmp`; do not commit them. Baseline results and the rendering architecture
 decision are in `changes/easysplat-performance.md`.

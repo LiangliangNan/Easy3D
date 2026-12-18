@@ -82,6 +82,7 @@ int main(int argc, char **argv) {
     const int width = std::atoi(arg_value(argc, argv, "--width", "1280").c_str());
     const int height = std::atoi(arg_value(argc, argv, "--height", "720").c_str());
     const std::string requested_device = arg_value(argc, argv, "--device", "");
+    const std::string requested_mode = arg_value(argc, argv, "--mode", "");
 
     try {
 #ifdef EASY3D_TEST_OPENGL
@@ -96,7 +97,12 @@ int main(int argc, char **argv) {
         using Clock = std::chrono::steady_clock;
 
         SplatModel model;
-        SplatRenderer renderer(SplatRenderer::preferred_mode(*device));
+        SplatRenderer::Mode mode = SplatRenderer::preferred_mode(*device);
+        if (requested_mode == "cpu")
+            mode = SplatRenderer::Mode::cpu_reference;
+        else if (requested_mode == "gpu")
+            mode = SplatRenderer::Mode::gpu;
+        SplatRenderer renderer(mode);
         std::string error;
         const auto load_start = Clock::now();
         const bool loaded = model.load_splat_ply(ply, error);
@@ -174,6 +180,7 @@ int main(int argc, char **argv) {
                   << "scene=" << ply
                   << " device=\"" << device->name() << "\""
                   << " driver=\"" << device->driver_version() << "\""
+                  << " mode=" << (mode == SplatRenderer::Mode::gpu ? "gpu" : "cpu")
                   << " splats=" << model.splat_count()
                   << " model_bytes=" << model.memory_usage_bytes()
                   << " sh_degree=" << model.sh_degree()

@@ -1069,7 +1069,154 @@ void main() {
             };
             static_assert(sizeof(KeyIdGPU) == 8, "sort key/index GPU layout must be 8 bytes");
 
-            const char *splat_project_compute_shader = R"GLSL(#version 430
+            // Stable far-to-near order for the OpenGL 4.1 path, which has no compute sort.
+            void radix_sort_keys(std::vector<KeyIdGPU> &keys, std::vector<KeyIdGPU> &scratch) {
+                const std::size_t count = keys.size();
+                if (count == 0)
+                    return;
+                if (scratch.size() < count)
+                    scratch.resize(count);
+                for (int shift = 0; shift < 32; shift += 8) {
+                    std::size_t buckets[256] = {};
+                    for (std::size_t i = 0; i < count; ++i)
+                        ++buckets[(keys[i].key >> shift) & 0xFFu];
+                    std::size_t sum = 0;
+                    for (int b = 0; b < 256; ++b) {
+                        const std::size_t bucket = buckets[b];
+                        buckets[b] = sum;
+                        sum += bucket;
+                    }
+                    for (std::size_t i = 0; i < count; ++i)
+                        scratch[buckets[(keys[i].key >> shift) & 0xFFu]++] = keys[i];
+                    keys.swap(scratch);
+                }
+            }
+
+            // Shared by the OpenGL 4.3 compute and OpenGL 4.1 transform-feedback
+            // projection shaders. It uses only GLSL 410 features.
+            const char *splat_projection_common_glsl = R"GLSL(
+const float SH_C0 = 0.28209479177387814;
+const float SH_C1 = 0.4886025119029199;
+const float SH_C2_0 = 1.0925484305920792;
+const float SH_C2_1 = -1.0925484305920792;
+const float SH_C2_2 = 0.31539156525252005;
+const float SH_C2_3 = -1.0925484305920792;
+const float SH_C2_4 = 0.5462742152960396;
+const float SH_C3_0 = -0.5900435899266435;
+const float SH_C3_1 = 2.890611442640554;
+const float SH_C3_2 = -0.4570457994644658;
+const float SH_C3_3 = 0.3731763325901154;
+const float SH_C3_4 = -0.4570457994644658;
+const float SH_C3_5 = 1.445305721320277;
+const float SH_C3_6 = -0.5900435899266435;
+
+struct SplatProjection {
+    vec4 center_opacity;
+    vec4 axis1_visible;
+    vec4 axis2_pad;
+    float depth;
+};
+
+bool project_splat(vec4 p, vec4 c0, vec4 c1, float opacity, out SplatProjection result) {
+    result.center_opacity = vec4(0.0);
+    result.axis1_visible = vec4(0.0);
+    result.axis2_pad = vec4(0.0);
+    result.depth = 0.0;
+    if (!(opacity > 1e-4) || isnan(opacity)) return false;
+    vec4 view_pos = u_view * vec4(p.xyz, 1.0);
+    if (isnan(view_pos.x) || isnan(view_pos.y) || isnan(view_pos.z)) return false;
+
+    float xx = c0.x, xy = c0.y, xz = c0.z;
+    float yy = c1.x, yz = c1.y, zz = c1.z;
+    mat3 R = mat3(u_view);
+    mat3 C = mat3(xx, xy, xz, xy, yy, yz, xz, yz, zz);
+    mat3 view_cov = R * C * transpose(R);
+    for (int c = 0; c < 3; ++c)
+        for (int r = 0; r < 3; ++r)
+            if (isnan(view_cov[c][r])) return false;
+
+    // Cull splats whose center is at or behind the near plane, like SuperSplat
+    // and the reference 3DGS rasterizer. Splats that cross the camera plane
+    // behind the viewer would otherwise become huge near-plane blobs.
+    float view_depth = -view_pos.z;
+    if (isnan(view_depth) || view_depth <= u_near) return false;
+    float depth = view_depth;
+    vec4 clip_pos = u_projection * view_pos;
+    float cx = clip_pos.x, cy = clip_pos.y, cz = clip_pos.z, cw = clip_pos.w;
+    if (!(cw > 1e-6) || isnan(cx) || isnan(cy) || isnan(cz) || isnan(cw)) return false;
+    float ndc_x = cx / cw;
+    float ndc_y = cy / cw;
+    float ndc_z = cz / cw;
+    if (isnan(ndc_z)) return false;
+    float screen_x = (ndc_x * 0.5 + 0.5) * u_width;
+    float screen_y = (0.5 - ndc_y * 0.5) * u_height;
+    if (isnan(screen_x) || isnan(screen_y) || isnan(depth)) return false;
+
+    float inv_w2 = 1.0 / (cw * cw);
+    float sx_scale = 0.5 * u_width;
+    float sy_scale = -0.5 * u_height;
+    vec3 j0, j1;
+    for (int k = 0; k < 3; ++k) {
+        float dx = (u_projection[k][0] * cw - cx * u_projection[k][3]) * inv_w2;
+        float dy = (u_projection[k][1] * cw - cy * u_projection[k][3]) * inv_w2;
+        j0[k] = sx_scale * dx;
+        j1[k] = sy_scale * dy;
+    }
+    float a_raw = 0.0, bval = 0.0, cval_raw = 0.0;
+    for (int ii = 0; ii < 3; ++ii) {
+        for (int jj = 0; jj < 3; ++jj) {
+            float v = view_cov[jj][ii];
+            a_raw += j0[ii] * j0[jj] * v;
+            bval += j0[ii] * j1[jj] * v;
+            cval_raw += j1[ii] * j1[jj] * v;
+        }
+    }
+    float filter_size = (u_antialias != 0) ? 0.1 : 0.3;
+    float a = a_raw + filter_size;
+    float cval = cval_raw + filter_size;
+    float aa_factor = 1.0;
+    if (u_antialias != 0) {
+        float det_orig = a_raw * cval_raw - bval * bval;
+        float det_blur = a * cval - bval * bval;
+        if (!(det_blur > 0.0) || isnan(det_blur)) return false;
+        aa_factor = det_orig > 0.0 ? sqrt(max(det_orig / det_blur, 0.0)) : 0.0;
+        if (!(aa_factor > 0.0) || isnan(aa_factor)) return false;
+    }
+    if (isnan(a) || isnan(bval) || isnan(cval) || a <= 0.0 || cval <= 0.0) return false;
+    float mid = 0.5 * (a + cval);
+    float half_diff = 0.5 * (a - cval);
+    float disc = sqrt(max(0.0, half_diff * half_diff + bval * bval));
+    float lambda1 = max(1e-6, mid + disc);
+    float lambda2 = max(1e-6, mid - disc);
+    float radius1 = 3.0 * sqrt(lambda1);
+    float radius2 = 3.0 * sqrt(lambda2);
+    if (!(radius1 > 0.0) || !(radius2 > 0.0) || isnan(radius1) || isnan(radius2)) return false;
+    // Match SuperSplat's screen-size clamp: limit the projected 3-sigma radius
+    // to 3/sqrt(8) * min(1024, min(width, height)).
+    float vmin = min(1024.0, min(u_width, u_height));
+    float max_radius_limit = 3.0 * vmin / sqrt(8.0);
+    float max_radius_unclamped = max(radius1, radius2);
+    if (!(max_radius_unclamped > 0.0) || isnan(max_radius_unclamped)) return false;
+    if (max_radius_unclamped > max_radius_limit) {
+        float scale = max_radius_limit / max_radius_unclamped;
+        radius1 *= scale;
+        radius2 *= scale;
+    }
+    float max_radius = max(radius1, radius2);
+    if (screen_x + max_radius < 0.0 || screen_x - max_radius > u_width ||
+        screen_y + max_radius < 0.0 || screen_y - max_radius > u_height) return false;
+    float theta_diff = a - cval;
+    float theta = (bval == 0.0 && theta_diff == 0.0) ? 0.0 : 0.5 * atan(2.0 * bval, theta_diff);
+    float ct = cos(theta), st = sin(theta);
+    result.center_opacity = vec4(screen_x, screen_y, ndc_z, opacity * aa_factor);
+    result.axis1_visible = vec4(ct * radius1, st * radius1, 1.0, 0.0);
+    result.axis2_pad = vec4(-st * radius2, ct * radius2, 0.0, 0.0);
+    result.depth = depth;
+    return true;
+}
+)GLSL";
+
+            const std::string splat_project_compute_shader = std::string(R"GLSL(#version 430
 layout(local_size_x = 256) in;
 
 struct BaseSplat { vec4 p; vec4 c0; vec4 c1; };
@@ -1091,21 +1238,7 @@ uniform int u_degree;
 uniform int u_sh_coeff;
 uniform int u_count;
 uniform int u_antialias;
-
-const float SH_C0 = 0.28209479177387814;
-const float SH_C1 = 0.4886025119029199;
-const float SH_C2_0 = 1.0925484305920792;
-const float SH_C2_1 = -1.0925484305920792;
-const float SH_C2_2 = 0.31539156525252005;
-const float SH_C2_3 = -1.0925484305920792;
-const float SH_C2_4 = 0.5462742152960396;
-const float SH_C3_0 = -0.5900435899266435;
-const float SH_C3_1 = 2.890611442640554;
-const float SH_C3_2 = -0.4570457994644658;
-const float SH_C3_3 = 0.3731763325901154;
-const float SH_C3_4 = -0.4570457994644658;
-const float SH_C3_5 = 1.445305721320277;
-const float SH_C3_6 = -0.5900435899266435;
+)GLSL") + splat_projection_common_glsl + R"GLSL(
 
 void write_culled(uint i) {
     projected[i].center_opacity = vec4(0.0);
@@ -1162,104 +1295,14 @@ void main() {
     uint i = gl_GlobalInvocationID.x;
     if (i >= uint(u_count)) return;
     BaseSplat b = base[i];
-    float opacity = b.p.w;
-    if (!(opacity > 1e-4) || isnan(opacity)) { write_culled(i); return; }
-    vec4 view_pos = u_view * vec4(b.p.xyz, 1.0);
-    if (isnan(view_pos.x) || isnan(view_pos.y) || isnan(view_pos.z)) { write_culled(i); return; }
-
-    float xx = b.c0.x, xy = b.c0.y, xz = b.c0.z;
-    float yy = b.c1.x, yz = b.c1.y, zz = b.c1.z;
-    mat3 R = mat3(u_view);
-    mat3 C = mat3(xx, xy, xz, xy, yy, yz, xz, yz, zz);
-    mat3 view_cov = R * C * transpose(R);
-    for (int c = 0; c < 3; ++c)
-        for (int r = 0; r < 3; ++r)
-            if (isnan(view_cov[c][r])) { write_culled(i); return; }
-
-    // Cull splats whose center is at or behind the near plane, like SuperSplat
-    // and the reference 3DGS rasterizer. Splats that cross the camera plane
-    // behind the viewer would otherwise become huge near-plane blobs.
-    float view_depth = -view_pos.z;
-    if (isnan(view_depth) || view_depth <= u_near) {
-        write_culled(i); return;
-    }
-    float depth = view_depth;
-    vec4 clip_pos = u_projection * view_pos;
-    float cx = clip_pos.x, cy = clip_pos.y, cz = clip_pos.z, cw = clip_pos.w;
-    if (!(cw > 1e-6) || isnan(cx) || isnan(cy) || isnan(cz) || isnan(cw)) { write_culled(i); return; }
-    float ndc_x = cx / cw;
-    float ndc_y = cy / cw;
-    float ndc_z = cz / cw;
-    if (isnan(ndc_z)) { write_culled(i); return; }
-    float screen_x = (ndc_x * 0.5 + 0.5) * u_width;
-    float screen_y = (0.5 - ndc_y * 0.5) * u_height;
-    if (isnan(screen_x) || isnan(screen_y) || isnan(depth)) { write_culled(i); return; }
-
-    float inv_w2 = 1.0 / (cw * cw);
-    float sx_scale = 0.5 * u_width;
-    float sy_scale = -0.5 * u_height;
-    float jac[2][3];
-    for (int k = 0; k < 3; ++k) {
-        float dx = (u_projection[k][0] * cw - cx * u_projection[k][3]) * inv_w2;
-        float dy = (u_projection[k][1] * cw - cy * u_projection[k][3]) * inv_w2;
-        jac[0][k] = sx_scale * dx;
-        jac[1][k] = sy_scale * dy;
-    }
-    float a_raw = 0.0, bval = 0.0, cval_raw = 0.0;
-    for (int ii = 0; ii < 3; ++ii) {
-        for (int jj = 0; jj < 3; ++jj) {
-            float v = view_cov[jj][ii];
-            a_raw += jac[0][ii] * jac[0][jj] * v;
-            bval += jac[0][ii] * jac[1][jj] * v;
-            cval_raw += jac[1][ii] * jac[1][jj] * v;
-        }
-    }
-    float filter_size = (u_antialias != 0) ? 0.1 : 0.3;
-    float a = a_raw + filter_size;
-    float cval = cval_raw + filter_size;
-    float aa_factor = 1.0;
-    if (u_antialias != 0) {
-        float det_orig = a_raw * cval_raw - bval * bval;
-        float det_blur = a * cval - bval * bval;
-        if (!(det_blur > 0.0) || isnan(det_blur)) { write_culled(i); return; }
-        aa_factor = det_orig > 0.0 ? sqrt(max(det_orig / det_blur, 0.0)) : 0.0;
-        if (!(aa_factor > 0.0) || isnan(aa_factor)) { write_culled(i); return; }
-    }
-    if (isnan(a) || isnan(bval) || isnan(cval) || a <= 0.0 || cval <= 0.0) { write_culled(i); return; }
-    float mid = 0.5 * (a + cval);
-    float half_diff = 0.5 * (a - cval);
-    float disc = sqrt(max(0.0, half_diff * half_diff + bval * bval));
-    float lambda1 = max(1e-6, mid + disc);
-    float lambda2 = max(1e-6, mid - disc);
-    float radius1 = 3.0 * sqrt(lambda1);
-    float radius2 = 3.0 * sqrt(lambda2);
-    if (!(radius1 > 0.0) || !(radius2 > 0.0) || isnan(radius1) || isnan(radius2)) {
-        write_culled(i); return;
-    }
-    // Match SuperSplat's screen-size clamp: limit the projected 3-sigma radius
-    // to 3/sqrt(8) * min(1024, min(width, height)).
-    float vmin = min(1024.0, min(u_width, u_height));
-    float max_radius_limit = 3.0 * vmin / sqrt(8.0);
-    float max_radius_unclamped = max(radius1, radius2);
-    if (!(max_radius_unclamped > 0.0) || isnan(max_radius_unclamped)) { write_culled(i); return; }
-    if (max_radius_unclamped > max_radius_limit) {
-        float scale = max_radius_limit / max_radius_unclamped;
-        radius1 *= scale;
-        radius2 *= scale;
-    }
-    float max_radius = max(radius1, radius2);
-    if (screen_x + max_radius < 0.0 || screen_x - max_radius > u_width ||
-        screen_y + max_radius < 0.0 || screen_y - max_radius > u_height) {
-        write_culled(i); return;
-    }
-    float theta = 0.5 * atan(2.0 * bval, a - cval);
-    float ct = cos(theta), st = sin(theta);
+    SplatProjection sp;
+    if (!project_splat(b.p, b.c0, b.c1, b.p.w, sp)) { write_culled(i); return; }
     vec3 color = evaluate_sh(i, b.p.xyz);
-    projected[i].center_opacity = vec4(screen_x, screen_y, ndc_z, opacity * aa_factor);
-    projected[i].axis1_visible = vec4(ct * radius1, st * radius1, 1.0, 0.0);
-    projected[i].axis2_pad = vec4(-st * radius2, ct * radius2, 0.0, 0.0);
+    projected[i].center_opacity = sp.center_opacity;
+    projected[i].axis1_visible = sp.axis1_visible;
+    projected[i].axis2_pad = sp.axis2_pad;
     projected[i].color_pad = vec4(color, 0.0);
-    sortbuf[i].key = ~floatBitsToUint(depth);
+    sortbuf[i].key = ~floatBitsToUint(sp.depth);
     sortbuf[i].index = i;
 }
 )GLSL";
@@ -1387,7 +1430,7 @@ void main() {
 }
 )GLSL";
 
-            const char *splat_draw_fragment_shader = R"GLSL(#version 430
+            const char *splat_draw_fragment_body = R"GLSL(
 in vec2 v_local;
 in vec4 v_color;
 out vec4 out_color;
@@ -1398,6 +1441,156 @@ void main() {
     float alpha = (exp(-4.5 * r2) - edge) / (1.0 - edge);
     alpha = clamp(alpha, 0.0, 1.0);
     out_color = vec4(v_color.rgb, clamp(v_color.a * alpha, 0.0, 1.0));
+}
+)GLSL";
+            const std::string splat_draw_fragment_shader = std::string("#version 430\n") + splat_draw_fragment_body;
+            const std::string splat_draw_fragment_shader_410 = std::string("#version 410\n") + splat_draw_fragment_body;
+
+            const char *splat_transform_empty_fragment_shader = R"GLSL(#version 410
+out vec4 out_color;
+void main() {
+    out_color = vec4(0.0);
+}
+)GLSL";
+
+            const std::string splat_project_410_vertex_shader = std::string(R"GLSL(#version 410
+uniform mat4 u_view;
+uniform mat4 u_projection;
+uniform vec3 u_camera;
+uniform float u_near;
+uniform float u_width;
+uniform float u_height;
+uniform int u_degree;
+uniform int u_sh_coeff;
+uniform int u_antialias;
+uniform int u_sh_stride;
+uniform int u_rest_vec;
+uniform samplerBuffer u_base;
+uniform samplerBuffer u_sh;
+
+out vec4 out_center;
+out vec4 out_axis1;
+out vec4 out_axis2;
+out vec4 out_color;
+)GLSL") + splat_projection_common_glsl + R"GLSL(
+
+void write_culled() {
+    out_center = vec4(0.0);
+    out_axis1 = vec4(0.0);
+    out_axis2 = vec4(0.0);
+    out_color = vec4(0.0);
+}
+
+vec3 evaluate_sh(uint i, vec3 position) {
+    int coeff = u_sh_coeff;
+    int available = coeff >= 15 ? 3 : (coeff >= 8 ? 2 : (coeff >= 3 ? 1 : 0));
+    int degree = min(u_degree, available);
+    int base = int(i) * u_sh_stride;
+    vec4 dc = texelFetch(u_sh, base);
+    vec3 direction = position - u_camera;
+    float len = length(direction);
+    if (len > 1e-8) direction /= len;
+    else direction = vec3(0.0, 0.0, 1.0);
+    float x = direction.x, y = direction.y, z = direction.z;
+    float xx = x * x, yy = y * y, zz = z * z;
+    float xy = x * y, yz = y * z, xz = x * z;
+    float rgb[3];
+    for (int c = 0; c < 3; ++c) {
+        float value = SH_C0 * (c == 0 ? dc.x : (c == 1 ? dc.y : dc.z));
+        float rest[16];
+        for (int k = 0; k < 16; ++k)
+            rest[k] = 0.0;
+        if (degree > 0) {
+            int start = base + 1 + c * u_rest_vec;
+            for (int j = 0; j < 4; ++j) {
+                if (j < u_rest_vec) {
+                    vec4 v = texelFetch(u_sh, start + j);
+                    rest[j * 4 + 0] = v.x;
+                    rest[j * 4 + 1] = v.y;
+                    rest[j * 4 + 2] = v.z;
+                    rest[j * 4 + 3] = v.w;
+                }
+            }
+            value += -SH_C1 * y * rest[0] + SH_C1 * z * rest[1] - SH_C1 * x * rest[2];
+            if (degree > 1) {
+                value += SH_C2_0 * xy * rest[3] +
+                         SH_C2_1 * yz * rest[4] +
+                         SH_C2_2 * (2.0 * zz - xx - yy) * rest[5] +
+                         SH_C2_3 * xz * rest[6] +
+                         SH_C2_4 * (xx - yy) * rest[7];
+                if (degree > 2) {
+                    value += SH_C3_0 * y * (3.0 * xx - yy) * rest[8] +
+                             SH_C3_1 * xy * z * rest[9] +
+                             SH_C3_2 * y * (4.0 * zz - xx - yy) * rest[10] +
+                             SH_C3_3 * z * (2.0 * zz - 3.0 * xx - 3.0 * yy) * rest[11] +
+                             SH_C3_4 * x * (4.0 * zz - xx - yy) * rest[12] +
+                             SH_C3_5 * z * (xx - yy) * rest[13] +
+                             SH_C3_6 * x * (xx - 3.0 * yy) * rest[14];
+                }
+            }
+        }
+        rgb[c] = max(value + 0.5, 0.0);
+    }
+    return vec3(rgb[0], rgb[1], rgb[2]);
+}
+
+void main() {
+    uint i = uint(gl_VertexID);
+    int base_index = int(i) * 3;
+    vec4 p = texelFetch(u_base, base_index + 0);
+    vec4 c0 = texelFetch(u_base, base_index + 1);
+    vec4 c1 = texelFetch(u_base, base_index + 2);
+    SplatProjection sp;
+    if (!project_splat(p, c0, c1, p.w, sp)) { write_culled(); return; }
+    out_center = sp.center_opacity;
+    out_axis1 = sp.axis1_visible;
+    out_axis2 = sp.axis2_pad;
+    out_color = vec4(evaluate_sh(i, p.xyz), sp.depth);
+}
+)GLSL";
+
+            const char *splat_extract_keys_410_vertex_shader = R"GLSL(#version 410
+uniform samplerBuffer u_projected;
+out uint out_key;
+out uint out_index;
+void main() {
+    int i = gl_VertexID;
+    vec4 axis1 = texelFetch(u_projected, 4 * i + 1);
+    vec4 color = texelFetch(u_projected, 4 * i + 3);
+    out_key = axis1.z >= 0.5 ? ~floatBitsToUint(color.w) : 0xFFFFFFFFu;
+    out_index = uint(i);
+}
+)GLSL";
+
+            const char *splat_draw_410_vertex_shader = R"GLSL(#version 410
+uniform samplerBuffer u_projected;
+uniform usamplerBuffer u_sorted;
+uniform float u_width;
+uniform float u_height;
+uniform vec4 u_color;
+out vec2 v_local;
+out vec4 v_color;
+void main() {
+    uvec4 entry = texelFetch(u_sorted, gl_InstanceID);
+    int idx = int(entry.y);
+    vec4 center = texelFetch(u_projected, 4 * idx + 0);
+    vec4 axis1 = texelFetch(u_projected, 4 * idx + 1);
+    vec4 axis2 = texelFetch(u_projected, 4 * idx + 2);
+    vec4 color = texelFetch(u_projected, 4 * idx + 3);
+    if (axis1.z < 0.5) {
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        v_local = vec2(0.0);
+        v_color = vec4(0.0);
+        return;
+    }
+    vec2 corner = vec2((gl_VertexID & 1) == 0 ? -1.0 : 1.0,
+                      (gl_VertexID & 2) == 0 ? -1.0 : 1.0);
+    vec2 pos = center.xy + corner.x * axis1.xy + corner.y * axis2.xy;
+    gl_Position = vec4(2.0 * pos.x / u_width - 1.0,
+                       1.0 - 2.0 * pos.y / u_height,
+                       center.z, 1.0);
+    v_local = corner;
+    v_color = vec4(color.rgb * u_color.rgb, center.w * u_color.a);
 }
 )GLSL";
 
@@ -1519,6 +1712,38 @@ void main() {
                 return program;
             }
 
+            GLuint create_tf_program(const char *vertex, const char *fragment,
+                                     const char *const *varyings, int varying_count) {
+                const GLuint vertex_shader_id = compile_shader(GL_VERTEX_SHADER, vertex);
+                GLuint fragment_shader_id = 0;
+                try {
+                    fragment_shader_id = compile_shader(GL_FRAGMENT_SHADER, fragment);
+                } catch (...) {
+                    glDeleteShader(vertex_shader_id);
+                    throw;
+                }
+                const GLuint program = glCreateProgram();
+                glAttachShader(program, vertex_shader_id);
+                glAttachShader(program, fragment_shader_id);
+                glTransformFeedbackVaryings(program, varying_count, varyings, GL_INTERLEAVED_ATTRIBS);
+                glBindFragDataLocation(program, 0, "out_color");
+                glLinkProgram(program);
+                glDeleteShader(vertex_shader_id);
+                glDeleteShader(fragment_shader_id);
+                GLint linked = GL_FALSE;
+                glGetProgramiv(program, GL_LINK_STATUS, &linked);
+                if (!linked) {
+                    GLint length = 0;
+                    glGetProgramiv(program, GL_INFO_LOG_LENGTH, &length);
+                    std::string log(length > 1 ? size_t(length) : 1, '\0');
+                    if (length > 1)
+                        glGetProgramInfoLog(program, length, nullptr, &log[0]);
+                    glDeleteProgram(program);
+                    throw std::runtime_error("OpenGL RenderDevice transform feedback program linking failed: " + log);
+                }
+                return program;
+            }
+
             struct GeometryResource {
                 std::weak_ptr<const Geometry> owner;
                 GLuint vao = 0, vertices = 0, indices = 0, primitive_buffer = 0, primitive_texture = 0;
@@ -1552,8 +1777,14 @@ void main() {
             struct SplatCloudResource {
                 std::shared_ptr<const graphics::SplatCloud> owner;
                 GLuint base = 0, sh = 0, projected = 0, sort_a = 0, sort_b = 0, block_offsets = 0;
+                GLuint base_tex = 0, sh_tex = 0, projected_tex = 0, sorted_tex = 0;
+                GLuint keys = 0, sorted = 0;
                 std::uint32_t count = 0;
                 std::uint32_t num_blocks = 0;
+                int sh_stride = 0;
+                int sh_rest_vec = 0;
+                std::vector<KeyIdGPU> sorted_keys;
+                std::vector<KeyIdGPU> sort_scratch;
             };
 
             class ResourceCache {
@@ -1632,7 +1863,8 @@ void main() {
                 double last_upload_ms() const { return upload_ms_; }
                 void add_upload_ms(double milliseconds) { upload_ms_ += milliseconds; }
 
-                SplatCloudResource &splat_cloud(const std::shared_ptr<const graphics::SplatCloud> &data) {
+                SplatCloudResource &splat_cloud(const std::shared_ptr<const graphics::SplatCloud> &data,
+                                                bool compute_path) {
                     auto found = splats_.find(data.get());
                     if (found != splats_.end() && found->second.owner == data)
                         return found->second;
@@ -1654,36 +1886,71 @@ void main() {
                         b.cov0 = vec4(c.xx, c.xy, c.xz, 0.0f);
                         b.cov1 = vec4(c.yy, c.yz, c.zz, 0.0f);
                     }
-                    glGenBuffers(1, &resource.base);
-                    glBindBuffer(GL_SHADER_STORAGE_BUFFER, resource.base);
-                    glBufferData(GL_SHADER_STORAGE_BUFFER, GLsizeiptr(base.size() * sizeof(BaseSplatGPU)),
-                                 base.data(), GL_STATIC_DRAW);
-                    glGenBuffers(1, &resource.sh);
-                    glBindBuffer(GL_SHADER_STORAGE_BUFFER, resource.sh);
                     const auto &sh = data->sh();
-                    glBufferData(GL_SHADER_STORAGE_BUFFER, GLsizeiptr(sh.size() * sizeof(float)),
-                                 sh.empty() ? nullptr : sh.data(), GL_STATIC_DRAW);
-                    glGenBuffers(1, &resource.projected);
-                    glBindBuffer(GL_SHADER_STORAGE_BUFFER, resource.projected);
-                    glBufferData(GL_SHADER_STORAGE_BUFFER,
-                                 GLsizeiptr(size_t(resource.count) * sizeof(ProjectedSplatGPU)),
-                                 nullptr, GL_DYNAMIC_COPY);
-                    glGenBuffers(1, &resource.sort_a);
-                    glBindBuffer(GL_SHADER_STORAGE_BUFFER, resource.sort_a);
-                    glBufferData(GL_SHADER_STORAGE_BUFFER,
-                                 GLsizeiptr(size_t(resource.count) * sizeof(KeyIdGPU)),
-                                 nullptr, GL_DYNAMIC_COPY);
-                    glGenBuffers(1, &resource.sort_b);
-                    glBindBuffer(GL_SHADER_STORAGE_BUFFER, resource.sort_b);
-                    glBufferData(GL_SHADER_STORAGE_BUFFER,
-                                 GLsizeiptr(size_t(resource.count) * sizeof(KeyIdGPU)),
-                                 nullptr, GL_DYNAMIC_COPY);
-                    glGenBuffers(1, &resource.block_offsets);
-                    glBindBuffer(GL_SHADER_STORAGE_BUFFER, resource.block_offsets);
-                    glBufferData(GL_SHADER_STORAGE_BUFFER,
-                                 GLsizeiptr(size_t(resource.num_blocks + 1u) * sizeof(std::uint32_t)),
-                                 nullptr, GL_DYNAMIC_COPY);
-                    glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+                    const int coeff = data->sh_coefficients_per_channel();
+                    const auto create_buffer = [](GLenum target, GLuint &buffer, GLsizeiptr size,
+                                                  const void *ptr, GLenum usage) {
+                        glGenBuffers(1, &buffer);
+                        glBindBuffer(target, buffer);
+                        glBufferData(target, size, ptr, usage);
+                    };
+                    if (compute_path) {
+                        create_buffer(GL_SHADER_STORAGE_BUFFER, resource.base,
+                                      GLsizeiptr(base.size() * sizeof(BaseSplatGPU)), base.data(), GL_STATIC_DRAW);
+                        create_buffer(GL_SHADER_STORAGE_BUFFER, resource.sh,
+                                      GLsizeiptr(sh.size() * sizeof(float)), sh.empty() ? nullptr : sh.data(),
+                                      GL_STATIC_DRAW);
+                        create_buffer(GL_SHADER_STORAGE_BUFFER, resource.projected,
+                                      GLsizeiptr(size_t(resource.count) * sizeof(ProjectedSplatGPU)),
+                                      nullptr, GL_DYNAMIC_COPY);
+                        create_buffer(GL_SHADER_STORAGE_BUFFER, resource.sort_a,
+                                      GLsizeiptr(size_t(resource.count) * sizeof(KeyIdGPU)),
+                                      nullptr, GL_DYNAMIC_COPY);
+                        create_buffer(GL_SHADER_STORAGE_BUFFER, resource.sort_b,
+                                      GLsizeiptr(size_t(resource.count) * sizeof(KeyIdGPU)),
+                                      nullptr, GL_DYNAMIC_COPY);
+                        create_buffer(GL_SHADER_STORAGE_BUFFER, resource.block_offsets,
+                                      GLsizeiptr(size_t(resource.num_blocks + 1u) * sizeof(std::uint32_t)),
+                                      nullptr, GL_DYNAMIC_COPY);
+                        glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+                    } else {
+                        resource.sh_rest_vec = (coeff + 3) / 4;
+                        resource.sh_stride = 1 + 3 * resource.sh_rest_vec;
+                        const std::size_t sh_floats_per_splat = static_cast<std::size_t>(data->sh_floats_per_splat());
+                        std::vector<float> packed(size_t(resource.count) * resource.sh_stride * 4, 0.0f);
+                        for (std::uint32_t i = 0; i < resource.count; ++i) {
+                            const float *src = sh.data() + size_t(i) * sh_floats_per_splat;
+                            float *dst = packed.data() + size_t(i) * resource.sh_stride * 4;
+                            dst[0] = src[0];
+                            dst[1] = src[1];
+                            dst[2] = src[2];
+                            for (int c = 0; c < 3; ++c) {
+                                if (coeff > 0)
+                                    std::copy_n(src + 3 + c * coeff, coeff,
+                                                dst + 4 * (1 + c * resource.sh_rest_vec));
+                            }
+                        }
+                        create_buffer(GL_ARRAY_BUFFER, resource.base,
+                                      GLsizeiptr(base.size() * sizeof(BaseSplatGPU)), base.data(), GL_STATIC_DRAW);
+                        create_buffer(GL_ARRAY_BUFFER, resource.sh,
+                                      GLsizeiptr(packed.size() * sizeof(float)), packed.data(), GL_STATIC_DRAW);
+                        create_buffer(GL_ARRAY_BUFFER, resource.projected,
+                                      GLsizeiptr(size_t(resource.count) * sizeof(ProjectedSplatGPU)),
+                                      nullptr, GL_DYNAMIC_COPY);
+                        create_buffer(GL_ARRAY_BUFFER, resource.keys,
+                                      GLsizeiptr(size_t(resource.count) * sizeof(KeyIdGPU)),
+                                      nullptr, GL_DYNAMIC_COPY);
+                        create_buffer(GL_ARRAY_BUFFER, resource.sorted,
+                                      GLsizeiptr(size_t(resource.count) * sizeof(KeyIdGPU)),
+                                      nullptr, GL_DYNAMIC_COPY);
+                        glBindBuffer(GL_ARRAY_BUFFER, 0);
+                        resource.base_tex = make_buffer_texture(GL_RGBA32F, resource.base);
+                        resource.sh_tex = make_buffer_texture(GL_RGBA32F, resource.sh);
+                        resource.projected_tex = make_buffer_texture(GL_RGBA32F, resource.projected);
+                        resource.sorted_tex = make_buffer_texture(GL_RG32UI, resource.sorted);
+                        resource.sorted_keys.resize(resource.count);
+                        resource.sort_scratch.resize(resource.count);
+                    }
                     upload_ms_ += std::chrono::duration<double, std::milli>(
                             std::chrono::steady_clock::now() - upload_start).count();
                     return splats_.emplace(data.get(), std::move(resource)).first->second;
@@ -1887,6 +2154,21 @@ void main() {
                     if (resource.sort_a) glDeleteBuffers(1, &resource.sort_a);
                     if (resource.sort_b) glDeleteBuffers(1, &resource.sort_b);
                     if (resource.block_offsets) glDeleteBuffers(1, &resource.block_offsets);
+                    if (resource.keys) glDeleteBuffers(1, &resource.keys);
+                    if (resource.sorted) glDeleteBuffers(1, &resource.sorted);
+                    if (resource.base_tex) glDeleteTextures(1, &resource.base_tex);
+                    if (resource.sh_tex) glDeleteTextures(1, &resource.sh_tex);
+                    if (resource.projected_tex) glDeleteTextures(1, &resource.projected_tex);
+                    if (resource.sorted_tex) glDeleteTextures(1, &resource.sorted_tex);
+                }
+
+                static GLuint make_buffer_texture(GLenum internal_format, GLuint buffer) {
+                    GLuint texture = 0;
+                    glGenTextures(1, &texture);
+                    glBindTexture(GL_TEXTURE_BUFFER, texture);
+                    glTexBuffer(GL_TEXTURE_BUFFER, internal_format, buffer);
+                    glBindTexture(GL_TEXTURE_BUFFER, 0);
+                    return texture;
                 }
 
                 std::unordered_map<const graphics::SplatCloud *, SplatCloudResource>::iterator
@@ -2224,6 +2506,8 @@ void main() {
             GLuint linked_program = 0, linked_resolve_program = 0;
             GLuint splat_project_program = 0, splat_count_program = 0, splat_scan_program = 0;
             GLuint splat_scatter_program = 0, splat_draw_program = 0, splat_vao = 0;
+            GLuint splat_project_410_program = 0, splat_extract_keys_410_program = 0;
+            GLuint splat_draw_410_program = 0;
             ResourceCache resources;
             FrameTarget target;
             EffectResources effects;
@@ -2239,6 +2523,7 @@ void main() {
             // -1 unknown, 0 unsupported, 1 supported. Resolved lazily because the
             // probe needs a current context and should run at most once.
             int float_blend_state = -1;
+            int splat_41_state = -1;
 
             ~Impl() {
                 const GLuint programs[] = {point_program, line_program, wide_line_program, program,
@@ -2246,7 +2531,9 @@ void main() {
                                            ao_blur_program, darkness_program, edl_program, oit_program,
                                            oit_peel_program, oit_composite_program, linked_program,
                                            linked_resolve_program, splat_project_program, splat_count_program,
-                                           splat_scan_program, splat_scatter_program, splat_draw_program};
+                                           splat_scan_program, splat_scatter_program, splat_draw_program,
+                                           splat_project_410_program, splat_extract_keys_410_program,
+                                           splat_draw_410_program};
                 for (GLuint p : programs)
                     if (p)
                         glDeleteProgram(p);
@@ -2274,19 +2561,90 @@ void main() {
                 return program;
             }
 
+            void create_splat_41_programs(GLuint &project, GLuint &extract, GLuint &draw) {
+                const char *project_varyings[] = {"out_center", "out_axis1", "out_axis2", "out_color"};
+                const char *extract_varyings[] = {"out_key", "out_index"};
+                GLuint created_project = 0, created_extract = 0, created_draw = 0;
+                try {
+                    created_project = create_tf_program(splat_project_410_vertex_shader.c_str(),
+                                                        splat_transform_empty_fragment_shader,
+                                                        project_varyings, 4);
+                    created_extract = create_tf_program(splat_extract_keys_410_vertex_shader,
+                                                        splat_transform_empty_fragment_shader,
+                                                        extract_varyings, 2);
+                    created_draw = create_effect_program(splat_draw_410_vertex_shader,
+                                                         splat_draw_fragment_shader_410.c_str(), false);
+                } catch (...) {
+                    if (created_project)
+                        glDeleteProgram(created_project);
+                    if (created_extract)
+                        glDeleteProgram(created_extract);
+                    if (created_draw)
+                        glDeleteProgram(created_draw);
+                    throw;
+                }
+                project = created_project;
+                extract = created_extract;
+                draw = created_draw;
+            }
+
             void ensure_splat_programs() {
-                if (splat_draw_program)
+                if (opengl_43_supported()) {
+                    if (splat_draw_program)
+                        return;
+                    splat_project_program = create_compute_program(splat_project_compute_shader.c_str());
+                    splat_count_program = create_compute_program(splat_count_compute_shader);
+                    splat_scan_program = create_compute_program(splat_scan_compute_shader);
+                    splat_scatter_program = create_compute_program(splat_scatter_compute_shader);
+                    splat_draw_program = create_effect_program(splat_draw_vertex_shader,
+                                                               splat_draw_fragment_shader.c_str(), false);
+                    glGenVertexArrays(1, &splat_vao);
                     return;
-                splat_project_program = create_compute_program(splat_project_compute_shader);
-                splat_count_program = create_compute_program(splat_count_compute_shader);
-                splat_scan_program = create_compute_program(splat_scan_compute_shader);
-                splat_scatter_program = create_compute_program(splat_scatter_compute_shader);
-                splat_draw_program = create_effect_program(splat_draw_vertex_shader, splat_draw_fragment_shader, false);
+                }
+                if (splat_draw_410_program)
+                    return;
+                create_splat_41_programs(splat_project_410_program, splat_extract_keys_410_program,
+                                         splat_draw_410_program);
                 glGenVertexArrays(1, &splat_vao);
             }
 
             bool opengl_43_supported() const {
                 return gl_major > 4 || (gl_major == 4 && gl_minor >= 3);
+            }
+
+            bool opengl_41_supported() const {
+                return gl_major > 4 || (gl_major == 4 && gl_minor >= 1);
+            }
+
+            bool splat_41_supported() {
+                if (splat_41_state >= 0)
+                    return splat_41_state != 0;
+                splat_41_state = 0;
+                if (!opengl_41_supported())
+                    return false;
+                GLint max_texture_buffer = 0;
+                glGetIntegerv(GL_MAX_TEXTURE_BUFFER_SIZE, &max_texture_buffer);
+                if (max_texture_buffer < 16384)
+                    return false;
+                try {
+                    GLuint project = 0, extract = 0, draw = 0;
+                    create_splat_41_programs(project, extract, draw);
+                    glDeleteProgram(project);
+                    glDeleteProgram(extract);
+                    glDeleteProgram(draw);
+                    splat_41_state = 1;
+                } catch (const std::exception &e) {
+                    LOG(WARNING) << "OpenGL 4.1 splat path probe failed: " << e.what();
+                    drain_errors();
+                    splat_41_state = 0;
+                }
+                return splat_41_state != 0;
+            }
+
+            bool splat_supported() {
+                if (opengl_43_supported())
+                    return true;
+                return opengl_41_supported() && splat_41_supported();
             }
 
             void ensure_effect_programs(bool linked = false) {
@@ -2361,8 +2719,8 @@ void main() {
             }
 
             void validate_splat_command(const DrawCommand &d, uint32_t width, uint32_t height) {
-                if (!opengl_43_supported())
-                    reject("OpenGL splat rendering requires OpenGL 4.3");
+                if (!splat_supported())
+                    reject("OpenGL splat rendering requires OpenGL 4.3 or an available OpenGL 4.1 GPU path");
                 if (!d.splats || d.splats->size() == 0)
                     reject("splat draw command has no splat cloud");
                 if (d.geometry)
@@ -2925,9 +3283,112 @@ void main() {
                 glDisable(GL_SCISSOR_TEST);
             }
 
+            void begin_splat_draw(uint32_t width, uint32_t height) {
+                auto &output = target.color();
+                output.bind();
+                output.activate_draw_buffer(0);
+                glViewport(0, 0, int(width), int(height));
+                glDisable(GL_SCISSOR_TEST);
+                glDisable(GL_STENCIL_TEST);
+                glDisable(GL_CULL_FACE);
+                glDisable(GL_POLYGON_OFFSET_FILL);
+                glDisable(GL_RASTERIZER_DISCARD);
+                glEnable(GL_DEPTH_TEST);
+                glDepthFunc(GL_LEQUAL);
+                glDepthMask(GL_FALSE);
+                glDepthRange(0.0, 1.0);
+                glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+                glEnable(GL_BLEND);
+                glBlendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
+                glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+            }
+
+            void draw_splat_41(const DrawCommand &d, uint32_t width, uint32_t height,
+                               SplatCloudResource &resource) {
+                const std::uint32_t count = resource.count;
+                const auto location = [](GLuint program, const char *name) {
+                    return glGetUniformLocation(program, name);
+                };
+
+                glUseProgram(splat_project_410_program);
+                glActiveTexture(GL_TEXTURE0);
+                glBindTexture(GL_TEXTURE_BUFFER, resource.base_tex);
+                glActiveTexture(GL_TEXTURE1);
+                glBindTexture(GL_TEXTURE_BUFFER, resource.sh_tex);
+                glUniform1i(location(splat_project_410_program, "u_base"), 0);
+                glUniform1i(location(splat_project_410_program, "u_sh"), 1);
+                glUniformMatrix4fv(location(splat_project_410_program, "u_view"), 1, GL_FALSE,
+                                   static_cast<const float *>(d.splat_view));
+                glUniformMatrix4fv(location(splat_project_410_program, "u_projection"), 1, GL_FALSE,
+                                   static_cast<const float *>(d.splat_projection));
+                glUniform3f(location(splat_project_410_program, "u_camera"), d.splat_camera_position.x,
+                            d.splat_camera_position.y, d.splat_camera_position.z);
+                glUniform1f(location(splat_project_410_program, "u_near"), d.splat_near_plane);
+                glUniform1f(location(splat_project_410_program, "u_width"), float(width));
+                glUniform1f(location(splat_project_410_program, "u_height"), float(height));
+                glUniform1i(location(splat_project_410_program, "u_degree"), d.splat_sh_degree);
+                glUniform1i(location(splat_project_410_program, "u_sh_coeff"),
+                            d.splats->sh_coefficients_per_channel());
+                glUniform1i(location(splat_project_410_program, "u_antialias"),
+                            d.splats->antialiased() ? 1 : 0);
+                glUniform1i(location(splat_project_410_program, "u_sh_stride"), resource.sh_stride);
+                glUniform1i(location(splat_project_410_program, "u_rest_vec"), resource.sh_rest_vec);
+                glBindVertexArray(splat_vao);
+                glEnable(GL_RASTERIZER_DISCARD);
+                glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, resource.projected);
+                glBeginTransformFeedback(GL_POINTS);
+                glDrawArrays(GL_POINTS, 0, GLsizei(count));
+                glEndTransformFeedback();
+                glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, 0);
+
+                glUseProgram(splat_extract_keys_410_program);
+                glActiveTexture(GL_TEXTURE0);
+                glBindTexture(GL_TEXTURE_BUFFER, resource.projected_tex);
+                glUniform1i(location(splat_extract_keys_410_program, "u_projected"), 0);
+                glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, resource.keys);
+                glBeginTransformFeedback(GL_POINTS);
+                glDrawArrays(GL_POINTS, 0, GLsizei(count));
+                glEndTransformFeedback();
+                glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, 0);
+                glDisable(GL_RASTERIZER_DISCARD);
+
+                glBindBuffer(GL_ARRAY_BUFFER, resource.keys);
+                glGetBufferSubData(GL_ARRAY_BUFFER, 0,
+                                   GLsizeiptr(size_t(count) * sizeof(KeyIdGPU)), resource.sorted_keys.data());
+                radix_sort_keys(resource.sorted_keys, resource.sort_scratch);
+                glBindBuffer(GL_ARRAY_BUFFER, resource.sorted);
+                glBufferSubData(GL_ARRAY_BUFFER, 0,
+                                GLsizeiptr(size_t(count) * sizeof(KeyIdGPU)), resource.sorted_keys.data());
+                glBindBuffer(GL_ARRAY_BUFFER, 0);
+
+                begin_splat_draw(width, height);
+                glUseProgram(splat_draw_410_program);
+                glBindVertexArray(splat_vao);
+                glActiveTexture(GL_TEXTURE0);
+                glBindTexture(GL_TEXTURE_BUFFER, resource.projected_tex);
+                glActiveTexture(GL_TEXTURE1);
+                glBindTexture(GL_TEXTURE_BUFFER, resource.sorted_tex);
+                glUniform1i(location(splat_draw_410_program, "u_projected"), 0);
+                glUniform1i(location(splat_draw_410_program, "u_sorted"), 1);
+                glUniform1f(location(splat_draw_410_program, "u_width"), float(width));
+                glUniform1f(location(splat_draw_410_program, "u_height"), float(height));
+                glUniform4f(location(splat_draw_410_program, "u_color"), d.color.x, d.color.y, d.color.z,
+                            d.color.w);
+                glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, GLsizei(count));
+                glBindVertexArray(0);
+                glActiveTexture(GL_TEXTURE1);
+                glBindTexture(GL_TEXTURE_BUFFER, 0);
+                glActiveTexture(GL_TEXTURE0);
+                glBindTexture(GL_TEXTURE_BUFFER, 0);
+            }
+
             void draw_splat(const DrawCommand &d, uint32_t width, uint32_t height) {
                 ensure_splat_programs();
-                auto &resource = resources.splat_cloud(d.splats);
+                auto &resource = resources.splat_cloud(d.splats, opengl_43_supported());
+                if (!opengl_43_supported()) {
+                    draw_splat_41(d, width, height, resource);
+                    return;
+                }
                 const std::uint32_t count = resource.count;
                 const std::uint32_t groups = resource.num_blocks;
                 const auto location = [](GLuint program, const char *name) {
@@ -2987,23 +3448,7 @@ void main() {
                     glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
                 }
 
-                auto &output = target.color();
-                output.bind();
-                output.activate_draw_buffer(0);
-                glViewport(0, 0, int(width), int(height));
-                glDisable(GL_SCISSOR_TEST);
-                glDisable(GL_STENCIL_TEST);
-                glDisable(GL_CULL_FACE);
-                glDisable(GL_POLYGON_OFFSET_FILL);
-                glDisable(GL_RASTERIZER_DISCARD);
-                glEnable(GL_DEPTH_TEST);
-                glDepthFunc(GL_LEQUAL);
-                glDepthMask(GL_FALSE);
-                glDepthRange(0.0, 1.0);
-                glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-                glEnable(GL_BLEND);
-                glBlendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
-                glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+                begin_splat_draw(width, height);
                 glUseProgram(splat_draw_program);
                 glBindVertexArray(splat_vao);
                 glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, resource.projected);
@@ -3705,7 +4150,7 @@ void main() {
 
         DeviceCapabilities OpenGLDevice::capabilities() const {
             DeviceCapabilities result;
-            result.splat = impl_->opengl_43_supported();
+            result.splat = impl_->splat_supported();
             result.shadow = true;
             result.ambient_occlusion = true;
             result.eye_dome_lighting = true;
