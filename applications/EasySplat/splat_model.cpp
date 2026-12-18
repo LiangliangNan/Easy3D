@@ -27,6 +27,7 @@
 #include "splat_model.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -73,6 +74,62 @@ int coefficients_per_channel(int degree) {
         case 3: return 15;
         default: return 0;
     }
+}
+
+struct ShLayout {
+    int rest_count = 0;
+    int degree = 0;
+};
+
+// Accept only f_rest_0 .. f_rest_N-1 with N in {0, 9, 24, 45}. A partial,
+// non-contiguous, duplicated, or malformed group is an error, not a lower degree.
+bool analyze_sh_properties(const std::vector<std::string> &names, ShLayout &layout,
+                           std::string &error) {
+    std::vector<int> indices;
+    for (const std::string &name : names) {
+        if (!easy3d::string::starts_with(name, "f_rest_"))
+            continue;
+        const std::string suffix = name.substr(7);
+        errno = 0;
+        char *end = nullptr;
+        const long index = std::strtol(suffix.c_str(), &end, 10);
+        // to_string rejects leading zeros, signs, and spaces as malformed names.
+        if (suffix.empty() || errno != 0 || *end != '\0' || index < 0 || index > 1000000 ||
+            std::to_string(index) != suffix) {
+            error = "malformed spherical harmonic property name: " + name;
+            return false;
+        }
+        indices.push_back(static_cast<int>(index));
+    }
+    if (indices.empty()) {
+        layout = ShLayout();
+        return true;
+    }
+    std::sort(indices.begin(), indices.end());
+    for (std::size_t i = 1; i < indices.size(); ++i) {
+        if (indices[i] == indices[i - 1]) {
+            error = "duplicate spherical harmonic property f_rest_" +
+                    std::to_string(indices[i]);
+            return false;
+        }
+    }
+    const int rest_count = indices.back() + 1;
+    for (int i = 0; i < rest_count; ++i) {
+        if (i >= static_cast<int>(indices.size()) || indices[static_cast<std::size_t>(i)] != i) {
+            error = "missing spherical harmonic property f_rest_" + std::to_string(i);
+            return false;
+        }
+    }
+    const int degree = degree_from_rest_count(rest_count);
+    if (degree < 0) {
+        error = "unsupported number of spherical harmonic coefficients: " +
+                std::to_string(rest_count) +
+                " (expected 0, 9, 24, or 45 for SH degree 0-3)";
+        return false;
+    }
+    layout.rest_count = rest_count;
+    layout.degree = degree;
+    return true;
 }
 
 bool append_splat(splat_math::SplatData &out, int rest_count,
@@ -206,7 +263,9 @@ struct FastPlyLayout {
     std::streamoff file_size = 0;
 };
 
-bool parse_fast_ply_header(const std::string &file_name, FastPlyLayout &layout) {
+bool parse_fast_ply_header(const std::string &file_name, FastPlyLayout &layout,
+                           std::string &error, bool &fatal) {
+    fatal = false;
     std::ifstream input(file_name, std::ios::binary);
     if (!input)
         return false;
@@ -296,28 +355,17 @@ bool parse_fast_ply_header(const std::string &file_name, FastPlyLayout &layout) 
         layout.rot[0] < 0 || layout.rot[1] < 0 || layout.rot[2] < 0 || layout.rot[3] < 0)
         return false;
 
-    int rest_count = 0;
-    for (const std::string &name : property_names) {
-        if (!easy3d::string::starts_with(name, "f_rest_"))
-            continue;
-        const std::string suffix = name.substr(7);
-        char *end = nullptr;
-        const long index = std::strtol(suffix.c_str(), &end, 10);
-        if (end == suffix.c_str() || *end != '\0' || index < 0)
-            return false;
-        rest_count = std::max(rest_count, static_cast<int>(index) + 1);
-    }
-    layout.degree = degree_from_rest_count(rest_count);
-    if (layout.degree < 0)
+    ShLayout sh_layout;
+    if (!analyze_sh_properties(property_names, sh_layout, error)) {
+        fatal = true;
         return false;
-    layout.rest_count = rest_count;
-    layout.rest_indices.resize(static_cast<std::size_t>(rest_count));
-    for (int i = 0; i < rest_count; ++i) {
-        const int index = find_property("f_rest_" + std::to_string(i));
-        if (index < 0)
-            return false;
-        layout.rest_indices[static_cast<std::size_t>(i)] = index;
     }
+    layout.degree = sh_layout.degree;
+    layout.rest_count = sh_layout.rest_count;
+    layout.rest_indices.resize(static_cast<std::size_t>(layout.rest_count));
+    for (int i = 0; i < layout.rest_count; ++i)
+        layout.rest_indices[static_cast<std::size_t>(i)] =
+                find_property("f_rest_" + std::to_string(i));
 
     const std::streamoff data_offset = input.tellg();
     if (data_offset < 0)
@@ -342,8 +390,12 @@ FastResult load_fast_ply(const std::string &file_name, const SplatModel::LoadOpt
                          splat_math::SplatData &loaded, int &degree,
                          std::size_t &skipped, std::string &error) {
     FastPlyLayout layout;
-    if (!parse_fast_ply_header(file_name, layout))
+    bool fatal = false;
+    if (!parse_fast_ply_header(file_name, layout, error, fatal)) {
+        if (fatal)
+            return FastResult::failure;
         return FastResult::unsupported;
+    }
     if (layout.count == 0) {
         error = "PLY file has no vertices: " + file_name;
         return FastResult::failure;
@@ -466,26 +518,16 @@ bool load_point_cloud_ply(const std::string &file_name, const SplatModel::LoadOp
         return false;
     }
 
-    int rest_count = 0;
+    std::vector<std::string> sh_names;
     for (const std::string &name : cloud.vertex_properties()) {
-        if (easy3d::string::starts_with(name, "v:f_rest_")) {
-            const std::string suffix = name.substr(9);
-            char *end = nullptr;
-            const long index = std::strtol(suffix.c_str(), &end, 10);
-            if (end == suffix.c_str() || *end != '\0' || index < 0) {
-                error = "invalid spherical harmonic property name: " + name;
-                return false;
-            }
-            rest_count = std::max(rest_count, static_cast<int>(index) + 1);
-        }
+        if (easy3d::string::starts_with(name, "v:f_rest_"))
+            sh_names.push_back(name.substr(2));
     }
-
-    degree = degree_from_rest_count(rest_count);
-    if (degree < 0) {
-        error = "unsupported number of spherical harmonic coefficients: " +
-                std::to_string(rest_count);
+    ShLayout sh_layout;
+    if (!analyze_sh_properties(sh_names, sh_layout, error))
         return false;
-    }
+    const int rest_count = sh_layout.rest_count;
+    degree = sh_layout.degree;
 
     std::vector<const std::vector<float> *> rest_data;
     rest_data.reserve(static_cast<std::size_t>(rest_count));

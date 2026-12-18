@@ -28,6 +28,7 @@
 #include "splat_viewer.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <exception>
 #include <fstream>
@@ -158,7 +159,25 @@ SplatViewer::SplatViewer(const std::string &title)
       load_total_count_(0) {
     // set_background_color(easy3d::vec4(0.06f, 0.06f, 0.07f, 1.0f));
     set_background_color(easy3d::vec4(1.0f, 1.0f, 1.0f, 1.0f));
-    set_usage("", "EasySplat: Ctrl+O open PLY, C cancel load, F fit, 1-4 SH degree, B background, drag orbit, wheel zoom, Shift+click pivot");
+    show_frame_rate_ = true;
+    frame_rate_start_ = std::chrono::steady_clock::now();
+    frame_rate_frames_ = 0;
+    framerate_ = "fps: -- (-- ms/frame)";
+    const std::string manual =
+            "EasySplat controls:\n"
+            "  Ctrl+O:             open a PLY scene\n"
+            "  C:                  cancel a running load\n"
+            "  F:                  fit the opaque splats to the view\n"
+            "  1, 2, 3, 4:         select SH degree (0-3)\n"
+            "  B:                  toggle white/dark background\n"
+            "  Left drag:          rotate the camera\n"
+            "  Right drag:         pan the camera\n"
+            "  Middle drag/wheel:  zoom\n"
+            "  Shift + left click: set the orbit pivot to the splat under the cursor\n"
+            "  Shift + right click: reset the orbit pivot to the scene center\n"
+            "  Ctrl+F:             toggle the frame-rate HUD\n"
+            "  F1:                 print this help\n";
+    set_usage(manual);
     if (renderer_.mode() != SplatRenderer::Mode::gpu)
         LOG(WARNING) << "EasySplat: GPU splat rendering is unavailable; using the CPU reference renderer";
 
@@ -177,21 +196,25 @@ SplatViewer::SplatViewer(const std::string &title)
     }, KEY_C);
     bind_shortcut([this](easy3d::Viewer *) {
         model_.set_sh_degree(0);
+        update_status();
         update();
         return true;
     }, KEY_1);
     bind_shortcut([this](easy3d::Viewer *) {
         model_.set_sh_degree(1);
+        update_status();
         update();
         return true;
     }, KEY_2);
     bind_shortcut([this](easy3d::Viewer *) {
         model_.set_sh_degree(2);
+        update_status();
         update();
         return true;
     }, KEY_3);
     bind_shortcut([this](easy3d::Viewer *) {
         model_.set_sh_degree(3);
+        update_status();
         update();
         return true;
     }, KEY_4);
@@ -202,6 +225,7 @@ SplatViewer::SplatViewer(const std::string &title)
         update();
         return true;
     }, KEY_B);
+    update_status();
 }
 
 SplatViewer::~SplatViewer() {
@@ -223,6 +247,42 @@ void SplatViewer::cancel_and_join_loader() {
     load_done_.store(false);
 }
 
+void SplatViewer::update_status() {
+    std::string text;
+    if (load_running_.load()) {
+        std::string name;
+        {
+            std::lock_guard<std::mutex> lock(loader_mutex_);
+            name = pending_file_name_;
+        }
+        const std::size_t total = load_total_count_.load();
+        const std::size_t done = load_done_count_.load();
+        const int percent = total > 0 ? static_cast<int>((done * 100) / total) : -1;
+        text = "Loading " + easy3d::file_system::base_name(name);
+        if (percent >= 0)
+            text += " (" + std::to_string(percent) + "%)";
+        text += " | C cancel";
+    } else if (!last_error_.empty()) {
+        text = last_error_ == "load cancelled" ? "Load cancelled" : "Load failed: " + last_error_;
+        if (!model_.empty()) {
+            text += " | showing " + easy3d::file_system::base_name(current_file_);
+        }
+    } else if (!model_.empty()) {
+        text = easy3d::file_system::base_name(current_file_) + " | " +
+               std::to_string(model_.splat_count()) + " splats | SH " +
+               std::to_string(model_.active_sh_degree()) + "/" +
+               std::to_string(model_.sh_degree()) + " | " +
+               std::to_string(model_.memory_usage_bytes() / (1024 * 1024)) + " MiB";
+        if (model_.skipped_splat_count() > 0)
+            text += " | skipped " + std::to_string(model_.skipped_splat_count());
+        text += " | 1-4 SH, B background, F fit, C cancel";
+    } else {
+        text = "EasySplat | no scene | Ctrl+O open PLY";
+    }
+    // "default" keeps the F1 manual; only the on-screen hint changes.
+    set_usage("default", text);
+}
+
 bool SplatViewer::load(const std::string &file_name) {
     save_current_view();
     cancel_and_join_loader();
@@ -240,8 +300,11 @@ bool SplatViewer::load(const std::string &file_name) {
     reported_percent_ = -1;
 
     std::string error;
+    last_error_.clear();
     if (!model_.load_splat_ply(file_name, error)) {
         has_startup_camera_ = false;
+        last_error_ = error;
+        update_status();
         LOG(ERROR) << "EasySplat: " << error;
         return false;
     }
@@ -249,6 +312,7 @@ bool SplatViewer::load(const std::string &file_name) {
     current_file_ = file_name;
     apply_initial_camera(file_name);
     update();
+    update_status();
     LOG(INFO) << "EasySplat: loaded " << model_.splat_count() << " splats (SH degree "
               << model_.sh_degree() << ", " << (model_.memory_usage_bytes() / (1024 * 1024))
               << " MiB compact model) from " << file_name;
@@ -278,7 +342,9 @@ bool SplatViewer::load_async(const std::string &file_name) {
     load_done_count_.store(0);
     load_total_count_.store(0);
     reported_percent_ = -1;
+    last_error_.clear();
     load_running_.store(true);
+    update_status();
 
     loader_thread_ = std::thread([this, file_name]() {
         bool ok = false;
@@ -322,11 +388,23 @@ bool SplatViewer::open() {
             "3D Gaussian Splatting PLY (*.ply)",
             "All Files (*.*)"
     };
-    const std::string dir = easy3d::resource::directory() + "/data";
+    std::string dir = current_file_.empty()
+            ? easy3d::resource::directory() + "/data"
+            : easy3d::file_system::parent_directory(current_file_);
+    if (!easy3d::file_system::is_directory(dir))
+        dir = easy3d::file_system::current_working_directory();
     const std::string file_name = easy3d::dialog::open("Open a 3D Gaussian Splatting PLY", dir, filters);
     if (file_name.empty())
         return false;
     return load_async(file_name);
+}
+
+bool SplatViewer::drop_event(const std::vector<std::string> &filenames) {
+    for (const std::string &file_name : filenames) {
+        if (easy3d::file_system::extension(file_name) == "ply")
+            return load_async(file_name);
+    }
+    return false;
 }
 
 easy3d::vec3 SplatViewer::point_under_pixel(int x, int y, bool &found) const {
@@ -452,6 +530,7 @@ void SplatViewer::poll_loader() {
             if (percent >= 0)
                 title += " (" + std::to_string(percent) + "%)";
             set_title(title);
+            update_status();
         }
         return;
     }
@@ -478,7 +557,9 @@ void SplatViewer::poll_loader() {
         model_ = std::move(*loaded);
         renderer_.invalidate_cache();
         current_file_ = file_name;
+        last_error_.clear();
         apply_initial_camera(file_name);
+        update_status();
         update();
         LOG(INFO) << "EasySplat: loaded " << model_.splat_count() << " splats (SH degree "
                   << model_.sh_degree() << ", " << (model_.memory_usage_bytes() / (1024 * 1024))
@@ -491,11 +572,14 @@ void SplatViewer::poll_loader() {
         has_startup_camera_ = false;
         if (error.empty())
             error = "load failed";
+        last_error_ = error;
+        update_status();
         LOG(ERROR) << "EasySplat: " << error;
         set_title(error == "load cancelled" ? "EasySplat" : "EasySplat - load failed");
     }
     reported_percent_ = -1;
 }
+
 
 void SplatViewer::pre_draw() {
     poll_loader();

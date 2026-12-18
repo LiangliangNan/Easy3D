@@ -8,16 +8,28 @@ in `reference_rasterizer.py`.
 - PLY loading for SH degrees 0–3, opacity sigmoid and linear `opacity_linear`
   properties, `SplatRenderMode: mip` anti-aliased compensation, quaternion/scale/covariance
   conversion, view-dependent SH colors, and RGB clamping.
+- Compatibility fixtures for common 3DGS PLY layouts: graphdeco-style,
+  Postshot-style, Nerfstudio/gsplat-style, and Brush/LichtFeld-style files;
+  binary and ASCII, reordered properties, extra `nx`/`ny`/`nz` fields, and
+  missing optional `f_rest_*` fields for SH degree 0.
+- Strict SH layout rejection: missing, partial, non-contiguous, duplicated, and
+  malformed `f_rest_*` names fail with a clear spherical-harmonic error and do
+  not change the previous model.
 - Projected quad centers, 2D covariance, and screen footprint.
 - Stable far-to-near sorting, including equal-depth tie-breaks.
 - Invalid splat rejection, extreme-scale clamping, outlier-resistant bounds, and tiny/zero-opacity culling.
 - Near-plane crossing and large-radius handling.
 - Compact degree-aware SH/model storage, load progress, cancellation, and memory budget limits.
-- Rendered images on OpenGL and Vulkan: white and dark backgrounds, overlapping
-  splats, rotated Gaussians, portrait and wide viewports, scene depth
-  compositing, and GPU sorting of multi-block scenes (777 splats) against the
-  CPU reference frame.
+- Rendered images on OpenGL and Vulkan: white and dark backgrounds, transparent
+  background/alpha readback, overlapping splats, rotated Gaussians, portrait and
+  wide viewports, scene depth compositing, and GPU sorting of multi-block scenes
+  (777 splats) against the CPU reference frame.
 - SH degree selection and overlay cache invalidation on camera/viewport changes.
+- Repeated load/unload stability, empty files, missing files, and clear load
+  errors.
+- A windowed `easy3d_easysplat_viewer_test` checks EasySplat shortcuts before
+  and after loading, async loading, background and SH-degree keys, `F` camera
+  fit, HiDPI/window resize, hide/show, and minimize/restore.
 
 ## Reference
 
@@ -32,9 +44,10 @@ equations in double precision on the CPU:
 
 The reference is an independent CPU implementation of the original equations,
 not output from the compiled CUDA rasterizer or `gsplat`. The synthetic PLY
-fixtures use the channel-major `f_rest_*` layout that the parser expects; no
-external graphdeco fixture anchors that layout yet. Transparent-background/alpha
-readback is not covered.
+fixtures use the channel-major `f_rest_*` layout that the parser expects; the
+variant fixtures cover common exporter layouts, but no external graphdeco or
+`gsplat` fixture anchors the SH layout yet. Transparent-background/alpha
+readback is covered; a transparent splat over scene geometry is still open.
 
 The generated PLY fixtures, reference tables, and reference PNG images are not
 committed. The build generates them in the build tree with
@@ -64,9 +77,19 @@ cmake --build cmake-build-release --target easy3d_easysplat_test
 ./cmake-build-release/bin/easy3d_easysplat_test
 ```
 
-In builds with Vulkan validation layers, pass `--validation`. CTest names are
-`opengl.easysplat` and `vulkan.easysplat`; the Vulkan test gets `VK_LAYER_PATH`
-from `tests/properties.cmake`.
+The windowed viewer test uses the same reference fixtures:
+
+```sh
+cmake --build cmake-build-relwithdebinfo --target easy3d_easysplat_viewer_test
+./cmake-build-relwithdebinfo/bin/easy3d_easysplat_viewer_test
+```
+
+In builds with Vulkan validation layers, pass `--validation` to
+`easy3d_easysplat_test`. CTest names are `opengl.easysplat`,
+`vulkan.easysplat`, `opengl.easysplatviewer`, and
+`vulkan.easysplatviewer`; the Vulkan tests get `VK_LAYER_PATH` from
+`tests/properties.cmake`. The viewer tests need a desktop window or
+`xvfb-run`, so CI runs them on Linux with Xvfb and on macOS Vulkan.
 
 ## Benchmark
 

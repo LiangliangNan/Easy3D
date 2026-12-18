@@ -23,7 +23,14 @@ set(EASYSPLAT_REFERENCE_FILES
         sh2.ply sh2.png sh2.txt
         sh3.ply sh3_a.png sh3_a.txt sh3_b.png sh3_b.txt
         tie.ply tie.png tie.txt
-        validation.ply)
+        validation.ply
+        variant_graphdeco_sh3.ply
+        variant_postshot_sh3.ply
+        variant_nerfstudio_sh2_ascii.ply
+        variant_brush_sh1.ply
+        variant_nerfstudio_sh0_ascii.ply
+        sh_missing.ply sh_partial_ascii.ply sh_noncontiguous.ply
+        sh_malformed_name.ply sh_duplicate.ply)
 set(EASYSPLAT_REFERENCE_OUTPUTS)
 foreach(name IN LISTS EASYSPLAT_REFERENCE_FILES)
     list(APPEND EASYSPLAT_REFERENCE_OUTPUTS ${EASYSPLAT_REFERENCE_DIR}/${name})
@@ -53,6 +60,28 @@ target_link_libraries(easy3d_easysplat_test PRIVATE
         easy3d::core
         easy3d::util
         )
+add_executable(easy3d_easysplat_viewer_test
+        splat_viewer_test.cpp
+        ../../applications/EasySplat/splat_viewer.cpp
+        ../../applications/EasySplat/splat_model.cpp
+        ../../applications/EasySplat/splat_math.cpp
+        ../../applications/EasySplat/splat_renderer.cpp
+        )
+add_dependencies(easy3d_easysplat_viewer_test easysplat_reference)
+target_include_directories(easy3d_easysplat_viewer_test PRIVATE
+        ../../applications/EasySplat
+        ../viewer)
+target_compile_definitions(easy3d_easysplat_viewer_test PRIVATE
+        EASYSPLAT_REFERENCE_DIR="${EASYSPLAT_REFERENCE_DIR}")
+target_link_libraries(easy3d_easysplat_viewer_test PRIVATE
+        easy3d::viewer
+        easy3d::renderer
+        easy3d::fileio
+        easy3d::core
+        easy3d::util
+        3rd_glfw
+        )
+
 add_executable(easy3d_easysplat_benchmark
         splat_benchmark.cpp
         ../../applications/EasySplat/splat_model.cpp
@@ -69,6 +98,8 @@ target_link_libraries(easy3d_easysplat_benchmark PRIVATE
 if(Easy3D_ENABLE_VULKAN)
     add_test(NAME vulkan.easysplat COMMAND easy3d_easysplat_test ${validation_args})
     set_tests_properties(vulkan.easysplat PROPERTIES TIMEOUT 120)
+    add_test(NAME vulkan.easysplatviewer COMMAND easy3d_easysplat_viewer_test)
+    set_tests_properties(vulkan.easysplatviewer PROPERTIES TIMEOUT 120 LABELS desktop)
 else()
     target_compile_definitions(easy3d_easysplat_test PRIVATE EASY3D_TEST_OPENGL)
     target_compile_definitions(easy3d_easysplat_benchmark PRIVATE EASY3D_TEST_OPENGL)
@@ -76,5 +107,7 @@ else()
     target_link_libraries(easy3d_easysplat_benchmark PRIVATE easy3d::viewer)
     add_test(NAME opengl.easysplat COMMAND easy3d_easysplat_test)
     set_tests_properties(opengl.easysplat PROPERTIES TIMEOUT 120 LABELS desktop)
+    add_test(NAME opengl.easysplatviewer COMMAND easy3d_easysplat_viewer_test)
+    set_tests_properties(opengl.easysplatviewer PROPERTIES TIMEOUT 120 LABELS desktop)
 endif()
 include(../properties.cmake)

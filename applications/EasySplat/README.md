@@ -6,10 +6,19 @@ It is built on Easy3D and runs on Vulkan or OpenGL.
 ## Features
 
 - Loads 3D Gaussian Splatting PLY files with SH degree 0 to 3.
+- Handles common 3DGS PLY layouts (graphdeco, Postshot, Nerfstudio/gsplat, and
+  Brush/LichtFeld style), ASCII or binary, reordered properties, and extra
+  `nx`/`ny`/`nz` fields.
 - Reads `opacity` (logit) and `opacity_linear` (linear).
 - Supports `SplatRenderMode: mip` anti-aliased opacity compensation.
+- Requires contiguous `f_rest_0..N-1` SH fields (N = 0, 9, 24, or 45) and
+  reports partial or malformed SH layouts clearly.
 - Loads scenes in a worker thread with progress and cancel support.
+- Shows a status HUD with the file name, splat count, SH degree, load progress,
+  load errors, and an FPS readout.
 - Renders splats on the GPU with projection, SH evaluation, and radix sorting.
+  OpenGL needs version 4.3 for this path; OpenGL 4.1 uses the CPU reference
+  fallback.
 - Includes a CPU reference renderer for tests.
 - Supports scene depth compositing, near-plane culling, and the SuperSplat
   screen-size clamp for large splats.
@@ -51,6 +60,8 @@ cmake --build cmake-build-release --target EasySplat -j
 ```
 
 If no scene path is given, EasySplat opens `resources/data/3dgs_fly.ply`.
+If that file is missing, EasySplat prints a clear error and exits. You can open
+another file with `Ctrl+O` or drop a `.ply` file on the window.
 
 ### Camera options
 
@@ -96,6 +107,7 @@ EasySplat cannot write the file, it logs a warning and the view is not saved.
 - Left drag: rotate the camera.
 - Right drag: pan the camera.
 - Middle drag or mouse wheel: zoom.
+- Drop a `.ply` file on the window: open it.
 - `Ctrl+O`: open a PLY file.
 - `C`: cancel a running load.
 - `F`: fit the opaque splats to the current view.
@@ -103,6 +115,22 @@ EasySplat cannot write the file, it logs a warning and the view is not saved.
 - `Shift` + left click: set the orbit pivot to the splat under the cursor.
 - `Shift` + right click: reset the pivot to the scene center.
 - `B`: toggle the background between white and dark.
+- `Ctrl+F`: toggle the frame-rate HUD.
+- `F1`: print the full shortcut help.
+
+## Supported PLY data
+
+EasySplat reads the standard 3DGS vertex fields `x`, `y`, `z`, `f_dc_0..2`,
+`opacity` or `opacity_linear`, `scale_0..2`, `rot_0..3`, and optional
+`f_rest_*`. SH fields must be exactly `f_rest_0..f_rest_8` (degree 1),
+`f_rest_0..f_rest_23` (degree 2), or `f_rest_0..f_rest_44` (degree 3). With no
+`f_rest_*` field, the scene uses degree 0. A missing, duplicated, malformed, or
+unsupported SH group is rejected with an error.
+
+Properties may be reordered, and extra fields such as `nx`, `ny`, `nz` are
+ignored. Standard binary little-endian all-float files use the fast streaming
+loader. ASCII files and other layouts use the Easy3D PLY reader. Invalid splats
+are skipped and counted.
 
 ## Tests and benchmarks
 

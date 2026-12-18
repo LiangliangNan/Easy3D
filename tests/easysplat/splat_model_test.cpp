@@ -39,6 +39,13 @@ void check(bool ok, const std::string &message) {
         throw std::runtime_error(message);
 }
 
+// Remove a test file when the scope ends, including on an exception.
+struct TempFile {
+    explicit TempFile(const std::string &file) : path(file) {}
+    ~TempFile() { std::remove(path.c_str()); }
+    std::string path;
+};
+
 mat4 make_view(const vec3 &camera) {
     mat4 view = mat4::identity();
     view(0, 3) = -camera.x;
@@ -974,6 +981,152 @@ void test_antialiased_loading_and_rendering(graphics::RenderDevice &device) {
     std::remove(mip_path.c_str());
 }
 
+void test_ply_compatibility() {
+    struct VariantCase {
+        const char *file;
+        int degree;
+        vec3 position;
+        vec3 dc;
+        float opacity_logit;
+    };
+    const VariantCase cases[] = {
+            {"variant_graphdeco_sh3.ply", 3, vec3(0.4f, -0.3f, 0.0f), vec3(0.1f, -0.2f, 0.3f), 1.2f},
+            {"variant_postshot_sh3.ply", 3, vec3(-0.2f, 0.1f, 0.3f), vec3(0.2f, 0.1f, -0.1f), 0.5f},
+            {"variant_nerfstudio_sh2_ascii.ply", 2, vec3(0.1f, 0.2f, -0.1f), vec3(-0.1f, 0.3f, 0.2f), -0.5f},
+            {"variant_brush_sh1.ply", 1, vec3(-0.3f, -0.2f, 0.2f), vec3(0.3f, -0.1f, 0.0f), 0.8f},
+            {"variant_nerfstudio_sh0_ascii.ply", 0, vec3(0.0f), vec3(0.5f, -0.5f, 0.25f), 0.0f},
+    };
+    const int rest_counts[] = {0, 9, 24, 45};
+    SplatModel model;
+    std::string error;
+    for (const VariantCase &item : cases) {
+        check(model.load_splat_ply(kReferenceDir + "/" + item.file, error),
+              point_message(item.file, "compatibility fixture failed to load: " + error));
+        check(model.splat_count() == 1 && model.skipped_splat_count() == 0,
+              point_message(item.file, "compatibility fixture count changed"));
+        check(model.sh_degree() == item.degree && model.active_sh_degree() == item.degree,
+              point_message(item.file, "compatibility fixture SH degree changed"));
+        const vec3 &position = model.data().positions[0];
+        check((position - item.position).norm() < 1e-5f,
+              point_message(item.file, "compatibility fixture position changed"));
+        for (int c = 0; c < 3; ++c) {
+            check(std::abs(model.data().sh[c] - item.dc[c]) < 1e-5f,
+                  point_message(item.file, "compatibility fixture DC changed"));
+        }
+        const float expected_opacity = 1.0f / (1.0f + std::exp(-item.opacity_logit));
+        check(std::abs(model.data().opacities[0] - expected_opacity) < 1e-4f,
+              point_message(item.file, "compatibility fixture opacity changed"));
+        const int rest_count = rest_counts[item.degree];
+        check(model.data().sh.size() == static_cast<std::size_t>(3 + rest_count),
+              point_message(item.file, "compatibility fixture SH storage changed"));
+        if (rest_count > 0) {
+            check(std::abs(model.data().sh[3] - 0.01f) < 1e-5f &&
+                  std::abs(model.data().sh[3 + rest_count - 1] - 0.01f * rest_count) < 1e-4f,
+                  point_message(item.file, "f_rest ordering changed"));
+        }
+    }
+}
+
+void test_sh_layout_validation() {
+    const char *files[] = {
+            "sh_missing.ply", "sh_partial_ascii.ply", "sh_noncontiguous.ply",
+            "sh_malformed_name.ply", "sh_duplicate.ply",
+    };
+    for (const char *file : files) {
+        SplatModel model;
+        std::string error;
+        check(!model.load_splat_ply(kReferenceDir + "/" + file, error),
+              point_message(file, "malformed SH layout was accepted"));
+        check(error.find("spherical harmonic") != std::string::npos ||
+              error.find("f_rest") != std::string::npos,
+              point_message(file, "SH error message is not clear: " + error));
+        check(model.empty(), point_message(file, "malformed SH layout changed the model"));
+    }
+
+    // A failed malformed reload must leave a previously loaded model intact.
+    SplatModel model;
+    std::string error;
+    check(model.load_splat_ply(kReferenceDir + "/sh0.ply", error), "SH reload fixture failed");
+    check(!model.load_splat_ply(kReferenceDir + "/sh_noncontiguous.ply", error) && !error.empty(),
+          "malformed SH reload was accepted");
+    check(model.splat_count() == 1 && model.sh_degree() == 0,
+          "malformed SH reload changed the previous model");
+}
+
+void test_transparent_background_readback(graphics::RenderDevice &device) {
+    SplatModel model;
+    std::string error;
+    check(model.load_splat_ply(kReferenceDir + "/sh0.ply", error), "transparent fixture failed to load");
+    const vec3 camera(0.0f, 0.0f, 4.0f);
+    const auto modes = {SplatRenderer::Mode::cpu_reference, SplatRenderer::Mode::gpu};
+    for (SplatRenderer::Mode mode : modes) {
+        if (mode == SplatRenderer::Mode::gpu && !device.capabilities().splat)
+            continue;
+        SplatRenderer renderer(mode);
+        std::vector<graphics::DrawCommand> commands;
+        check(renderer.update_overlay(model, kWidth, kHeight, make_view(camera), make_projection(),
+                                      camera, commands) && commands.size() == 1,
+              "transparent fixture did not build a command");
+        graphics::RenderOptions options;
+        options.background = vec4(0.0f, 0.0f, 0.0f, 0.0f);
+        options.samples = 1;
+        options.readback = graphics::FrameReadback::color;
+        const graphics::FrameImage frame = device.render(kWidth, kHeight, commands, options);
+        check(frame.width == std::uint32_t(kWidth) && frame.height == std::uint32_t(kHeight),
+              "transparent frame has wrong dimensions");
+        const std::size_t corner = 0;
+        const std::size_t center = (std::size_t(kHeight / 2) * kWidth + kWidth / 2) * 4;
+        check(frame.rgba[corner + 3] == 0,
+              mode == SplatRenderer::Mode::gpu ? "GPU transparent background corner has alpha"
+                                               : "CPU transparent background corner has alpha");
+        check(frame.rgba[center + 3] > 0,
+              mode == SplatRenderer::Mode::gpu ? "GPU splat has no alpha on a transparent background"
+                                               : "CPU splat has no alpha on a transparent background");
+        check(frame.rgba[center + 0] > 0 || frame.rgba[center + 1] > 0 || frame.rgba[center + 2] > 0,
+              mode == SplatRenderer::Mode::gpu ? "GPU splat has no color on a transparent background"
+                                               : "CPU splat has no color on a transparent background");
+    }
+}
+
+void test_repeated_load_and_edge_files() {
+    SplatModel model;
+    std::string error;
+    for (int i = 0; i < 20; ++i) {
+        const char *file = (i % 2 == 0) ? "sh3.ply" : "sh0.ply";
+        check(model.load_splat_ply(kReferenceDir + "/" + file, error),
+              point_message(file, "repeated load failed: " + error));
+        check(model.splat_count() == 1, point_message(file, "repeated load count changed"));
+        SplatRenderer renderer(SplatRenderer::Mode::cpu_reference);
+        std::vector<graphics::DrawCommand> commands;
+        const vec3 camera(0.0f, 0.0f, 4.0f);
+        check(renderer.update_overlay(model, kWidth, kHeight, make_view(camera), make_projection(),
+                                      camera, commands),
+              "repeated renderer build failed");
+    }
+
+    const std::string empty_path = kReferenceDir + "/easysplat_empty.ply";
+    TempFile empty_guard(empty_path);
+    {
+        std::ofstream out(empty_path, std::ios::binary);
+        out << "ply\nformat binary_little_endian 1.0\nelement vertex 0\n"
+            << "property float x\nproperty float y\nproperty float z\n"
+            << "property float f_dc_0\nproperty float f_dc_1\nproperty float f_dc_2\n"
+            << "property float opacity\n"
+            << "property float scale_0\nproperty float scale_1\nproperty float scale_2\n"
+            << "property float rot_0\nproperty float rot_1\nproperty float rot_2\nproperty float rot_3\n"
+            << "end_header\n";
+    }
+    error.clear();
+    check(!model.load_splat_ply(empty_path, error) && error.find("no vertices") != std::string::npos,
+          "empty PLY did not fail clearly");
+    error.clear();
+    const std::string missing_path = kReferenceDir + "/easysplat_does_not_exist.ply";
+    TempFile missing_guard(missing_path);
+    check(!model.load_splat_ply(missing_path, error) && !error.empty(),
+          "missing PLY did not fail clearly");
+    check(model.splat_count() == 1, "edge-file failures changed the previous model");
+}
+
 void test_scene_depth_compositing(graphics::RenderDevice &device) {
     SplatModel model;
     SplatRenderer renderer(device.capabilities().splat ? SplatRenderer::Mode::gpu : SplatRenderer::Mode::cpu_reference);
@@ -1062,6 +1215,10 @@ int main(int argc, char **) {
         test_gpu_multiblock_sort(*device);
         test_antialiased_loading_and_rendering(*device);
         test_scene_depth_compositing(*device);
+        test_ply_compatibility();
+        test_sh_layout_validation();
+        test_transparent_background_readback(*device);
+        test_repeated_load_and_edge_files();
         test_upload_timing(*device);
         std::cout << "PASS: easysplat model reference and correctness\n";
         return 0;

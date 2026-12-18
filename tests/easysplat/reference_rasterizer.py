@@ -68,20 +68,31 @@ def view_matrix(camera_position):
     return view
 
 
+def write_ply_variant(path, rows, names, ascii_format=False, comments=()):
+    header = ["ply", f"format {'ascii' if ascii_format else 'binary_little_endian'} 1.0"]
+    header += [f"comment {comment}" for comment in comments]
+    header += [f"element vertex {len(rows)}"]
+    header += [f"property float {name}" for name in names]
+    header += ["end_header"]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(("\n".join(header) + "\n").encode("ascii"))
+        if ascii_format:
+            for row in rows:
+                assert len(row) == len(names), (len(row), len(names))
+                f.write((" ".join(f"{float(value):.9g}" for value in row) + "\n").encode("ascii"))
+        else:
+            data = np.asarray(rows, dtype="<f4")
+            assert data.shape == (len(rows), len(names)), data.shape
+            f.write(data.tobytes())
+
+
 def write_ply(path, splats, degree):
     rest_count = {0: 0, 1: 9, 2: 24, 3: 45}[degree]
     names = ["x", "y", "z", "f_dc_0", "f_dc_1", "f_dc_2"]
     names += [f"f_rest_{i}" for i in range(rest_count)]
     names += ["opacity", "scale_0", "scale_1", "scale_2", "rot_0", "rot_1", "rot_2", "rot_3"]
-    header = ["ply", "format binary_little_endian 1.0", f"element vertex {len(splats)}"]
-    header += [f"property float {name}" for name in names]
-    header += ["end_header"]
-    data = np.asarray(splats, dtype="<f4")
-    assert data.shape == (len(splats), len(names)), data.shape
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "wb") as f:
-        f.write(("\n".join(header) + "\n").encode("ascii"))
-        f.write(data.tobytes())
+    write_ply_variant(path, splats, names)
 
 
 def read_ply(path):
@@ -108,6 +119,16 @@ def make_splat(position, dc, degree, rest=None, opacity=0.0, log_scale=(-1.5, -1
     rest_values = [0.0] * rest_count if rest is None else list(rest)
     assert len(rest_values) == rest_count
     return [*position, *dc, *rest_values, opacity, *log_scale, *rotation]
+
+
+def variant_row(splat, degree, names):
+    rest_count = {0: 0, 1: 9, 2: 24, 3: 45}[degree]
+    standard = ["x", "y", "z", "f_dc_0", "f_dc_1", "f_dc_2"]
+    standard += [f"f_rest_{i}" for i in range(rest_count)]
+    standard += ["opacity", "scale_0", "scale_1", "scale_2", "rot_0", "rot_1", "rot_2", "rot_3"]
+    values = dict(zip(standard, splat))
+    values.update({"nx": 0.0, "ny": 0.0, "nz": 1.0})
+    return [values[name] for name in names]
 
 
 def sigmoid(value):
@@ -393,6 +414,67 @@ def build_fixtures(out_dir):
 
     for name, (degree, splats) in fixtures.items():
         write_ply(out_dir / name, splats, degree)
+
+    # Compatibility matrix: common 3DGS exporters and layout variations.
+    # Each variant has one splat with known position, DC, and first SH value.
+    def variant_splat(degree, position, dc, opacity=1.0):
+        rest = [0.01 * (i + 1) for i in range({0: 0, 1: 9, 2: 24, 3: 45}[degree])]
+        return make_splat(position, dc, degree, rest=rest, opacity=opacity,
+                          log_scale=(-1.4, -1.4, -1.4))
+
+    graphdeco_names = ["x", "y", "z", "nx", "ny", "nz", "f_dc_0", "f_dc_1", "f_dc_2"]
+    graphdeco_names += [f"f_rest_{i}" for i in range(45)]
+    graphdeco_names += ["opacity", "scale_0", "scale_1", "scale_2", "rot_0", "rot_1", "rot_2", "rot_3"]
+    graphdeco_splat = variant_splat(3, (0.4, -0.3, 0.0), (0.1, -0.2, 0.3), opacity=1.2)
+    write_ply_variant(out_dir / "variant_graphdeco_sh3.ply",
+                      [variant_row(graphdeco_splat, 3, graphdeco_names)], graphdeco_names)
+
+    postshot_names = ["rot_0", "rot_1", "rot_2", "rot_3", "scale_0", "scale_1", "scale_2",
+                      "opacity"]
+    postshot_names += [f"f_rest_{i}" for i in range(45)]
+    postshot_names += ["f_dc_0", "f_dc_1", "f_dc_2", "z", "y", "x", "nx", "ny", "nz"]
+    postshot_splat = variant_splat(3, (-0.2, 0.1, 0.3), (0.2, 0.1, -0.1), opacity=0.5)
+    write_ply_variant(out_dir / "variant_postshot_sh3.ply",
+                      [variant_row(postshot_splat, 3, postshot_names)], postshot_names,
+                      comments=("postshot export",))
+
+    nerfstudio_names = ["x", "y", "z", "f_dc_0", "f_dc_1", "f_dc_2"]
+    nerfstudio_names += [f"f_rest_{i}" for i in range(24)]
+    nerfstudio_names += ["opacity", "scale_0", "scale_1", "scale_2", "rot_0", "rot_1", "rot_2", "rot_3",
+                         "nx", "ny", "nz"]
+    nerfstudio_splat = variant_splat(2, (0.1, 0.2, -0.1), (-0.1, 0.3, 0.2), opacity=-0.5)
+    write_ply_variant(out_dir / "variant_nerfstudio_sh2_ascii.ply",
+                      [variant_row(nerfstudio_splat, 2, nerfstudio_names)], nerfstudio_names,
+                      ascii_format=True, comments=("nerfstudio export",))
+
+    brush_names = ["f_dc_0", "f_dc_1", "f_dc_2", "x", "y", "z"]
+    brush_names += [f"f_rest_{i}" for i in range(9)]
+    brush_names += ["opacity", "scale_0", "scale_1", "scale_2", "rot_0", "rot_1", "rot_2", "rot_3"]
+    brush_splat = variant_splat(1, (-0.3, -0.2, 0.2), (0.3, -0.1, 0.0), opacity=0.8)
+    write_ply_variant(out_dir / "variant_brush_sh1.ply",
+                      [variant_row(brush_splat, 1, brush_names)], brush_names)
+
+    sh0_ascii_names = ["x", "y", "z", "f_dc_0", "f_dc_1", "f_dc_2",
+                       "opacity", "scale_0", "scale_1", "scale_2", "rot_0", "rot_1", "rot_2", "rot_3"]
+    sh0_ascii_splat = variant_splat(0, (0.0, 0.0, 0.0), (0.5, -0.5, 0.25), opacity=0.0)
+    write_ply_variant(out_dir / "variant_nerfstudio_sh0_ascii.ply",
+                      [variant_row(sh0_ascii_splat, 0, sh0_ascii_names)], sh0_ascii_names,
+                      ascii_format=True)
+
+    # Malformed SH layouts: every file must fail with a clear SH error.
+    base_names = ["x", "y", "z", "f_dc_0", "f_dc_1", "f_dc_2"]
+    tail_names = ["opacity", "scale_0", "scale_1", "scale_2", "rot_0", "rot_1", "rot_2", "rot_3"]
+
+    def write_malformed(name, rest_names, ascii_format=False):
+        names = base_names + rest_names + tail_names
+        values = [0.0, 0.0, 0.0, 0.1, 0.2, 0.3] + [0.01] * len(rest_names) + [1.0, -1.4, -1.4, -1.4, 1.0, 0.0, 0.0, 0.0]
+        write_ply_variant(out_dir / name, [values], names, ascii_format=ascii_format)
+
+    write_malformed("sh_missing.ply", [f"f_rest_{i}" for i in range(9) if i != 4])
+    write_malformed("sh_partial_ascii.ply", [f"f_rest_{i}" for i in range(8)], ascii_format=True)
+    write_malformed("sh_noncontiguous.ply", [f"f_rest_{i}" for i in range(8)] + ["f_rest_9"])
+    write_malformed("sh_malformed_name.ply", [f"f_rest_{i}" for i in range(9)] + ["f_rest_x"])
+    write_malformed("sh_duplicate.ply", [f"f_rest_{i}" for i in range(9)] + ["f_rest_0"])
 
 
 CASES = [

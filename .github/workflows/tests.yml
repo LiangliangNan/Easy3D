@@ -531,3 +531,44 @@ jobs:
           ./installed-consumer/installed_vulkan_consumer
           ./installed-consumer/installed_offscreen_consumer
           ./installed-consumer/installed_viewer_consumer
+
+  easysplat-sanitize:
+    name: EasySplat sanitizers (ubuntu-22.04, OpenGL Debug)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libboost-dev \
+            libgl1-mesa-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+            xvfb xauth mesa-common-dev python3-numpy python3-pil
+
+      - name: Configure with ASan and UBSan
+        run: |
+          cmake -S . -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+            -DEasy3D_ENABLE_VULKAN=OFF \
+            -DEasy3D_BUILD_TESTS=ON \
+            -DEasy3D_BUILD_TUTORIALS=OFF \
+            -DEasy3D_BUILD_DOCUMENTATION=OFF \
+            -DEasy3D_BUILD_PYTHON_BINDINGS=OFF \
+            -DEasy3D_ENABLE_CGAL=OFF -DEasy3D_ENABLE_FFMPEG=OFF \
+            -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" \
+            -DCMAKE_SHARED_LINKER_FLAGS="-fsanitize=address,undefined"
+
+      - name: Build EasySplat tests
+        run: cmake --build build-asan --target easy3d_easysplat_test easy3d_easysplat_viewer_test --parallel 2
+
+      - name: Run EasySplat tests under sanitizers
+        run: |
+          export ASAN_OPTIONS=detect_leaks=0:abort_on_error=1
+          export UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1
+          xvfb-run -a -s '-screen 0 1280x1024x24 -nolisten tcp -noreset' \
+            ./build-asan/bin/easy3d_easysplat_test
+          xvfb-run -a -s '-screen 0 1280x1024x24 -nolisten tcp -noreset' \
+            ./build-asan/bin/easy3d_easysplat_viewer_test

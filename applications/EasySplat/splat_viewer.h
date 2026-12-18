@@ -34,6 +34,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include <easy3d/core/types.h>
 #include <easy3d/viewer/viewer.h>
@@ -83,6 +84,7 @@ public:
 
 protected:
     void pre_draw() override;
+    bool drop_event(const std::vector<std::string> &filenames) override;
 
 private:
     void fit_camera();
@@ -92,11 +94,13 @@ private:
     void save_current_view();
     void cancel_and_join_loader();
     void poll_loader();
+    void update_status();
 
     SplatModel model_;
     SplatRenderer renderer_;
     bool dark_background_ = false;
     std::string current_file_;
+    std::string last_error_;
     SplatCameraOptions startup_camera_;
     bool has_startup_camera_ = false;
 
