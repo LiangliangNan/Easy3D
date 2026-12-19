@@ -43,8 +43,12 @@
 #include <easy3d/util/logging.h>
 
 // Easy3D uses tinyobjloader, which is robust and handles multi-material files.
+// Raise the 256 MB StreamReader file-size limit so large OBJ files (e.g. >256 MB)
+// can be loaded. The StreamReader buffers the whole file, so this trades memory
+// for the ability to load very large models.
 #define TINYOBJLOADER_IMPLEMENTATION
 #define TINYOBJLOADER_USE_DOUBLE // use double
+#define TINYOBJLOADER_STREAM_READER_MAX_BYTES (size_t(2048) * size_t(1024) * size_t(1024)) // 2 GB limit
 #include <3rd_party/tinyobjloader/tiny_obj_loader.h>
 
 namespace easy3d {
