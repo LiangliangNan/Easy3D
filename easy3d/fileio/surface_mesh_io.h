@@ -31,12 +31,13 @@
 
 #include <memory>
 #include <string>
+#include <vector>
 
+#include <easy3d/core/types.h>
 
 namespace easy3d {
 
 	class SurfaceMesh;
-
 
     /**
      * \brief Load and save surface meshes using extension-selected formats.
@@ -69,78 +70,118 @@ namespace easy3d {
 	};
 
 	namespace io {
+	    /// Read a surface mesh from Easy3D's \c .sm format.
+	    /// \param file_name Input path.
+	    /// \param mesh Destination mesh.
+	    /// \return True on success; false on an I/O or format error.
+	    bool load_sm(const std::string& file_name, SurfaceMesh* mesh);
+	    /// Save a surface mesh in Easy3D's \c .sm format.
+	    /// \param file_name Output path.
+	    /// \param mesh Mesh to write.
+	    /// \return True on success; false on an I/O error.
+	    bool save_sm(const std::string& file_name, const SurfaceMesh* mesh);
 
-        /// Read a surface mesh from Easy3D's \c .sm format.
-        /// \param file_name Input path.
-        /// \param mesh Destination mesh.
-        /// \return True on success; false on an I/O or format error.
-        bool load_sm(const std::string& file_name, SurfaceMesh* mesh);
-        /// Save a surface mesh in Easy3D's \c .sm format.
-        /// \param file_name Output path.
-        /// \param mesh Mesh to write.
-        /// \return True on success; false on an I/O error.
-        bool save_sm(const std::string& file_name, const SurfaceMesh* mesh);
+	    /// Read a surface mesh from PLY.
+	    /// \param file_name Input path.
+	    /// \param mesh Destination mesh.
+	    /// \return True on success; false on an I/O or parse error.
+	    bool load_ply(const std::string& file_name, SurfaceMesh* mesh);
+	    /// Save a surface mesh to PLY.
+	    /// \param file_name Output path.
+	    /// \param mesh Mesh to write.
+	    /// \param binary True to write binary PLY; false to write ASCII PLY.
+	    /// \return True on success; false on an I/O or format error.
+	    bool save_ply(const std::string& file_name, const SurfaceMesh* mesh, bool binary = true);
 
-        /// Read a surface mesh from PLY.
-        /// \param file_name Input path.
-        /// \param mesh Destination mesh.
-        /// \return True on success; false on an I/O or parse error.
-        bool load_ply(const std::string& file_name, SurfaceMesh* mesh);
-        /// Save a surface mesh to PLY.
-        /// \param file_name Output path.
-        /// \param mesh Mesh to write.
-        /// \param binary True to write binary PLY; false to write ASCII PLY.
-        /// \return True on success; false on an I/O or format error.
-        bool save_ply(const std::string& file_name, const SurfaceMesh* mesh, bool binary = true);
+	    /// Read a surface mesh from OFF.
+	    /// \param file_name Input path.
+	    /// \param mesh Destination mesh.
+	    /// \return True on success; false on an I/O or parse error.
+	    bool load_off(const std::string& file_name, SurfaceMesh* mesh);
+	    /// Save a surface mesh to OFF.
+	    /// \param file_name Output path.
+	    /// \param mesh Mesh to write.
+	    /// \return True on success; false on an I/O error.
+	    bool save_off(const std::string& file_name, const SurfaceMesh* mesh);
 
-        /// Read a surface mesh from OFF.
-        /// \param file_name Input path.
-        /// \param mesh Destination mesh.
-        /// \return True on success; false on an I/O or parse error.
-		bool load_off(const std::string& file_name, SurfaceMesh* mesh);
-        /// Save a surface mesh to OFF.
-        /// \param file_name Output path.
-        /// \param mesh Mesh to write.
-        /// \return True on success; false on an I/O error.
-		bool save_off(const std::string& file_name, const SurfaceMesh* mesh);
+	    /// Read a surface mesh from OBJ.
+	    /// \param file_name Input path.
+	    /// \param mesh Destination mesh.
+	    /// \return True on success; false on an I/O or parse error.
+	    bool load_obj(const std::string& file_name, SurfaceMesh* mesh);
+	    /// Save a surface mesh to OBJ.
+	    /// \param file_name Output path.
+	    /// \param mesh Mesh to write.
+	    /// \return True on success; false on an I/O error.
+	    bool save_obj(const std::string& file_name, const SurfaceMesh* mesh);
 
-        /// Read a surface mesh from OBJ.
-        /// \param file_name Input path.
-        /// \param mesh Destination mesh.
-        /// \return True on success; false on an I/O or parse error.
-		bool load_obj(const std::string& file_name, SurfaceMesh* mesh);
-        /// Save a surface mesh to OBJ.
-        /// \param file_name Output path.
-        /// \param mesh Mesh to write.
-        /// \return True on success; false on an I/O error.
-		bool save_obj(const std::string& file_name, const SurfaceMesh* mesh);
+	    /// Read a surface mesh from STL.
+	    /// \param file_name Input path.
+	    /// \param mesh Destination mesh.
+	    /// \return True on success; false on an I/O or parse error.
+	    bool load_stl(const std::string& file_name, SurfaceMesh* mesh);
+	    /// Save a surface mesh to STL.
+	    /// \param file_name Output path.
+	    /// \param mesh Mesh to write.
+	    /// \return True on success; false on an I/O error.
+	    bool save_stl(const std::string& file_name, const SurfaceMesh* mesh);
 
-        /// Read a surface mesh from STL.
-        /// \param file_name Input path.
-        /// \param mesh Destination mesh.
-        /// \return True on success; false on an I/O or parse error.
-		bool load_stl(const std::string& file_name, SurfaceMesh* mesh);
-        /// Save a surface mesh to STL.
-        /// \param file_name Output path.
-        /// \param mesh Mesh to write.
-        /// \return True on success; false on an I/O error.
-		bool save_stl(const std::string& file_name, const SurfaceMesh* mesh);
+	    /// Read triangles from a text file, with three point coordinates per line.
+	    /// Mainly used for easily saving triangles for debugging.
+	    /// \param file_name Input path.
+	    /// \param mesh Destination mesh.
+	    /// \return True on success; false on an I/O or parse error.
+	    bool load_trilist(const std::string& file_name, SurfaceMesh* mesh);
 
-		/// Read triangles from a text file, with three point coordinates per line.
-		/// Mainly used for easily saving triangles for debugging.
-        /// \param file_name Input path.
-        /// \param mesh Destination mesh.
-        /// \return True on success; false on an I/O or parse error.
-        bool load_trilist(const std::string& file_name, SurfaceMesh* mesh);
+	    /// Reads GeoJSON files. 2D polygons are stored as faces of a 3D surface mesh
+	    /// (all Z-coordinates are set to 0).
+	    /// \param file_name Input GeoJSON path.
+	    /// \param mesh Destination mesh.
+	    /// \return True on success; false on an I/O or parse error.
+	    bool load_geojson(const std::string& file_name, SurfaceMesh* mesh);
 
-        /// Reads GeoJSON files. 2D polygons are stored as faces of a 3D surface mesh
-        /// (all Z-coordinates are set to 0).
-        /// \param file_name Input GeoJSON path.
-        /// \param mesh Destination mesh.
-        /// \return True on success; false on an I/O or parse error.
-        bool load_geojson(const std::string& file_name, SurfaceMesh* mesh);
 
-	} // namespace io
+	    namespace obj {
+
+	        /**
+             * \brief CPU-side data for one OBJ material group.
+             * \details Interface between the fileio OBJ parser and the renderer
+             *      material drawables. It carries no tessellated geometry; the renderer
+             *      builds that with ObjMaterialMesh::tessellate_part().
+             */
+	        struct MaterialPartData {
+	            /// Material/group name used when creating the drawable.
+	            std::string name;
+	            /// Diffuse color, defaulting to white.
+	            vec3 diffuse = vec3(1);
+	            /// Diffuse texture path; empty if no usable map or face UVs are available.
+	            std::string texture_file;
+	        };
+
+	        /**
+             * \brief CPU-side result of loading an OBJ/MTL file with material groups.
+             * \details The mesh already has "h:texcoord", "f:color", "v:normal",
+             *      the "translation" model property when needed, and the
+             *      "f:material_part" face property that maps faces to \p parts.
+             */
+	        struct MaterialMeshData {
+	            /// Mesh built from the OBJ file.
+	            std::shared_ptr<SurfaceMesh> mesh;
+	            /// Material parts in material-index order.
+	            std::vector<MaterialPartData> parts;
+	        };
+
+	        /**
+             * \brief Load OBJ geometry and MTL diffuse material data without tessellating the parts.
+             * \param filename Path to the OBJ file.
+             * \return CPU-side mesh, properties and material parts.
+             * \throws std::runtime_error for unreadable files, invalid indices, non-finite values,
+             *         or faces rejected by the mesh builder.
+             */
+	        MaterialMeshData load_materials_data(const std::string &filename);
+	    }
+
+	}
 
 } // namespace easy3d
 

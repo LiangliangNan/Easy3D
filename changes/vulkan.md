@@ -2056,8 +2056,8 @@ textures take priority; the original tutorial's ambient/specular maps remain
 color-map fallbacks when no diffuse map is available. Missing maps/UVs use the
 material's `Kd` diffuse color, and absent materials default to white. Texture paths resolve against the OBJ
 location (or use an explicit absolute map path), independently of the process's
-working directory. This follows the bundled fast_obj parser's OBJ/MTL conventions;
-it does not add support for map options or texture filenames containing spaces.
+working directory. This uses the bundled tinyobjloader parser; map options before
+the texture filename are accepted.
 
 `create_drawables()` creates flat-shaded triangle parts on the mesh's current
 renderer. CPU renderers explicitly request CPU textures even in dual builds;
@@ -2070,9 +2070,9 @@ parts; these snapshots do not automatically follow mesh edits. Texture pointers
 retain the existing borrowed TextureManager lifetime contract.
 
 The parser checks face position/UV/material indices, finite positions/UVs/colors,
-mesh-builder failures and empty tessellations before attachment. The fast_obj
-allocation is released through RAII on success and failure, fixing the tutorial's
-previous parsed-data leak. Tutorial 308 loads and realizes a replacement before
+mesh-builder failures and empty tessellations before attachment. The fileio parser
+owns the parsed data in standard containers, so no manual cleanup is needed and the
+tutorial's previous parsed-data leak remains fixed. Tutorial 308 loads and realizes a replacement before
 removing the previous models; OBJ read failures preserve the existing scene.
 This is diffuse-material import, not full MTL rendering: normals are recomputed,
 independent ambient/specular material lighting and MTL opacity are not applied,
@@ -7093,15 +7093,13 @@ OpenGL query-state guard, which the U6 work item named explicitly.
   (`graphics::TextLayoutEngine`) used by the annotation system on both backends (Viewer HUD
   text, Tutorial 309, renderer/viewer tests). It requires no graphics context and is distinct
   from the OpenGL-only `TextRenderer`; correctly placed in `renderer/`.
-- `obj_materials.h/.cpp` is a renderer-side OBJ/MTL diffuse-material importer
-  (`load_obj_materials`, `ObjMaterialMesh::create_drawables`) that produces one drawable per
-  material part. It depends on `renderer/` headers (`renderer.h`, `drawable_triangles.h`,
-  `texture_manager.h`), so it **cannot** live in `fileio/` without creating a circular
-  `fileio→renderer→fileio` dependency; `renderer/` is the correct home. It reads `fast_obj`
-  directly to access per-face material/texture/UV data that `fileio::load_obj` discards.
-  (`FAST_OBJ_IMPLEMENTATION` is consequently compiled in both `fileio/surface_mesh_io_obj.cpp`
-  and `renderer/obj_materials.cpp`; this is minor code duplication, not a correctness or
-  responsibility problem, and is left as-is under the minimal-change principle.)
+- `obj_materials.h/.cpp` is the renderer-side OBJ/MTL diffuse-material API. The single
+  OBJ/MTL parser and CPU mesh/material-part builder live in `fileio/surface_mesh_io_obj.cpp`
+  with the single `tinyobjloader` implementation; `fileio/surface_mesh_io.h` declares the
+  CPU-only `io::obj` data interface between them. `renderer/obj_materials.cpp` keeps tessellation
+  (`ObjMaterialMesh::tessellate_part`) and drawable creation (`load_obj_materials` wrapper,
+  `ObjMaterialMesh::create_drawables`, `rebuild_part`), because these need `algo` and
+  `renderer` types. `fileio` stays free of renderer includes and dependencies.
 - The batch-8 guard `backends/opengl/query_state.h` (`opengl::QueryState`) is an OpenGL-only
   RAII save/restore helper around scene queries and annotation rendering, shared by Viewer and
   the GUI pickers (`picker_model`, `picker_surface_mesh`, `picker_point_cloud`). It is a
