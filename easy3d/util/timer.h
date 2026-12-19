@@ -244,22 +244,14 @@ namespace easy3d {
     template<class... Args>
     template<class Class>
     void Timer<Args...>::single_shot(int delay, Class *inst, void (Class::*func)(Args...), Args... args) {
-        std::thread t([=]() {
-            std::this_thread::sleep_for(std::chrono::milliseconds(delay));
-            (inst->*func)(args...);
-        });
-        t.detach();
+        single_shot(delay, [inst, func](Args... a) { (inst->*func)(a...); }, args...);
     }
 
 
     template<class... Args>
     template<class Class>
     void Timer<Args...>::single_shot(int delay, Class const *inst, void (Class::*func)(Args...) const, Args... args) {
-        std::thread t([=]() {
-            std::this_thread::sleep_for(std::chrono::milliseconds(delay));
-            (inst->*func)(args...);
-        });
-        t.detach();
+        single_shot(delay, [inst, func](Args... a) { (inst->*func)(a...); }, args...);
     }
 
 
@@ -279,28 +271,14 @@ namespace easy3d {
     template<class... Args>
     template<class Class>
     void Timer<Args...>::set_timeout(int delay, Class *inst, void (Class::*func)(Args...), Args... args) const {
-        stopped_ = false;
-        std::thread t([=]() {
-            if (stopped_) return;
-            std::this_thread::sleep_for(std::chrono::milliseconds(delay));
-            if (stopped_) return;
-            (inst->*func)(args...);
-        });
-        t.detach();
+        set_timeout(delay, [inst, func](Args... a) { (inst->*func)(a...); }, args...);
     }
 
 
     template<class... Args>
     template<class Class>
     void Timer<Args...>::set_timeout(int delay, Class const *inst, void (Class::*func)(Args...) const, Args... args) const {
-        stopped_ = false;
-        std::thread t([=]() {
-            if (stopped_) return;
-            std::this_thread::sleep_for(std::chrono::milliseconds(delay));
-            if (stopped_) return;
-            (inst->*func)(args...);
-        });
-        t.detach();
+        set_timeout(delay, [inst, func](Args... a) { (inst->*func)(a...); }, args...);
     }
 
 
@@ -312,7 +290,7 @@ namespace easy3d {
                 if (stopped_) return;
                 std::this_thread::sleep_for(std::chrono::milliseconds(interval));
                 if (paused_) continue;
-                else if (stopped_) return;
+                if (stopped_) return;
                 func(args...);
             }
         });
@@ -323,33 +301,13 @@ namespace easy3d {
     template<class... Args>
     template<class Class>
     void Timer<Args...>::set_interval(int interval, Class *inst, void (Class::*func)(Args...), Args... args) const {
-        stopped_ = false;
-        std::thread t([=]() {
-            while (true) {
-                if (stopped_) return;
-                std::this_thread::sleep_for(std::chrono::milliseconds(interval));
-                if (paused_) continue;
-                else if (stopped_) return;
-                (inst->*func)(args...);
-            }
-        });
-        t.detach();
+        set_interval(interval, [inst, func](Args... a) { (inst->*func)(a...); }, args...);
     }
 
     template<class... Args>
     template<class Class>
     void Timer<Args...>::set_interval(int interval, Class const *inst, void (Class::*func)(Args...) const, Args... args) const {
-        stopped_ = false;
-        std::thread t([=]() {
-            while (true) {
-                if (stopped_) return;
-                std::this_thread::sleep_for(std::chrono::milliseconds(interval));
-                if (paused_) continue;
-                else if (stopped_) return;
-                (inst->*func)(args...);
-            }
-        });
-        t.detach();
+        set_interval(interval, [inst, func](Args... a) { (inst->*func)(a...); }, args...);
     }
 
 

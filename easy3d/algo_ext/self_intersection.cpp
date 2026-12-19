@@ -107,24 +107,11 @@ namespace easy3d {
             const Triangle &B,
             const std::vector<std::pair<int, int> > &shared) {
 
-#if 0 // allow some tolerance? May not work
-        auto normalize = [](Vector_3& n) -> void { n /= std::sqrt(CGAL::to_double(n.squared_length())); };
-        auto na = A.triangle.supporting_plane().orthogonal_vector();
-        auto nb = B.triangle.supporting_plane().orthogonal_vector();
-        normalize(na);
-        normalize(nb);
-        auto error = std::abs(std::abs(CGAL::to_double(na * nb)) - 1.0);
-        if (error > 1e-6)
-            return false;
-
-#else
-
         // must be co-planar
         if (A.triangle.supporting_plane() != B.triangle.supporting_plane() &&
             A.triangle.supporting_plane() != B.triangle.supporting_plane().opposite()) {
             return false;
         }
-#endif
 
         // Since A and B are non-degenerate the intersection must be a polygon
         // (triangle). Either
@@ -144,8 +131,7 @@ namespace easy3d {
                 }
             }
             assert(a2 != -1);
-            bool ret = CGAL::do_intersect(A.vertex(a2), B);
-            return ret;
+            return CGAL::do_intersect(A.vertex(a2), B);
         };
 
         // Determine if edge opposite vertex va in triangle A intersects edge
@@ -153,8 +139,7 @@ namespace easy3d {
         const auto &opposite_edges_intersect = [](const Triangle_3 &A, int va, const Triangle_3 &B, int vb) -> bool {
             Segment_3 sa(A.vertex((va + 1) % 3), A.vertex((va + 2) % 3));
             Segment_3 sb(B.vertex((vb + 1) % 3), B.vertex((vb + 2) % 3));
-            bool ret = CGAL::do_intersect(sa, sb);
-            return ret;
+            return CGAL::do_intersect(sa, sb);
         };
 
         if (!opposite_point_inside(A.triangle, shared[0].first, shared[1].first, B.triangle) &&
@@ -212,9 +197,7 @@ namespace easy3d {
     bool SelfIntersection::single_shared_vertex(
             const Triangle &A, const Triangle &B,
             int va, int vb) {
-        if (single_shared_vertex(A, B, va))
-            return true;
-        return single_shared_vertex(B, A, vb);
+        return single_shared_vertex(A, B, va) || single_shared_vertex(B, A, vb);
     }
 
     bool SelfIntersection::single_shared_vertex(const Triangle &A, const Triangle &B, int va) {
@@ -491,7 +474,6 @@ namespace easy3d {
 #endif
 
         std::vector<std::vector<int> > resolved_faces;
-        std::vector<int> source_faces;
         std::vector<Point_3> new_vertices;
         EdgeMap edge_vertices;
         // face_vertices: Given a face int, find vertices inside the face
@@ -523,9 +505,7 @@ namespace easy3d {
                     continue;
 
                 for (const auto &index_obj : itr->second) {
-                    //const auto& ofid = index_obj.first;
-                    const auto &obj = index_obj.second;
-                    objects.push_back(obj);
+                    objects.push_back(index_obj.second);
                 }
             }
             projected_cdt(objects, P, vertices, faces);
@@ -614,8 +594,6 @@ namespace easy3d {
         //   involved_faces  list of involved faces on the plane of cdt
         // Side effects:
         //   - add faces to resolved_faces
-        //   - add corresponding original face to source_faces
-        //   -
         auto post_triangulation_process = [&](
                 const std::vector<Point_3> &vertices,
                 const std::vector<std::vector<int> > &faces,
@@ -639,7 +617,6 @@ namespace easy3d {
                     corners[1] = static_cast<int>(find_or_append_point(v1, ori_f));
                     corners[2] = static_cast<int>(find_or_append_point(v2, ori_f));
                     resolved_faces.emplace_back(corners);
-                    source_faces.push_back(ori_f);
                 } else {
                     for (const auto &ori_f : involved_faces) {
                         const auto &tri = triangle_faces_[ori_f];
@@ -653,7 +630,6 @@ namespace easy3d {
                                 std::swap(corners[0], corners[1]);
                             }
                             resolved_faces.emplace_back(corners);
-                            source_faces.push_back(ori_f);
                         }
                     }
                 }
@@ -669,7 +645,6 @@ namespace easy3d {
                 for (auto v : mesh_->vertices(f))
                     ids.push_back(v.idx());
                 resolved_faces.push_back(ids);
-                source_faces.push_back(fid);
             }
         }
 
@@ -720,12 +695,6 @@ namespace easy3d {
         std::vector<std::vector<Point_3> > cdt_vertices(num_cdts);
         std::vector<std::vector<std::vector<int> > > cdt_faces(num_cdts);
 
-        //// Not clear whether this is safe because of reference counting on Point_3
-        //// objects...
-        ////
-        //// I tried it and got random segfaults (via MATLAB). Seems this is not
-        //// safe.
-        //igl::parallel_for(num_cdts,[&](int i)
         for (std::size_t i = 0; i < num_cdts; i++) {
             auto &vertices = cdt_vertices[i];
             auto &faces = cdt_faces[i];
@@ -733,7 +702,6 @@ namespace easy3d {
             const auto &involved_faces = cdt_inputs[i].second;
             delaunay_triangulation(P, involved_faces, vertices, faces);
         }
-        //,1000);
 #ifdef REMESH_INTERSECTIONS_TIMING
         LOG(INFO) << "done. " << w.time_string();
 
@@ -752,25 +720,6 @@ namespace easy3d {
 
         w.restart();
         LOG(INFO) << "store results... ";
-#endif
-
-        // Output resolved mesh.
-#if 0
-        {
-            std::ofstream out(mesh_->name() + "-remeshed.off");
-            out.precision(20);
-
-            out << "OFF" << std::endl;
-            out << mesh_->n_vertices() + new_vertices.size() << " " << resolved_faces.size() << " 0" << std::endl;
-
-            auto points = mesh_->get_vertex_property<vec3>("v:point");
-            for (auto p : mesh_->vertices())
-                out << points[p] << std::endl;
-            for (auto p : new_vertices)
-                out << CGAL::to_double(p[0]) << " " << CGAL::to_double(p[1]) << " " << CGAL::to_double(p[2]) << std::endl;
-            for (auto fvids : resolved_faces)
-                out << 3 << " " << fvids[0] << " " << fvids[1] << " " << fvids[2] << std::endl;
-        }
 #endif
 
         // Output resolved mesh

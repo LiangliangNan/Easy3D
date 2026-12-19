@@ -164,7 +164,7 @@ namespace easy3d {
             if (sh_coefficients_per_channel != 0 && sh_coefficients_per_channel != 3 &&
                 sh_coefficients_per_channel != 8 && sh_coefficients_per_channel != 15)
                 throw std::invalid_argument("invalid splat SH coefficient count");
-            if (positions_.size() == 0 || covariances_.size() != positions_.size() ||
+            if (positions_.empty() || covariances_.size() != positions_.size() ||
                 opacities_.size() != positions_.size())
                 throw std::invalid_argument("splat arrays must be non-empty and have matching sizes");
             if (positions_.size() > std::numeric_limits<std::uint32_t>::max())

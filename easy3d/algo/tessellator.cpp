@@ -402,16 +402,6 @@ namespace easy3d {
             v[i] = value;
         }
 
-        // Liangliang: the following commented code blocks may give non-finite values.
-        // // Blend the other data fields for the vertex.
-        // auto vd = reinterpret_cast<Vertex **>(vertex_data);
-        // for (std::size_t i = 3; i < size; ++i) {
-        //     v[i] = (vd[0] ? (weight[0] * vd[0]->at(i)) : 0.) +
-        //            (vd[1] ? (weight[1] * vd[1]->at(i)) : 0.) +
-        //            (vd[2] ? (weight[2] * vd[2]->at(i)) : 0.) +
-        //            (vd[3] ? (weight[3] * vd[3]->at(i)) : 0.);
-        // }
-
         *dataOut = reinterpret_cast<internal::VertexManager *>(tessellator->vertex_manager_)->find_or_create(v);
     }
 

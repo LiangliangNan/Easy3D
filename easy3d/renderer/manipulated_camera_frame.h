@@ -158,58 +158,10 @@ namespace easy3d {
         virtual void action_turn(float angle_radian, Camera* camera);
         //@}
 
-        //---------------------------------------------------------------
-        // more movement of the camera
-        //---------------------------------------------------------------
-
-//		if (key == ViewerInput::KEY_UP && modifiers == 0) {	// move camera forward
-//			float step = 0.02f * camera_->scene_radius();
-//			camera_->frame()->translate(camera_->frame()->inverse_transform_of(vec3(0.0, 0.0, -step)));
-//		}
-//		else if (key == ViewerInput::KEY_DOWN && modifiers == 0) {// move camera backward
-//			float step = 0.02f * camera_->scene_radius();
-//			camera_->frame()->translate(camera_->frame()->inverse_transform_of(vec3(0.0, 0.0, step)));
-//		}
-//        else if (key == ViewerInput::KEY_LEFT && modifiers == ViewerInput::MODIF_CTRL) {	// move camera left
-//            float step = 0.02f * camera_->scene_radius();
-//            camera_->frame()->translate(camera_->frame()->inverse_transform_of(vec3(-step, 0.0, 0.0)));
-//        }
-//        else if (key == ViewerInput::KEY_RIGHT && modifiers == ViewerInput::MODIF_CTRL) {	// move camera right
-//            float step = 0.02f * camera_->scene_radius();
-//            camera_->frame()->translate(camera_->frame()->inverse_transform_of(vec3(step, 0.0, 0.0)));
-//        }
-//		else if (key == ViewerInput::KEY_UP && modifiers == ViewerInput::MODIF_CTRL) {	// move camera up
-//			float step = 0.02f * camera_->scene_radius();
-//			camera_->frame()->translate(camera_->frame()->inverse_transform_of(vec3(0.0, step, 0.0)));
-//		}
-//		else if (key == ViewerInput::KEY_DOWN && modifiers == ViewerInput::MODIF_CTRL) {	// move camera down
-//			float step = 0.02f * camera_->scene_radius();
-//			camera_->frame()->translate(camera_->frame()->inverse_transform_of(vec3(0.0, -step, 0.0)));
-//		}
-//
-//---------------------------------------------------------------------------
-//
-//        // zoom to pixel
-//        const double coef = 0.1;
-//        // Small hack: attach a temporary frame to take advantage of lookAt without modifying frame
-//        static ManipulatedCameraFrame* tempFrame = new ManipulatedCameraFrame;
-//        tempFrame->set_position(coef*camera()->frame()->position() + (1.0-coef)*p);
-//        tempFrame->set_orientation(camera()->frame()->orientation());
-//        camera()->set_frame(tempFrame);
-//        camera()->look_at(p);
-//
-//        // zoom to fit screen
-//        static ManipulatedCameraFrame* tempFrame = new ManipulatedCameraFrame;
-//        tempFrame->set_position(camera()->frame()->position());
-//        tempFrame->set_orientation(camera()->frame()->orientation());
-//        camera()->set_frame(tempFrame);
-//        camera()->show_entire_scene();
-
     private:
         bool zooms_on_pivot_point_;
         vec3 pivot_point_;
 
-    private:
         friend class Camera;
     };
 

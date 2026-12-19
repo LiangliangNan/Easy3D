@@ -148,7 +148,7 @@ namespace easy3d {
                 ww += w;
 
                 if (mesh_->is_border(vv)) {
-                    b -= -w * static_cast<dvec2>(tex[vv]);
+                    b += w * static_cast<dvec2>(tex[vv]);
                 } else {
                     triplets.emplace_back(i, idx[vv], -w);
                 }

@@ -27,7 +27,6 @@
 #include <easy3d/renderer/backends/opengl/framebuffer_object.h>
 
 #include <algorithm>
-#include <cstring>
 
 #include <easy3d/renderer/backends/opengl/opengl_error.h>
 #include <easy3d/renderer/backends/opengl/opengl_util.h>
@@ -319,10 +318,7 @@ namespace easy3d {
         attachment.type = type;
         attachment.texture_filter = filter;
 
-        //----------------------------------------------------------------------------------------------
         // color render buffer bound to texture
-
-        // see https://www.khronos.org/opengl/wiki/Framebuffer_Object_Extension_Examples#Quick_example.2C_render_to_texture_.282D.29
         glGenTextures(1, &(attachment.texture));		easy3d_debug_log_gl_error
 
         if (samples_ > 0) {
@@ -493,9 +489,6 @@ namespace easy3d {
             texture_target_ = GL_TEXTURE_2D_MULTISAMPLE;
 
             glBindTexture(texture_target_, depth_texture_);		easy3d_debug_log_gl_error
-            // Liangliang: It seems no parameters need to be set for multisample depth texture.
-            //glTexParameteri(texture_target_, GL_DEPTH_TEXTURE_MODE, GL_LUMINANCE);		easy3d_debug_log_gl_error
-
             glTexImage2DMultisample(texture_target_, samples_, internal_format, width_, height_, GL_TRUE);		easy3d_debug_log_gl_error
          }
         else {
@@ -508,7 +501,6 @@ namespace easy3d {
 
             glTexParameteri(texture_target_, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);	easy3d_debug_log_gl_error
             glTexParameteri(texture_target_, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);	easy3d_debug_log_gl_error
-            //glTexParameteri(texture_target_, GL_DEPTH_TEXTURE_MODE, GL_LUMINANCE);	easy3d_debug_log_gl_error
 
             glTexParameteri(texture_target_, GL_TEXTURE_COMPARE_MODE, static_cast<int>(compare_mode));		easy3d_debug_log_gl_error
             if (compare_mode != GL_NONE) {
@@ -625,10 +617,6 @@ namespace easy3d {
 
         ColorAttachment attach;
         attach.texture = texture_id;
-//        attach.internal_format = internal_format;
-//        attach.format = format;
-//        attach.type = type;
-//        attach.texture_filter = GL_NEAREST;
         LOG(WARNING) << "attach an externally created texture not fully supported";
         color_attachments_.push_back(attach);
 
@@ -957,8 +945,6 @@ namespace easy3d {
 
         GLenum att = GL_NONE;
         glDrawBuffers(1, &att);	easy3d_debug_log_gl_error
-        // or
-        //glDrawBuffer(GL_NONE);	easy3d_debug_log_gl_error
 
         //////////////////////////////////////////////////////////////////////////
 
@@ -1008,7 +994,7 @@ namespace easy3d {
 
 
     bool FramebufferObject::has_color_attachment(unsigned int index) const {
-        return (/*index >= 0 && */index < color_attachments_.size());
+        return index < color_attachments_.size();
     }
 
 
@@ -1409,17 +1395,10 @@ namespace easy3d {
 
             const_cast<FramebufferObject*>(this)->activate_read_buffer(index);
 
-            // We need to configure how glReadPixels will behave with respect to memory alignment.
-            // See http://www.opengl-tutorial.org/miscellaneous/clicking-on-objects/picking-with-an-opengl-hack/
-            // and: https://www.khronos.org/opengl/wiki/Common_Mistakes
-            // the alignment is global state: restore it so the caller's pack layout is unchanged
+            // PACK_ALIGNMENT is global state: use byte alignment and restore the caller's value.
             GLint pack_alignment = 4;
             glGetIntegerv(GL_PACK_ALIGNMENT, &pack_alignment);		easy3d_debug_log_gl_error
             glPixelStorei(GL_PACK_ALIGNMENT, 1);				easy3d_debug_log_gl_error
-            // Bind to 0 for conventional pixel operation. See http://www.songho.ca/opengl/gl_pbo.html
-            // I don't need it because no PBO is used.
-            //glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);				easy3d_debug_log_gl_error
-
             glReadPixels(0, 0, width_, height_, format, GL_UNSIGNED_BYTE, buffer);	easy3d_debug_log_gl_error
             glPixelStorei(GL_PACK_ALIGNMENT, pack_alignment);		easy3d_debug_log_gl_error
 
@@ -1428,30 +1407,13 @@ namespace easy3d {
 
             // flip vertically
             if (flip_vertically) {
-                unsigned int row_size = width_ * bytes_per_pixel;
-                unsigned int half_height = height_ / 2;
-#if 0
-                for (int j = 0; j < half_height; ++j) {
-                    // get a pointer to the two lines we will swap
-                    unsigned char* row1 = buffer + j * row_size;
-                    unsigned char* row2 = buffer + (height_ - 1 - j) * row_size;
-                    // for each point on line, swap all the channels
-                    for (int i = 0; i < width_; ++i) {
-                        for (int k = 0; k < bytes_per_pixel; k++) {
-                            std::swap(row1[bytes_per_pixel*i + k], row2[bytes_per_pixel*i + k]);
-                        }
-                    }
+                const size_t row_size = size_t(width_) * bytes_per_pixel;
+                std::vector<unsigned char> line(row_size);
+                for (unsigned int i = 0, j = height_ - 1; i < height_ / 2; ++i, --j) {
+                    std::copy_n(buffer + size_t(i) * row_size, row_size, line.data());
+                    std::copy_n(buffer + size_t(j) * row_size, row_size, buffer + size_t(i) * row_size);
+                    std::copy_n(line.data(), row_size, buffer + size_t(j) * row_size);
                 }
-#else
-                auto line = new unsigned char[row_size];
-                for (unsigned int i=0, j=height_-1; i<half_height; ++i) {
-                    memcpy(line, buffer + i * row_size, row_size);
-                    memcpy(buffer + i * row_size, buffer + j * row_size, row_size);
-                    memcpy(buffer + j * row_size, line, row_size);
-                    j--;
-                }
-                delete[] line;
-#endif
             }
         }
 
@@ -1490,10 +1452,6 @@ namespace easy3d {
             LOG(ERROR) << "framebuffer not valid";
             return false;
         }
-
-        // I can actually always ask for RGBA format and use my ImageIO for saving.
-        // But for ppm, bmp and tga formats, this causes extra internal
-        // formatting (in stb_image_write).
 
         std::vector<unsigned char> bits;
 
@@ -1869,8 +1827,6 @@ namespace easy3d {
             if (target) {
                 GLenum drawBuf = GL_COLOR_ATTACHMENT0 + target_color_attachment_index;
                 glDrawBuffers(1, &drawBuf);		easy3d_debug_log_gl_error
-                // or
-                //glDrawBuffer(GL_COLOR_ATTACHMENT0 + target_color_attachment_index);	easy3d_debug_log_gl_error
             }
         }
 
@@ -1915,13 +1871,9 @@ namespace easy3d {
             else
                 glBindTexture(texture_target_, texture_handle);	easy3d_debug_log_gl_error
 
-            // if the format has changed, you have to call glTexImage2D() again.
-            // glTexImage2D(texture_target_, 0, internalFormat, width_, height_, 0, format, type, nullptr);	easy3d_debug_log_gl_error
             glCopyTexSubImage2D(texture_target_, 0, 0, 0, 0, 0, width_, height_);		easy3d_debug_log_gl_error
 
             glBindTexture(texture_target_, 0);	easy3d_debug_log_gl_error
-
-            //////////////////////////////////////////////////////////////////////////
 
             if (currentFbo != fbo_id_)
                 glBindFramebuffer(GL_READ_FRAMEBUFFER, currentFbo);		easy3d_debug_log_gl_error
@@ -1973,7 +1925,6 @@ namespace easy3d {
                 glTexParameteri(texture_target_, GL_TEXTURE_MAG_FILTER, static_cast<int>(filter));		easy3d_debug_log_gl_error
                 glTexParameteri(texture_target_, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);	easy3d_debug_log_gl_error
                 glTexParameteri(texture_target_, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);	easy3d_debug_log_gl_error
-                //glTexParameteri(texture_target_, GL_DEPTH_TEXTURE_MODE, GL_LUMINANCE);	easy3d_debug_log_gl_error
                 glTexParameteri(texture_target_, GL_TEXTURE_COMPARE_MODE, GL_NONE);		easy3d_debug_log_gl_error
 
                 glTexImage2D(texture_target_, 0, static_cast<int>(internal_format), width_, height_, 0, format, type, nullptr);	easy3d_debug_log_gl_error
@@ -1981,13 +1932,9 @@ namespace easy3d {
             else
                 glBindTexture(texture_target_, texture_handle);	easy3d_debug_log_gl_error
 
-            // if the format has changed, you have to call glTexImage2D() again.
-            //glTexImage2D(texture_target_, 0, internal_format, width_, height_, 0, format, type, nullptr);	easy3d_debug_log_gl_error
             glCopyTexSubImage2D(texture_target_, 0, 0, 0, 0, 0, width_, height_);		easy3d_debug_log_gl_error
 
             glBindTexture(texture_target_, 0);	easy3d_debug_log_gl_error
-
-            //////////////////////////////////////////////////////////////////////////
 
             if (currentFbo != fbo_id_)
                 glBindFramebuffer(GL_READ_FRAMEBUFFER, currentFbo);		easy3d_debug_log_gl_error

@@ -142,14 +142,8 @@ namespace easy3d {
 
 
     template <int DIM, typename FT>
-	PrincipalAxes<DIM, FT>::PrincipalAxes() : nb_points_(0), sum_weights_(0) {
-		for (int i = 0; i < DIM; ++i) {
-			center_[i] = 0;
-            for (int j = 0; j < DIM; ++j)
-				M_(i, j) = 0;
-		}
-        // Never report an all-zero axis, not even before any point is added.
-        set_trivial_basis();
+    PrincipalAxes<DIM, FT>::PrincipalAxes() {
+        begin();
     }
 
 

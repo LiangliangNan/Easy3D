@@ -31,12 +31,10 @@
 namespace easy3d {
 
     Model::Model(const std::string &name /* = "unknown" */)
-            : name_(name), bbox_known_(false), renderer_(nullptr), manipulator_(nullptr) {
-//        std::cerr << "Model::Model() called: " << name_ << std::endl;
+            : name_(name), bbox_known_(false) {
     }
 
     Model::~Model() {
-//        std::cerr << "Model::~Model() called: " << name() << std::endl;
         renderer_.reset();
         manipulator_.reset();
     }

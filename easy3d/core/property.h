@@ -49,7 +49,7 @@ namespace easy3d {
     {
     public:
         /**
-         * \brief Default constructor.
+         * \brief Construct a property array with a name.
          * \param name The name of the property array.
          */
         explicit BasePropertyArray(const std::string& name) : name_(name) {}

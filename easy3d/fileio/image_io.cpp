@@ -119,7 +119,7 @@ namespace easy3d {
 
             // PNG allows you to set deflate compression level by setting the global
             // variable 'stbi_write_png_compression_level' (it defaults to 8).
-            stbi_write_png_compression_level = 8; //
+            stbi_write_png_compression_level = 8;
             return ::stbi_write_png(final_name.c_str(), width, height, channels, data.data(), width * channels);
         } else if (ext == "jpg") {
             // quality is between 1 and 100. Higher quality looks better but results in a bigger image.

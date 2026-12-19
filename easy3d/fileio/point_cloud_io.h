@@ -28,8 +28,8 @@
 #ifndef EASY3D_FILEIO_POINT_CLOUD_IO_H
 #define EASY3D_FILEIO_POINT_CLOUD_IO_H
 
-#include <iostream>
 #include <memory>
+#include <string>
 #include <vector>
 
 

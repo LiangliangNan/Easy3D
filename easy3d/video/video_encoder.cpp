@@ -48,16 +48,12 @@ extern "C" {
 namespace internal {
 
     struct FFmpegStuffEnc {
-        AVFormatContext *formatContext;
-        AVCodecContext *codecContext;
-        AVStream *videoStream;
-        AVFrame *frame;
-        AVPacket *packet;
-        SwsContext *swsContext;
-
-        FFmpegStuffEnc()
-                : formatContext(nullptr), codecContext(nullptr), videoStream(nullptr), frame(nullptr), packet(nullptr),
-                  swsContext(nullptr) {}
+        AVFormatContext *formatContext = nullptr;
+        AVCodecContext *codecContext = nullptr;
+        AVStream *videoStream = nullptr;
+        AVFrame *frame = nullptr;
+        AVPacket *packet = nullptr;
+        SwsContext *swsContext = nullptr;
     };
 
 
@@ -65,7 +61,6 @@ namespace internal {
     class VideoEncoderImpl {
     public:
 
-        //! Default constructor
         /**
          * \param filename video file name. The video format will be automatically determined from the extension, e.g.,
          *      - mp4: MPEG-4 Part 14;
@@ -195,14 +190,11 @@ namespace internal {
 
     VideoEncoderImpl::~VideoEncoderImpl() {
         close();
-        if (m_ff) {
-            delete m_ff;
-            m_ff = 0;
-        }
+        delete m_ff;
     }
 
     bool VideoEncoderImpl::is_size_valid() {
-        return (m_width % 8) == 0 && (m_height % 8) == 0;
+        return easy3d::VideoEncoder::is_size_acceptable(m_width, m_height);
     }
 
     bool VideoEncoderImpl::init_frame() {
@@ -475,7 +467,6 @@ namespace internal {
 
         // close the codec
         avcodec_free_context(&m_ff->codecContext);
-        m_ff->codecContext = nullptr; // just in case
 
         // free the streams and other data
         free_frame();
@@ -483,7 +474,6 @@ namespace internal {
             av_freep(&m_ff->formatContext->streams[i]);
 
         av_packet_free(&m_ff->packet);
-        m_ff->packet = nullptr; // just in case
 
         sws_freeContext(m_ff->swsContext);
         m_ff->swsContext = nullptr;
@@ -640,13 +630,7 @@ namespace easy3d {
         // This makes it convenient to encode image sequences (because the image size is not known before loading the
         // first image in the sequence).
         if (!encoder_) {
-            if (!encoder_) {
-                encoder_ = new VideoEncoderImpl(file_name_, width, height, framerate_, bitrate_);
-                if (!encoder_) {
-                    LOG(ERROR) << "failed to create the internal video encoder";
-                    return false;
-                }
-            }
+            encoder_ = new VideoEncoderImpl(file_name_, width, height, framerate_, bitrate_);
             if (!encoder_->open()) {
                 LOG(ERROR) << "failed to start the internal video encoder";
                 return false;

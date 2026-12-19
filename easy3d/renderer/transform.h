@@ -152,7 +152,7 @@ namespace easy3d {
          * \note OpenGL uses the lower corner for its origin while other software (e.g., Qt) may use upper corner.
          * \return The computed window coordinates.
          */
-        vec3 project(const vec3& obj, const mat4& mvp, const int viewport[4], bool lowerleft = true); // mvp = proj * model;
+        vec3 project(const vec3& obj, const mat4& mvp, const int viewport[4], bool lowerleft = true);
 
         /**
          * Maps the specified window coordinates (win.x, win.y, win.z) into object coordinates. Simulating gluUnProject().

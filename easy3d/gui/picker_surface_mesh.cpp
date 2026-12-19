@@ -79,6 +79,15 @@ namespace {
         return polygon.area()>1e-8f;
     }
 
+    Polygon2 rect_polygon(const Rect& rect) {
+        Polygon2 polygon;
+        polygon.push_back(vec2(rect.left(),rect.top()));
+        polygon.push_back(vec2(rect.right(),rect.top()));
+        polygon.push_back(vec2(rect.right(),rect.bottom()));
+        polygon.push_back(vec2(rect.left(),rect.bottom()));
+        return polygon;
+    }
+
     // Even-odd fill spans of the polygon at one scanline, x-sorted. Pixel centers never
     // coincide with a lasso edge, so the rasterized region needs no boundary tolerance
     // (the CPU through-selection keeps it for projected vertex coordinates).
@@ -120,7 +129,7 @@ namespace {
 
 SurfaceMeshPicker::SurfaceMeshPicker(const Camera* cam):Picker(cam),hit_resolution_(15) {}
 
-std::size_t SurfaceMeshPicker::face_commands(
+bool SurfaceMeshPicker::face_commands(
         const std::vector<std::shared_ptr<TrianglesDrawable>>& drawables,
         std::vector<graphics::DrawCommand>& commands,std::vector<TrianglesDrawable*>& shown) {
     for(const auto& drawable:drawables) {
@@ -128,7 +137,7 @@ std::size_t SurfaceMeshPicker::face_commands(
         commands.push_back(draw_command(drawable,unsigned(shown.size())));
         shown.push_back(drawable.get());
     }
-    return commands.size();
+    return !commands.empty();
 }
 
 SurfaceMesh::Face SurfaceMeshPicker::pick_face(SurfaceMesh* model,int x,int y) {
@@ -187,10 +196,7 @@ vec3 SurfaceMeshPicker::picked_point(SurfaceMesh* model,SurfaceMesh::Face face,i
     return picked_point_;
 }
 std::vector<SurfaceMesh::Face> SurfaceMeshPicker::pick_faces(SurfaceMesh* model,const Rect& rect) {
-    Polygon2 polygon;
-    polygon.push_back(vec2(rect.left(),rect.top()));polygon.push_back(vec2(rect.right(),rect.top()));
-    polygon.push_back(vec2(rect.right(),rect.bottom()));polygon.push_back(vec2(rect.left(),rect.bottom()));
-    return pick_faces(model,polygon);
+    return pick_faces(model,rect_polygon(rect));
 }
 std::vector<SurfaceMesh::Face> SurfaceMeshPicker::pick_faces(SurfaceMesh* model,const Polygon2& polygon) {
     std::vector<SurfaceMesh::Face> result;
@@ -198,10 +204,7 @@ std::vector<SurfaceMesh::Face> SurfaceMeshPicker::pick_faces(SurfaceMesh* model,
     return pick_visible_faces(model,polygon);
 }
 std::vector<SurfaceMesh::Face> SurfaceMeshPicker::pick_faces_CPU(SurfaceMesh* model,const Rect& rect) {
-    Polygon2 polygon;
-    polygon.push_back(vec2(rect.left(),rect.top()));polygon.push_back(vec2(rect.right(),rect.top()));
-    polygon.push_back(vec2(rect.right(),rect.bottom()));polygon.push_back(vec2(rect.left(),rect.bottom()));
-    return pick_faces_CPU(model,polygon);
+    return pick_faces_CPU(model,rect_polygon(rect));
 }
 std::vector<SurfaceMesh::Face> SurfaceMeshPicker::pick_faces_CPU(SurfaceMesh* model,const Polygon2& polygon) {
     std::vector<SurfaceMesh::Face> result;

@@ -31,7 +31,6 @@
 #include <cstdint>
 #include <map>
 #include <fstream>
-#include <cfloat>
 
 #include <easy3d/core/surface_mesh.h>
 #include <easy3d/core/surface_mesh_builder.h>
@@ -59,19 +58,13 @@ namespace easy3d {
 		class CompareVec
 		{
 		public:
-
-			explicit CompareVec(float /*_eps*/ = FLT_MIN) {}
-
 			bool operator()(const vec3& v0, const vec3& v1) const
 			{
-				// Exact lexicographic order. An epsilon band is not a strict weak ordering (|a - b| <= eps
-				// is not transitive), and with FLT_MIN it only merged bit-identical points anyway.
+				// Exact lexicographic order: an epsilon band is not a strict weak ordering.
 				if (v0[0] != v1[0]) return v0[0] < v1[0];
 				if (v0[1] != v1[1]) return v0[1] < v1[1];
 				return v0[2] < v1[2];
 			}
-
-		private:
 		};
 
 
@@ -88,18 +81,30 @@ namespace easy3d {
             char line[100], *c;
             unsigned int i, nT;
             vec3 p;
-            SurfaceMesh::Vertex v;
             std::vector<SurfaceMesh::Vertex> vertices(3);
 
-            CompareVec comp;
-			std::map<vec3, SurfaceMesh::Vertex, CompareVec>            vMap(comp);
-			std::map<vec3, SurfaceMesh::Vertex, CompareVec>::iterator  vMapIt;
+			std::map<vec3, SurfaceMesh::Vertex, CompareVec> vMap;
 
 			// clear mesh
 			mesh->clear();
 
             SurfaceMeshBuilder builder(mesh);
             builder.begin_surface();
+
+            auto vertex_index = [&](const vec3& point) {
+                auto it = vMap.find(point);
+                if (it != vMap.end())
+                    return it->second;
+                const SurfaceMesh::Vertex new_vertex = builder.add_vertex(point);
+                vMap[point] = new_vertex;
+                return new_vertex;
+            };
+
+            auto add_facet = [&]() {
+                // Add a face only if it is not degenerated.
+                if (vertices[0] != vertices[1] && vertices[0] != vertices[2] && vertices[1] != vertices[2])
+                    builder.add_face(vertices);
+            };
 
 			// open file (in ASCII mode)
 			FILE* in = fopen(file_name.c_str(), "r");
@@ -175,7 +180,6 @@ namespace easy3d {
 
 				// skip dummy header
 				auto n_items = fread(line, 1, 80, in);
-				assert(n_items > 0);
 				if (n_items != 80) {
 					LOG(ERROR) << "failed reading the file header: " << file_name;
 					fclose(in);
@@ -207,29 +211,13 @@ namespace easy3d {
 							break;
 						}
 
-						// has vector been referenced before?
-						if ((vMapIt = vMap.find(p)) == vMap.end())
-						{
-							// No : add vertex and remember idx/vector mapping
-							v = builder.add_vertex(p);
-							vertices[i] = v;
-							vMap[p] = v;
-						}
-						else
-						{
-							// Yes : get index from map
-							vertices[i] = vMapIt->second;
-						}
+						vertices[i] = vertex_index(p);
 					}
 
 					if (!facet_ok)
 						break;
 
-					// Add face only if it is not degenerated
-					if ((vertices[0] != vertices[1]) &&
-						(vertices[0] != vertices[2]) &&
-						(vertices[1] != vertices[2]))
-						builder.add_face(vertices);
+					add_facet();
 
 					// skip attribute byte count
 					if (fread(line, 1, 2, in) != 2) {
@@ -245,10 +233,10 @@ namespace easy3d {
 			else
 			{
 				// parse line by line
-				while (!feof(in) && fgets(line, 100, in))
+				while (fgets(line, 100, in))
 				{
 					// skip white-space
-					for (c = line; isspace(*c) && *c != '\0'; ++c) {}
+					for (c = line; *c != '\0' && isspace(static_cast<unsigned char>(*c)); ++c) {}
 
 					// face begins
 					if ((strncmp(c, "outer", 5) == 0) ||
@@ -276,29 +264,13 @@ namespace easy3d {
 								break;
 							}
 
-							// has vector been referenced before?
-							if ((vMapIt = vMap.find(p)) == vMap.end())
-							{
-								// No : add vertex and remember idx/vector mapping
-								v = builder.add_vertex(p);
-								vertices[i] = v;
-								vMap[p] = v;
-							}
-							else
-							{
-								// Yes : get index from map
-								vertices[i] = vMapIt->second;
-							}
+							vertices[i] = vertex_index(p);
 						}
 
 						if (!facet_ok)
 							break;
 
-						// Add face only if it is not degenerated
-						if ((vertices[0] != vertices[1]) &&
-							(vertices[0] != vertices[2]) &&
-							(vertices[1] != vertices[2]))
-							builder.add_face(vertices);
+						add_facet();
 					}
 				}
 			}

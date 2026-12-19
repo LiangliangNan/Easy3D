@@ -131,7 +131,7 @@ namespace easy3d {
          * \brief Query the current working directory.
          * \return The string representing the current working directory.
          */
-        std::string current_working_directory() ;
+        std::string current_working_directory();
 
         /**
          * \brief Set the current working directory.
@@ -193,7 +193,7 @@ namespace easy3d {
          * \param path The full path of the file or directory.
          * \return The string of the parent path.
          */
-        std::string parent_directory(const std::string& path) ;
+        std::string parent_directory(const std::string& path);
 
         /**
          * \brief Joins a directory and the name of one of its entries (a file or a subdirectory).
@@ -202,7 +202,7 @@ namespace easy3d {
          * \return The joined path, with exactly one separator: a trailing separator in \p dir is reused
          *         ("dir" and "dir/" both give "dir/file"), and an empty \p dir gives \p entry.
          */
-        std::string join_path(const std::string& dir, const std::string& entry) ;
+        std::string join_path(const std::string& dir, const std::string& entry);
 
         /**
          * \brief Joins a directory and the name of one of its entries with the path separator
@@ -216,7 +216,7 @@ namespace easy3d {
          *       join_path() always inserts '/', so on Windows a directory with backslashes ends
          *       up in a mixed form such as "C:\\Users\\me\\AppData/Roaming/Mapple".
          */
-        std::string append_path(const std::string& dir, const std::string& entry) ;
+        std::string append_path(const std::string& dir, const std::string& entry);
 
         /**
          * \brief Query the file extension without dot (e.g., /a/b/c.Ext => Ext).
@@ -224,14 +224,14 @@ namespace easy3d {
          * \param lower Converts the string to lower case if true.
          * \return The string of the file extension.
          */
-        std::string extension(const std::string& path, bool lower = true) ;
+        std::string extension(const std::string& path, bool lower = true);
 
         /**
          * \brief Gets file name without path but with extension (e.g., /a/b/c.Ext => c.Ext)
          * \param path The full path of a file.
          * \return The string of the file name without path but with extension.
          */
-        std::string simple_name(const std::string& path) ;
+        std::string simple_name(const std::string& path);
 
         /**
          * \brief Gets file name without path and last extension
@@ -239,7 +239,7 @@ namespace easy3d {
          * \param path The full path of a file.
          * \return The string of the file name without path and last extension
          */
-        std::string base_name(const std::string& path) ;
+        std::string base_name(const std::string& path);
 
         /**
          * \brief Gets file path without last extension

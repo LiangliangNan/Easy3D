@@ -121,7 +121,7 @@ namespace easy3d {
             // is enough. In case you want to store faces that have more than 256 vertices, you should choose PLY_UINT.
             e_ply_type length_type = PLY_UCHAR;
             bool length_type_warned = false;
-            // warn the user if the number of vertices in a face is greater than 255
+            // A face with more than 255 vertices needs PLY_UINT for the list length.
             for (const auto& e : elements) {
                 if (e.name == FACE) {
                     for (const auto& property : e.int_list_properties) {
@@ -192,7 +192,7 @@ namespace easy3d {
                         names[2] = "blue";
                         for (const auto& n : names) {
                             if (!ply_add_property(ply, n.data(), PLY_UCHAR, length_type, PLY_UINT8)) {
-                                LOG(ERROR) << "failed to add float property '" << n << "' for element '"
+                                LOG(ERROR) << "failed to add color property '" << n << "' for element '"
                                            << element_name << "'";
                                 ply_close(ply);
                                 return false;
@@ -366,12 +366,15 @@ namespace easy3d {
 
 
         bool PlyReader::read(const std::string &file_name, std::vector<Element> &elements) {
+            auto clear_properties = [this]() {
+                for (auto prop : list_properties_) delete prop;
+                list_properties_.clear();
+                for (auto prop : value_properties_) delete prop;
+                value_properties_.clear();
+            };
             // a failed earlier call must not leave properties behind: they belong to another file and
             // would be published as part of this one (this object can serve several calls)
-            for (auto prop : list_properties_) delete prop;
-            list_properties_.clear();
-            for (auto prop : value_properties_) delete prop;
-            value_properties_.clear();
+            clear_properties();
             element_order_.clear();
 
             p_ply ply = ply_open(file_name.c_str(), nullptr, 0, nullptr);
@@ -439,20 +442,12 @@ namespace easy3d {
                     LOG(ERROR) << "element '" << element_name << "' declares " << num_instances
                                << " instances, which cannot fit in the file: " << file_name;
                     ply_close(ply);
-                    for (auto p : list_properties_) delete p;
-                    list_properties_.clear();
-                    for (auto p : value_properties_) delete p;
-                    value_properties_.clear();
+                    clear_properties();
                     return false;
                 }
 
                 // remember the element order of the header
                 element_order_.emplace_back(element_name, static_cast<std::size_t>(num_instances));
-
-//                if (strcmp(element_name, VERTEX) && strcmp(element_name, FACE) && strcmp(element_name, EDGE)) {
-//                    LOG(ERROR) << "unknown element: " << element_name << " (ignored)";
-//                    continue;
-//                }
 
                 p_ply_property property = nullptr;
                 /* iterate over all properties of current element */
@@ -460,12 +455,6 @@ namespace easy3d {
                     const char *property_name = nullptr;
                     e_ply_type type, length_type, value_type;
                     ply_get_property_info(property, &property_name, &type, &length_type, &value_type);
-
-//                    if (strcmp(element_name, VERTEX) && strcmp(element_name, FACE) && strcmp(element_name, EDGE)) {
-//                        LOG(ERROR) << "property '" << property_name << "' on unknown element '" << element_name
-//                                   << "' (ignored)";
-//                        continue;
-//                    }
 
                     // It is possible to save all properties as PLY_LIST of value type double. This allows me to use
                     // the same callback function to handle all the properties. But the performance is low. So I handle
@@ -481,10 +470,7 @@ namespace easy3d {
                             delete prop;
                             list_properties_.pop_back();
                             ply_close(ply);
-                            for (auto p : list_properties_) delete p;
-                            list_properties_.clear();
-                            for (auto p : value_properties_) delete p;
-                            value_properties_.clear();
+                            clear_properties();
                             return false;
                         }
                     } else {
@@ -498,10 +484,7 @@ namespace easy3d {
                             delete prop;
                             value_properties_.pop_back();
                             ply_close(ply);
-                            for (auto p : list_properties_) delete p;
-                            list_properties_.clear();
-                            for (auto p : value_properties_) delete p;
-                            value_properties_.clear();
+                            clear_properties();
                             return false;
                         }
                     }
@@ -520,11 +503,7 @@ namespace easy3d {
             // create the elements
             collect_elements(elements);
 
-            // cleaning
-            for (auto prop : list_properties_) delete prop;
-            list_properties_.clear();
-            for (auto prop : value_properties_) delete prop;
-            value_properties_.clear();
+            clear_properties();
 
             // 'elements' is built from a hash map, so elements[0] is an arbitrary element (often
             // 'face'): success depends on the vertex element, which every supported file has
@@ -774,11 +753,8 @@ namespace easy3d {
 
         bool is_big_endian() {
             const int i = 1;
-            const char *p = reinterpret_cast<const char *>(&i);
-            if (p[0] == 1) // Lowest address contains the least significant byte
-                return false; // LITTLE_ENDIAN
-            else
-                return true; // BIG_ENDIAN
+            // A little-endian system stores the least significant byte first.
+            return reinterpret_cast<const char *>(&i)[0] != 1;
         }
 
     } // namespace io

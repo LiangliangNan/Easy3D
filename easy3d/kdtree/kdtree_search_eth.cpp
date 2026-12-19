@@ -74,7 +74,6 @@ namespace easy3d {
 
     KdTreeSearch_ETH::~KdTreeSearch_ETH() {
         delete get_tree(tree_);
-        points_ = nullptr;
     }
 
 

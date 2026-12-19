@@ -189,8 +189,6 @@ namespace easy3d {
                     return;
                 }
 
-                // This scheme owns the drawable's buffers: drop the attributes it does not fill,
-                // so switching the coloring property cannot leave data from the previous scheme.
                 drawable->update_color_buffer({});
 
                 const auto range = internal::scalar_range(drawable, prop.vector());
@@ -224,8 +222,6 @@ namespace easy3d {
                     return;
                 }
 
-                // This scheme owns the drawable's buffers: drop the attributes it does not fill,
-                // so switching the coloring property cannot leave data from the previous scheme.
                 drawable->update_color_buffer({});
 
                 const auto range = internal::scalar_range(drawable, prop.vector());
@@ -262,8 +258,6 @@ namespace easy3d {
                     return;
                 }
 
-                // This scheme owns the drawable's buffers: drop the attributes it does not fill,
-                // so switching the coloring property cannot leave data from the previous scheme.
                 drawable->update_color_buffer({});
 
                 const auto range = internal::scalar_range(drawable, prop.vector());
@@ -303,8 +297,6 @@ namespace easy3d {
                     return;
                 }
 
-                // This scheme owns the drawable's buffers: drop the attributes it does not fill,
-                // so switching the coloring property cannot leave data from the previous scheme.
                 drawable->update_color_buffer({});
 
                 if (model->is_triangle_mesh()) {
@@ -417,8 +409,6 @@ namespace easy3d {
                     return;
                 }
 
-                // This scheme owns the drawable's buffers: drop the attributes it does not fill,
-                // so switching the coloring property cannot leave data from the previous scheme.
                 drawable->update_color_buffer({});
 
                 if (model->is_triangle_mesh()) {
@@ -516,7 +506,6 @@ namespace easy3d {
                 for (auto f : model->faces()) {
                     if (model->is_border(f) == border) {
                         tessellator.begin_polygon(model->compute_face_normal(f));
-                        // tessellator.set_winding_rule(Tessellator::WINDING_NONZERO);  // or POSITIVE
                         tessellator.begin_contour();
                         for (auto v : model->vertices(f)) {
                             Tessellator::Vertex vertex(model->position(v), v.idx());
@@ -563,7 +552,6 @@ namespace easy3d {
                 for (auto f : model->faces()) {
                     if (model->is_border(f) == border) {
                         tessellator.begin_polygon(model->compute_face_normal(f));
-                        // tessellator.set_winding_rule(Tessellator::WINDING_NONZERO);  // or POSITIVE
                         tessellator.begin_contour();
                         for (auto v : model->vertices(f)) {
                             Tessellator::Vertex vertex(points[v], v.idx());
@@ -577,15 +565,8 @@ namespace easy3d {
                 }
 
                 const std::vector<Tessellator::Vertex *> &vts = tessellator.vertices();
-                std::vector<vec3> d_points;
-                std::vector<vec3> d_normals;
-                std::vector<vec3> d_colors;
-
-                for (auto v :vts) {
-                    d_points.emplace_back(v->data());
-                    d_normals.emplace_back(v->data() + 3);
-                    d_colors.emplace_back(v->data() + 6);
-                }
+                std::vector<vec3> d_points, d_normals, d_colors;
+                internal::unpack_vertices(vts, d_points, d_normals, &d_colors);
 
                 const auto &d_indices = tessellator.elements();
 
@@ -619,7 +600,6 @@ namespace easy3d {
                 for (auto f : model->faces()) {
                     if (model->is_border(f) == border) {
                         tessellator.begin_polygon(model->compute_face_normal(f));
-                        // tessellator.set_winding_rule(Tessellator::WINDING_NONZERO);  // or POSITIVE
                         tessellator.begin_contour();
                         const vec3 &color = colors[f];
                         for (auto v : model->vertices(f)) {
@@ -634,15 +614,8 @@ namespace easy3d {
                 }
 
                 const std::vector<Tessellator::Vertex *> &vts = tessellator.vertices();
-                std::vector<vec3> d_points;
-                std::vector<vec3> d_normals;
-                std::vector<vec3> d_colors;
-
-                for (auto v :vts) {
-                    d_points.emplace_back(v->data());
-                    d_normals.emplace_back(v->data() + 3);
-                    d_colors.emplace_back(v->data() + 6);
-                }
+                std::vector<vec3> d_points, d_normals, d_colors;
+                internal::unpack_vertices(vts, d_points, d_normals, &d_colors);
 
                 const auto &d_indices = tessellator.elements();
 
@@ -676,7 +649,6 @@ namespace easy3d {
                 for (auto f : model->faces()) {
                     if (model->is_border(f) == border) {
                         tessellator.begin_polygon(model->compute_face_normal(f));
-                        // tessellator.set_winding_rule(Tessellator::WINDING_NONZERO);  // or POSITIVE
                         tessellator.begin_contour();
                         for (auto v : model->vertices(f)) {
                             Tessellator::Vertex vertex(points[v], v.idx());
@@ -690,15 +662,9 @@ namespace easy3d {
                 }
 
                 const std::vector<Tessellator::Vertex *> &vts = tessellator.vertices();
-                std::vector<vec3> d_points;
-                std::vector<vec3> d_normals;
+                std::vector<vec3> d_points, d_normals;
                 std::vector<vec2> d_texcoords;
-
-                for (auto v :vts) {
-                    d_points.emplace_back(v->data());
-                    d_normals.emplace_back(v->data() + 3);
-                    d_texcoords.emplace_back(v->data() + 6);
-                }
+                internal::unpack_vertices(vts, d_points, d_normals, &d_texcoords);
 
                 const auto &d_indices = tessellator.elements();
 
@@ -735,7 +701,6 @@ namespace easy3d {
                 for (auto f : model->faces()) {
                     if (model->is_border(f) == border) {
                         tessellator.begin_polygon(model->compute_face_normal(f));
-                        // tessellator.set_winding_rule(Tessellator::WINDING_NONZERO);  // or POSITIVE
                         tessellator.begin_contour();
                         for (auto v : model->vertices(f)) {
                             Tessellator::Vertex vertex(points[v], v.idx());
@@ -750,15 +715,9 @@ namespace easy3d {
                 }
 
                 const std::vector<Tessellator::Vertex *> &vts = tessellator.vertices();
-                std::vector<vec3> d_points;
-                std::vector<vec3> d_normals;
+                std::vector<vec3> d_points, d_normals;
                 std::vector<vec2> d_texcoords;
-
-                for (auto v :vts) {
-                    d_points.emplace_back(v->data());
-                    d_normals.emplace_back(v->data() + 3);
-                    d_texcoords.emplace_back(v->data() + 6);
-                }
+                internal::unpack_vertices(vts, d_points, d_normals, &d_texcoords);
 
                 const auto &d_indices = tessellator.elements();
 
@@ -795,7 +754,6 @@ namespace easy3d {
                 for (auto f : model->faces()) {
                     if (model->is_border(f) == border) {
                         tessellator.begin_polygon(model->compute_face_normal(f));
-                        // tessellator.set_winding_rule(Tessellator::WINDING_NONZERO);  // or POSITIVE
                         tessellator.begin_contour();
                         float coord = internal::scalar_coordinate(prop[f], range);
                         for (auto v : model->vertices(f)) {
@@ -810,15 +768,9 @@ namespace easy3d {
                 }
 
                 const std::vector<Tessellator::Vertex *> &vts = tessellator.vertices();
-                std::vector<vec3> d_points;
-                std::vector<vec3> d_normals;
+                std::vector<vec3> d_points, d_normals;
                 std::vector<vec2> d_texcoords;
-
-                for (auto v :vts) {
-                    d_points.emplace_back(v->data());
-                    d_normals.emplace_back(v->data() + 3);
-                    d_texcoords.emplace_back(v->data() + 6);
-                }
+                internal::unpack_vertices(vts, d_points, d_normals, &d_texcoords);
 
                 const auto &d_indices = tessellator.elements();
 
@@ -843,8 +795,6 @@ namespace easy3d {
                     return;
                 }
 
-                // This scheme owns the drawable's buffers: drop the attributes it does not fill,
-                // so switching the coloring property cannot leave data from the previous scheme.
                 drawable->update_texcoord_buffer({});
 
                 auto points = model->template get_vertex_property<vec3>("v:point");
@@ -868,8 +818,6 @@ namespace easy3d {
                     return;
                 }
 
-                // This scheme owns the drawable's buffers: drop the attributes it does not fill,
-                // so switching the coloring property cannot leave data from the previous scheme.
                 drawable->update_color_buffer({});
 
                 auto points = model->template get_vertex_property<vec3>("v:point");
@@ -891,8 +839,6 @@ namespace easy3d {
                     return;
                 }
 
-                // This scheme owns the drawable's buffers: drop the attributes it does not fill,
-                // so switching the coloring property cannot leave data from the previous scheme.
                 drawable->update_color_buffer({});
                 drawable->update_texcoord_buffer({});
 
@@ -921,13 +867,9 @@ namespace easy3d {
                         fnormals = model->get_face_property<vec3>("f:normal");
                     }
 
-#if HANDLE_HOLES
-                    auto prop_holes = model->get_face_property< std::vector< std::vector<vec3> > >("f:holes");
-#endif
-
                     for (auto face : model->faces()) {
                         tessellator.begin_polygon(fnormals[face]);
-                        tessellator.set_winding_rule(Tessellator::WINDING_NONZERO);  // or POSITIVE
+                        tessellator.set_winding_rule(Tessellator::WINDING_NONZERO);
                         tessellator.begin_contour();
                         for (auto h : model->halfedges(face)) {
                             auto v = model->target(h);
@@ -936,22 +878,6 @@ namespace easy3d {
                             tessellator.add_vertex(vertex);
                         }
                         tessellator.end_contour();
-
-#if HANDLE_HOLES
-                        if (prop_holes) {
-                            const auto& holes = prop_holes[face];
-                            if (!holes.empty()) {
-                                for (const auto& hole : holes) {
-                                    tessellator.set_winding_rule(Tessellator::WINDING_ODD);
-                                    tessellator.begin_contour();
-                                    for (const auto& p: hole)
-                                        tessellator.add_vertex(p);
-                                    tessellator.end_contour();
-                                }
-                            }
-                        }
-#endif
-
                         tessellator.end_polygon();
 
                         std::size_t num = tessellator.num_elements_in_polygon();
@@ -986,8 +912,6 @@ namespace easy3d {
                     return;
                 }
 
-                // This scheme owns the drawable's buffers: drop the attributes it does not fill,
-                // so switching the coloring property cannot leave data from the previous scheme.
                 drawable->update_texcoord_buffer({});
 
                 if (model->is_triangle_mesh()) {
@@ -1032,7 +956,6 @@ namespace easy3d {
 
                     for (auto face : model->faces()) {
                         tessellator.begin_polygon(fnormals[face]);
-                        // tessellator.set_winding_rule(Tessellator::WINDING_NONZERO);  // or POSITIVE
                         tessellator.begin_contour();
                         const vec3 &color = fcolor[face];
                         for (auto h : model->halfedges(face)) {
@@ -1078,8 +1001,6 @@ namespace easy3d {
                     return;
                 }
 
-                // This scheme owns the drawable's buffers: drop the attributes it does not fill,
-                // so switching the coloring property cannot leave data from the previous scheme.
                 drawable->update_texcoord_buffer({});
 
                 if (model->is_triangle_mesh()) {
@@ -1112,7 +1033,6 @@ namespace easy3d {
 
                     for (auto face : model->faces()) {
                         tessellator.begin_polygon(fnormals[face]);
-                        // tessellator.set_winding_rule(Tessellator::WINDING_NONZERO);  // or POSITIVE
                         tessellator.begin_contour();
                         for (auto h : model->halfedges(face)) {
                             auto v = model->target(h);
@@ -1158,8 +1078,6 @@ namespace easy3d {
                     return;
                 }
 
-                // This scheme owns the drawable's buffers: drop the attributes it does not fill,
-                // so switching the coloring property cannot leave data from the previous scheme.
                 drawable->update_color_buffer({});
 
                 if (model->is_triangle_mesh()) {
@@ -1192,7 +1110,6 @@ namespace easy3d {
 
                     for (auto face : model->faces()) {
                         tessellator.begin_polygon(fnormals[face]);
-                        // tessellator.set_winding_rule(Tessellator::WINDING_NONZERO);  // or POSITIVE
                         tessellator.begin_contour();
                         for (auto h : model->halfedges(face)) {
                             auto v = model->target(h);
@@ -1239,8 +1156,6 @@ namespace easy3d {
                     return;
                 }
 
-                // This scheme owns the drawable's buffers: drop the attributes it does not fill,
-                // so switching the coloring property cannot leave data from the previous scheme.
                 drawable->update_color_buffer({});
 
                 if (model->is_triangle_mesh()) {
@@ -1285,7 +1200,6 @@ namespace easy3d {
 
                     for (auto face : model->faces()) {
                         tessellator.begin_polygon(fnormals[face]);
-                        // tessellator.set_winding_rule(Tessellator::WINDING_NONZERO);  // or POSITIVE
                         tessellator.begin_contour();
                         for (auto h : model->halfedges(face)) {
                             auto v = model->target(h);
@@ -1332,8 +1246,6 @@ namespace easy3d {
                     return;
                 }
 
-                // This scheme owns the drawable's buffers: drop the attributes it does not fill,
-                // so switching the coloring property cannot leave data from the previous scheme.
                 drawable->update_texcoord_buffer({});
 
                 auto points = model->template get_vertex_property<vec3>("v:point");
@@ -1366,8 +1278,6 @@ namespace easy3d {
                     return;
                 }
 
-                // This scheme owns the drawable's buffers: drop the attributes it does not fill,
-                // so switching the coloring property cannot leave data from the previous scheme.
                 drawable->update_texcoord_buffer({});
 
                 auto points = model->template get_vertex_property<vec3>("v:point");
@@ -1400,8 +1310,6 @@ namespace easy3d {
                     return;
                 }
 
-                // This scheme owns the drawable's buffers: drop the attributes it does not fill,
-                // so switching the coloring property cannot leave data from the previous scheme.
                 drawable->update_color_buffer({});
 
                 auto points = model->template get_vertex_property<vec3>("v:point");
@@ -1433,8 +1341,6 @@ namespace easy3d {
                     return;
                 }
 
-                // This scheme owns the drawable's buffers: drop the attributes it does not fill,
-                // so switching the coloring property cannot leave data from the previous scheme.
                 drawable->update_color_buffer({});
 
                 auto points = model->template get_vertex_property<vec3>("v:point");
@@ -1501,8 +1407,6 @@ namespace easy3d {
 
             template<typename MODEL>
             void update_uniform_colors(MODEL *model, PointsDrawable *drawable) {
-                // This scheme owns the drawable's buffers: drop the attributes it does not fill,
-                // so switching the coloring property cannot leave data from the previous scheme.
                 drawable->update_color_buffer({});
                 drawable->update_texcoord_buffer({});
 
@@ -1516,8 +1420,6 @@ namespace easy3d {
 
             template<typename MODEL>
             void update_uniform_colors(MODEL *model, LinesDrawable *drawable) {
-                // This scheme owns the drawable's buffers: drop the attributes it does not fill,
-                // so switching the coloring property cannot leave data from the previous scheme.
                 drawable->update_color_buffer({});
                 drawable->update_texcoord_buffer({});
 
@@ -1622,28 +1524,21 @@ namespace easy3d {
             template<typename MODEL, typename DRAWABLE>
             inline void
             update_scalar_on_vertices(MODEL *model, DRAWABLE *drawable, const std::string &name) {
-                if (model->template get_vertex_property<float>(name)) {
-                    auto prop = model->template get_vertex_property<float>(name);
+                if (auto prop = model->template get_vertex_property<float>(name))
                     internal::update_scalar_on_vertices<MODEL>(model, drawable, prop);
-                } else if (model->template get_vertex_property<double>(name)) {
-                    auto prop = model->template get_vertex_property<double>(name);
+                else if (auto prop = model->template get_vertex_property<double>(name))
                     internal::update_scalar_on_vertices<MODEL>(model, drawable, prop);
-                } else if (model->template get_vertex_property<int>(name)) {
-                    auto prop = model->template get_vertex_property<int>(name);
+                else if (auto prop = model->template get_vertex_property<int>(name))
                     internal::update_scalar_on_vertices<MODEL>(model, drawable, prop);
-                } else if (model->template get_vertex_property<unsigned int>(name)) {
-                    auto prop = model->template get_vertex_property<unsigned int>(name);
+                else if (auto prop = model->template get_vertex_property<unsigned int>(name))
                     internal::update_scalar_on_vertices<MODEL>(model, drawable, prop);
-                } else if (model->template get_vertex_property<char>(name)) {
-                    auto prop = model->template get_vertex_property<char>(name);
+                else if (auto prop = model->template get_vertex_property<char>(name))
                     internal::update_scalar_on_vertices<MODEL>(model, drawable, prop);
-                } else if (model->template get_vertex_property<unsigned char>(name)) {
-                    auto prop = model->template get_vertex_property<unsigned char>(name);
+                else if (auto prop = model->template get_vertex_property<unsigned char>(name))
                     internal::update_scalar_on_vertices<MODEL>(model, drawable, prop);
-                } else if (model->template get_vertex_property<bool>(name)) {
-                    auto prop = model->template get_vertex_property<bool>(name);
+                else if (auto prop = model->template get_vertex_property<bool>(name))
                     internal::update_scalar_on_vertices<MODEL>(model, drawable, prop);
-                } else {
+                else {
                     LOG(WARNING) << "scalar field \'" << name
                                  << "\' not found from vertex properties (use uniform coloring)";
                     drawable->set_coloring_method(State::UNIFORM_COLOR);
@@ -1655,28 +1550,21 @@ namespace easy3d {
             template<typename MODEL>
             inline void
             update_scalar_on_edges(MODEL *model, LinesDrawable *drawable, const std::string &name) {
-                if (model->template get_edge_property<float>(name)) {
-                    auto prop = model->template get_edge_property<float>(name);
+                if (auto prop = model->template get_edge_property<float>(name))
                     internal::update_scalar_on_edges<MODEL>(model, drawable, prop);
-                } else if (model->template get_edge_property<double>(name)) {
-                    auto prop = model->template get_edge_property<double>(name);
+                else if (auto prop = model->template get_edge_property<double>(name))
                     internal::update_scalar_on_edges<MODEL>(model, drawable, prop);
-                } else if (model->template get_edge_property<int>(name)) {
-                    auto prop = model->template get_edge_property<int>(name);
+                else if (auto prop = model->template get_edge_property<int>(name))
                     internal::update_scalar_on_edges<MODEL>(model, drawable, prop);
-                } else if (model->template get_edge_property<unsigned int>(name)) {
-                    auto prop = model->template get_edge_property<unsigned int>(name);
+                else if (auto prop = model->template get_edge_property<unsigned int>(name))
                     internal::update_scalar_on_edges<MODEL>(model, drawable, prop);
-                } else if (model->template get_edge_property<char>(name)) {
-                    auto prop = model->template get_edge_property<char>(name);
+                else if (auto prop = model->template get_edge_property<char>(name))
                     internal::update_scalar_on_edges<MODEL>(model, drawable, prop);
-                } else if (model->template get_edge_property<unsigned char>(name)) {
-                    auto prop = model->template get_edge_property<unsigned char>(name);
+                else if (auto prop = model->template get_edge_property<unsigned char>(name))
                     internal::update_scalar_on_edges<MODEL>(model, drawable, prop);
-                } else if (model->template get_edge_property<bool>(name)) {
-                    auto prop = model->template get_edge_property<bool>(name);
+                else if (auto prop = model->template get_edge_property<bool>(name))
                     internal::update_scalar_on_edges<MODEL>(model, drawable, prop);
-                } else {
+                else {
                     LOG(WARNING) << "scalar field \'" << name
                                  << "\' not found from edge properties (use uniform coloring)";
                     drawable->set_coloring_method(State::UNIFORM_COLOR);
@@ -1749,8 +1637,7 @@ namespace easy3d {
 
                     case State::UNIFORM_COLOR:
                     default: // uniform color
-                        // if reached here, we choose a uniform color.
-                        internal::update_uniform_colors<MODEL>(model, drawable);
+                            internal::update_uniform_colors<MODEL>(model, drawable);
                         break;
                 }
             }
@@ -2132,28 +2019,21 @@ namespace easy3d {
                 case State::SCALAR_FIELD: {
                     switch (drawable->property_location()) {
                         case State::FACE: {
-                            if (model->get_face_property<float>(name)) {
-                                auto prop = model->get_face_property<float>(name);
+                            if (auto prop = model->get_face_property<float>(name))
                                 internal::update_scalar_on_faces(model, drawable, prop);
-                            } else if (model->get_face_property<double>(name)) {
-                                auto prop = model->get_face_property<double>(name);
+                            else if (auto prop = model->get_face_property<double>(name))
                                 internal::update_scalar_on_faces(model, drawable, prop);
-                            } else if (model->get_face_property<int>(name)) {
-                                auto prop = model->get_face_property<int>(name);
+                            else if (auto prop = model->get_face_property<int>(name))
                                 internal::update_scalar_on_faces(model, drawable, prop);
-                            } else if (model->get_face_property<unsigned int>(name)) {
-                                auto prop = model->get_face_property<unsigned int>(name);
+                            else if (auto prop = model->get_face_property<unsigned int>(name))
                                 internal::update_scalar_on_faces(model, drawable, prop);
-                            } else if (model->get_face_property<char>(name)) {
-                                auto prop = model->get_face_property<char>(name);
+                            else if (auto prop = model->get_face_property<char>(name))
                                 internal::update_scalar_on_faces(model, drawable, prop);
-                            } else if (model->get_face_property<unsigned char>(name)) {
-                                auto prop = model->get_face_property<unsigned char>(name);
+                            else if (auto prop = model->get_face_property<unsigned char>(name))
                                 internal::update_scalar_on_faces(model, drawable, prop);
-                            } else if (model->get_face_property<bool>(name)) {
-                                auto prop = model->get_face_property<bool>(name);
+                            else if (auto prop = model->get_face_property<bool>(name))
                                 internal::update_scalar_on_faces(model, drawable, prop);
-                            } else {
+                            else {
                                 LOG(WARNING) << "scalar field \'" << name
                                              << "\' not found on faces (use uniform coloring)";
                                 drawable->set_coloring_method(State::UNIFORM_COLOR);
@@ -2163,28 +2043,21 @@ namespace easy3d {
                             break;
                         }
                         case State::VERTEX: {
-                            if (model->get_vertex_property<float>(name)) {
-                                auto prop = model->get_vertex_property<float>(name);
+                            if (auto prop = model->get_vertex_property<float>(name))
                                 internal::update_scalar_on_vertices(model, drawable, prop);
-                            } else if (model->get_vertex_property<double>(name)) {
-                                auto prop = model->get_vertex_property<double>(name);
+                            else if (auto prop = model->get_vertex_property<double>(name))
                                 internal::update_scalar_on_vertices(model, drawable, prop);
-                            } else if (model->get_vertex_property<int>(name)) {
-                                auto prop = model->get_vertex_property<int>(name);
+                            else if (auto prop = model->get_vertex_property<int>(name))
                                 internal::update_scalar_on_vertices(model, drawable, prop);
-                            } else if (model->get_vertex_property<unsigned int>(name)) {
-                                auto prop = model->get_vertex_property<unsigned int>(name);
+                            else if (auto prop = model->get_vertex_property<unsigned int>(name))
                                 internal::update_scalar_on_vertices(model, drawable, prop);
-                            } else if (model->get_vertex_property<char>(name)) {
-                                auto prop = model->get_vertex_property<char>(name);
+                            else if (auto prop = model->get_vertex_property<char>(name))
                                 internal::update_scalar_on_vertices(model, drawable, prop);
-                            } else if (model->get_vertex_property<unsigned char>(name)) {
-                                auto prop = model->get_vertex_property<unsigned char>(name);
+                            else if (auto prop = model->get_vertex_property<unsigned char>(name))
                                 internal::update_scalar_on_vertices(model, drawable, prop);
-                            } else if (model->get_vertex_property<bool>(name)) {
-                                auto prop = model->get_vertex_property<bool>(name);
+                            else if (auto prop = model->get_vertex_property<bool>(name))
                                 internal::update_scalar_on_vertices(model, drawable, prop);
-                            } else {
+                            else {
                                 LOG(WARNING) << "scalar field \'" << name
                                              << "\' not found on vertices (use uniform coloring)";
                                 drawable->set_coloring_method(State::UNIFORM_COLOR);
@@ -2203,7 +2076,6 @@ namespace easy3d {
 
                 case State::UNIFORM_COLOR:
                 default: {// uniform color
-                    // if reached here, we choose a uniform color.
                     drawable->set_coloring_method(State::UNIFORM_COLOR);
                     internal::update_uniform_colors(model, drawable);
                     break;
@@ -2327,28 +2199,21 @@ namespace easy3d {
                 case State::SCALAR_FIELD: {
                     switch (drawable->property_location()) {
                         case State::FACE: {
-                            if (model->get_face_property<float>(name)) {
-                                auto prop = model->get_face_property<float>(name);
+                            if (auto prop = model->get_face_property<float>(name))
                                 internal::update_scalar_on_faces(model, drawable, prop, border);
-                            } else if (model->get_face_property<double>(name)) {
-                                auto prop = model->get_face_property<double>(name);
+                            else if (auto prop = model->get_face_property<double>(name))
                                 internal::update_scalar_on_faces(model, drawable, prop, border);
-                            } else if (model->get_face_property<int>(name)) {
-                                auto prop = model->get_face_property<int>(name);
+                            else if (auto prop = model->get_face_property<int>(name))
                                 internal::update_scalar_on_faces(model, drawable, prop, border);
-                            } else if (model->get_face_property<unsigned int>(name)) {
-                                auto prop = model->get_face_property<unsigned int>(name);
+                            else if (auto prop = model->get_face_property<unsigned int>(name))
                                 internal::update_scalar_on_faces(model, drawable, prop, border);
-                            } else if (model->get_face_property<char>(name)) {
-                                auto prop = model->get_face_property<char>(name);
+                            else if (auto prop = model->get_face_property<char>(name))
                                 internal::update_scalar_on_faces(model, drawable, prop, border);
-                            } else if (model->get_face_property<unsigned char>(name)) {
-                                auto prop = model->get_face_property<unsigned char>(name);
+                            else if (auto prop = model->get_face_property<unsigned char>(name))
                                 internal::update_scalar_on_faces(model, drawable, prop, border);
-                            } else if (model->template get_face_property<bool>(name)) {
-                                auto prop = model->template get_face_property<bool>(name);
+                            else if (auto prop = model->get_face_property<bool>(name))
                                 internal::update_scalar_on_faces(model, drawable, prop, border);
-                            } else {
+                            else {
                                 LOG(WARNING) << "scalar field \'" << name
                                              << "\' not found on faces (use uniform coloring)";
                                 drawable->set_coloring_method(State::UNIFORM_COLOR);
@@ -2358,28 +2223,21 @@ namespace easy3d {
                             break;
                         }
                         case State::VERTEX: {
-                            if (model->get_vertex_property<float>(name)) {
-                                auto prop = model->get_vertex_property<float>(name);
+                            if (auto prop = model->get_vertex_property<float>(name))
                                 internal::update_scalar_on_vertices(model, drawable, prop, border);
-                            } else if (model->get_vertex_property<double>(name)) {
-                                auto prop = model->get_vertex_property<double>(name);
+                            else if (auto prop = model->get_vertex_property<double>(name))
                                 internal::update_scalar_on_vertices(model, drawable, prop, border);
-                            } else if (model->get_vertex_property<int>(name)) {
-                                auto prop = model->get_vertex_property<int>(name);
+                            else if (auto prop = model->get_vertex_property<int>(name))
                                 internal::update_scalar_on_vertices(model, drawable, prop, border);
-                            } else if (model->get_vertex_property<unsigned int>(name)) {
-                                auto prop = model->get_vertex_property<unsigned int>(name);
+                            else if (auto prop = model->get_vertex_property<unsigned int>(name))
                                 internal::update_scalar_on_vertices(model, drawable, prop, border);
-                            } else if (model->get_vertex_property<char>(name)) {
-                                auto prop = model->get_vertex_property<char>(name);
+                            else if (auto prop = model->get_vertex_property<char>(name))
                                 internal::update_scalar_on_vertices(model, drawable, prop, border);
-                            } else if (model->get_vertex_property<unsigned char>(name)) {
-                                auto prop = model->get_vertex_property<unsigned char>(name);
+                            else if (auto prop = model->get_vertex_property<unsigned char>(name))
                                 internal::update_scalar_on_vertices(model, drawable, prop, border);
-                            } else if (model->template get_vertex_property<bool>(name)) {
-                                auto prop = model->template get_vertex_property<bool>(name);
+                            else if (auto prop = model->get_vertex_property<bool>(name))
                                 internal::update_scalar_on_vertices(model, drawable, prop, border);
-                            } else {
+                            else {
                                 LOG(WARNING) << "scalar field \'" << name
                                              << "\' not found on vertices (use uniform coloring)";
                                 drawable->set_coloring_method(State::UNIFORM_COLOR);
@@ -2398,7 +2256,6 @@ namespace easy3d {
 
                 case State::UNIFORM_COLOR:
                 default: {// uniform color
-                    // if reached here, we choose a uniform color.
                     drawable->set_coloring_method(State::UNIFORM_COLOR);
                     internal::update_uniform_colors(model, drawable, border);
                     break;
@@ -2514,8 +2371,7 @@ namespace easy3d {
                 return;
             }
 
-            if (dynamic_cast<SurfaceMesh *>(model)) {
-                auto mesh = dynamic_cast<SurfaceMesh *>(model);
+            if (auto *mesh = dynamic_cast<SurfaceMesh *>(model)) {
                 switch (drawable->type()) {
                     case Drawable::DT_TRIANGLES:
                         update(mesh, dynamic_cast<TrianglesDrawable *>(drawable));
@@ -2527,8 +2383,7 @@ namespace easy3d {
                         update(mesh, dynamic_cast<PointsDrawable *>(drawable));
                         return;
                 }
-            } else if (dynamic_cast<PointCloud *>(model)) {
-                auto cloud = dynamic_cast<PointCloud *>(model);
+            } else if (auto *cloud = dynamic_cast<PointCloud *>(model)) {
                 switch (drawable->type()) {
                     case Drawable::DT_POINTS:
                         update(cloud, dynamic_cast<PointsDrawable *>(drawable));
@@ -2546,8 +2401,7 @@ namespace easy3d {
                                                    "an update function";
                         return;
                 }
-            } else if (dynamic_cast<Graph *>(model)) {
-                auto graph = dynamic_cast<Graph *>(model);
+            } else if (auto *graph = dynamic_cast<Graph *>(model)) {
                 switch (drawable->type()) {
                     case Drawable::DT_POINTS:
                         update(graph, dynamic_cast<PointsDrawable *>(drawable));
@@ -2561,9 +2415,7 @@ namespace easy3d {
                                                    "buffer, you must call its 'set_update_func()' to provide an update function";
                         return;
                 }
-            }
-            else if (dynamic_cast<PolyMesh *>(model)) {
-                auto mesh = dynamic_cast<PolyMesh *>(model);
+            } else if (auto *mesh = dynamic_cast<PolyMesh *>(model)) {
                 switch (drawable->type()) {
                     case Drawable::DT_TRIANGLES:
                         update(mesh, dynamic_cast<TrianglesDrawable *>(drawable), drawable->name() == "faces:border");

@@ -35,8 +35,7 @@
 namespace easy3d {
 
     Manipulator::Manipulator(Model *model)
-            : model_(model)
-    {
+            : model_(model) {
         frame_ = new ManipulatedFrame;
         if (model_)
             frame_->set_position_and_orientation(model->bounding_box().center(), quat());
@@ -73,17 +72,24 @@ namespace easy3d {
     }
 
 
-graphics::DrawCommand Manipulator::draw_frame(const Camera* cam,int width,int height,float line_width) const {
-    if(!model_ || !cam || !model_->bounding_box().is_valid()) return {};
-    const auto box=model_->bounding_box();
-    const auto transform=matrix()*mat4::translation(box.center())*mat4::scale(box.range(0),box.range(1),box.range(2),1.0f);
-    const auto mvp=cam->model_view_projection_matrix()*transform;
-    bool same=frame_command_.geometry && frame_width_==width && frame_height_==height && frame_line_width_==line_width;
-    for(unsigned i=0;same && i<16;++i) same=frame_mvp_[i]==mvp[i];
-    if(!same) {
-        frame_command_=graphics::shape::draw_box_wire(mvp,width,height,line_width,true);
-        frame_mvp_=mvp;frame_width_=width;frame_height_=height;frame_line_width_=line_width;
+    graphics::DrawCommand Manipulator::draw_frame(const Camera* cam, int width, int height, float line_width) const {
+        if (!model_ || !cam || !model_->bounding_box().is_valid())
+            return {};
+        const auto box = model_->bounding_box();
+        const auto transform = matrix() * mat4::translation(box.center()) *
+                               mat4::scale(box.range(0), box.range(1), box.range(2), 1.0f);
+        const auto mvp = cam->model_view_projection_matrix() * transform;
+        bool same = frame_command_.geometry && frame_width_ == width &&
+                    frame_height_ == height && frame_line_width_ == line_width;
+        for (unsigned i = 0; same && i < 16; ++i)
+            same = frame_mvp_[i] == mvp[i];
+        if (!same) {
+            frame_command_ = graphics::shape::draw_box_wire(mvp, width, height, line_width, true);
+            frame_mvp_ = mvp;
+            frame_width_ = width;
+            frame_height_ = height;
+            frame_line_width_ = line_width;
+        }
+        return frame_command_;
     }
-    return frame_command_;
-}
 }

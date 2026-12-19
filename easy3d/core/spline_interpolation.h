@@ -28,7 +28,6 @@
 #ifndef EASY3D_CORE_SPLINE_INTERPOLATION_H
 #define EASY3D_CORE_SPLINE_INTERPOLATION_H
 
-#include <cstdio>
 #include <cassert>
 #include <vector>
 #include <algorithm>
@@ -541,13 +540,10 @@ namespace easy3d {
     template<typename FT>
     std::vector<FT> BandMatrix<FT>::lu_solve(const std::vector<FT> &b, bool is_lu_decomposed) {
         assert(this->dim() == (int) b.size());
-        std::vector<FT> x, y;
         if (!is_lu_decomposed) {
             this->lu_decompose();
         }
-        y = this->l_solve(b);
-        x = this->r_solve(y);
-        return x;
+        return this->r_solve(this->l_solve(b));
     }
     // \endcond
 

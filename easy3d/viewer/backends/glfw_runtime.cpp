@@ -143,33 +143,30 @@ OpenGLContextScope::~OpenGLContextScope() {
 void OpenGLContextScope::restore() {
     if (!state_)
         return;
-    if (state_->unchanged) {
-        delete state_;
-        state_ = nullptr;
-        return;
-    }
-    // Clear this GLFW copy's TLS before restoring natively; otherwise a later
-    // activation could clear the caller's context while believing ours is current.
-    glfwMakeContextCurrent(nullptr);
+    if (!state_->unchanged) {
+        // Clear this GLFW copy's TLS before restoring natively; otherwise a later
+        // activation could clear the caller's context while believing ours is current.
+        glfwMakeContextCurrent(nullptr);
 #if defined(__APPLE__)
-    CGLSetCurrentContext(state_->context);
+        CGLSetCurrentContext(state_->context);
 #elif defined(_WIN32)
-    if (state_->context)
-        wglMakeCurrent(state_->dc, state_->context);
+        if (state_->context)
+            wglMakeCurrent(state_->dc, state_->context);
 #else
 #if defined(EASY3D_OPENGL_X11)
-    if (state_->context)
-        glXMakeCurrent(state_->display, state_->drawable, state_->context);
+        if (state_->context)
+            glXMakeCurrent(state_->display, state_->drawable, state_->context);
 #endif
 #if defined(EASY3D_OPENGL_WAYLAND)
-    if (state_->egl_context)
-        eglMakeCurrent(state_->egl_display, state_->egl_draw_surface, state_->egl_read_surface,
-                       state_->egl_context);
+        if (state_->egl_context)
+            eglMakeCurrent(state_->egl_display, state_->egl_draw_surface, state_->egl_read_surface,
+                           state_->egl_context);
 #endif
 #if !defined(EASY3D_OPENGL_X11) && !defined(EASY3D_OPENGL_WAYLAND)
-    glfwMakeContextCurrent(state_->previous);
+        glfwMakeContextCurrent(state_->previous);
 #endif
 #endif
+    }
     delete state_;
     state_ = nullptr;
 }

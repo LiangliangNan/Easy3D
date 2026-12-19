@@ -183,11 +183,8 @@ namespace easy3d {
         // an ND curve is represented in the parametric form: x1(t), x2(t), x3(t)...
         std::vector< std::vector<T> > coords(dim_, std::vector<T>(points.size()));
 
-        T t(0);
         for (std::size_t i = 0; i < points.size(); ++i) {
             const auto &p = points[i];
-            if (i > 0)
-                t += distance(points[i-1], p);
             for (std::size_t j = 0; j<dim_; ++j)
                 coords[j][i] = p[j];
         }

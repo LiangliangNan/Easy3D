@@ -40,7 +40,6 @@ namespace easy3d {
      *      the limited usage cases.
      * \class LinesDrawable2D easy3d/renderer/drawable_lines_2D.h
      * \sa Drawable, LinesDrawable
-     * \sa LinesDrawable the 3D version of lines drawables.
      */
 	class LinesDrawable2D : public Drawable {
 	public:

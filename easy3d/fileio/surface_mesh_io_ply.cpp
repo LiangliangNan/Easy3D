@@ -145,7 +145,7 @@ namespace easy3d {
                         continue;
                     } else {
                         LOG(ERROR)
-                                << "edge properties might not be parsed correctly because both 'vertex_indices' and 'vertex_index' not defined on faces";
+                                << "face properties might not be parsed correctly because both 'vertex_indices' and 'vertex_index' not defined on faces";
                         return false;
                     }
 				}
@@ -166,7 +166,7 @@ namespace easy3d {
             builder.begin_surface();
 
             // add vertices
-            for (auto p : coordinates)
+            for (const auto& p : coordinates)
                 builder.add_vertex(p);
 
             if (element_vertex) {// add vertex properties
@@ -301,7 +301,7 @@ namespace easy3d {
 					auto prop = mesh->get_vertex_property<T>(name);
 					if (prop) {
 						if (name.substr(0, 2) == "v:")
-							name = name.substr(2, name.length() - 1);
+							name = name.substr(2);
 						properties.emplace_back(GenericProperty<T>(name, prop.vector()));
 					}
 				}
@@ -314,7 +314,7 @@ namespace easy3d {
 					auto prop = mesh->get_face_property<T>(name);
 					if (prop) {
 						if (name.substr(0, 2) == "f:")
-							name = name.substr(2, name.length() - 1);
+							name = name.substr(2);
 						properties.emplace_back(GenericProperty<T>(name, prop.vector()));
 					}
 				}
@@ -328,7 +328,7 @@ namespace easy3d {
 					auto prop = mesh->get_edge_property<T>(name);
 					if (prop) {
 						if (name.substr(0, 2) == "e:")
-							name = name.substr(2, name.length() - 1);
+							name = name.substr(2);
 						properties.emplace_back(GenericProperty<T>(name, prop.vector()));
 					}
 				}
@@ -473,4 +473,4 @@ namespace easy3d {
 	} // namespace io
     // \endcond
 
-} // namespace easy3
+} // namespace easy3d

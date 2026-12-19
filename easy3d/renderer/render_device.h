@@ -605,7 +605,7 @@ namespace easy3d {
             /// Clear bits inside the polygon instead of setting them.
             bool deselect = false;
             /// Up to two local-space halfspaces that points must satisfy.
-            std::vector<vec4> local_clipping_planes; // up to two, keep dot(plane,[point,1])>=0
+            std::vector<vec4> local_clipping_planes;
         };
 
         /**

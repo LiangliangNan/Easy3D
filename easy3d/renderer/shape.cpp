@@ -128,7 +128,7 @@ namespace easy3d { namespace shape {
                 const vec3 &center, double radius, int slices, int stacks, int checker_size,
                 const vec3 &color1, const vec3 &color2,
                 std::vector<vec3> &points, std::vector<vec3> &normals, std::vector<vec3> &colors) {
-            for (int u = 0; u < slices; u += 1) {
+            for (int u = 0; u < slices; ++u) {
                 double theta1 = u * 2.0 * M_PI / slices;
                 double theta2 = (u + 1) * 2.0 * M_PI / slices;
                 for (int v = 0; v < stacks; v++) {
@@ -198,6 +198,11 @@ namespace easy3d { namespace shape {
             perp.normalize();
             const vec3 p = s + perp * radius;
             const double angle_interval = 2.0 * M_PI / slices;
+            const auto add = [&](const vec3 &position, const vec3 &normal) {
+                points.push_back(position);
+                normals.push_back(normal);
+                colors.push_back(color);
+            };
             for (int i = 0; i < slices; ++i) {
                 double angle_a = i * angle_interval;
                 double angle_b = (i + 1) * angle_interval;
@@ -210,26 +215,12 @@ namespace easy3d { namespace shape {
                 const vec3 nb = normalize(b - s);
                 const vec3 nc = normalize(c - t);
                 const vec3 nd = normalize(d - t);
-                // triangle 1
-                points.push_back(a);
-                normals.push_back(na);
-                colors.push_back(color);
-                points.push_back(b);
-                normals.push_back(nb);
-                colors.push_back(color);
-                points.push_back(c);
-                normals.push_back(nc);
-                colors.push_back(color);
-                // triangle 2
-                points.push_back(b);
-                normals.push_back(nb);
-                colors.push_back(color);
-                points.push_back(d);
-                normals.push_back(nd);
-                colors.push_back(color);
-                points.push_back(c);
-                normals.push_back(nc);
-                colors.push_back(color);
+                add(a, na);
+                add(b, nb);
+                add(c, nc);
+                add(b, nb);
+                add(d, nd);
+                add(c, nc);
             }
         }
 
@@ -243,6 +234,11 @@ namespace easy3d { namespace shape {
             perp.normalize();
             const vec3 p = s + perp * radius;
             const double angle_interval = 2.0 * M_PI / slices;
+            const auto add = [&](const vec3 &position, const vec3 &normal) {
+                points.push_back(position);
+                normals.push_back(normal);
+                colors.push_back(color);
+            };
             for (int i = 0; i < slices; ++i) {
                 double angle_a = i * angle_interval;
                 double angle_b = (i + 1) * angle_interval;
@@ -251,31 +247,22 @@ namespace easy3d { namespace shape {
                 const vec3 b = s + mat4::rotation(axis, static_cast<float>(angle_b)) * (p - s);
                 const vec3 c = t;
 
-                // na
                 vec3 dir = a - t;
                 dir.normalize();
                 vec3 na = t + dir * dot(s - t, dir) - s;
                 na.normalize();
 
-                // nb
                 dir = b - t;
                 dir.normalize();
                 vec3 nb = t + dir * dot(s - t, dir) - s;
                 nb.normalize();
 
-                // nc
                 vec3 nc = cross(a - t, b - t);
                 nc.normalize();
 
-                points.push_back(a);
-                normals.push_back(na);
-                colors.push_back(color);
-                points.push_back(b);
-                normals.push_back(nb);
-                colors.push_back(color);
-                points.push_back(c);
-                normals.push_back(nc);
-                colors.push_back(color);
+                add(a, na);
+                add(b, nb);
+                add(c, nc);
             }
         }
 
@@ -288,44 +275,31 @@ namespace easy3d { namespace shape {
                 // QUAD STRIPs;
                 std::vector<vec3> tmp_pts, tmp_nms;
                 for (int j = 0; j <= major_slices; j++) {
-                    for (int k = 1; k >= 0; k--) {
-                        double s = (i + k) % minor_slices + 0.5;
-                        double t = j % major_slices;
+                    for (int k = 1; k >= 0; --k) {
+                        const double minor_angle = ((i + k) % minor_slices + 0.5) * twopi / minor_slices;
+                        const double major_angle = (j % major_slices) * twopi / major_slices;
+                        const double cos_major = std::cos(major_angle), sin_major = std::sin(major_angle);
+                        const double ring = major_radius + minor_radius * std::cos(minor_angle);
 
-                        // Calculate point on surface
-                        double x = (major_radius + minor_radius * std::cos(s * twopi / minor_slices)) *
-                                std::cos(t * twopi / major_slices);
-                        double y = minor_radius * std::sin(s * twopi / minor_slices);
-                        double z = (major_radius + minor_radius * cos(s * twopi / minor_slices)) *
-                                std::sin(t * twopi / major_slices);
-
-                        // Calculate surface normal
-                        double nx = x - major_radius * std::cos(t * twopi / major_slices);
-                        double ny = y;
-                        double nz = z - major_radius * std::sin(t * twopi / major_slices);
-                        vec3 n(static_cast<float>(nx), static_cast<float>(ny), static_cast<float>(nz));
+                        const double x = ring * cos_major;
+                        const double y = minor_radius * std::sin(minor_angle);
+                        const double z = ring * sin_major;
+                        vec3 n(static_cast<float>(x - major_radius * cos_major), static_cast<float>(y),
+                               static_cast<float>(z - major_radius * sin_major));
                         n.normalize();
+                        const vec3 p(static_cast<float>(x), static_cast<float>(y), static_cast<float>(z));
 
-                        tmp_pts.emplace_back(vec3(static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)));
+                        tmp_pts.push_back(p);
                         tmp_nms.push_back(n);
-
-                        if (tmp_pts.size() <= 3) {
-                            points.emplace_back(vec3(static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)));
-                            normals.push_back(n);
-                        } else {
-                            points.emplace_back(vec3(static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)));
-                            normals.push_back(n);
-                            if (flip) {
-                                points.push_back(tmp_pts[tmp_pts.size() - 3]);
-                                normals.push_back(tmp_nms[tmp_nms.size() - 3]);
-                                points.push_back(tmp_pts[tmp_pts.size() - 2]);
-                                normals.push_back(tmp_nms[tmp_nms.size() - 2]);
-                            } else {
-                                points.push_back(tmp_pts[tmp_pts.size() - 2]);
-                                normals.push_back(tmp_nms[tmp_nms.size() - 2]);
-                                points.push_back(tmp_pts[tmp_pts.size() - 3]);
-                                normals.push_back(tmp_nms[tmp_nms.size() - 3]);
-                            }
+                        points.push_back(p);
+                        normals.push_back(n);
+                        if (tmp_pts.size() > 3) {
+                            const std::size_t first = tmp_pts.size() - (flip ? 3 : 2);
+                            const std::size_t second = tmp_pts.size() - (flip ? 2 : 3);
+                            points.push_back(tmp_pts[first]);
+                            normals.push_back(tmp_nms[first]);
+                            points.push_back(tmp_pts[second]);
+                            normals.push_back(tmp_nms[second]);
                             flip = !flip;
                         }
                     }
@@ -484,6 +458,21 @@ graphics::DrawCommand command(std::vector<graphics::Vertex> vertices, const vec4
     result.model_view_projection=graphics::screen_space_projection(width,height);
     return result;
 }
+graphics::DrawCommand fullscreen_overlay(unsigned width, unsigned height) {
+    std::vector<graphics::Vertex> vertices(4);
+    const vec3 points[] = {vec3(0, 0, 0), vec3(float(width), 0, 0),
+                           vec3(float(width), float(height), 0), vec3(0, float(height), 0)};
+    const vec2 uv[] = {vec2(0, 0), vec2(1, 0), vec2(1, 1), vec2(0, 1)};
+    for (unsigned i = 0; i < 4; ++i) {
+        vertices[i].position = points[i];
+        vertices[i].texcoord = uv[i];
+    }
+    graphics::DrawCommand result;
+    result.geometry = std::make_shared<graphics::Geometry>(vertices, std::vector<uint32_t>{0, 1, 2, 0, 2, 3});
+    result.overlay = true;
+    result.model_view_projection = graphics::screen_space_projection(width, height);
+    return result;
+}
 }
 
 graphics::DrawCommand draw_triangles(const std::vector<graphics::Vertex>& vertices,
@@ -553,19 +542,9 @@ graphics::DrawCommand draw_eye_dome_lighting(unsigned width,unsigned height,
         throw std::invalid_argument("eye-dome lighting requires a positive, finite sampling radius");
     if (!std::isfinite(strength) || strength < 0)
         throw std::invalid_argument("eye-dome lighting requires a nonnegative, finite strength");
-    std::vector<graphics::Vertex> vertices(4);
-    const vec3 points[]={vec3(0,0,0),vec3(float(width),0,0),
-                         vec3(float(width),float(height),0),vec3(0,float(height),0)};
-    const vec2 uv[]={vec2(0,0),vec2(1,0),vec2(1,1),vec2(0,1)};
-    for (unsigned i=0;i<4;++i) {vertices[i].position=points[i];vertices[i].texcoord=uv[i];}
-    graphics::DrawCommand result;
-    result.geometry=std::make_shared<graphics::Geometry>(vertices,std::vector<uint32_t>{0,1,2,0,2,3});
-    // The sample that still holds the device's scene depth clear value carries no geometry; the
-    // device tells the pass that value, so the command only carries the depth range and the two
-    // parameters (sampling radius in pixels, response strength), which the backends validate.
-    result.color=vec4(z_near,z_far,radius,strength);
-    result.overlay=result.eye_dome_lighting=true;
-    result.model_view_projection=graphics::screen_space_projection(width,height);
+    auto result = fullscreen_overlay(width, height);
+    result.color = vec4(z_near, z_far, radius, strength);
+    result.eye_dome_lighting = true;
     return result;
 }
 graphics::DrawCommand draw_ambient_occlusion(unsigned width,unsigned height,
@@ -579,17 +558,10 @@ graphics::DrawCommand draw_ambient_occlusion(unsigned width,unsigned height,
         for (unsigned row=0;row<4;++row)
             if (!std::isfinite(projection(row,col)))
                 throw std::invalid_argument("ambient occlusion requires a finite projection");
-    std::vector<graphics::Vertex> vertices(4);
-    const vec3 points[]={vec3(0,0,0),vec3(float(width),0,0),
-                         vec3(float(width),float(height),0),vec3(0,float(height),0)};
-    const vec2 uv[]={vec2(0,0),vec2(1,0),vec2(1,1),vec2(0,1)};
-    for (unsigned i=0;i<4;++i) {vertices[i].position=points[i];vertices[i].texcoord=uv[i];}
-    graphics::DrawCommand result;
-    result.geometry=std::make_shared<graphics::Geometry>(vertices,std::vector<uint32_t>{0,1,2,0,2,3});
-    result.color=vec4(radius,bias,intensity,1);
-    result.projection=projection;
-    result.overlay=result.ambient_occlusion=true;
-    result.model_view_projection=graphics::screen_space_projection(width,height);
+    auto result = fullscreen_overlay(width, height);
+    result.color = vec4(radius, bias, intensity, 1);
+    result.projection = projection;
+    result.ambient_occlusion = true;
     return result;
 }
 graphics::DrawCommand draw_shadow(unsigned width,unsigned height,const mat4& shadow_matrix,
@@ -607,19 +579,11 @@ graphics::DrawCommand draw_shadow(unsigned width,unsigned height,const mat4& sha
         for (unsigned row=0;row<4;++row)
             if (!std::isfinite(shadow_matrix(row,col)))
                 throw std::invalid_argument("shadow requires a finite matrix");
-    std::vector<graphics::Vertex> vertices(4);
-    const vec3 points[]={vec3(0,0,0),vec3(float(width),0,0),
-                         vec3(float(width),float(height),0),vec3(0,float(height),0)};
-    const vec2 uv[]={vec2(0,0),vec2(1,0),vec2(1,1),vec2(0,1)};
-    for (unsigned i=0;i<4;++i) {vertices[i].position=points[i];vertices[i].texcoord=uv[i];}
-    graphics::DrawCommand result;
-    result.geometry=std::make_shared<graphics::Geometry>(vertices,std::vector<uint32_t>{0,1,2,0,2,3});
-    result.color=vec4(darkness,softness,light_near,light_far);
-    result.shadow=true;
-    result.shadow_matrix=shadow_matrix;
-    result.shadow_map_size=shadow_map_size;
-    result.overlay=true;
-    result.model_view_projection=graphics::screen_space_projection(width,height);
+    auto result = fullscreen_overlay(width, height);
+    result.color = vec4(darkness, softness, light_near, light_far);
+    result.shadow = true;
+    result.shadow_matrix = shadow_matrix;
+    result.shadow_map_size = shadow_map_size;
     return result;
 }
 graphics::DrawCommand draw_lines_2d(const std::vector<vec2>& segments,const vec4& color,

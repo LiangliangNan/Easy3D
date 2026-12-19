@@ -83,15 +83,8 @@ namespace easy3d {
 
         // Code taken from assimp/matrix4x4.inl
         void decompose(const mat4& M, mat3& rotation, vec3& translation) {
-            const mat4& _this = M;
-
-            // extract translation
-            translation.x = _this(0, 3);
-            translation.y = _this(1, 3);
-            translation.z = _this(2, 3);
-
-            // extract rotation
-            rotation = mat3(_this);
+            translation = vec3(M(0, 3), M(1, 3), M(2, 3));
+            rotation = mat3(M);
         }
 
 
@@ -179,8 +172,7 @@ namespace easy3d {
                     Row[i][j] = LocalMatrix(j, i);
 
             // Compute X scale factor and normalize first row.
-            Scale.x = length(Row[0]);// v3Length(Row[0]);
-
+            Scale.x = length(Row[0]);
             Row[0].normalize();
 
             // Compute XY shear factor and make 2nd row orthogonal to 1st.
@@ -207,7 +199,7 @@ namespace easy3d {
             // At this point, the matrix (in rows[]) is orthonormal.
             // Check for a coordinate system flip.  If the determinant
             // is -1, then negate the matrix and the scaling factors.
-            Pdum3 = cross(Row[1], Row[2]); // v3Cross(row[1], row[2], Pdum3);
+            Pdum3 = cross(Row[1], Row[2]);
             if(dot(Row[0], Pdum3) < 0)
             {
                 for(int i = 0; i < 3; i++)

@@ -46,18 +46,12 @@ namespace easy3d {
                 return false;
             }
             left = in.substr(0, p);
-            right = in.substr(p + 1, in.length() - p);
+            right = in.substr(p + 1);
             return true;
         }
 
         std::string join(const std::vector<std::string> &in, char separator) {
-            std::string result;
-            for (const auto& str : in) {
-                if (result.length() != 0)
-                    result += separator;
-                result += str;
-            }
-            return result;
+            return join(in, std::string(1, separator));
         }
 
         std::string join(const std::vector<std::string> &in, const std::string &separator) {
@@ -78,8 +72,6 @@ namespace easy3d {
             }
         }
 
-#if 1
-
         std::string to_lowercase(const std::string &str) {
             std::string lowcase_str(str);
             // tolower() is undefined for a negative argument: bytes above 0x7f must be
@@ -95,24 +87,6 @@ namespace easy3d {
                            [](char c) { return static_cast<char>(std::toupper(static_cast<unsigned char>(c))); });
             return upcase_str;
         }
-
-#else
-        std::string to_lowercase(const std::string& in) {
-            std::string s = in;
-            for (unsigned int i = 0; i < s.length(); i++) {
-                s[i] = char(tolower(s[i]));
-            }
-            return s;
-        }
-
-        std::string to_uppercase(const std::string& in) {
-            std::string s = in;
-            for (unsigned int i = 0; i < s.length(); i++) {
-                s[i] = char(toupper(s[i]));
-            }
-            return s;
-        }
-#endif
 
         std::string quote(const std::string &s, char quotes) {
             return to_string(quotes) + s + to_string(quotes);
@@ -172,17 +146,16 @@ namespace easy3d {
             // Increase the buffer size to the size requested by vsnprintf,
             // plus one for the closing \0.
             const int variable_buffer_size = result + 1;
-            char *variable_buffer = new char[variable_buffer_size];
+            std::string variable_buffer(variable_buffer_size, '\0');
 
             // Restore the va_list before we use it again.
             va_copy(backup_ap, ap);
-            result = vsnprintf(variable_buffer, variable_buffer_size, format, backup_ap);
+            result = vsnprintf(&variable_buffer[0], variable_buffer_size, format, backup_ap);
             va_end(backup_ap);
 
             if (result >= 0 && result < variable_buffer_size) {
-                dst.append(variable_buffer, result);
+                dst.append(variable_buffer.data(), result);
             }
-            delete[] variable_buffer;
         }
         // \endcond
 
@@ -204,20 +177,17 @@ namespace easy3d {
 
         // format: "Fri Jan 09 11:39:32 2015"
         std::string current_time() {
-            // Get the current time as a time_t object
-            std::time_t now = std::time(nullptr);
-            // Convert the time_t to a tm structure (localtime() reports failure by returning null)
+            const std::time_t now = std::time(nullptr);
             std::tm time_buffer;
 #ifdef _WIN32
-            const std::tm* localTime = (::localtime_s(&time_buffer, &now) == 0) ? &time_buffer : nullptr;
+            const std::tm* local_time = (::localtime_s(&time_buffer, &now) == 0) ? &time_buffer : nullptr;
 #else
-            const std::tm* localTime = ::localtime_r(&now, &time_buffer);
+            const std::tm* local_time = ::localtime_r(&now, &time_buffer);
 #endif
-            if (!localTime)
+            if (!local_time)
                 return std::string();
-            // Use a stringstream to format the time
             std::stringstream ss;
-            ss << std::put_time(localTime, "%a %b %d %H:%M:%S %Y");
+            ss << std::put_time(local_time, "%a %b %d %H:%M:%S %Y");
             return ss.str();
         }
 
@@ -234,7 +204,6 @@ namespace easy3d {
 #endif
             if (!local_time)
                 return std::string();
-            // Use a stringstream to format the time
             std::stringstream ss;
             ss << std::put_time(local_time, "%Y-%m-%d-%H-%M-%S") // format like "2024-10-24-17-41-16-753"
                << '-' << std::setfill('0') << std::setw(3)

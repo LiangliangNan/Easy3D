@@ -381,15 +381,6 @@ namespace easy3d {
         else
             p.z = (az > FT(0)) ? -coeff_[3] / coeff_[2] : FT(0);
         return p;
-        // the code below is not numerically stable
-        //Point3 p(FT(0), FT(0), FT(0));
-        //if (coeff_[0] != 0)
-        //	p.x = -coeff_[3] / coeff_[0];
-        //else if (coeff_[1] != 0)
-        //	p.y = -coeff_[3] / coeff_[1];
-        //else
-        //	p.z = -coeff_[3] / coeff_[2];
-        //return p;
     }
 
 
@@ -436,10 +427,7 @@ namespace easy3d {
     bool GenericPlane<FT>::intersect(const Line3 &line) const {
         Vector3 dir = line.direction();
         FT c = dot(dir, normal());
-        if (std::abs(c) < 1e-15)
-            return false;
-        else
-            return true;
+        return std::abs(c) >= 1e-15;
     }
 
 
@@ -462,14 +450,7 @@ namespace easy3d {
 
     template<typename FT>
     bool GenericPlane<FT>::intersect(const Point3 &s, const Point3 &t) const {
-        int ss = orient(s);
-        int st = orient(t);
-        if ((ss == 1 && st == -1) || (ss == -1 && st == 1))
-            return true;
-        else if (ss == 0 || st == 0)
-            return true;
-        else
-            return false;
+        return orient(s) * orient(t) <= 0;
     }
 
 

@@ -73,7 +73,7 @@ namespace easy3d {
             // Y: prohibit steiner points on boundaries
             if (allow_steiner_points_on_boundary_)
                 LOG(INFO) << "allowing Steiner points on the boundary edges and faces";
-            if (!allow_steiner_points_on_boundary_) {
+            else {
                 s << "Y";
                 LOG(INFO) << "preserving boundary edges and faces";
             }
@@ -172,7 +172,7 @@ namespace easy3d {
 
         PolyMesh::CellProperty<double> region;
         if (tag_regions_)
-            region = mesh-> add_cell_property<double>("c:region");
+            region = mesh->add_cell_property<double>("c:region");
 
         double *p = volume->pointlist;
         for (int i = 0; i < volume->numberofpoints; i++) {

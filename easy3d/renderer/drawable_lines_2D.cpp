@@ -30,8 +30,7 @@
 
 namespace easy3d {
     LinesDrawable2D::LinesDrawable2D(const std::string &name)
-            : Drawable(name, nullptr)
-    {
+            : Drawable(name, nullptr) {
         set_uniform_coloring(vec4(0.0f, 0.0f, 0.0f, 1.0f));
     }
 
@@ -44,19 +43,17 @@ namespace easy3d {
     void LinesDrawable2D::update_vertex_buffer(const std::vector<vec2>& vertices, int width, int height, bool dynamic) {
         if (width <= 0 || height <= 0)
             throw std::invalid_argument("screen-space lines require a positive viewport");
-        std::vector<vec2> ndc;
-        ndc.reserve(vertices.size());
+        std::vector<vec3> points;
+        points.reserve(vertices.size());
         for (const auto& p : vertices) {
             if (!std::isfinite(p.x) || !std::isfinite(p.y))
                 throw std::invalid_argument("non-finite screen-space line vertex");
-            ndc.emplace_back(2 * p.x / width - 1, 1 - 2 * p.y / height);
-            if (!std::isfinite(ndc.back().x) || !std::isfinite(ndc.back().y))
+            const float x = 2 * p.x / width - 1;
+            const float y = 1 - 2 * p.y / height;
+            if (!std::isfinite(x) || !std::isfinite(y))
                 throw std::invalid_argument("screen-space line coordinate overflow");
+            points.emplace_back(x, y, 0);
         }
-        std::vector<vec3> points;
-        points.reserve(ndc.size());
-        for (const auto& p : ndc)
-            points.emplace_back(p.x, p.y, 0);
         Drawable::update_vertex_buffer(points, dynamic);
     }
 }

@@ -85,7 +85,7 @@ namespace easy3d {
 			}
 
             if (Translator::instance()->status() == Translator::TRANSLATE_USE_FIRST_POINT) {
-                                auto& points = cloud->get_vertex_property<vec3>("v:point").vector();
+                auto& points = cloud->get_vertex_property<vec3>("v:point").vector();
                 // the first point (a file without a vertex element has none)
                 if (points.empty()) {
                     LOG(ERROR) << "the file contains no vertex: " << file_name;
@@ -130,7 +130,7 @@ namespace easy3d {
 					auto prop = cloud->get_vertex_property<T>(name);
 					if (prop) {
 						if (name.substr(0, 2) == "v:")
-							name = name.substr(2, name.length() - 1);
+							name = name.substr(2);
 						properties.emplace_back(GenericProperty<T>(name, prop.vector()));
 					}
 				}
@@ -144,8 +144,7 @@ namespace easy3d {
 				return false;
 			}
 
-			std::size_t num = cloud->n_vertices();
-			Element element_vertex("vertex", num);
+			Element element_vertex("vertex", cloud->n_vertices());
 
 			internal::collect_properties(cloud, element_vertex.vec3_properties);
             internal::collect_properties(cloud, element_vertex.vec2_properties);

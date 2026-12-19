@@ -49,16 +49,13 @@ namespace easy3d {
             success = io::load_pm(file_name, mesh.get());
         else if (ext == "mesh")
             success = io::load_mesh(file_name, mesh.get());
-        else if (ext.empty()) {
-            LOG(ERROR) << "unknown file format: no extension" << ext;
-            success = false;
-        } else {
+        else if (ext.empty())
+            LOG(ERROR) << "unknown file format: no extension";
+        else
             LOG(ERROR) << "unknown file format: " << ext;
-            success = false;
-        }
 
         if (!success || mesh->n_vertices() == 0 || mesh->n_faces() == 0 || mesh->n_cells() == 0) {
-            LOG(WARNING) << "load surface mesh failed: " << file_system::convert_to_native_style(file_name);
+            LOG(WARNING) << "load polyhedral mesh failed: " << file_system::convert_to_native_style(file_name);
             return nullptr;
         }
 
@@ -75,7 +72,7 @@ namespace easy3d {
 
     bool PolyMeshIO::save(const std::string &file_name, const PolyMesh *mesh) {
         if (!mesh || mesh->n_vertices() == 0 || mesh->n_faces() == 0 || mesh->n_cells() == 0) {
-            LOG(ERROR) << "polyhedral mesh is null";
+            LOG(ERROR) << "polyhedral mesh is null or empty";
             return false;
         }
 
@@ -90,7 +87,7 @@ namespace easy3d {
 
         if (ext == "plm" || ext.empty()) {
             if (ext.empty()) {
-                LOG(WARNING) << "no extension specified, default to plm" << ext;
+                LOG(WARNING) << "no extension specified, default to plm";
                 final_name = final_name + ".plm";
             }
             success = io::save_plm(final_name, mesh);
@@ -100,16 +97,14 @@ namespace easy3d {
             success = io::save_mesh(file_name, mesh);
         else {
             LOG(ERROR) << "unknown file format: " << ext;
-            success = false;
         }
 
         if (success) {
             LOG(INFO) << "save model done. " << w.time_string();
             return true;
-        } else {
-            LOG(INFO) << "save model failed";
-            return false;
         }
+        LOG(INFO) << "save model failed";
+        return false;
     }
 
 } // namespace easy3d

@@ -93,13 +93,7 @@ namespace easy3d {
 
     template<class FT>
     inline
-    GenericOrientedLine<FT>::GenericOrientedLine() {
-        pi_[0] = 0;
-        pi_[1] = 0;
-        pi_[2] = 0;
-        pi_[3] = 0;
-        pi_[4] = 0;
-        pi_[5] = 0;
+    GenericOrientedLine<FT>::GenericOrientedLine() : pi_{} {
     }
 
 

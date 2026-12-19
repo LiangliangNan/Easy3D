@@ -137,23 +137,17 @@ namespace easy3d {
         FilterMode filter_mode() const { return filter_mode_; }
 
     private:
+        /// Private constructor to enforce the use of the create() function.
+        Texture();
+
+        Texture(const Texture &) = delete;
+        Texture &operator=(const Texture &) = delete;
+
         std::shared_ptr<const PixelData> pixels_;
         int sizes_[3];
-
         std::string name_;
         WrapMode wrap_mode_;
         FilterMode filter_mode_;
-
-    private:
-        /**
-         * \brief Private constructor to enforce the use of the create() function.
-         */
-        Texture();
-
-        //copying disabled
-        Texture(const Texture &);
-
-        Texture &operator=(const Texture &);
 
         friend class TextureManager;
     };

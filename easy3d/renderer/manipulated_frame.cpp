@@ -58,8 +58,6 @@ namespace easy3d {
 		set_translation_sensitivity(1.0);
 		set_wheel_sensitivity(1.0);
 		set_zoom_sensitivity(1.0);
-
-        previous_constraint_ = nullptr;
 	}
 
 	/** Equal operator. Calls Frame::operator=() and then copy attributes. */
@@ -120,30 +118,22 @@ namespace easy3d {
 		const int w = camera->screen_width();
 		const int h = camera->screen_height();
 
+		const int pre_x = mouse_x - mouse_dx;
+		const int pre_y = mouse_y - mouse_dy;
 		quat rot;
 		if (axis == NONE) {	// free rotation
-            const int pre_x = mouse_x - mouse_dx;
-            const int pre_y = mouse_y - mouse_dy;
-			// The incremental rotation defined in the ManipulatedFrame coordinate system.
 			rot = deformed_ball_quaternion(mouse_x, mouse_y, pre_x, pre_y, trans[0], trans[1], w, h);
 		}
-		else {
-            if (axis == ORTHOGONAL) {
-                const int pre_x = mouse_x - mouse_dx;
-                const int pre_y = mouse_y - mouse_dy;
-                const float prev_angle = std::atan2(static_cast<float>(pre_y) - trans[1], static_cast<float>(pre_x) - trans[0]);
-                const float angle = std::atan2(static_cast<float>(mouse_y) - trans[1], static_cast<float>(mouse_x) - trans[0]);
-                // The incremental rotation defined in the ManipulatedCameraFrame's coordinate system.
-                rot = quat(vec3(0.0, 0.0, 1.0), angle - prev_angle);
-            } else if (axis == VERTICAL) {
-                const int pre_x = mouse_x - mouse_dx;
-                const int pre_y = mouse_y;    // restricts the movement to be horizontal (so pure vertical rotation)
-                rot = deformed_ball_quaternion(mouse_x, mouse_y, pre_x, pre_y, trans.x, trans.y, w, h);
-            } else if (axis == HORIZONTAL) {
-                const int pre_x = mouse_x;    // restricts the movement to be vertical (so pure horizontal rotation)
-                const int pre_y = mouse_y - mouse_dy;
-                rot = deformed_ball_quaternion(mouse_x, mouse_y, pre_x, pre_y, trans.x, trans.y, w, h);
-            }
+		else if (axis == ORTHOGONAL) {
+			const float prev_angle = std::atan2(static_cast<float>(pre_y) - trans[1], static_cast<float>(pre_x) - trans[0]);
+			const float angle = std::atan2(static_cast<float>(mouse_y) - trans[1], static_cast<float>(mouse_x) - trans[0]);
+			rot = quat(vec3(0.0, 0.0, 1.0), angle - prev_angle);
+		} else if (axis == VERTICAL) {
+			// Keep the previous y fixed for pure vertical rotation.
+			rot = deformed_ball_quaternion(mouse_x, mouse_y, pre_x, mouse_y, trans.x, trans.y, w, h);
+		} else if (axis == HORIZONTAL) {
+			// Keep the previous x fixed for pure horizontal rotation.
+			rot = deformed_ball_quaternion(mouse_x, mouse_y, mouse_x, pre_y, trans.x, trans.y, w, h);
 		}
 
         trans = vec3(-rot[0], -rot[1], -rot[2]);
@@ -165,61 +155,36 @@ namespace easy3d {
 
         //todo: not fully tested
         //todo: use the Constraint class
-		if (axis == NONE) {    // free translation
-			vec3 trans(static_cast<float>(dx), -static_cast<float>(dy), 0.0);
-			// Scale to fit the screen mouse displacement
-			switch (camera->type()) {
-				case Camera::PERSPECTIVE:
-					trans *= 2.0f * std::tan(camera->field_of_view() / 2.0f) *
-							 std::fabs((camera->frame()->coordinates_of(position())).z) /
-                            static_cast<float>(camera->screen_height());
-					break;
-				case Camera::ORTHOGRAPHIC: {
-					float w, h;
-					camera->get_ortho_width_height(w, h);
-					trans[0] *= 2.0f * w / static_cast<float>(camera->screen_width());
-					trans[1] *= 2.0f * h / static_cast<float>(camera->screen_height());
-					break;
-				}
-			}
-			// Transform to world coordinate system.
-			trans = camera->frame()->orientation().rotate(translation_sensitivity() * trans);
-			// And then down to frame
-			if (reference_frame())
-				trans = reference_frame()->transform_of(trans);
-			translate(trans);
-		}
-		else {  // new implementation
-			vec3 trans;
-			if (axis == HORIZONTAL)
-				trans = vec3(static_cast<float>(dx), 0.0f, 0.0f);
-			else if (axis == VERTICAL)
-				trans = vec3(0.0f, static_cast<float>(-dy), 0.0f);
-			else
-				return;
+		vec3 trans;
+		if (axis == NONE)
+			trans = vec3(static_cast<float>(dx), -static_cast<float>(dy), 0.0f);
+		else if (axis == HORIZONTAL)
+			trans = vec3(static_cast<float>(dx), 0.0f, 0.0f);
+		else if (axis == VERTICAL)
+			trans = vec3(0.0f, static_cast<float>(-dy), 0.0f);
+		else
+			return;
 
-			switch (camera->type()) {
-			case Camera::PERSPECTIVE:
-				trans *= 2.0 * std::tan(camera->field_of_view() / 2.0f) *
-					fabs((camera->frame()->coordinates_of(position())).z) /
-					camera->screen_height();
-				break;
-			case Camera::ORTHOGRAPHIC: {
-				float w, h;
-				camera->get_ortho_width_height(w, h);
-				trans[0] *= 2.0f * w / static_cast<float>(camera->screen_width());
-				trans[1] *= 2.0f * h / static_cast<float>(camera->screen_height());
-				break;
-			    }
-			}
-			// Transform to world coordinate system.
-			trans = camera->frame()->orientation().rotate(translation_sensitivity() * trans);
-			// And then down to frame
-			if (reference_frame())
-				trans = reference_frame()->transform_of(trans);
-
-			translate(trans);
+		// Scale to fit the screen mouse displacement
+		switch (camera->type()) {
+		case Camera::PERSPECTIVE:
+			trans *= 2.0f * std::tan(camera->field_of_view() / 2.0f) *
+				 std::fabs((camera->frame()->coordinates_of(position())).z) /
+				 static_cast<float>(camera->screen_height());
+			break;
+		case Camera::ORTHOGRAPHIC: {
+			float w, h;
+			camera->get_ortho_width_height(w, h);
+			trans[0] *= 2.0f * w / static_cast<float>(camera->screen_width());
+			trans[1] *= 2.0f * h / static_cast<float>(camera->screen_height());
+			break;
 		}
+		}
+		// Transform to world coordinate system, then to the reference frame.
+		trans = camera->frame()->orientation().rotate(translation_sensitivity() * trans);
+		if (reference_frame())
+			trans = reference_frame()->transform_of(trans);
+		translate(trans);
 
         modified.send();
 	}

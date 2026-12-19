@@ -170,7 +170,6 @@ namespace easy3d {
             // perform collapse
             mesh_->collapse(h);
             --nv;
-            //if (nv % 1000 == 0) std::cerr << nv << "\r";
 
             // postprocessing, e.g., update quadrics
             postprocess_collapse(cd);

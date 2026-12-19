@@ -2843,9 +2843,8 @@ void main() {
                     (!std::isfinite(d.sphere_radius) || d.sphere_radius <= 0))
                     reject("point impostor radius must be positive and finite");
                 if (d.geometry->topology() == Topology::lines &&
-                    ((d.line_style != LineStyle::plain && (!std::isfinite(d.line_radius) || d.line_radius <= 0)) ||
-                     (d.line_style == LineStyle::plain && !d.line_screen_space_width &&
-                      (!std::isfinite(d.line_radius) || d.line_radius <= 0))))
+                    (d.line_style != LineStyle::plain || !d.line_screen_space_width) &&
+                    (!std::isfinite(d.line_radius) || d.line_radius <= 0))
                     reject("line radius must be positive and finite");
                 if (!d.overlay && !d.shadow_background && d.object_id == UINT32_MAX)
                     reject("UINT32_MAX is reserved for the background object ID");
@@ -3543,7 +3542,7 @@ void main() {
                     overlay_slots.resize(slot);
             }
 
-            DrawCommand fullscreen_quad(uint32_t width, uint32_t height) {
+            DrawCommand fullscreen_quad() {
                 static std::shared_ptr<Geometry> geometry;
                 if (!geometry) {
                     std::vector<Vertex> vertices(6);
@@ -3603,7 +3602,7 @@ void main() {
             // format is driver-defined and need not be blit-compatible.
             void copy_depth(uint32_t width, uint32_t height, GLuint depth_texture) {
                 ensure_effect_programs();
-                const auto quad = fullscreen_quad(width, height);
+                const auto quad = fullscreen_quad();
                 GLint previous_program = 0, previous_vao = 0, previous_depth_func = 0;
                 GLboolean previous_depth_mask = GL_FALSE;
                 GLboolean previous_color_mask[4] = {GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE};
@@ -3815,7 +3814,7 @@ void main() {
                 glUniform1i(glGetUniformLocation(oit_composite_program, "fragment_count"), 1);
                 glUniform1i(glGetUniformLocation(oit_composite_program, "use_count"), use_count ? 1 : 0);
                 glUniform1i(glGetUniformLocation(oit_composite_program, "supersample"), 0);
-                draw_fullscreen(oit_composite_program, fullscreen_quad(width, height), width, height);
+                draw_fullscreen(oit_composite_program, fullscreen_quad(), width, height);
             }
 
             struct OitResult {
@@ -3892,7 +3891,7 @@ void main() {
                     glClearBufferfv(GL_COLOR, 0, zero_color);
                     glUseProgram(linked_resolve_program);
                     glUniform1ui(glGetUniformLocation(linked_resolve_program, "viewport_width"), width);
-                    draw_fullscreen(linked_resolve_program, fullscreen_quad(width, height), width, height);
+                    draw_fullscreen(linked_resolve_program, fullscreen_quad(), width, height);
                     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, GLuint(previous_ssbo[0]));
                     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, GLuint(previous_ssbo[1]));
                     glBindBufferBase(GL_ATOMIC_COUNTER_BUFFER, 0, GLuint(previous_atomic));
@@ -3960,7 +3959,7 @@ void main() {
                         glUniform1i(glGetUniformLocation(oit_composite_program, "accumulated"), 0);
                         glUniform1i(glGetUniformLocation(oit_composite_program, "use_count"), 0);
                         glUniform1i(glGetUniformLocation(oit_composite_program, "supersample"), 1);
-                        draw_fullscreen(oit_composite_program, fullscreen_quad(width, height), width, height);
+                        draw_fullscreen(oit_composite_program, fullscreen_quad(), width, height);
                     }
                     result.texture = effects.accumulate->color_texture(0);
                 }
@@ -4295,10 +4294,10 @@ void main() {
             glReadBuffer(GL_COLOR_ATTACHMENT0);
             check("source binding");
             glDisable(GL_SCISSOR_TEST);
+            glBlitFramebuffer(0, 0, int(width), int(height), 0, 0, int(width), int(height),
+                              GL_COLOR_BUFFER_BIT, GL_NEAREST);
+            check(state.draw_fbo == 0 ? "default color blit" : "color blit");
             if (state.draw_fbo == 0) {
-                glBlitFramebuffer(0, 0, int(width), int(height), 0, 0, int(width), int(height),
-                                  GL_COLOR_BUFFER_BIT, GL_NEAREST);
-                check("default color blit");
                 // Depth cannot be blit portably: the default framebuffer's depth
                 // format is driver-defined and need not match our FBO. Rasterize
                 // the scene depth into it instead, preserving depth for native
@@ -4306,9 +4305,6 @@ void main() {
                 impl_->copy_depth(width, height, impl_->target.scene().depth_texture());
                 check("default depth write");
             } else {
-                glBlitFramebuffer(0, 0, int(width), int(height), 0, 0, int(width), int(height),
-                                  GL_COLOR_BUFFER_BIT, GL_NEAREST);
-                check("color blit");
                 const auto depth_format = [&](GLuint fbo, unsigned sample_count) -> GLenum {
                     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo);
                     GLenum attachment = GL_DEPTH_ATTACHMENT;

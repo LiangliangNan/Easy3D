@@ -62,9 +62,8 @@ namespace easy3d {
         // resource directory (containing color maps, shaders, textures, fonts, etc.)
         std::string directory() {
             // first check if the resource directory (with the Easy3D distribution) exists
-            static std::string& dir = easy3d_resource_dir;
-            if (is_valid_resource_dir(dir))
-                return dir;
+            if (is_valid_resource_dir(easy3d_resource_dir))
+                return easy3d_resource_dir;
 
             // Look next to the executable and then in the directories above it, five at most:
             // some IDEs put the executable in a Debug/Release sub-folder, and macOS puts it in
@@ -75,8 +74,8 @@ namespace easy3d {
                 for (const char* name : {"resources", "Resources"}) {
                     const std::string path = file_system::convert_to_native_style(parent + "/" + name);
                     if (is_valid_resource_dir(path)) {
-                        dir = path;
-                        return dir;
+                        easy3d_resource_dir = path;
+                        return easy3d_resource_dir;
                     }
                 }
                 const std::string up = file_system::parent_directory(parent);
@@ -90,9 +89,6 @@ namespace easy3d {
             return file_system::current_working_directory();
         }
 
-
-        // const int bunny_num_vertices = 453;
-        // const int bunny_num_faces = 902;
 
         const std::vector<vec3> bunny_vertices =
                 {

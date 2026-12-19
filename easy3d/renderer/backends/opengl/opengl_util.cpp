@@ -27,9 +27,9 @@
 #include <easy3d/renderer/backends/opengl/opengl_util.h>
 
 #include <iostream>
-#include <cstdio>	// for vsnprintf()
-#include <cstdarg>	// for va_start() and va_end()
-#include <string>	// for to_string()
+#include <cstdio>
+#include <cstdarg>
+#include <vector>
 
 #include <easy3d/renderer/backends/opengl/opengl_error.h>
 #include <easy3d/renderer/backends/opengl/opengl.h>
@@ -43,23 +43,13 @@ namespace easy3d {
 
 
     bool			OpenglUtil::_glew_initialized = false;
-    std::ostream*	OpenglUtil::_output_stream = (std::iostream*)&(std::cout);
+    std::ostream*	OpenglUtil::_output_stream = &std::cout;
 
 
     bool OpenglUtil::init() {
         if (_glew_initialized)
             return true;
 
-        // Core-profile contexts do not expose all OpenGL entry points to GLEW by
-        // default (e.g. glVertexAttribDivisor and glDrawArraysInstanced on OpenGL 3.2).
-        // Note: glDrawArraysInstanced and glVertexAttribDivisor both come from the same extension:
-        //       GL_ARB_instanced_arrays (core since OpenGL 3.3).
-        // [202612-02] Easy3D raised to OpenGL 3.3. glVertexAttribDivisor is now a core function (not just an
-        //             extension), so it's guaranteed available on any 3.3+ context. Thus 'glewExperimental = GL_TRUE'
-        //             is not necessary, but it can be kept as defense in depth (only a safety net) — it ensures GLEW
-        //             loads all driver-exported entry points, harmless on 3.3+ contexts where they're already core.
-        //             Easy3D enforces this strictly: you get what you requested, but nothing more.
-        // glewExperimental = GL_TRUE;
         GLenum status = glewInit();
         if (GLEW_OK != status) {
             // Problem: glewInit failed, something is seriously wrong.
@@ -67,10 +57,7 @@ namespace easy3d {
             return false;
         }
 
-        // Experimental GLEW initialization probes extension entry points and can leave
-        // GL_INVALID_ENUM behind on a core profile. Drain it here so the first
-        // check_error() after window creation does not report a stale error. The loop
-        // is bounded because a lost context would otherwise report forever.
+        // Drain stale errors left by GLEW initialization. Keep the loop bounded for a lost context.
         for (int i = 0; i < 16 && glGetError() != GL_NO_ERROR; ++i) {}
 
         _glew_initialized = true;
@@ -107,14 +94,8 @@ namespace easy3d {
         if (!_glew_initialized)
             init();
 
-        // When MacOSX 10.7 introduced support for OpenGL beyond 2.1, they also introduced the core / compatibility dichotomy.
-        // However, they did not introduce support for the compatibility profile itself. Instead, MacOSX gives you a choice:
-        // core profile for versions 3.2 or higher, or just version 2.1. There is no way to get access to features after 2.1
-        // and still access the Fixed Function Pipeline.
-        //
-        //Detect which profile the context supports:
         int profile = -1;
-        glGetIntegerv(GL_CONTEXT_PROFILE_MASK, &profile); // GL_CONTEXT_CORE_PROFILE_BIT  or GL_CONTEXT_COMPATIBILITY_PROFILE_BIT
+        glGetIntegerv(GL_CONTEXT_PROFILE_MASK, &profile);
         easy3d_debug_log_gl_error
         return profile;
     }
@@ -263,14 +244,8 @@ namespace easy3d {
     }
 
 
-    // sets the output stream for the messages.
-    // if null, cout is used
     void OpenglUtil::set_output(std::ostream *out) {
-        if (!out)
-            // if null use cout
-            _output_stream = (std::iostream*)&std::cout;
-        else
-            _output_stream = out;
+        _output_stream = out ? out : &std::cout;
     }
 
 
@@ -477,9 +452,9 @@ namespace easy3d {
 
             glGetActiveUniformBlockiv(program, i, GL_UNIFORM_BLOCK_ACTIVE_UNIFORMS, &activeUnif);
 
-            unsigned int *indices;
-            indices = (unsigned int *)malloc(sizeof(unsigned int) * activeUnif);
-            glGetActiveUniformBlockiv(program, i, GL_UNIFORM_BLOCK_ACTIVE_UNIFORM_INDICES, (int *)indices);
+            std::vector<unsigned int> indices(static_cast<std::size_t>(activeUnif));
+            glGetActiveUniformBlockiv(program, i, GL_UNIFORM_BLOCK_ACTIVE_UNIFORM_INDICES,
+                                      reinterpret_cast<int *>(indices.data()));
 
             for (int k = 0; k < activeUnif; ++k) {
 
@@ -496,53 +471,13 @@ namespace easy3d {
 
                 glGetActiveUniformsiv(program, 1, &indices[k], GL_UNIFORM_MATRIX_STRIDE, &uniMatStride);
 
-                int auxSize = 0;
-                if (uniArrayStride > 0)
-                    auxSize = uniArrayStride * uniSize;
-
-                else if (uniMatStride > 0) {
-
-                    switch (uniType) {
-                    case GL_FLOAT_MAT2:
-                    case GL_FLOAT_MAT2x3:
-                    case GL_FLOAT_MAT2x4:
-                    case GL_DOUBLE_MAT2:
-                    case GL_DOUBLE_MAT2x3:
-                    case GL_DOUBLE_MAT2x4:
-                        auxSize = 2 * uniMatStride;
-                        break;
-                    case GL_FLOAT_MAT3:
-                    case GL_FLOAT_MAT3x2:
-                    case GL_FLOAT_MAT3x4:
-                    case GL_DOUBLE_MAT3:
-                    case GL_DOUBLE_MAT3x2:
-                    case GL_DOUBLE_MAT3x4:
-                        auxSize = 3 * uniMatStride;
-                        break;
-                    case GL_FLOAT_MAT4:
-                    case GL_FLOAT_MAT4x2:
-                    case GL_FLOAT_MAT4x3:
-                    case GL_DOUBLE_MAT4:
-                    case GL_DOUBLE_MAT4x2:
-                    case GL_DOUBLE_MAT4x3:
-                        auxSize = 4 * uniMatStride;
-                        break;
-                    default:
-                        LOG(WARNING) << "unknown uniform type: " << uniType;
-                        break;
-                    }
-                }
-                else
-                    auxSize = spGLSLTypeSize[uniType];
-
-                auxSize = _get_uniform_byte_size(uniSize, uniType, uniArrayStride, uniMatStride);
+                const int auxSize = _get_uniform_byte_size(uniSize, uniType, uniArrayStride, uniMatStride);
                 _add_message("\t\t\tsize: %d", auxSize);
                 if (uniArrayStride > 0)
                     _add_message("\t\t\tarray stride: %d", uniArrayStride);
                 if (uniMatStride > 0)
                     _add_message("\t\t\tmat stride: %d", uniMatStride);
             }
-            free(indices); // the per-block index list: this loop used to leak one per block
             _add_message("\t}");
         }
     }

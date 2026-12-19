@@ -194,7 +194,7 @@ namespace easy3d {
     //-----------------------------------------------------------------------------
 
 
-    Graph::Vertex Graph:: add_vertex(const vec3& p)
+    Graph::Vertex Graph::add_vertex(const vec3& p)
     {
         Vertex v = new_vertex();
         vpoint_[v] = p;

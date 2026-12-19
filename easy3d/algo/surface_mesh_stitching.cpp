@@ -27,7 +27,6 @@
 #include <easy3d/algo/surface_mesh_stitching.h>
 
 #include <algorithm>
-#include <cassert>
 
 #include <easy3d/core/surface_mesh.h>
 
@@ -72,26 +71,11 @@ namespace easy3d {
 
 
     bool SurfaceMeshStitching::lexicographically_smaller(const vec3 &p0, const vec3 &p1) const {
-        if (p0.x > p1.x)
-            return false;
-        else if (p0.x < p1.x)
-            return true;
-        else {
-            if (p0.y > p1.y)
-                return false;
-            else if (p0.y < p1.y)
-                return true;
-            else {
-                if (p0.z > p1.z)
-                    return false;
-                else if (p0.z < p1.z)
-                    return true;
-                else
-                    return false;
-            }
-        }
-        assert(false);
-        return true;
+        if (p0.x != p1.x)
+            return p0.x < p1.x;
+        if (p0.y != p1.y)
+            return p0.y < p1.y;
+        return p0.z < p1.z;
     }
 
 

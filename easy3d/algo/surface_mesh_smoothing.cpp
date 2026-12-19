@@ -192,7 +192,7 @@ namespace easy3d {
 
                 // fixed boundary vertex -> right-hand side
                 if (mesh_->is_border(vv)) {
-                    b -= -timestep * eweight[e] * static_cast<dvec3>(points[vv]);
+                    b += timestep * eweight[e] * static_cast<dvec3>(points[vv]);
                 }
                     // free interior vertex -> matrix
                 else {

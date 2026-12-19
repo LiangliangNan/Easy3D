@@ -170,7 +170,7 @@ namespace easy3d {
             static int num_group_parameters(int type);
 
             static std::vector<float> get_group_parameters(const VertexGroup& g);
-            static void assign_group_parameters(VertexGroup& g, std::vector<float>& para);
+            static void assign_group_parameters(VertexGroup& g, const std::vector<float>& para);
 
             static void collect_groups(const PointCloud* cloud, std::vector<VertexGroup>& groups);
         };

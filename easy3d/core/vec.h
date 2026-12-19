@@ -100,18 +100,6 @@ namespace easy3d {
         ///     vector as a data pointer to functions.
         operator T*() { return data_; }
 
-		// Liangliang: The compiler can't decide whether to use your overloaded 
-		//			   operator[] or the built-in operator[] on the const T*.
-		// See https://stackoverflow.com/questions/1726740/c-error-operator-2-overloads-have-similar-conversions 
-        //T& operator[](size_t idx) {
-        //    assert(idx < N);
-        //    return data()[idx];
-        //}
-        //const T& operator[](size_t idx) const {
-        //    assert(idx < N);
-        //    return data()[idx];
-        //}
-
         /// \brief Returns the squared length of this vector.
         /// \return Sum of squared components.
         T length2() const {
@@ -523,18 +511,6 @@ namespace easy3d {
         /// \return A pointer to the underlying data array.
         operator T*() { return _array; }
 
-		// Liangliang: The compiler can't decide whether to use your overloaded 
-		//			   operator[] or the built-in operator[] on the const T*.
-		// See https://stackoverflow.com/questions/1726740/c-error-operator-2-overloads-have-similar-conversions 
-        //T& operator[](size_t idx) {
-        //    assert(idx < 2);
-        //    return _array[idx];
-        //}
-        //const T& operator[](size_t idx) const {
-        //    assert(idx < 2);
-        //    return _array[idx];
-        //}
-
         /// Data intentionally left public to allow direct access (e.g., vec.x).
         union {
             T _array[2];		/// Array access
@@ -741,18 +717,6 @@ namespace easy3d {
         ///     a data pointer to functions.
         /// \return A pointer to the underlying data array.
         operator T*() { return _array; }
-
-		// Liangliang: The compiler can't decide whether to use your overloaded 
-		//			   operator[] or the built-in operator[] on the const T*.
-		// See https://stackoverflow.com/questions/1726740/c-error-operator-2-overloads-have-similar-conversions 
-        //T& operator[](size_t idx) {
-        //    assert(idx < 3);
-        //    return _array[idx];
-        //}
-        //const T& operator[](size_t idx) const {
-        //    assert(idx < 3);
-        //    return _array[idx];
-        //}
 
         /// Data intentionally left public to allow direct access (e.g., vec.x).
         union {
@@ -984,18 +948,6 @@ namespace easy3d {
         ///    a data pointer to functions.
         /// \return A pointer to the underlying data array.
         operator T*() { return _array; }
-
-		// Liangliang: The compiler can't decide whether to use your overloaded 
-		//			   operator[] or the built-in operator[] on the const T*.
-		// See https://stackoverflow.com/questions/1726740/c-error-operator-2-overloads-have-similar-conversions 
-        //T& operator[](size_t idx) {
-        //    assert(idx < 4);
-        //    return _array[idx];
-        //}
-        //const T& operator[](size_t idx) const {
-        //    assert(idx < 4);
-        //    return _array[idx];
-        //}
 
         /// Data intentionally left public to allow direct access (e.g., vec.x).
         union {

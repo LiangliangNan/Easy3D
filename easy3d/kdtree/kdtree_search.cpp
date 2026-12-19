@@ -29,14 +29,8 @@
 
 namespace easy3d {
 
-    KdTreeSearch::KdTreeSearch(const PointCloud *cloud)
-    {
-        (void)cloud;
-    }
+    KdTreeSearch::KdTreeSearch(const PointCloud *) {}
 
-    KdTreeSearch::KdTreeSearch(const std::vector<vec3>& points)
-    {
-        (void)points;
-    }
+    KdTreeSearch::KdTreeSearch(const std::vector<vec3>&) {}
 
 } // namespace easy3d

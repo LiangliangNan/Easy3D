@@ -114,8 +114,7 @@ namespace easy3d {
             texture_ = texture;
             texture_repeat_ = repeat;
             texture_fractional_repeat_ = repeat_fraction;
-        }
-        else { // create a default color texture
+        } else {
             texture_ = create_color_texture();
             texture_repeat_ = 1.0f;
             texture_fractional_repeat_ = 0.0f;
@@ -153,14 +152,17 @@ namespace easy3d {
 
     Texture* State::create_color_texture() {
         const std::string file = file_system::append_path(resource::directory(), "textures/checkerboard.png");
-        auto texture = TextureManager::request(file,Texture::REPEAT);
-        if (!texture) throw std::runtime_error("could not load default texture: "+file);
+        auto texture = TextureManager::request(file, Texture::REPEAT);
+        if (!texture)
+            throw std::runtime_error("could not load default texture: " + file);
         return texture.get();
     }
+
     Texture* State::create_scalar_texture() {
         const std::string file = file_system::append_path(resource::directory(), "colormaps/default.png");
         auto texture = TextureManager::request(file);
-        if (!texture) throw std::runtime_error("could not load default colormap: "+file);
+        if (!texture)
+            throw std::runtime_error("could not load default colormap: " + file);
         return texture.get();
     }
 }

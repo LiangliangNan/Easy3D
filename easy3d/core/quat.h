@@ -76,30 +76,6 @@ namespace easy3d {
      *
      * A Quaternion is always normalized, so that its inverse() is actually its conjugate.
      *
-     *
-     * Euler angles VS Quaternion
-     *
-     * Euler angles are the easiest way to represent rotation. This representation simply
-     * stores the three rotation angles around the X, Y and Z axes. These 3 rotations are
-     * then applied successively, usually in this order: first Y, then Z, then X (but not
-     * necessarily). Using a different order yields different results.
-     * Euler angles are usually used to set a character's orientation since game characters
-     * only rotate on the vertical axis. Therefore, it is easier to write, understand and
-     * maintain "float direction" than 3 different orientations. Another good use of Euler
-     * angles is an FPS camera: you have one angle for heading (Y), and one for up/down (X).
-     * However, when things get more complex, Euler angles will be hard to work with, e.g.:
-     *  - Interpolating smoothly between 2 orientations is hard. Naively interpolating the
-     *    X, Y, and Z angles will be ugly.
-     *  - Applying several rotations is complicated and imprecise: you have to compute the
-     *    final rotation matrix, and guess the Euler angles from this matrix.
-     *  - A well-known problem, the "Gimbal Lock", will sometimes block your rotations, and
-     *    other singularities which will flip your model upside-down.
-     *  - Different angles make the same rotation (-180 and 180 degrees, for instance)
-     *  - It is a mess - as said above, usually the right order is YZX, but if you also use
-     *    a library with a different order, you'll be in trouble.
-     *  - Some operations are complicated, e.g., rotation of N degrees around a specific axis.
-     * Quaternions are a tool to represent rotations, which solves these problems.
-     *
      * \class Quat easy3d/core/quat.h
      */
 
@@ -376,8 +352,6 @@ namespace easy3d {
          */
         Mat4<FT> inverse_matrix() const;
 
-        /** Interpolate between 2 quaternions */
-
         /**
          * \brief Slerp(Spherical Linear intERPolation) interpolation.
          * Returns the slerp interpolation of Quaternions a and b, at time t. t should range in [0,1].
@@ -643,41 +617,6 @@ namespace easy3d {
     }
 
 
-    //Mat4 quat_to_matrix(const Quat& q)
-    //{
-    //	Mat4 M;
-    //
-    //	const double x = q.vector()[0];
-    //	const double y = q.vector()[1];
-    //	const double z = q.vector()[2];
-    //	const double w = q.scalar();
-    //	const double s = 2 / norm(q);
-    //
-    //	M(0, 0) = 1 - s*(y*y + z*z); M(0, 1) = s*(x*y - w*z);   M(0, 2) = s*(x*z + w*y);   M(0, 3) = 0;
-    //	M(1, 0) = s*(x*y + w*z);   M(1, 1) = 1 - s*(x*x + z*z); M(1, 2) = s*(y*z - w*x);   M(1, 3) = 0;
-    //	M(2, 0) = s*(x*z - w*y);   M(2, 1) = s*(y*z + w*x);   M(2, 2) = 1 - s*(x*x + y*y); M(2, 3) = 0;
-    //	M(3, 0) = 0;             M(3, 1) = 0;             M(3, 2) = 0;             M(3, 3) = 1;
-    //
-    //	return M;
-    //}
-    //
-    //Mat4 unit_quat_to_matrix(const Quat& q)
-    //{
-    //	Mat4 M;
-    //
-    //	const double x = q.vector()[0];
-    //	const double y = q.vector()[1];
-    //	const double z = q.vector()[2];
-    //	const double w = q.scalar();
-    //
-    //	M(0, 0) = 1 - 2 * (y*y + z*z); M(0, 1) = 2 * (x*y - w*z);   M(0, 2) = 2 * (x*z + w*y);   M(0, 3) = 0;
-    //	M(1, 0) = 2 * (x*y + w*z);   M(1, 1) = 1 - 2 * (x*x + z*z); M(1, 2) = 2 * (y*z - w*x);   M(1, 3) = 0;
-    //	M(2, 0) = 2 * (x*z - w*y);   M(2, 1) = 2 * (y*z + w*x);   M(2, 2) = 1 - 2 * (x*x + y*y); M(2, 3) = 0;
-    //	M(3, 0) = 0;             M(3, 1) = 0;             M(3, 2) = 0;             M(3, 3) = 1;
-    //
-    //	return M;
-    //}
-
 
     template <typename FT>
     Mat4<FT> Quat<FT>::matrix() const
@@ -775,7 +714,8 @@ namespace easy3d {
             // We call std::acos(_q[3]), but _q[3] equal to 1 can actually be e.g., 1.00000012.
             if (_q[3] > FT(1)) {
                 const_cast<Quat*>(this)->normalize();
-            }		FT coef = std::acos(_q[3]) / len;
+            }
+            FT coef = std::acos(_q[3]) / len;
             return Quat(_q[0] * coef, _q[1] * coef, _q[2] * coef, 0.0);
         }
     }
@@ -811,10 +751,6 @@ namespace easy3d {
         for (int i = 0; i < 4; ++i)
             e._q[i] = -0.25 * (l1._q[i] + l2._q[i]);
         e = center*(e.exp());
-
-        // if (Quat<FT>::dot(e,b) < 0.0)
-        // e.negate();
-
         return e;
     }
 

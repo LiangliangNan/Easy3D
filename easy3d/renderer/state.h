@@ -96,7 +96,6 @@ namespace easy3d {
             Material(const vec4 &ambi, const vec4 &spec, float shin);
 
             vec4 ambient;       ///< Ambient color
-            //vec3    diffuse; // we have per face/point/line color!
             vec4 specular;      ///< Specular color
             float shininess;    ///< Specular power
         };
@@ -450,7 +449,6 @@ namespace easy3d {
         // Default texture file: "/colormaps/default.png";
         Texture* create_scalar_texture();
 
-    protected:
         bool visible_;
         bool selected_;
 

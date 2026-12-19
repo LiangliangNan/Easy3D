@@ -229,10 +229,6 @@ namespace easy3d {
             std::set<HalfFace>   halffaces_; ///< The halffaces incident to this vertex.
             std::set<Cell>       cells_;     ///< The cells incident to this vertex.
             /**
-             * This type stores the vertex connectivity
-             * \sa EdgeConnectivity, HalfFaceConnectivity, CellConnectivity
-             */
-            /**
              * \brief Read vertex connectivity from a stream.
              * \param in Input stream.
              */
@@ -2081,7 +2077,7 @@ namespace easy3d {
         std::vector<vec3>& points() override { return vpoint_.vector(); }
 
         /**
-         * \brief Computes face normals by calling compute_face_normal(HalfFace) for each face.
+         * \brief Computes the normals of all faces.
          */
         void update_face_normals();
 

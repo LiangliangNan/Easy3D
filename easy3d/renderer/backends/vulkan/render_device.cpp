@@ -256,10 +256,13 @@ namespace easy3d {
                         message == "VK_ERROR_FEATURE_NOT_PRESENT: Blending is enabled for attachment with format "
                                    "VK_FORMAT_R32G32_UINT, which does not support it.")
                         return VK_FALSE;
-                    if (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) {
-                        ++self->errors;
+                    const auto report = [&]() {
                         std::cerr << "Vulkan validation: " << message << '\n';
                         LOG(ERROR) << "Vulkan validation: " << message;
+                    };
+                    if (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) {
+                        ++self->errors;
+                        report();
                         return VK_FALSE;
                     }
                     // An implementation reports one warning per pipeline or command buffer, and
@@ -269,8 +272,7 @@ namespace easy3d {
                         if (!self->reported_messages.insert(message).second)
                             return VK_FALSE;
                     }
-                    std::cerr << "Vulkan validation: " << message << '\n';
-                    LOG(ERROR) << "Vulkan validation: " << message;
+                    report();
                     return VK_FALSE;
                 }
                 void init(bool validation,
@@ -552,15 +554,17 @@ namespace easy3d {
                 void execute(const std::function<void(VkCommandBuffer)> &record,
                              VkSemaphore wait = VK_NULL_HANDLE,
                              VkSemaphore signal = VK_NULL_HANDLE) {
-                    const auto execute_start = profile_enabled ? std::chrono::steady_clock::now()
-                                                               : std::chrono::steady_clock::time_point{};
+                    const auto now = [&]() {
+                        return profile_enabled ? std::chrono::steady_clock::now()
+                                               : std::chrono::steady_clock::time_point{};
+                    };
+                    const auto execute_start = now();
                     check(vkResetCommandBuffer(command, 0), "reset command buffer");
                     VkCommandBufferBeginInfo begin{};
                     begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
                     begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
                     check(vkBeginCommandBuffer(command, &begin), "begin command buffer");
-                    const auto record_start = profile_enabled ? std::chrono::steady_clock::now()
-                                                              : std::chrono::steady_clock::time_point{};
+                    const auto record_start = now();
                     record(command);
                     if (profile_enabled)
                         profile_record_time += std::chrono::steady_clock::now() - record_start;
@@ -580,13 +584,11 @@ namespace easy3d {
                         si.signalSemaphoreCount = 1;
                         si.pSignalSemaphores = &signal;
                     }
-                    const auto submit_start = profile_enabled ? std::chrono::steady_clock::now()
-                                                              : std::chrono::steady_clock::time_point{};
+                    const auto submit_start = now();
                     check(vkQueueSubmit(queue, 1, &si, fence), "submit graphics commands");
                     if (profile_enabled)
                         profile_submit_time += std::chrono::steady_clock::now() - submit_start;
-                    const auto wait_start = profile_enabled ? std::chrono::steady_clock::now()
-                                                            : std::chrono::steady_clock::time_point{};
+                    const auto wait_start = now();
                     check(vkWaitForFences(device, 1, &fence, VK_TRUE, UINT64_MAX), "wait for capture");
                     if (profile_enabled) {
                         profile_fence_wait_time += std::chrono::steady_clock::now() - wait_start;
@@ -595,6 +597,34 @@ namespace easy3d {
                     }
                 }
             };
+
+            VkShaderModule create_shader_module(Context &c,
+                                                const uint32_t *code,
+                                                size_t size,
+                                                const char *operation) {
+                VkShaderModuleCreateInfo info{};
+                info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
+                info.codeSize = size;
+                info.pCode = code;
+                VkShaderModule module = VK_NULL_HANDLE;
+                check(c.vkCreateShaderModule(c.device, &info, nullptr, &module), operation);
+                return module;
+            }
+
+            void destroy_shader_modules(Context &c, const VkShaderModule *modules, size_t count) {
+                for (size_t i = 0; i < count; ++i)
+                    if (modules[i])
+                        c.vkDestroyShaderModule(c.device, modules[i], nullptr);
+            }
+
+            template <class Map> void prune_expired(Map &map) {
+                for (auto it = map.begin(); it != map.end();) {
+                    if (it->second->source.expired())
+                        it = map.erase(it);
+                    else
+                        ++it;
+                }
+            }
 
             struct Buffer {
                 Context &c;
@@ -732,11 +762,8 @@ namespace easy3d {
                     li.pPushConstantRanges = &range;
                     check(c.vkCreatePipelineLayout(c.device, &li, nullptr, &layout),
                           "create selection pipeline layout");
-                    VkShaderModuleCreateInfo si{};
-                    si.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-                    si.codeSize = sizeof(point_selection_comp);
-                    si.pCode = point_selection_comp;
-                    check(c.vkCreateShaderModule(c.device, &si, nullptr, &shader), "create selection compute shader");
+                    shader = create_shader_module(c, point_selection_comp, sizeof(point_selection_comp),
+                                                  "create selection compute shader");
                     VkComputePipelineCreateInfo ci{};
                     ci.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
                     ci.layout = layout;
@@ -822,9 +849,7 @@ namespace easy3d {
                 explicit GpuImage(Context &context) : c(context) {}
                 GpuImage(const GpuImage &) = delete;
                 ~GpuImage() { release(); }
-                // Frees the current image, view and memory. Needed before creating a new one:
-                // the targets call init() again when they are resized, and the previous
-                // handles used to be overwritten without being destroyed.
+                // Free the current image, view and memory before creating a new one.
                 void release() {
                     if (view)
                         c.vkDestroyImageView(c.device, view, nullptr);
@@ -923,35 +948,14 @@ namespace easy3d {
                 RenderPass(Context &context, PassKind mode, VkSampleCountFlagBits count)
                     : c(context), kind(mode), samples(count) {}
                 ~RenderPass() {
-                    for (auto p : pipelines)
+                    for (auto p : {pipelines[0], pipelines[1], pipelines[2], pipelines[3], pipelines[4],
+                                   pipelines[5], pipelines[6], overlay_pipeline, depth_overlay_pipeline,
+                                   splat_pipeline, depth_overlay_lit_pipeline, hud_3d_pipeline,
+                                   depth_texture_pipeline, edl_pipeline, ao_pipeline, shadow_pipeline,
+                                   transparent_pipeline, oit_id_pipeline, oit_average_pipeline,
+                                   oit_peel_pipeline})
                         if (p)
                             c.vkDestroyPipeline(c.device, p, nullptr);
-                    if (overlay_pipeline)
-                        c.vkDestroyPipeline(c.device, overlay_pipeline, nullptr);
-                    if (depth_overlay_pipeline)
-                        c.vkDestroyPipeline(c.device, depth_overlay_pipeline, nullptr);
-                    if (splat_pipeline)
-                        c.vkDestroyPipeline(c.device, splat_pipeline, nullptr);
-                    if (depth_overlay_lit_pipeline)
-                        c.vkDestroyPipeline(c.device, depth_overlay_lit_pipeline, nullptr);
-                    if (hud_3d_pipeline)
-                        c.vkDestroyPipeline(c.device, hud_3d_pipeline, nullptr);
-                    if (depth_texture_pipeline)
-                        c.vkDestroyPipeline(c.device, depth_texture_pipeline, nullptr);
-                    if (edl_pipeline)
-                        c.vkDestroyPipeline(c.device, edl_pipeline, nullptr);
-                    if (ao_pipeline)
-                        c.vkDestroyPipeline(c.device, ao_pipeline, nullptr);
-                    if (shadow_pipeline)
-                        c.vkDestroyPipeline(c.device, shadow_pipeline, nullptr);
-                    if (transparent_pipeline)
-                        c.vkDestroyPipeline(c.device, transparent_pipeline, nullptr);
-                    if (oit_id_pipeline)
-                        c.vkDestroyPipeline(c.device, oit_id_pipeline, nullptr);
-                    if (oit_average_pipeline)
-                        c.vkDestroyPipeline(c.device, oit_average_pipeline, nullptr);
-                    if (oit_peel_pipeline)
-                        c.vkDestroyPipeline(c.device, oit_peel_pipeline, nullptr);
                     if (handle)
                         c.vkDestroyRenderPass(c.device, handle, nullptr);
                 }
@@ -1348,7 +1352,8 @@ namespace easy3d {
 
             struct AoParameters {
                 float projection[16], inverse_projection[16], shape[4];
-            };            // Screen-space ambient occlusion computed from a depth prepass: two compute
+            };
+            // Screen-space ambient occlusion computed from a depth prepass: two compute
             // dispatches produce the horizon-based term and its bilateral denoise.
             struct Ao {
                 Context &c;
@@ -1522,16 +1527,10 @@ namespace easy3d {
                     check(c.vkCreateFramebuffer(c.device, &fi, nullptr, &framebuffer), "create shadow framebuffer");
                     VkShaderModule modules[2] = {};
                     try {
-                        VkShaderModuleCreateInfo mi{};
-                        mi.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-                        mi.codeSize = sizeof(shadow_vert);
-                        mi.pCode = shadow_vert;
-                        check(c.vkCreateShaderModule(c.device, &mi, nullptr, &modules[0]),
-                              "create shadow vertex shader");
-                        mi.codeSize = sizeof(shadow_depth_frag);
-                        mi.pCode = shadow_depth_frag;
-                        check(c.vkCreateShaderModule(c.device, &mi, nullptr, &modules[1]),
-                              "create shadow depth fragment shader");
+                        modules[0] = create_shader_module(c, shadow_vert, sizeof(shadow_vert),
+                                                          "create shadow vertex shader");
+                        modules[1] = create_shader_module(c, shadow_depth_frag, sizeof(shadow_depth_frag),
+                                                          "create shadow depth fragment shader");
                         VkPipelineShaderStageCreateInfo stages[2] = {};
                         for (unsigned i = 0; i < 2; ++i) {
                             stages[i].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
@@ -1593,14 +1592,10 @@ namespace easy3d {
                         check(c.vkCreateGraphicsPipelines(c.device, VK_NULL_HANDLE, 1, &info, nullptr, &pipeline),
                               "create shadow depth pipeline");
                     } catch (...) {
-                        for (auto m : modules)
-                            if (m)
-                                c.vkDestroyShaderModule(c.device, m, nullptr);
+                        destroy_shader_modules(c, modules, 2);
                         throw;
                     }
-                    for (auto m : modules)
-                        if (m)
-                            c.vkDestroyShaderModule(c.device, m, nullptr);
+                    destroy_shader_modules(c, modules, 2);
                 }
             };
 
@@ -1650,16 +1645,10 @@ namespace easy3d {
                           "create ambient-occlusion pipeline layout");
                     VkShaderModule modules[2] = {};
                     try {
-                        VkShaderModuleCreateInfo mi{};
-                        mi.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-                        mi.codeSize = sizeof(ao_gtao_comp);
-                        mi.pCode = ao_gtao_comp;
-                        check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[0]),
-                              "create ambient-occlusion horizon shader");
-                        mi.codeSize = sizeof(ao_blur_comp);
-                        mi.pCode = ao_blur_comp;
-                        check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[1]),
-                              "create ambient-occlusion blur shader");
+                        modules[0] = create_shader_module(c_, ao_gtao_comp, sizeof(ao_gtao_comp),
+                                                          "create ambient-occlusion horizon shader");
+                        modules[1] = create_shader_module(c_, ao_blur_comp, sizeof(ao_blur_comp),
+                                                          "create ambient-occlusion blur shader");
                         VkComputePipelineCreateInfo ci{};
                         ci.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
                         ci.stage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
@@ -1673,14 +1662,10 @@ namespace easy3d {
                         check(c_.vkCreateComputePipelines(c_.device, VK_NULL_HANDLE, 1, &ci, nullptr, &denoise_),
                               "create ambient-occlusion blur pipeline");
                     } catch (...) {
-                        for (auto module : modules)
-                            if (module)
-                                c_.vkDestroyShaderModule(c_.device, module, nullptr);
+                        destroy_shader_modules(c_, modules, 2);
                         throw;
                     }
-                    for (auto module : modules)
-                        if (module)
-                            c_.vkDestroyShaderModule(c_.device, module, nullptr);
+                    destroy_shader_modules(c_, modules, 2);
                 }
             };
             class OitDescriptorLayoutBuilder {
@@ -1755,93 +1740,51 @@ namespace easy3d {
                 void create(RenderPass &pass) {
                     VkShaderModule modules[21] = {};
                     try {
-                        VkShaderModuleCreateInfo mi{};
-                        mi.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-                        mi.codeSize = sizeof(scene_vert);
-                        mi.pCode = scene_vert;
-                        check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[0]), "create vertex shader");
-                        mi.codeSize = sizeof(scene_frag);
-                        mi.pCode = scene_frag;
-                        check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[1]), "create fragment shader");
-                        mi.codeSize = sizeof(points_vert);
-                        mi.pCode = points_vert;
-                        check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[2]),
-                              "create point vertex shader");
-                        mi.codeSize = sizeof(points_frag);
-                        mi.pCode = points_frag;
-                        check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[3]),
-                              "create point fragment shader");
-                        mi.codeSize = sizeof(points_plain_frag);
-                        mi.pCode = points_plain_frag;
-                        check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[18]),
-                              "create plain point fragment shader");
-                        mi.codeSize = sizeof(lines_vert);
-                        mi.pCode = lines_vert;
-                        check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[4]),
-                              "create line vertex shader");
-                        mi.codeSize = sizeof(lines_frag);
-                        mi.pCode = lines_frag;
-                        check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[5]),
-                              "create line fragment shader");
-                        mi.codeSize = sizeof(wide_lines_vert);
-                        mi.pCode = wide_lines_vert;
-                        check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[6]),
-                              "create wide line vertex shader");
-                        mi.codeSize = sizeof(wide_lines_frag);
-                        mi.pCode = wide_lines_frag;
-                        check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[7]),
-                              "create wide line fragment shader");
-                        mi.codeSize = sizeof(overlay_vert);
-                        mi.pCode = overlay_vert;
-                        check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[8]),
-                              "create overlay vertex shader");
-                        mi.codeSize = sizeof(overlay_frag);
-                        mi.pCode = overlay_frag;
-                        check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[9]),
-                              "create overlay fragment shader");
-                        mi.codeSize = sizeof(hud_frag);
-                        mi.pCode = hud_frag;
-                        check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[11]),
-                              "create lit overlay fragment shader");
+                        modules[0] = create_shader_module(c_, scene_vert, sizeof(scene_vert), "create vertex shader");
+                        modules[1] = create_shader_module(c_, scene_frag, sizeof(scene_frag), "create fragment shader");
+                        modules[2] = create_shader_module(c_, points_vert, sizeof(points_vert),
+                                                          "create point vertex shader");
+                        modules[3] = create_shader_module(c_, points_frag, sizeof(points_frag),
+                                                          "create point fragment shader");
+                        modules[18] = create_shader_module(c_, points_plain_frag, sizeof(points_plain_frag),
+                                                           "create plain point fragment shader");
+                        modules[4] = create_shader_module(c_, lines_vert, sizeof(lines_vert),
+                                                          "create line vertex shader");
+                        modules[5] = create_shader_module(c_, lines_frag, sizeof(lines_frag),
+                                                          "create line fragment shader");
+                        modules[6] = create_shader_module(c_, wide_lines_vert, sizeof(wide_lines_vert),
+                                                          "create wide line vertex shader");
+                        modules[7] = create_shader_module(c_, wide_lines_frag, sizeof(wide_lines_frag),
+                                                          "create wide line fragment shader");
+                        modules[8] = create_shader_module(c_, overlay_vert, sizeof(overlay_vert),
+                                                          "create overlay vertex shader");
+                        modules[9] = create_shader_module(c_, overlay_frag, sizeof(overlay_frag),
+                                                          "create overlay fragment shader");
+                        modules[11] = create_shader_module(c_, hud_frag, sizeof(hud_frag),
+                                                           "create lit overlay fragment shader");
                         if (pass.depth_preview) {
-                            mi.codeSize = sizeof(depth_texture_frag);
-                            mi.pCode = depth_texture_frag;
-                            check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[10]),
-                                  "create depth texture fragment shader");
-                            mi.codeSize = sizeof(edl_frag);
-                            mi.pCode = edl_frag;
-                            check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[12]),
-                                  "create eye-dome-lighting fragment shader");
-                            mi.codeSize = sizeof(ao_frag);
-                            mi.pCode = ao_frag;
-                            check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[13]),
-                                  "create ambient-occlusion fragment shader");
-                            mi.codeSize = sizeof(shadow_frag);
-                            mi.pCode = shadow_frag;
-                            check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[14]),
-                                  "create shadow fragment shader");
+                            modules[10] = create_shader_module(c_, depth_texture_frag, sizeof(depth_texture_frag),
+                                                               "create depth texture fragment shader");
+                            modules[12] = create_shader_module(c_, edl_frag, sizeof(edl_frag),
+                                                               "create eye-dome-lighting fragment shader");
+                            modules[13] = create_shader_module(c_, ao_frag, sizeof(ao_frag),
+                                                               "create ambient-occlusion fragment shader");
+                            modules[14] = create_shader_module(c_, shadow_frag, sizeof(shadow_frag),
+                                                               "create shadow fragment shader");
                         }
                         if (pass.kind != PassKind::ids) {
-                            mi.codeSize = sizeof(oit_quad_vert);
-                            mi.pCode = oit_quad_vert;
-                            check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[15]),
-                                  "create transparency composite vertex shader");
-                            mi.codeSize = sizeof(oit_average_composite_frag);
-                            mi.pCode = oit_average_composite_frag;
-                            check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[16]),
-                                  "create average transparency composite shader");
-                            mi.codeSize = sizeof(oit_peel_composite_frag);
-                            mi.pCode = oit_peel_composite_frag;
-                            check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[17]),
-                                  "create peeling transparency composite shader");
-                            mi.codeSize = sizeof(splat_vert);
-                            mi.pCode = splat_vert;
-                            check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[19]),
-                                  "create splat vertex shader");
-                            mi.codeSize = sizeof(splat_frag);
-                            mi.pCode = splat_frag;
-                            check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[20]),
-                                  "create splat fragment shader");
+                            modules[15] = create_shader_module(c_, oit_quad_vert, sizeof(oit_quad_vert),
+                                                               "create transparency composite vertex shader");
+                            modules[16] = create_shader_module(c_, oit_average_composite_frag,
+                                                               sizeof(oit_average_composite_frag),
+                                                               "create average transparency composite shader");
+                            modules[17] = create_shader_module(c_, oit_peel_composite_frag,
+                                                               sizeof(oit_peel_composite_frag),
+                                                               "create peeling transparency composite shader");
+                            modules[19] = create_shader_module(c_, splat_vert, sizeof(splat_vert),
+                                                               "create splat vertex shader");
+                            modules[20] = create_shader_module(c_, splat_frag, sizeof(splat_frag),
+                                                               "create splat fragment shader");
                         }
                         VkPipelineShaderStageCreateInfo stages[2] = {};
                         for (unsigned i = 0; i < 2; ++i) {
@@ -2299,13 +2242,10 @@ namespace easy3d {
                                   "create peeling transparency composite pipeline");
                         }
                     } catch (...) {
-                        for (auto m : modules)
-                            if (m)
-                                c_.vkDestroyShaderModule(c_.device, m, nullptr);
+                        destroy_shader_modules(c_, modules, 21);
                         throw;
                     }
-                    for (auto m : modules)
-                        c_.vkDestroyShaderModule(c_.device, m, nullptr);
+                    destroy_shader_modules(c_, modules, 21);
                 }
             };
 
@@ -2434,30 +2374,10 @@ namespace easy3d {
                     return *staging_;
                 }
                 void prune() {
-                    for (auto it = splats_.begin(); it != splats_.end();) {
-                        if (it->second->source.expired())
-                            it = splats_.erase(it);
-                        else
-                            ++it;
-                    }
-                    for (auto it = geometry_.begin(); it != geometry_.end();) {
-                        if (it->second->source.expired())
-                            it = geometry_.erase(it);
-                        else
-                            ++it;
-                    }
-                    for (auto it = textures_.begin(); it != textures_.end();) {
-                        if (it->second->source.expired())
-                            it = textures_.erase(it);
-                        else
-                            ++it;
-                    }
-                    for (auto it = points_.begin(); it != points_.end();) {
-                        if (it->second->source.expired())
-                            it = points_.erase(it);
-                        else
-                            ++it;
-                    }
+                    prune_expired(splats_);
+                    prune_expired(geometry_);
+                    prune_expired(textures_);
+                    prune_expired(points_);
                 }
                 uint64_t point_upload_count() const {
                     return point_uploads_;
@@ -2465,12 +2385,7 @@ namespace easy3d {
                 void begin_upload_timing() { upload_ms_ = 0.0; }
                 double last_upload_ms() const { return upload_ms_; }
                 GpuPoints &point(const std::shared_ptr<const PointData> &data) {
-                    for (auto it = points_.begin(); it != points_.end();) {
-                        if (it->second->source.expired())
-                            it = points_.erase(it);
-                        else
-                            ++it;
-                    }
+                    prune_expired(points_);
                     auto found = points_.find(data.get());
                     if (found != points_.end()) {
                         if (found->second->source.lock() == data)
@@ -3360,32 +3275,20 @@ namespace easy3d {
 
                     VkShaderModule modules[6] = {};
                     try {
-                        VkShaderModuleCreateInfo mi{};
-                        mi.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-                        mi.codeSize = sizeof(scene_vert);
-                        mi.pCode = scene_vert;
-                        check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[0]),
-                              "create transparency vertex shader");
-                        mi.codeSize = sizeof(oit_average_frag);
-                        mi.pCode = oit_average_frag;
-                        check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[1]),
-                              "create average transparency shader");
-                        mi.codeSize = sizeof(oit_peel_frag);
-                        mi.pCode = oit_peel_frag;
-                        check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[2]),
-                              "create peeling transparency shader");
-                        mi.codeSize = sizeof(oit_quad_vert);
-                        mi.pCode = oit_quad_vert;
-                        check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[3]),
-                              "create transparency quad shader");
-                        mi.codeSize = sizeof(oit_peel_composite_frag);
-                        mi.pCode = oit_peel_composite_frag;
-                        check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[4]),
-                              "create transparency layer blend shader");
-                        mi.codeSize = sizeof(oit_peel_accumulate_frag);
-                        mi.pCode = oit_peel_accumulate_frag;
-                        check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[5]),
-                              "create supersampled peeling accumulation shader");
+                        modules[0] = create_shader_module(c_, scene_vert, sizeof(scene_vert),
+                                                          "create transparency vertex shader");
+                        modules[1] = create_shader_module(c_, oit_average_frag, sizeof(oit_average_frag),
+                                                          "create average transparency shader");
+                        modules[2] = create_shader_module(c_, oit_peel_frag, sizeof(oit_peel_frag),
+                                                          "create peeling transparency shader");
+                        modules[3] = create_shader_module(c_, oit_quad_vert, sizeof(oit_quad_vert),
+                                                          "create transparency quad shader");
+                        modules[4] = create_shader_module(c_, oit_peel_composite_frag,
+                                                          sizeof(oit_peel_composite_frag),
+                                                          "create transparency layer blend shader");
+                        modules[5] = create_shader_module(c_, oit_peel_accumulate_frag,
+                                                          sizeof(oit_peel_accumulate_frag),
+                                                          "create supersampled peeling accumulation shader");
                         VkPipelineShaderStageCreateInfo stages[2] = {};
                         for (unsigned i = 0; i < 2; ++i) {
                             stages[i].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
@@ -3510,14 +3413,10 @@ namespace easy3d {
                                                            &oit_->accumulate_pipeline),
                               "create transparency layer blend pipeline");
                     } catch (...) {
-                        for (auto module : modules)
-                            if (module)
-                                c_.vkDestroyShaderModule(c_.device, module, nullptr);
+                        destroy_shader_modules(c_, modules, 6);
                         throw;
                     }
-                    for (auto module : modules)
-                        if (module)
-                            c_.vkDestroyShaderModule(c_.device, module, nullptr);
+                    destroy_shader_modules(c_, modules, 6);
 
                     VkDescriptorSetAllocateInfo allocation{};
                     allocation.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
@@ -3684,24 +3583,16 @@ namespace easy3d {
 
                     VkShaderModule modules[4] = {};
                     try {
-                        VkShaderModuleCreateInfo mi{};
-                        mi.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-                        mi.codeSize = sizeof(scene_vert);
-                        mi.pCode = scene_vert;
-                        check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[0]),
-                              "create linked lists vertex shader");
-                        mi.codeSize = sizeof(oit_linked_lists_build_frag);
-                        mi.pCode = oit_linked_lists_build_frag;
-                        check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[1]),
-                              "create linked lists build shader");
-                        mi.codeSize = sizeof(oit_quad_vert);
-                        mi.pCode = oit_quad_vert;
-                        check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[2]),
-                              "create linked lists quad shader");
-                        mi.codeSize = sizeof(oit_linked_lists_resolve_frag);
-                        mi.pCode = oit_linked_lists_resolve_frag;
-                        check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[3]),
-                              "create linked lists resolve shader");
+                        modules[0] = create_shader_module(c_, scene_vert, sizeof(scene_vert),
+                                                          "create linked lists vertex shader");
+                        modules[1] = create_shader_module(c_, oit_linked_lists_build_frag,
+                                                          sizeof(oit_linked_lists_build_frag),
+                                                          "create linked lists build shader");
+                        modules[2] = create_shader_module(c_, oit_quad_vert, sizeof(oit_quad_vert),
+                                                          "create linked lists quad shader");
+                        modules[3] = create_shader_module(c_, oit_linked_lists_resolve_frag,
+                                                          sizeof(oit_linked_lists_resolve_frag),
+                                                          "create linked lists resolve shader");
                         VkPipelineShaderStageCreateInfo stages[2] = {};
                         for (unsigned i = 0; i < 2; ++i) {
                             stages[i].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
@@ -3793,14 +3684,10 @@ namespace easy3d {
                                                            &lists_->resolve_pipeline),
                               "create linked lists resolve pipeline");
                     } catch (...) {
-                        for (auto module : modules)
-                            if (module)
-                                c_.vkDestroyShaderModule(c_.device, module, nullptr);
+                        destroy_shader_modules(c_, modules, 4);
                         throw;
                     }
-                    for (auto module : modules)
-                        if (module)
-                            c_.vkDestroyShaderModule(c_.device, module, nullptr);
+                    destroy_shader_modules(c_, modules, 4);
                 }
             };
 
@@ -5260,14 +5147,9 @@ namespace easy3d {
                     VkPipeline *pipelines[4] = {&splat_project_pipeline_, &splat_count_pipeline_,
                                                 &splat_scan_pipeline_, &splat_scatter_pipeline_};
                     try {
-                        for (unsigned i = 0; i < 4; ++i) {
-                            VkShaderModuleCreateInfo mi{};
-                            mi.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-                            mi.codeSize = code_sizes[i];
-                            mi.pCode = codes[i];
-                            check(c_.vkCreateShaderModule(c_.device, &mi, nullptr, &modules[i]),
-                                  "create splat compute shader");
-                        }
+                        for (unsigned i = 0; i < 4; ++i)
+                            modules[i] = create_shader_module(c_, codes[i], code_sizes[i],
+                                                              "create splat compute shader");
                         for (unsigned i = 0; i < 4; ++i) {
                             VkComputePipelineCreateInfo ci{};
                             ci.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
@@ -5281,14 +5163,10 @@ namespace easy3d {
                                   "create splat compute pipeline");
                         }
                     } catch (...) {
-                        for (auto module : modules)
-                            if (module)
-                                c_.vkDestroyShaderModule(c_.device, module, nullptr);
+                        destroy_shader_modules(c_, modules, 4);
                         throw;
                     }
-                    for (auto module : modules)
-                        if (module)
-                            c_.vkDestroyShaderModule(c_.device, module, nullptr);
+                    destroy_shader_modules(c_, modules, 4);
                 }
                 void create_pipelines(RenderPass &pass) {
                     PipelineBuilder(c_, layout_, oit_composite_layout_, splat_draw_layout_).create(pass);
@@ -5376,7 +5254,6 @@ namespace easy3d {
                                 }
                             for (unsigned i = 0; i < 3; ++i)
                                 values.camera_position[i] = command.splat_camera_position[i];
-                            values.camera_position[3] = 0.0f;
                             values.near_plane = command.splat_near_plane;
                             values.width = width;
                             values.height = height;
@@ -5388,8 +5265,6 @@ namespace easy3d {
                             slots.push_back(values);
                             Prepared prepared{};
                             prepared.command = std::move(command);
-                            prepared.uniform_offset = 0;
-                            prepared.sort_depth = 0.0f;
                             prepared.splats = &cloud;
                             prepared.splat_param_index = slot;
                             draws.push_back(std::move(prepared));

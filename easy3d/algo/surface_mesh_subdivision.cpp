@@ -255,7 +255,7 @@ namespace easy3d {
 
                 auto beta = static_cast<float>(0.625 - std::pow(0.375 + 0.25 * std::cos(2.0 * M_PI / k), 2.0));
 
-                vpoint[v] = points[v] * (float) (1.0 - beta) + beta * p;
+                vpoint[v] = points[v] * static_cast<float>(1.0 - beta) + beta * p;
             }
         }
 

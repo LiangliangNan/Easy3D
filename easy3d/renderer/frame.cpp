@@ -72,7 +72,7 @@ namespace easy3d {
 	/** Copy constructor.
 	 * The translation() and rotation() as well as constraint() and reference_frame()
 	 * pointers are copied. */
-	Frame::Frame(const Frame &frame) {
+	Frame::Frame(const Frame &frame) : constraint_(nullptr), reference_frame_(nullptr) {
 		(*this) = frame;
 	}
 
@@ -80,57 +80,8 @@ namespace easy3d {
 
 	// -----------------------  MATRICES ----------------------- //
 
-	/** Returns the 4x4 OpenGL transformation matrix represented by the Frame.
-	 *
-	 * This method should be used in conjunction with \c glMultMatrixd() to modify
-	 * the OpenGL modelview matrix from a Frame hierarchy. With this Frame hierarchy:
-	 * \code
-	 *  	Frame* body     = new Frame();
-	 *  	Frame* leftArm  = new Frame();
-	 *  	Frame* rightArm = new Frame();
-	 *  	leftArm->set_reference_frame(body);
-	 *  	rightArm->set_reference_frame(body);
-	 * \endcode
-	 *
-	 * The associated OpenGL drawing code should look like:
-	 * \code
-	 *  	void Viewer::draw()
-	 *  	{
-	 *  		glPushMatrix();
-	 *  		glMultMatrixd(body->matrix());
-	 *  		drawBody();
-	 *
-	 *  		glPushMatrix();
-	 *  		glMultMatrixd(leftArm->matrix());
-	 *  		drawArm();
-	 *  		glPopMatrix();
-	 *
-	 *  		glPushMatrix();
-	 *  		glMultMatrixd(rightArm->matrix());
-	 *  		drawArm();
-	 *  		glPopMatrix();
-	 *
-	 *  		glPopMatrix();
-	 *  	}
-	 * \endcode
-	 * Note the use of nested \c glPushMatrix() and \c glPopMatrix() blocks to
-	 * represent the frame hierarchy: \c leftArm and \c rightArm are both correctly
-	 * drawn with respect to the \c body coordinate system.
-	 *
-	 * This matrix only represents the local Frame transformation (i.e. with respect
-	 * to the reference_frame()). Use world_matrix() to get the full Frame
-	 * transformation matrix (i.e. from the world to the Frame coordinate system).
-	 * These two match when the reference_frame() is \c NULL.
-	 *
-	 * The result is only valid until the next call to matrix(), getMatrix(),
-	 * world_matrix() or getWorldMatrix(). Use it immediately (as above) or use
-	 * getMatrix() instead.
-	 *
-	 * \attention The OpenGL format of the result is the transpose of the actual
-	 * mathematical European representation (translation is on the last \e line
-	 * instead of the last \e column).
-	 *
-	 * \note The scaling factor of the 4x4 matrix is 1.0. */
+	/** Returns the local transformation matrix of the Frame, defined with respect
+	 * to the reference_frame(). Use world_matrix() for the global transform. */
 	mat4 Frame::matrix() const
 	{
 		mat4 m = q_.matrix();
@@ -163,34 +114,8 @@ namespace easy3d {
 		return fr;
 	}
 
-	/** Returns the 4x4 OpenGL transformation matrix represented by the Frame.
-	 *
-	 * This method should be used in conjunction with \c glMultMatrixd() to modify
-	 * the OpenGL modelview matrix from a Frame:
-	 * \code
-	 *  // The modelview here corresponds to the world coordinate system.
-	 *  Frame fr(pos, quat(from, to));
-	 *  glPushMatrix();
-	 *  glMultMatrixd(fr.world_matrix());
-	 *  // draw object in the fr coordinate system.
-	 *  glPopMatrix();
-	 * \endcode
-	 *
-	 * This matrix represents the global Frame transformation: the entire
-	 * reference_frame() hierarchy is taken into account to define the Frame
-	 * transformation from the world coordinate system. Use matrix() to get the local
-	 * Frame transformation matrix (i.e. defined with respect to the
-	 * reference_frame()). These two match when the reference_frame() is \c NULL.
-	 *
-	 * The OpenGL format of the result is the transpose of the actual mathematical
-	 * European representation (translation is on the last \e line instead of the
-	 * last \e column).
-	 *
-	 * \attention The result is only valid until the next call to matrix(),
-	 * getMatrix(), world_matrix() or getWorldMatrix(). Use it immediately (as above)
-	 * or use getWorldMatrix() instead.
-	 *
-	 * \note The scaling factor of the 4x4 matrix is 1.0. */
+	/** Returns the global transformation matrix of the Frame, including the entire
+	 * reference_frame() hierarchy. Use matrix() for the local transform. */
 	mat4 Frame::world_matrix() const
 	{
 		// This test is done for efficiency reasons (creates lots of temp objects otherwise).
@@ -207,31 +132,8 @@ namespace easy3d {
 	}
 
 
-	/** Sets the Frame from an OpenGL matrix representation (rotation in the upper
-	 * left 3x3 matrix and translation on the last line).
-	 *
-	 * Hence, if a code fragment looks like:
-	 * \code
-	 *  double m[16]={...};
-	 *  glMultMatrixd(m);
-	 * \endcode
-	 * It is equivalent to write:
-	 * \code
-	 *  Frame fr;
-	 *  fr.set_from_matrix(m);
-	 *  glMultMatrixd(fr.matrix());
-	 * \endcode
-	 *
-	 * Using this conversion, you can benefit from the powerful Frame transformation
-	 * methods to translate points and vectors to and from the Frame coordinate system
-	 * to any other Frame coordinate system (including the world coordinate system).
-	 * See coordinates_of() and transform_of().
-	 *
-	 * Emits the modified() signal. See also matrix(), getMatrix() and
-	 * quat::setFromRotationMatrix().
-	 *
-	 * \attention A Frame does not contain a scale factor. The possible scaling in \p
-	 * m will not be converted into the Frame by this method. */
+	/** Sets the Frame from a matrix (rotation in the upper-left 3x3 block and
+	 * translation in the last column). Scaling in \p m is ignored. Emits modified(). */
 	void Frame::set_from_matrix(const mat4& m) {
 		float w = m(3, 3);
 		if (fabs(w) < 1e-8) {
@@ -775,8 +677,7 @@ namespace easy3d {
                 }
             }
 
-		Frame old;
-		old = *this;
+		const Frame old(*this);
 
 		const float coef = dot(directions[0][index[0]], directions[1][index[1]]);
 		if (std::fabs(coef) >= threshold) {
@@ -827,15 +728,9 @@ namespace easy3d {
 	 * normalized.
 	 */
 	void Frame::project_on_line(const vec3 &origin, const vec3 &direction) {
-		// If you are trying to find a bug here, because of memory problems, you waste
-		// your time. This is a bug in the gcc 3.3 compiler. Compile the library in
-		// debug mode and test. Uncommenting this line also seems to solve the
-		// problem. Horrible. cout << "position = " << position() << endl;
-        // If you found a problem or are using a different compiler, please let me know.
-		const vec3& shift = origin - position();
-		const Line3& line = Line3::from_point_and_direction(vec3(0, 0, 0), vec3(direction));
-		const vec3& proj = line.projection(shift);
-		translate(shift - proj);
+		const vec3 shift = origin - position();
+		const Line3 line = Line3::from_point_and_direction(vec3(0, 0, 0), direction);
+		translate(shift - line.projection(shift));
 	}
 
 }

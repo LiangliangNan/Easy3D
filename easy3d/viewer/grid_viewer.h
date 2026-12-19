@@ -31,7 +31,6 @@
 #include <easy3d/viewer/viewer.h>
 
 #include <memory>
-#include <type_traits>
 
 
 namespace easy3d {
@@ -67,8 +66,8 @@ namespace easy3d {
          * \throws std::invalid_argument if rows or cols is not positive.
          */
         GridViewer(int rows, int cols, const std::string &title = "Easy3D GridViewer",
-                          const WindowOptions& window = {},
-                          const DeviceOptions& options = {});
+                   const WindowOptions& window = {},
+                   const DeviceOptions& options = {});
     public:
         /**
          * \brief Destructor.

@@ -33,7 +33,7 @@
 #include <easy3d/util/logging.h>
 #include <easy3d/util/progress.h>
 
-#include <cstring> // for strlen()
+#include <cctype>
 
 
 namespace easy3d {
@@ -43,15 +43,10 @@ namespace easy3d {
         namespace internal {
             // Some OFF files may skip lines or may have comments starting with '#'
             static void get_line(LineInputStream& in) {
-                in.get_line() ;
-                const char* p =  in.current_line().c_str();
-                while (!in.eof() && (
-                        (strlen(p) == 0 || !isprint(static_cast<unsigned char>(*p))) || // empty line
-                        (strlen(p) > 0 && p[0] == '#')
-                )) {
-                    in.get_line() ;
-                    p = in.current_line().c_str();
-                }
+                do {
+                    in.get_line();
+                } while (!in.eof() && (!isprint(static_cast<unsigned char>(in.current_line()[0])) ||
+                                       in.current_line()[0] == '#'));
             }
         }
 
@@ -177,10 +172,6 @@ namespace easy3d {
             }
 
             // for mesh models, we can simply ignore the edges.
-//            for (int i = 0; i < nb_edges; i++) {
-//                // read the edges
-//            }
-
             builder.end_surface();
 
             return mesh->n_faces() > 0;

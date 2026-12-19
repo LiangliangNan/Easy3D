@@ -168,8 +168,7 @@ namespace easy3d {
                 output << v << " ";
             output << std::endl;
 
-            std::string label = g.label_;
-            output << "group_label: " << label << std::endl;
+            output << "group_label: " << g.label_ << std::endl;
 
             const vec3& c = g.color_;
             output << "group_color: " << c << std::endl;
@@ -742,8 +741,8 @@ namespace easy3d {
             output.write((char*)para.data(), static_cast<long>(sizeof(float) * num));
 
             //////////////////////////////////////////////////////////////////////////
-            std::string label = g.label_;
-            int label_size = static_cast<int>(label.size());
+            const std::string& label = g.label_;
+            const int label_size = static_cast<int>(label.size());
             output.write((char*)&label_size, sizeof(int));
             output.write(label.data(), label_size);
             //////////////////////////////////////////////////////////////////////////
@@ -778,7 +777,7 @@ namespace easy3d {
                 LOG(WARNING)  << "not implemented for GENERAL";
                 return 0;
             default:
-                LOG(ERROR)  << "should not reach hear: unknown primitive type";
+                LOG(ERROR)  << "should not reach here: unknown primitive type";
                 return 0;
             }
         }
@@ -790,14 +789,8 @@ namespace easy3d {
 
             switch (group.primitive_type_)
             {
-            case VertexGroup::PLANE: {
-//                VertexGroupPlane* g = dynamic_cast<VertexGroupPlane*>(group);
-//                para[0] = static_cast<float>(g->plane().a());
-//                para[1] = static_cast<float>(g->plane().b());
-//                para[2] = static_cast<float>(g->plane().c());
-//                para[3] = static_cast<float>(g->plane().d());
+            case VertexGroup::PLANE:
                 return para;
-            }
             case VertexGroup::CYLINDER:
                 LOG(WARNING) << "not implemented for CYLINDER";
                 return para;
@@ -819,17 +812,14 @@ namespace easy3d {
         }
 
 
-        void PointCloudIO_vg::assign_group_parameters(VertexGroup& group, std::vector<float>& para) {
+        void PointCloudIO_vg::assign_group_parameters(VertexGroup& group, const std::vector<float>& para) {
             int num = num_group_parameters(group.primitive_type_);
             assert(para.size() == num);
 
             switch (group.primitive_type_)
             {
-            case VertexGroup::PLANE: {
-//                VertexGroupPlane* g = dynamic_cast<VertexGroupPlane*>(group);
-//                g->set_plane(Plane3(para[0], para[1], para[2], para[3]));
+            case VertexGroup::PLANE:
                 return;
-            }
             case VertexGroup::CYLINDER:
                 LOG(WARNING) << "not implemented for CYLINDER";
                 return;

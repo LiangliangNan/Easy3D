@@ -49,12 +49,9 @@ namespace easy3d {
             return;
         }
 
-        // Define random generator with Gaussian distribution
-        const double mean = 0.0;
-        // construct a trivial random generator engine from a time-based seed:
         unsigned int seed = (unsigned int) std::chrono::system_clock::now().time_since_epoch().count();
         std::default_random_engine generator(seed);
-        std::normal_distribution<double> distribution(mean, sigma);
+        std::normal_distribution<double> distribution(0.0, sigma);
 
         auto points = mesh->get_vertex_property<vec3>("v:point");
         for (auto v : mesh->vertices()) {
@@ -86,12 +83,9 @@ namespace easy3d {
             return;
         }
 
-        // Define random generator with Gaussian distribution
-        const double mean = 0.0;
-        // construct a trivial random generator engine from a time-based seed:
         unsigned int seed = (unsigned int) std::chrono::system_clock::now().time_since_epoch().count();
         std::default_random_engine generator(seed);
-        std::normal_distribution<double> distribution(mean, sigma);
+        std::normal_distribution<double> distribution(0.0, sigma);
 
         auto points = cloud->get_vertex_property<vec3>("v:point");
         for (auto v : cloud->vertices()) {

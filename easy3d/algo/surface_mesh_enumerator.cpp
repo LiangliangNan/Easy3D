@@ -116,7 +116,7 @@ namespace easy3d {
                         const vec3 &n_cur = fnormals[cur];
                         auto angle = geom::angle(n_top, n_cur); // in [-pi, pi]
                         angle = geom::to_degrees(std::abs(angle));
-                        if (std::abs(angle) < angle_threshold)
+                        if (angle < angle_threshold)
                             stack.push(cur);
                     }
                 }

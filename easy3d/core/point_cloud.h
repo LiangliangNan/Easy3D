@@ -490,10 +490,10 @@ namespace easy3d {
             return VertexProperty<T>(vprops_.add<T>(name, t));
         }
         /**
-         * \brief Add a vertex property of type \c T with name \c name and default value \c t.
+         * \brief Add a model property of type \c T with name \c name and default value \c t.
          * \param name The name of the property.
          * \param t The default value of the property.
-         * \return The added vertex property. The operation fails if a property with the same name already exists,
+         * \return The added model property. The operation fails if a property with the same name already exists,
          *      since the name has to be unique. In this case, it returns an invalid property.
          * Example:
          *      \code

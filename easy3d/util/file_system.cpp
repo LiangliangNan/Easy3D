@@ -234,9 +234,9 @@ namespace easy3d {
 
         bool set_current_working_directory(const std::string& path) {
     #ifdef WIN32
-            return (::_chdir(path.c_str()) == 0); // // use '_wchdir()' for Multi-Byte Character Set
+            return (::_chdir(path.c_str()) == 0);
     #else
-            return (::chdir(path.c_str()) == 0); // // use '_wchdir()' for Multi-Byte Character Set
+            return (::chdir(path.c_str()) == 0);
     #endif
         }
 
@@ -316,8 +316,7 @@ namespace easy3d {
             if (stamp != 0) {
                 struct tm* timeinfo = localtime(&stamp);
                 std::string tstr = asctime(timeinfo);
-                //return tstr;
-                return tstr.substr(0, tstr.length() - 1); // discard the terminating null-character
+                return tstr.substr(0, tstr.length() - 1); // discard the trailing newline
             }
             else
                 return "Unknown. Error occurred.";
@@ -552,16 +551,6 @@ namespace easy3d {
         }
         //\endcond
 
-        //std::string testA = relative_path("C:\\a\\b", "C:\\a/b/d/f");       // d/f
-        //std::string testB = relative_path("C:\\a\\d", "C:\\a/b/d/f");       // ../b/d/f
-        //std::string testC = relative_path("C:\\ab", "C:\\a/b/d/f");         // ../a/b/d/f
-        //std::string testD = relative_path("a/d", "a/d");                    // ""
-        //std::string testE = relative_path("a", "a/d");                      // ../d
-        //std::string testF = relative_path("C:/a/b", "a/d");                 // Precondition fail. Returns d.
-        //std::string testG = relative_path("/a/b", "a/d");                   // Precondition fail. Returns d.
-        //std::string testH = relative_path("a/b", "/a/d");                   // Precondition fail. Returns d.
-        //
-        // See Qt's QDir::absoluteFilePath(), QDir::relativeFilePath() ...
         std::string relative_path(const std::string& from_path, const std::string& to_path) {
             // This implementation is not 100% robust, and should be replaced with C++0x "std::path" as soon as possible.
 
@@ -574,8 +563,8 @@ namespace easy3d {
             // 5. For each remaining element in "to", add this element to result
 
             // 1 & 2
-            const std::string& from = absolute_path(from_path);
-            const std::string& to = absolute_path(to_path);
+            const std::string from = absolute_path(from_path);
+            const std::string to = absolute_path(to_path);
 
             const std::string root = path_root(from);
             if (root != path_root(to)) {
@@ -597,10 +586,8 @@ namespace easy3d {
             for(; itTo.valid(); ++itTo) res += *itTo + "/";
 
             // Remove trailing slash before returning
-            if (!res.empty() && std::find_first_of(res.rbegin(), res.rbegin()+1, PATH_SEPARATORS, PATH_SEPARATORS+PATH_SEPARATORS_LEN) != res.rbegin()+1)
-            {
-                return res.substr(0, res.length()-1);
-            }
+            if (!res.empty() && (res.back() == UNIX_PATH_SEPARATOR || res.back() == WINDOWS_PATH_SEPARATOR))
+                res.pop_back();
             return res;
         }
 
@@ -627,24 +614,13 @@ namespace easy3d {
 
         std::string convert_to_windows_style(const std::string& path) {
             std::string new_fileName(path);
-
-            std::string::size_type slash = 0;
-            while ((slash = new_fileName.find_first_of(UNIX_PATH_SEPARATOR, slash)) != std::string::npos)
-            {
-                new_fileName[slash] = WINDOWS_PATH_SEPARATOR;
-            }
+            std::replace(new_fileName.begin(), new_fileName.end(), UNIX_PATH_SEPARATOR, WINDOWS_PATH_SEPARATOR);
             return new_fileName;
         }
 
         std::string convert_to_unix_style(const std::string& path) {
             std::string new_fileName(path);
-
-            std::string::size_type slash = 0;
-            while ((slash = new_fileName.find_first_of(WINDOWS_PATH_SEPARATOR, slash)) != std::string::npos)
-            {
-                new_fileName[slash] = UNIX_PATH_SEPARATOR;
-            }
-
+            std::replace(new_fileName.begin(), new_fileName.end(), WINDOWS_PATH_SEPARATOR, UNIX_PATH_SEPARATOR);
             return new_fileName;
         }
 
@@ -730,8 +706,6 @@ namespace easy3d {
                 return false;
             }
 
-            // a byte copy: the text-mode loop this replaces re-wrote every line and corrupted
-            // binary content (and stopped at the first embedded newline)
             char buffer[8192];
             while (in.good()) {
                 in.read(buffer, sizeof(buffer));
@@ -792,5 +766,5 @@ namespace easy3d {
 
     }
 
-} // namespace easy3
+} // namespace easy3d
 

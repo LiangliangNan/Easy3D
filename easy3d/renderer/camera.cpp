@@ -221,25 +221,13 @@ namespace easy3d {
 	 positioned at a negative z value in the Camera coordinate system. This follows
 	 the \c gluPerspective standard. */
 	float Camera::z_near() const {
-        static constexpr bool standard_camera = false;
-	    if (standard_camera)
-            return 0.001f;
-	    else {
-	        const float z_near_scene = z_clipping_coefficient() * scene_radius();
-	        float z = distance_to_scene_center() - z_near_scene;
-	        // Prevents negative or null z_near values.
-	        const float z_min = z_near_coefficient() * z_near_scene;
-	        if (z < z_min)
-	            switch (type()) {
-	        case PERSPECTIVE:
-	            z = z_min;
-	                break;
-	        case ORTHOGRAPHIC:
-	            z = 0.0;
-	                break;
-	            }
-	        return z;
-	    }
+		const float z_near_scene = z_clipping_coefficient() * scene_radius();
+		float z = distance_to_scene_center() - z_near_scene;
+		// Prevents negative or null z_near values.
+		const float z_min = z_near_coefficient() * z_near_scene;
+		if (z < z_min)
+			z = type() == ORTHOGRAPHIC ? 0.0f : z_min;
+		return z;
 	}
 
 	/*! Returns the far clipping plane distance used by the Camera projection
@@ -251,11 +239,7 @@ namespace easy3d {
 
 	See the z_near() documentation for details. */
 	float Camera::z_far() const {
-#if 0 // standard camera
-        return 1000.0f;
-#else
 		return distance_to_scene_center() + z_clipping_coefficient() * scene_radius();
-#endif
 	}
 
 	/*! Sets the vertical field_of_view() of the Camera (in radians).
@@ -313,8 +297,6 @@ namespace easy3d {
         interpolation_kfi_->set_frame(frame());
 
         easy3d::connect(&frame_->modified,  this,  &Camera::modified);
-        // frame_->modified.connect(this, &Camera::modified); // this should also work
-        
         modified();
 	}
 
@@ -678,19 +660,14 @@ namespace easy3d {
         const vec3& pos = coef*frame()->position() + (1.0f-coef)*p;
         const quat& ori = frame()->orientation();
 
-        ManipulatedCameraFrame temp_frame;
-
-#if 1 // Move the POI to screen center
         // Small hack: attach a temporary frame to take advantage of look_at without
         // modifying frame
+        ManipulatedCameraFrame temp_frame;
         ManipulatedCameraFrame *const original_frame = frame();
         temp_frame.set_position_and_orientation(pos, ori);
         set_frame(&temp_frame);
         look_at(p);
         set_frame(original_frame);
-#else
-        temp_frame.set_position_and_orientation(pos, ori);
-#endif
         interpolate_to(&temp_frame, 0.5);
     }
 
@@ -1036,74 +1013,19 @@ namespace easy3d {
     void Camera::set_from_calibration(float fx, float fy, float skew, float cx, float cy,
                                       const mat3 &R, const vec3 &t, bool convert)
     {
-        // The two methods give the same results, both assuming that image_height equals to (2.0 * cy).
-        // This is not accurate and the error seems mainly due to the inaccuracy in cy (because from calibration, cy
-        // may not be exactly at the image center).
-        // Suggestion: use the image height (usually known in practice) to compute the field of view.
-#if 0
-        const quat q(inverse(R));  // the inverse rotation represented by a quaternion
-        if (convert)
-            set_orientation(q);  // this already includes the conversion
-        else {
-            /// \attention The camera coordinates of computer vision goes X right, Y down, Z forward,
-            ///               while the camera coordinates of OpenGL goes X right, Y up, Z inward.
-            ///               So we need to invert both Y and Z axes.
-            mat3 flip(1.0);
-            flip(1, 1) = -1;   // invert the Y axis
-            flip(2, 2) = -1;   // invert the Z axis
-            set_orientation(quat(flip) * q);
-        }
-
-        set_position(-q.rotate(t));    // camera position: -inverse(rot) * t
-
-        // http://ksimek.github.io/2013/06/18/calibrated-cameras-and-gluperspective/
-        // https://github.com/opencv/opencv/blob/82f8176b0634c5d744d1a45246244291d895b2d1/modules/calib3d/src/calibration.cpp#L1820
-        // We assume image_height = (2.0 * cy). However, cy may not be exactly at the image center.
-        const float proj11 = 2.0f * fy / (2.0 * cy); // proj[1][1]
-        // Liangliang: if we replace (2.0f * cy) by image_height, the result can be more accurate, i.e.,
-        //const float proj11 = 2.0f * fy / image_height; // this will be more accurate
-        
-        const float fov = 2.0f * std::atan(1.0f / proj11);
-        set_field_of_view(fov);
-
-#else
-
-        /**-------------------------------------------------------------------
-         * It took me quite a while to figure out this.
-         * The OpenGL projection and modelview matrices can be computed as follows.
-         * Particle Filtering with Rendered Models: A Two Pass Approach to Multi-object 3D Tracking with the GPU)
-         *      http://cvrr.ucsd.edu/publications/2008/MurphyChutorian_Trivedi_CVGPU08.pdf
-         * More detailed explanation can be found here:
-         *      http://ksimek.github.io/2013/06/03/calibrated_cameras_in_opengl/
-         *-------------------------------------------------------------------*/
-        //const mat4 proj(
-        //                2.0 * fx / w,  -2.0 * skew / w,  1.0 - 2.0 * cx/w,          0.0,
-        //                0.0,            2.0 * fy / h,   -1.0 + 2.0 * (cy + 1.0)/h,  0.0,
-        //                0.0,            0.0,             (n + f) / (n - f),         2.0 * n * f / (n - f),
-        //                0.0,            0.0,            -1.0,                       0.0
-        //                );
-        //
+        // Vision coordinates go X right, Y down, Z forward. OpenGL coordinates go
+        // X right, Y up, Z inward, so convert inverts the Y and Z axes.
         mat34 Rt = mat34(1.0f) * mat4::translation(t) * mat4(R); // rotation first, then translation
         if (convert) {
-            /// \attention The camera coordinates in computer vision goes X right, Y down, Z forward,
-            ///               while the camera coordinates in OpenGL goes X right, Y up, Z inward.
-            ///               So we need to invert both Y and Z axes.
-#if 1
             mat3 flip(1.0);
             flip(1, 1) = -1;   // invert the Y axis
             flip(2, 2) = -1;   // invert the Z axis
             Rt = flip * Rt;
-#else
-            /// This can also be achieved by directly change the sign of the 2nd and 3rd rows.
-            Rt.set_row(1, -Rt.row(1));
-            Rt.set_row(2, -Rt.row(2));
-#endif
         }
         const mat3 K(fx, skew, cx,
                      0, fy, cy,
                      0, 0, 1);
         set_from_calibration(K * Rt);
-#endif
     }
 
 
@@ -1164,15 +1086,11 @@ namespace easy3d {
 			proj(1, 0), proj(1, 1), proj(1, 2),
 			proj(2, 0), proj(2, 1), proj(2, 2));
 
-#if 0 // This is a bug!!!
-		const vec3 cam_pos(determinant(m1), -determinant(m2), determinant(m3) / (-determinant(m4)));
-#else
-		float X = determinant(m1);
-		float Y = -determinant(m2);
-		float Z = determinant(m3);
-		float T = -determinant(m4);
+		const float X = determinant(m1);
+		const float Y = -determinant(m2);
+		const float Z = determinant(m3);
+		const float T = -determinant(m4);
 		const vec3 cam_pos(X / T, Y / T, Z / T);
-#endif
 
 		// We compute the rotation matrix column by column.
 
@@ -1326,17 +1244,7 @@ namespace easy3d {
 			normal[5] = normal[4] - chfov * up;
 			normal[4] = normal[4] + chfov * up;
 
-			for (int i = 0; i < 2; ++i)
-				dist[i] = dot(pos, normal[i]);
-			for (int j = 4; j < 6; ++j)
-				dist[j] = dot(pos, normal[j]);
-
-			// Natural equations are:
-			// dist[0,1,4,5] = pos * normal[0,1,4,5];
-			// dist[2] = (pos + z_near() * view_dir) * normal[2];
-			// dist[3] = (pos + z_far()  * view_dir) * normal[3];
-
-			// 2 times less computation using expanded/merged equations. Dir vectors are normalized.
+			// Expanded equations, twice as cheap. Direction vectors are normalized.
 			const float pos_right_cos_hh = chhfov * dot(pos, right);
 			dist[0] = -shhfov * pos_view_dir;
 			dist[1] = dist[0] + pos_right_cos_hh;
@@ -1392,88 +1300,23 @@ namespace easy3d {
      and Klaus Hartmann. 2001.*/
 	void Camera::get_frustum_planes_coefficients2(float frustum[6][4]) const
 	{
-        // First, let's assume that we're going to store the frustum values in a variable like this:
-        // float frustum[6][4];
-        // That's six sets of four numbers (six planes, each with an A, B, C, and D value).
 		const mat4& clip = model_view_projection_matrix();
 
-		/* Extract the numbers for the LEFT plane */
-		frustum[0][0] = clip[3] + clip[0];
-		frustum[0][1] = clip[7] + clip[4];
-		frustum[0][2] = clip[11] + clip[8];
-		frustum[0][3] = clip[15] + clip[12];
-
-		/* Normalize the result */
-		float  t = std::sqrt(frustum[0][0] * frustum[0][0] + frustum[0][1] * frustum[0][1] + frustum[0][2] * frustum[0][2]);
-		frustum[0][0] /= t;
-		frustum[0][1] /= t;
-		frustum[0][2] /= t;
-		frustum[0][3] /= t;
-
-		/* Extract the numbers for the RIGHT plane */
-		frustum[1][0] = clip[3] - clip[0];
-		frustum[1][1] = clip[7] - clip[4];
-		frustum[1][2] = clip[11] - clip[8];
-		frustum[1][3] = clip[15] - clip[12];
-
-		/* Normalize the result */
-		t = std::sqrt(frustum[1][0] * frustum[1][0] + frustum[1][1] * frustum[1][1] + frustum[1][2] * frustum[1][2]);
-		frustum[1][0] /= t;
-		frustum[1][1] /= t;
-		frustum[1][2] /= t;
-		frustum[1][3] /= t;
-
-		/* Extract the NEAR plane */
-		frustum[2][0] = clip[3] + clip[2];
-		frustum[2][1] = clip[7] + clip[6];
-		frustum[2][2] = clip[11] + clip[10];
-		frustum[2][3] = clip[15] + clip[14];
-
-		/* Normalize the result */
-		t = std::sqrt(frustum[2][0] * frustum[2][0] + frustum[2][1] * frustum[2][1] + frustum[2][2] * frustum[2][2]);
-		frustum[2][0] /= t;
-		frustum[2][1] /= t;
-		frustum[2][2] /= t;
-		frustum[2][3] /= t;
-
-		/* Extract the FAR plane */
-		frustum[3][0] = clip[3] - clip[2];
-		frustum[3][1] = clip[7] - clip[6];
-		frustum[3][2] = clip[11] - clip[10];
-		frustum[3][3] = clip[15] - clip[14];
-
-		/* Normalize the result */
-		t = std::sqrt(frustum[3][0] * frustum[3][0] + frustum[3][1] * frustum[3][1] + frustum[3][2] * frustum[3][2]);
-		frustum[3][0] /= t;
-		frustum[3][1] /= t;
-		frustum[3][2] /= t;
-		frustum[3][3] /= t;
-
-		/* Extract the TOP plane */
-		frustum[4][0] = clip[3] - clip[1];
-		frustum[4][1] = clip[7] - clip[5];
-		frustum[4][2] = clip[11] - clip[9];
-		frustum[4][3] = clip[15] - clip[13];
-
-		/* Normalize the result */
-		t = std::sqrt(frustum[4][0] * frustum[4][0] + frustum[4][1] * frustum[4][1] + frustum[4][2] * frustum[4][2]);
-		frustum[4][0] /= t;
-		frustum[4][1] /= t;
-		frustum[4][2] /= t;
-		frustum[4][3] /= t;
-
-		/* Extract the BOTTOM plane */
-		frustum[5][0] = clip[3] + clip[1];
-		frustum[5][1] = clip[7] + clip[5];
-		frustum[5][2] = clip[11] + clip[9];
-		frustum[5][3] = clip[15] + clip[13];
-
-		/* Normalize the result */
-		t = std::sqrt(frustum[5][0] * frustum[5][0] + frustum[5][1] * frustum[5][1] + frustum[5][2] * frustum[5][2]);
-		frustum[5][0] /= t;
-		frustum[5][1] /= t;
-		frustum[5][2] /= t;
-		frustum[5][3] /= t;
+		// Left, right, near, far, top, bottom: the column and sign of each row combination.
+		static const int planes[6][2] = {
+			{0, 1}, {0, -1}, {2, 1}, {2, -1}, {1, -1}, {1, 1}
+		};
+		for (int i = 0; i < 6; ++i) {
+			const int column = planes[i][0];
+			const float sign = static_cast<float>(planes[i][1]);
+			for (int row = 0; row < 4; ++row)
+				frustum[i][row] = clip[row * 4 + 3] + sign * clip[row * 4 + column];
+			const float t = std::sqrt(frustum[i][0] * frustum[i][0] +
+			                          frustum[i][1] * frustum[i][1] +
+			                          frustum[i][2] * frustum[i][2]);
+			for (int row = 0; row < 4; ++row)
+				frustum[i][row] /= t;
+		}
 	}
 
 
@@ -1483,196 +1326,6 @@ namespace easy3d {
         frame_modified.send();
 	}
 
-
-	/*
-	// The code below will allow us to make checks within the frustum.  For example,
-	// if we want to see if a point, a sphere, or a cube lies inside of the frustum.
-	// Because all of our planes point INWARDS (The normals are all pointing inside the frustum)
-	// we then can assume that if a point is in FRONT of all of the planes, it's inside.
-
-	///////////////////////////////// POINT IN FRUSTUM \\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\*
-	/////
-	/////	This determines if a point is inside of the frustum
-	/////
-	///////////////////////////////// POINT IN FRUSTUM \\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\*
-
-	bool CFrustum::PointInFrustum(float x, float y, float z)
-	{
-		// If you remember the plane equation (A*x + B*y + C*z + D = 0), then the rest
-		// of this code should be quite obvious and easy to figure out yourself.
-		// In case don't know the plane equation, it might be a good idea to look
-		// at our Plane Collision tutorial at www.GameTutorials.com in OpenGL Tutorials.
-		// I will briefly go over it here.  (A,B,C) is the (X,Y,Z) of the normal to the plane.
-		// They are the same thing... but just called ABC because you don't want to say:
-		// (x*x + y*y + z*z + d = 0).  That would be wrong, so they substitute them.
-		// the (x, y, z) in the equation is the point that you are testing.  The D is
-		// The distance the plane is from the origin.  The equation ends with "= 0" because
-		// that is true when the point (x, y, z) is ON the plane.  When the point is NOT on
-		// the plane, it is either a negative number (the point is behind the plane) or a
-		// positive number (the point is in front of the plane).  We want to check if the point
-		// is in front of the plane, so all we have to do is go through each point and make
-		// sure the plane equation goes out to a positive number on each side of the frustum.
-		// The result (be it positive or negative) is the distance the point is front the plane.
-
-		// Go through all the sides of the frustum
-		for (int i = 0; i < 6; i++)
-		{
-			// Calculate the plane equation and check if the point is behind a side of the frustum
-			if (m_Frustum[i][A] * x + m_Frustum[i][B] * y + m_Frustum[i][C] * z + m_Frustum[i][D] <= 0)
-			{
-				// The point was behind a side, so it ISN'T in the frustum
-				return false;
-			}
-		}
-
-		// The point was inside of the frustum (In front of ALL the sides of the frustum)
-		return true;
-	}
-
-
-	///////////////////////////////// SPHERE IN FRUSTUM \\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\*
-	/////
-	/////	This determines if a sphere is inside of our frustum by it's center and radius.
-	/////
-	///////////////////////////////// SPHERE IN FRUSTUM \\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\*
-
-	bool CFrustum::SphereInFrustum(float x, float y, float z, float radius)
-	{
-		// Now this function is almost identical to the PointInFrustum(), except we
-		// now have to deal with a radius around the point.  The point is the center of
-		// the radius.  So, the point might be outside of the frustum, but it doesn't
-		// mean that the rest of the sphere is.  It could be half and half.  So instead of
-		// checking if it's less than 0, we need to add on the radius to that.  Say the
-		// equation produced -2, which means the center of the sphere is the distance of
-		// 2 behind the plane.  Well, what if the radius was 5?  The sphere is still inside,
-		// so we would say, if(-2 < -5) then we are outside.  In that case it's false,
-		// so we are inside of the frustum, but a distance of 3.  This is reflected below.
-
-		// Go through all the sides of the frustum
-		for (int i = 0; i < 6; i++)
-		{
-			// If the center of the sphere is farther away from the plane than the radius
-			if (m_Frustum[i][A] * x + m_Frustum[i][B] * y + m_Frustum[i][C] * z + m_Frustum[i][D] <= -radius)
-			{
-				// The distance was greater than the radius so the sphere is outside of the frustum
-				return false;
-			}
-		}
-
-		// The sphere was inside of the frustum!
-		return true;
-	}
-
-
-	///////////////////////////////// CUBE IN FRUSTUM \\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\*
-	/////
-	/////	This determines if a cube is in or around our frustum by it's center and 1/2 it's length
-	/////
-	///////////////////////////////// CUBE IN FRUSTUM \\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\*
-
-	bool CFrustum::CubeInFrustum(float x, float y, float z, float size)
-	{
-		// This test is a bit more work, but not too much more complicated.
-		// Basically, what is going on is, that we are given the center of the cube,
-		// and half the length.  Think of it like a radius.  Then we checking each point
-		// in the cube and seeing if it is inside the frustum.  If a point is found in front
-		// of a side, then we skip to the next side.  If we get to a plane that does NOT have
-		// a point in front of it, then it will return false.
-
-		// *Note* - This will sometimes say that a cube is inside the frustum when it isn't.
-		// This happens when all the corners of the bounding box are not behind any one plane.
-		// This is rare and shouldn't effect the overall rendering speed.
-
-		for (int i = 0; i < 6; i++)
-		{
-			if (m_Frustum[i][A] * (x - size) + m_Frustum[i][B] * (y - size) + m_Frustum[i][C] * (z - size) + m_Frustum[i][D] > 0)
-				continue;
-			if (m_Frustum[i][A] * (x + size) + m_Frustum[i][B] * (y - size) + m_Frustum[i][C] * (z - size) + m_Frustum[i][D] > 0)
-				continue;
-			if (m_Frustum[i][A] * (x - size) + m_Frustum[i][B] * (y + size) + m_Frustum[i][C] * (z - size) + m_Frustum[i][D] > 0)
-				continue;
-			if (m_Frustum[i][A] * (x + size) + m_Frustum[i][B] * (y + size) + m_Frustum[i][C] * (z - size) + m_Frustum[i][D] > 0)
-				continue;
-			if (m_Frustum[i][A] * (x - size) + m_Frustum[i][B] * (y - size) + m_Frustum[i][C] * (z + size) + m_Frustum[i][D] > 0)
-				continue;
-			if (m_Frustum[i][A] * (x + size) + m_Frustum[i][B] * (y - size) + m_Frustum[i][C] * (z + size) + m_Frustum[i][D] > 0)
-				continue;
-			if (m_Frustum[i][A] * (x - size) + m_Frustum[i][B] * (y + size) + m_Frustum[i][C] * (z + size) + m_Frustum[i][D] > 0)
-				continue;
-			if (m_Frustum[i][A] * (x + size) + m_Frustum[i][B] * (y + size) + m_Frustum[i][C] * (z + size) + m_Frustum[i][D] > 0)
-				continue;
-
-			// If we get here, it isn't in the frustum
-			return false;
-		}
-
-		return true;
-	}
-
-	*/
-	/////////////////////////////////////////////////////////////////////////////////
-	//
-	// * QUICK NOTES * 
-	//
-	// Frustum culling is a VERY useful thing when it comes to 3D.
-	// If you want a large world, there is no way you are going to send it down the
-	// 3D pipeline every frame and let OpenGL take care of it for you.  That would
-	// give you a 0.001 frame rate.  If you hit '+' and bring the sphere count up to
-	// 1000, then take off culling, you will see the HUGE difference it makes.  
-	// Also, you wouldn't really be rendering 1000 spheres.  You would most likely
-	// use the sphere code for larger objects.  Let me explain.  Say you have a bunch
-	// of objects, well... all you need to do is give the objects a radius, and then
-	// test that radius against the frustum.  If that sphere is in the frustum, then you
-	// render that object.  Also, you won't be rendering a high poly sphere, so it won't
-	// be so slow.  This goes for bounding box's too (Cubes).  If you don't want to
-	// do a cube, it is really easy to convert the code for rectangles.  Just pass in
-	// a width and height, instead of just a length.  Remember, it's HALF the length of
-	// the cube, not the full length.  So it would be half the width and height for a rect.
-	// 
-	// This is a perfect starter for an octree tutorial.  Wrap you head around the concepts
-	// here and then see if you can apply this to making an octree.  Hopefully we will have
-	// a tutorial up and running for this subject soon.  Once you have frustum culling,
-	// the next step is getting space partitioning.  Either it being a BSP tree of an Octree.
-	// 
-	// Let's go over a brief overview of the things we learned here:
-	//
-	// 1) First we need to abstract the frustum from OpenGL.  To do that we need the
-	//    projection and modelview matrix.  To get the projection matrix we use:
-	//
-	//			glGetFloatv( GL_PROJECTION_MATRIX, /* An Array of 16 floats */ );
-	//    Then, to get the modelview matrix we use:
-	//
-	//			glGetFloatv( GL_MODELVIEW_MATRIX, /* An Array of 16 floats */ );
-	//    
-	//	  These 2 functions gives us an array of 16 floats (The matrix).
-	//
-	// 2) Next, we need to combine these 2 matrices.  We do that by matrix multiplication.
-	//
-	// 3) Now that we have the 2 matrices combined, we can abstract the sides of the frustum.
-	//    This will give us the normal and the distance from the plane to the origin (ABC and D).
-	//
-	// 4) After abstracting a side, we want to normalize the plane data.  (A B C and D).
-	//
-	// 5) Now we have our frustum, and we can check points against it using the plane equation.
-	//    Once again, the plane equation (A*x + B*y + C*z + D = 0) says that if, point (X,Y,Z)
-	//    times the normal of the plane (A,B,C), plus the distance of the plane from origin,
-	//    will equal 0 if the point (X, Y, Z) lies on that plane.  If it is behind the plane
-	//    it will be a negative distance, if it's in front of the plane (the way the normal is facing)
-	//    it will be a positive number.
-	//
-	//
-	// If you need more help on the plane equation and why this works, download our
-	// Ray Plane Intersection Tutorial at www.GameTutorials.com.
-	//
-	// That's pretty much it with frustums.  There is a lot more we could talk about, but
-	// I don't want to complicate this tutorial more than I already have.
-	//
-	// I want to thank Mark Morley for his tutorial on frustum culling. Most everything I got
-	// here comes from his teaching.  If you want more in-depth, visit his tutorial at:
-	//
-	// http://www.markmorley.com/opengl/frustumculling.html
-	// http://www.crownandcutlass.com/features/technicaldetails/frustum.html
-	//
 }
 
-// \endcond
+/** \endcond */

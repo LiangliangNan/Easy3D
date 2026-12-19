@@ -135,7 +135,7 @@ namespace easy3d {
 			}
 
             if (Translator::instance()->status() == Translator::DISABLED) {
-                for (auto p: coordinates)
+                for (const auto& p : coordinates)
                     graph->add_vertex(p);
             } else if (Translator::instance()->status() == Translator::TRANSLATE_USE_FIRST_POINT) {
                 // the first point (a file with no vertex element has none)
@@ -147,7 +147,7 @@ namespace easy3d {
                 const dvec3 origin(p0.data());
                 Translator::instance()->set_translation(origin);
 
-                for (auto p: coordinates)
+                for (const auto& p : coordinates)
                     graph->add_vertex(p - p0);
 
                 auto trans = graph->add_model_property<dvec3>("translation", dvec3(0, 0, 0));
@@ -157,7 +157,7 @@ namespace easy3d {
             } else if (Translator::instance()->status() == Translator::TRANSLATE_USE_LAST_KNOWN_OFFSET) {
                 const dvec3 &origin = Translator::instance()->translation();
 
-                for (auto p: coordinates)
+                for (const auto& p : coordinates)
                     graph->add_vertex(vec3(
                             static_cast<float>(p.x - origin.x),
                             static_cast<float>(p.y - origin.y),
@@ -232,7 +232,7 @@ namespace easy3d {
                     auto prop = graph->get_vertex_property<T>(name);
 					if (prop) {
 						if (name.substr(0, 2) == "v:")
-							name = name.substr(2, name.length() - 1);
+							name = name.substr(2);
 						properties.emplace_back(GenericProperty<T>(name, prop.vector()));
 					}
 				}
@@ -245,7 +245,7 @@ namespace easy3d {
                     auto prop = graph->get_edge_property<T>(name);
 					if (prop) {
 						if (name.substr(0, 2) == "e:")
-							name = name.substr(2, name.length() - 1);
+							name = name.substr(2);
 						properties.emplace_back(GenericProperty<T>(name, prop.vector()));
 					}
 				}
@@ -329,4 +329,4 @@ namespace easy3d {
 
 	} // namespace io
 
-} // namespace easy3
+} // namespace easy3d

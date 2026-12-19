@@ -84,13 +84,9 @@ namespace easy3d {
                 return 0;
             }
             data.resize(static_cast<std::size_t>(size));
-            if (fread(data.data(), 1, size, fp) != size) {
-                fclose(fp);
-                return 0;
-            } else {
-                fclose(fp);
-                return size;
-            }
+            const bool ok = fread(data.data(), 1, size, fp) == static_cast<std::size_t>(size);
+            fclose(fp);
+            return ok ? static_cast<std::size_t>(size) : 0;
         };
 
         // load font
@@ -161,10 +157,6 @@ namespace easy3d {
                     LOG(ERROR) << "unrecognized contour point type";
             }
 
-#if 0
-            // ignore tiny contours (some fonts even have degenerate contours)
-            if (contour.area() >= font_size_ * font_size_ * 0.001)
-#endif
             contours.push_back(contour);
 
             contour_begin_index = next_contour_first_index;
@@ -174,14 +166,9 @@ namespace easy3d {
 
         int advanceWidth, leftSideBearing;
         stbtt_GetCodepointHMetrics(get_font(font_), codepoint, &advanceWidth, &leftSideBearing);
-        // The pen advances by the font's advance width. Subtracting the left side bearing (which only
-        // places the glyph relative to the pen) tightens the spacing below the font's own metrics.
+        // The pen advances by the font's advance width. The left side bearing is ignored.
         (void) leftSideBearing;
         x += static_cast<float>(advanceWidth) * scale;
-
-//        int ascent, descent, line_gap;
-//        stbtt_GetFontVMetrics(get_font(font_), &ascent, &descent, &line_gap);
-//        y += (ascent - descent + line_gap) * scale;
 
         return contours.size() > old_num;
     }
@@ -196,14 +183,11 @@ namespace easy3d {
             std::vector<Polygon2> all_contours;
             for (const auto& c : text) {
                 const int codepoint = static_cast<int>(c);
-//                std::cout << i << ": " << string::from_wstring({c}) << ", codepoint: " << codepoint << std::endl;
                 std::vector<Polygon2> contours;
                 if (_generate_contours(codepoint, x, y, font_size, contours)) {
-                    if (collision_free) {
-                        // resolve intersections and determine interior/exterior for each char.
-                        csg::tessellate(contours, Tessellator::WINDING_ODD);
-                        all_contours.insert(all_contours.end(), contours.begin(), contours.end());
-                    }
+                    // resolve intersections and determine interior/exterior for each char.
+                    csg::tessellate(contours, Tessellator::WINDING_ODD);
+                    all_contours.insert(all_contours.end(), contours.begin(), contours.end());
                 }
             }
             // compute the union of all characters.
@@ -212,7 +196,6 @@ namespace easy3d {
         } else {
             for (const auto& c : text) {
                 const int codepoint = static_cast<int>(c);
-//                std::cout << i << ": " << string::from_wstring({c}) << ", codepoint: " << codepoint << std::endl;
                 std::vector<Polygon2> contours;
                 if (_generate_contours(codepoint, x, y, font_size, contours)) {
                     // resolve intersections and determine interior/exterior for each char.
@@ -222,19 +205,6 @@ namespace easy3d {
             }
         }
 
-#if 0   // for debugging: save the contours as a graph
-        Graph g;
-        std::size_t offset_index = 0;
-        for (const auto &contour : contours) {
-            for (const auto &p : contour)
-                g.add_vertex(vec3(p, 0.0));
-            for (std::size_t j = 0; j < contour.size(); ++j)
-                g.add_edge(Graph::Vertex(offset_index + j), Graph::Vertex(offset_index + (j + 1) % contour.size()));
-
-            offset_index += contour.size();
-        }
-        GraphIO::save("contours.ply", &g);
-#endif
         return !results.empty();
     }
 
@@ -251,10 +221,6 @@ namespace easy3d {
         if (!mesh)
             return false;
 
-        // The std::string class handles bytes independently of the encoding used. If used to handle sequences of
-        // multibyte or variable-length characters (such as UTF-8), all members of this class (such as length or size),
-        // as well as its iterators, will still operate in terms of bytes (not actual encoded characters).
-        // So let's convert it to a multibyte character string
         const std::wstring the_text = string::to_wstring(text);
         return _generate(mesh, the_text, x, y, font_size, height, collision_free);
     }

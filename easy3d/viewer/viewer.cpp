@@ -805,14 +805,6 @@ namespace easy3d {
                     v.callback_event_resize(width, height);
                 });
             });
-            // // The close button asks the same question as the keys: clear the close flag the
-            // // window system has just set, and let the next frame ask.
-            // glfwSetWindowCloseCallback(handle, [](GLFWwindow *w) {
-            //     dispatch(w, [w](Viewer &v) {
-            //         glfwSetWindowShouldClose(w, GLFW_FALSE);
-            //         v.request_close_confirmation();
-            //     });
-            // });
         }
     };
 } // namespace easy3d
@@ -1538,14 +1530,6 @@ namespace easy3d {
     }
 
     bool Viewer::char_input_event(unsigned int) {
-        //switch (codepoint) {
-        //case '-':	break;
-        //case 'c':	break;
-        //case 'C':	break;
-        //case '0':	break;
-        //default:
-        //	return false;
-        //}
         return false;
     }
 
@@ -1592,26 +1576,14 @@ namespace easy3d {
                     // The marker retires on its own: update_interaction_overlays() draws it only
                     // until pivot_expires. A detached timer capturing `this` could outlive the viewer.
                     impl_->pivot_expires = std::chrono::steady_clock::now() + std::chrono::seconds(10);
-                    if (input_.key == KEY_Z && modifiers == 0) {
-#if 1 // with animation  Do NOT delete!!!
+                    if (input_.key == KEY_Z && modifiers == 0)
                         camera()->interpolate_to_look_at(point);
-#else // without animation  Do NOT delete!!!
-                        // Apply the legacy zoom target directly on the UI thread.
-                        camera()->set_position(0.1f * camera()->position() + 0.9f * point);
-                        camera()->look_at(point);
-#endif
-                    }
                 }
             } else if (button == BUTTON_RIGHT) {
                 camera()->set_pivot_point(camera()->scene_center());
                 show_pivot_point_ = false;
-                if (input_.key == KEY_Z && modifiers == 0) {
-#if 1 // with animation  Do NOT delete!!!
+                if (input_.key == KEY_Z && modifiers == 0)
                     camera()->interpolate_to_fit_scene();
-#else // without animation  Do NOT delete!!!
-                    camera()->show_entire_scene();
-#endif
-                }
             }
         }
         return false;
@@ -1806,18 +1778,14 @@ namespace easy3d {
             if (model) {
                 std::ostream& output = std::cout;
                 output << "----------- " << file_system::simple_name(model->name()) << " -----------\n";
-                if (dynamic_cast<SurfaceMesh *>(model)) {
-                    const auto m = dynamic_cast<SurfaceMesh *>(model);
+                if (const auto *m = dynamic_cast<SurfaceMesh *>(model)) {
                     output << "model is a surface mesh. #face: " << m->n_faces() << ", #vertex: " << m->n_vertices()
                         << ", #edge: " << m->n_edges() << std::endl;
-                } else if (dynamic_cast<PointCloud *>(model)) {
-                    const auto m = dynamic_cast<PointCloud *>(model);
+                } else if (const auto *m = dynamic_cast<PointCloud *>(model)) {
                     output << "model is a point cloud. #vertex: " << m->n_vertices() << std::endl;
-                } else if (dynamic_cast<Graph *>(model)) {
-                    const auto m = dynamic_cast<Graph *>(model);
+                } else if (const auto *m = dynamic_cast<Graph *>(model)) {
                     output << "model is a graph. #vertex: " << m->n_vertices() << ", #edge: " << m->n_edges() << std::endl;
-                } else if (dynamic_cast<PolyMesh *>(model)) {
-                    const auto m = dynamic_cast<PolyMesh *>(model);
+                } else if (const auto *m = dynamic_cast<PolyMesh *>(model)) {
                     output << "model is a polyhedral mesh. #cell: " << m->n_cells() << ", #face: " << m->n_faces()
                         << ", #vertex: " << m->n_vertices() << ", #edge: " << m->n_edges() << std::endl;
                 }
@@ -2393,8 +2361,6 @@ namespace easy3d {
         // Avoid locale-related number parsing issues.
         setlocale(LC_NUMERIC, "C");
 
-        animation_func_ = nullptr;
-
         // Initialize logging (if it has not been initialized yet)
         if (!logging::is_initialized())
             logging::initialize(false, true, true, false, "default", 9);
@@ -2508,9 +2474,6 @@ namespace easy3d {
             glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, minor);
             glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
             glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
-
-            // make the whole window transparent
-            //glfwWindowHint(GLFW_TRANSPARENT_FRAMEBUFFER, GLFW_TRUE);
 
             // A requested window appears with its first frame (draw_frame()), never empty. A
             // full-screen window shows at once.
@@ -2679,14 +2642,6 @@ namespace easy3d {
         glfwSetWindowFocusCallback(window, [](GLFWwindow *win, int focused) {
             dispatch_callback(win, [&](Viewer &v) { v.handle_focus(focused != 0); });
         });
-        // // The close button asks the same question as the keys: clear the close flag the window
-        // // system has just set, and let the next frame ask.
-        // glfwSetWindowCloseCallback(window, [](GLFWwindow *win) {
-        //     dispatch_callback(win, [win](Viewer &v) {
-        //         glfwSetWindowShouldClose(win, GLFW_FALSE);
-        //         v.request_close_confirmation();
-        //     });
-        // });
     }
     Viewer::~Viewer() {
         cleanup();
@@ -2716,10 +2671,6 @@ namespace easy3d {
     }
     void Viewer::init() {
         glfwMakeContextCurrent(window_);
-        //// back face culling?
-        //glEnable(GL_CULL_FACE);
-        //glCullFace(GL_BACK); // culls only the back faces
-
         glEnable(GL_DEPTH_TEST);
         glDepthFunc(GL_LESS);
 

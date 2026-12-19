@@ -25,16 +25,13 @@
  \endcond */
 
 #include <easy3d/renderer/drawable_triangles.h>
-#include <cmath>
 #include <easy3d/util/setting.h>
+#include <cmath>
 #include <stdexcept>
 
 namespace easy3d {
     TrianglesDrawable::TrianglesDrawable(const std::string& name, Model* model)
-            : Drawable(name, model)
-            , smooth_shading_(false)
-            , opacity_(0.6f)
-    {
+            : Drawable(name, model), smooth_shading_(false), opacity_(0.6f) {
         lighting_two_sides_ = setting::triangles_drawable_two_side_lighting;
         distinct_back_color_ = setting::triangles_drawable_distinct_backside_color;
         back_color_ = setting::triangles_drawable_backside_color;

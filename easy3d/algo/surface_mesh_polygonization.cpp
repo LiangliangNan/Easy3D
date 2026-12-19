@@ -900,9 +900,8 @@ namespace easy3d {
             v1.normalize();
             vec3 v2 = to_vector(mesh, h2);
             v2.normalize();
-            auto angle = geom::angle(v1, v2); // in [-pi, pi]
-            angle = geom::to_degrees(std::abs(angle));
-            if (std::abs(angle) < angle_threshold) {
+            const float angle = geom::to_degrees(std::abs(geom::angle(v1, v2)));
+            if (angle < angle_threshold) {
                 // Do not merge if a face sharing this vertex would collapse to a zero-area sliver: the
                 // operation cannot be undone, and a degenerate face would break the manifold output.
                 bool safe = true;

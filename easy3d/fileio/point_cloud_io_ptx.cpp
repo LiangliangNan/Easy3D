@@ -61,7 +61,7 @@ namespace easy3d {
 			}
 
 			unsigned int num = 0;
-			mat4 sensorTransD, cloudTransD;
+			mat4 cloudTransD;
 
 			LineInputStream& in = *in_;
 			//read header
@@ -102,17 +102,16 @@ namespace easy3d {
                 const std::string simple_name = file_system::simple_name(file_name_) + "-#" + std::to_string(cloud_index_);
                 LOG(INFO) << "loading sub scan " << simple_name  << " with " << num << " points...";
 
-				//read sensor transformation matrix
-				vec3 v3[4];
-				for (auto& v : v3) {
+				// read and discard the sensor pose; only the cloud transformation below is applied
+				vec3 sensor_row;
+				for (int i = 0; i < 4; ++i) {
 					in.get_line();
-					in >> v;
+					in >> sensor_row;
 					if (in.fail()) {
                         LOG_N_TIMES(3, ERROR) << "failed reading sensor transformation matrix. " << COUNTER;
 						return nullptr;
 					}
 				}
-				sensorTransD = mat4(vec4(v3[1], 0), vec4(v3[2], 0), vec4(v3[3], 0), vec4(v3[0], 1)); // the first vector is the scanner position
 
 				//read cloud transformation matrix
 				vec4 v4[4];
@@ -129,7 +128,7 @@ namespace easy3d {
 
 			//now we can read the grid cells
 			auto cloud = std::make_shared<PointCloud>();
-            const std::string& cloud_name = file_system::name_less_extension(file_name_) + "-#" + std::to_string(cloud_index_);
+            const std::string cloud_name = file_system::name_less_extension(file_name_) + "-#" + std::to_string(cloud_index_);
 			cloud->set_name(cloud_name);
 
 			PointCloud::VertexProperty<vec3> colors;
@@ -195,9 +194,7 @@ namespace easy3d {
 				++cloud_index_;
 				return cloud;
 			}
-			else {
-				return nullptr;
-			}
+			return nullptr;
 		}
 
 	} // namespace io

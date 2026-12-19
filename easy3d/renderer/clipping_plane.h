@@ -104,8 +104,8 @@ namespace easy3d {
         /// \param b True to enable cross-section mode.
         void set_cross_section(bool b) { cross_section_ = b; }
 
-        /// returns the thickness of the cross section.
-        /// \details The thickness is defined relative to the scene bounding box. Default value is 0.01.
+        /// Return the relative cross-section thickness.
+        /// \details The thickness is relative to the scene radius. The default is 0.001.
         /// \return Relative cross-section thickness.
         float cross_section_width() const { return cross_section_width_; }
         /// Set cross-section thickness as a relative fraction of the scene radius.

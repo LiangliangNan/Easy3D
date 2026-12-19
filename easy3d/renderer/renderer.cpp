@@ -43,10 +43,7 @@
 namespace easy3d {
 
     Renderer::Renderer(Model* model, bool create)
-            : visible_(true)
-            , selected_(false)
-    {
-        model_ = model;
+            : model_(model), visible_(true), selected_(false) {
         if (model_ && create)
             create_default_drawables();
     }
@@ -60,7 +57,7 @@ namespace easy3d {
 
     
     void Renderer::create_default_drawables(bool create_faces) {
-        if (dynamic_cast<PointCloud *>(model_)) {;
+        if (dynamic_cast<PointCloud *>(model_)) {
             auto vertices = add_points_drawable("vertices");
 			vertices->set_visible(setting::point_cloud_vertices_visible);
 			vertices->set_color(setting::point_cloud_vertices_color);

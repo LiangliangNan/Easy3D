@@ -81,7 +81,6 @@ namespace easy3d {
     private:
         Translator() : status_(DISABLED) {}
 
-    private:
         Status status_;
         dvec3  translation_;
 	};

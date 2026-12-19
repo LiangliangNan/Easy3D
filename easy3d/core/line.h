@@ -143,8 +143,7 @@ namespace easy3d {
 			return false;
 		FT d = dot(other.point() - p_, dir_);
 		FT e = dot(other.point() - p_, other.direction());
-		FT t1 = 0;
-		FT t2 = 0;
+		FT t1, t2;
 		if (a == 0) {
 			t1 = d / b;
 			t2 = -e / c;

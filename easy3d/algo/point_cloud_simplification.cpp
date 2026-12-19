@@ -83,7 +83,6 @@ namespace easy3d {
     }
 
 
-    //  \cond
     namespace internal {
 
         /// Utility class for grid simplification of point set.
@@ -106,19 +105,11 @@ namespace easy3d {
                 vec3 rounded_b(round_epsilon(b_n->x, m_epsilon), round_epsilon(b_n->y, m_epsilon),
                                round_epsilon(b_n->z, m_epsilon));
 
-                //return (rounded_a < rounded_b);
-                if (rounded_a.x < rounded_b.x)
-                    return true;
-                else if (rounded_a.x == rounded_b.x) {
-                    if (rounded_a.y < rounded_b.y)
-                        return true;
-                    else if (rounded_a.y == rounded_b.y) {
-                        if (rounded_a.z < rounded_b.z)
-                            return true;
-                    }
-                }
-
-                return false;
+                if (rounded_a.x != rounded_b.x)
+                    return rounded_a.x < rounded_b.x;
+                if (rounded_a.y != rounded_b.y)
+                    return rounded_a.y < rounded_b.y;
+                return rounded_a.z < rounded_b.z;
             }
 
         private:
@@ -131,7 +122,6 @@ namespace easy3d {
             float m_epsilon;
         };
     }
-    //  \endcond
 
 
     std::vector<PointCloud::Vertex> PointCloudSimplification::grid_simplification(PointCloud *cloud, float epsilon) {
@@ -147,7 +137,8 @@ namespace easy3d {
 
         // Merge points that belong to the same cell of a grid of cell size = epsilon.
         // points_to_keep will contain 1 point per cell; the others will be in points_to_remove.
-        std::set<Point, internal::LessEpsilonPoints<Point> > points_to_keep((internal::LessEpsilonPoints<Point>)(epsilon));
+        std::set<Point, internal::LessEpsilonPoints<Point> > points_to_keep{
+                internal::LessEpsilonPoints<Point>(epsilon)};
         std::vector<PointCloud::Vertex> points_to_remove;
 
         const auto &points = cloud->points();
@@ -209,7 +200,6 @@ namespace easy3d {
     //----- uniform simplification (specifying expected point number) ---------------------------------
 
 
-    //  \cond
     namespace internal {
 
         struct PointPair {
@@ -252,7 +242,7 @@ namespace easy3d {
 
             // the average squared distance to its nearest neighbor; smaller value means higher density
             std::vector<float> sqr_distance(cloud->n_vertices());
-            std::set<internal::PointPair, internal::LessDistPointPair> point_pairs;
+            std::set<PointPair, LessDistPointPair> point_pairs;
             for (unsigned int i = 0; i < num; ++i) {
                 const vec3 &p = points[i];
                 std::vector<int> neighbors;
@@ -262,10 +252,8 @@ namespace easy3d {
                     sqr_distance[i] = sqr_dists[1];
 
                     // now we get a pair of points
-                    internal::PointPair pair(i, neighbors[1], sqr_dists[1]);
+                    PointPair pair(i, neighbors[1], sqr_dists[1]);
                     point_pairs.insert(pair);
-                } else {
-                    // ignore, no point will be deleted
                 }
             }
 
@@ -286,7 +274,6 @@ namespace easy3d {
             return points_to_delete;
         }
     }
-    //  \endcond
 
 
     std::vector<PointCloud::Vertex>

@@ -375,31 +375,20 @@ namespace easy3d {
     template<typename FT>
     std::vector<FT> mean(const Matrix<FT> &);    // Matrix's column vectors mean.
     template<typename FT>
-    Matrix<FT> abs(const Matrix<std::complex < FT>
-
-    > &A);// Get magnitude of a std::complex matrix.
+    Matrix<FT> abs(const Matrix<std::complex<FT> > &A);    // Get magnitude of a std::complex matrix.
     template<typename FT>
-    Matrix<FT> arg(const Matrix<std::complex < FT>
-
-    > &A);// Get angle of a std::complex matrix.
+    Matrix<FT> arg(const Matrix<std::complex<FT> > &A);    // Get angle of a std::complex matrix.
     template<typename FT>
-    Matrix<FT> real(const Matrix<std::complex < FT>
-
-    > &A);// Get real part of a std::complex matrix.
+    Matrix<FT> real(const Matrix<std::complex<FT> > &A);   // Get real part of a std::complex matrix.
     template<typename FT>
-    Matrix<FT> imag(const Matrix<std::complex < FT>
-
-    > &A);// Get imaginary part of a std::complex matrix.
+    Matrix<FT> imag(const Matrix<std::complex<FT> > &A);   // Get imaginary part of a std::complex matrix.
 
     /// Convert real matrix to complex matrix.
     template<typename FT>
-    Matrix<std::complex < FT> >
-
-    complex_matrix(const Matrix<FT> &);
+    Matrix<std::complex<FT> > complex_matrix(const Matrix<FT> &);
 
     template<typename FT>
-    Matrix<std::complex < FT> >
-
+    Matrix<std::complex<FT> >
     complex_matrix(const Matrix<FT> &, const Matrix<FT> &); // A for real, B for imaginary
 
 
@@ -550,13 +539,10 @@ namespace easy3d {
     */
     template<typename FT>
     void Matrix<FT>::destroy() {
-        if (data_ == NULL)
-            return;
-        else
-            delete[] data_;
-
-        if (prow_ != NULL)
-            delete[] prow_;
+        delete[] data_;
+        delete[] prow_;
+        data_ = nullptr;
+        prow_ = nullptr;
     }
 
 
@@ -716,11 +702,7 @@ namespace easy3d {
      */
     template<typename FT>
     inline void Matrix<FT>::load_zero() {
-        for (int i = 0; i < nRow_; i++) {
-            for (int j = 0; j < nColumn_; j++) {
-                prow_[i][j] = FT(0);
-            }
-        }
+        set_by_scalar(FT(0));
     }
 
     /**
@@ -1136,16 +1118,7 @@ namespace easy3d {
         //	int K = A1.cols();
 
         Matrix<FT> tmp(rows, cols);
-        //	for( int i=0; i<rows; ++i )
-        //		for( int j=0; j<cols; ++j )
-        //		{
-        //            tmp[i][j] = 0;
-        //			for( int k=0; k<K; ++k )
-        //			    tmp[i][j] += A1[i][k] * A2[k][j];
-        //		}
-
         mult(A1, A2, tmp);
-
         return tmp;
     }
 
@@ -1161,8 +1134,6 @@ namespace easy3d {
         assert(A.cols() == b.size());
 
         int rows = A.rows();
-        //	int cols = A.cols();
-
         std::vector<FT> tmp(rows);
         mult(A, b, tmp);
 
@@ -1296,29 +1267,8 @@ namespace easy3d {
      */
     template<typename FT>
     Matrix<FT> mult(const Matrix<FT> &A, const Matrix<FT> &B) {
-        int M = A.rows();
-        int N = B.cols();
-        int K = A.cols();
-
-        assert(B.rows() == K);
-
-        Matrix<FT> C(M, N);
-        FT sum = 0;
-        const FT *pRow, *pCol;
-
-        for (int i = 0; i < M; i++)
-            for (int j = 0; j < N; ++j) {
-                pRow = &A[i][0];
-                pCol = &B[0][j];
-                sum = 0;
-
-                for (int k = 0; k < K; ++k) {
-                    sum += (*pRow) * (*pCol);
-                    pRow++;
-                    pCol += N;
-                }
-                C[i][j] = sum;
-            }
+        Matrix<FT> C;
+        mult(A, B, C);
         return C;
     }
 
@@ -1332,27 +1282,8 @@ namespace easy3d {
      */
     template<typename FT>
     std::vector<FT> mult(const Matrix<FT> &A, const std::vector<FT> &b) {
-        int M = A.rows();
-        int N = A.cols();
-
-        assert(b.size() == N);
-
-        std::vector<FT> c(M);
-        FT sum = 0;
-        const FT *pRow, *pCol;
-
-        for (int i = 0; i < M; i++) {
-            pRow = &A[i][0];
-            pCol = &b[0];
-            sum = 0;
-
-            for (int j = 0; j < N; ++j) {
-                sum += (*pRow) * (*pCol);
-                pRow++;
-                pCol++;
-            }
-            c[i] = sum;
-        }
+        std::vector<FT> c;
+        mult(A, b, c);
         return c;
     }
 
@@ -2096,12 +2027,8 @@ namespace easy3d {
         assert(v1.size() == v2.size());
 
         FT sum = 0;
-        typename std::vector<FT>::const_iterator itr1 = v1.begin();
-        typename std::vector<FT>::const_iterator itr2 = v2.begin();
-
-        while (itr1 != v1.end())
-            sum += (*itr1++) * (*itr2++);
-
+        for (std::size_t i = 0; i < v1.size(); ++i)
+            sum += v1[i] * v2[i];
         return sum;
     }
 
@@ -2111,16 +2038,7 @@ namespace easy3d {
     /// \return Sum of corresponding element products.
     template<typename FT>
     FT dot(const std::vector<FT> &v1, const std::vector<FT> &v2) {
-        assert(v1.size() == v2.size());
-
-        FT sum = 0;
-        typename std::vector<FT>::const_iterator itr1 = v1.begin();
-        typename std::vector<FT>::const_iterator itr2 = v2.begin();
-
-        while (itr1 != v1.end())
-            sum += (*itr1++) * (*itr2++);
-
-        return sum;
+        return v1 * v2;
     }
 
 

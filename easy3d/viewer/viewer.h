@@ -35,7 +35,6 @@
 #include <exception>
 #include <map>
 #include <chrono>
-#include <type_traits>
 #include <easy3d/renderer/render_device.h>
 #include <easy3d/renderer/camera.h>
 
@@ -1032,9 +1031,7 @@ namespace easy3d {
          * \param h New logical height.
          * \details These are logical window dimensions, not framebuffer pixels.
          */
-        virtual void post_resize(int w, int h) {
-            (void) w, (void) h;
-        }
+        virtual void post_resize(int, int) {}
 
         // Event hooks documented in ViewerBase. Viewer implements the built-in
         // camera, picking, zoom-region and clipping-plane controls here;

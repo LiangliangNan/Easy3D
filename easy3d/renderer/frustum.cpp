@@ -67,10 +67,7 @@ namespace easy3d {
         near_ = znear;
         far_ = zfar;
 
-        //////////////////////////////////////////////////////////////////////////
-        // I also set the frustum
-
-        ymax_= near_ * std::tan(fovy * 0.5f);
+        ymax_ = near_ * std::tan(fovy * 0.5f);
         ymin_ = -ymax_;
         xmin_ = ymin_ * aspect;
         xmax_ = ymax_ * aspect;
@@ -102,13 +99,9 @@ namespace easy3d {
 
     mat4 Frustum::projection_matrix() const
     {
-        if (type_ == PERSPECTIVE) {
-            // These two are equal since I have set the ranges in set_perspective()
-            //return transform::perspective(fovy_, ar_, near_, far_);
+        if (type_ == PERSPECTIVE)
             return transform::frustum(xmin_, xmax_, ymin_, ymax_, near_, far_);
-        }
-        else
-            return transform::ortho(xmin_, xmax_, ymin_, ymax_, near_, far_);
+        return transform::ortho(xmin_, xmax_, ymin_, ymax_, near_, far_);
     }
 
 
@@ -183,20 +176,11 @@ namespace easy3d {
 
     std::vector<vec3> Frustum::vertices() const
     {
-    #ifdef compute_in_local_system
-        vec3 view_dir(0, 0, -1);
-        vec3 right(1, 0, 0);
-        vec3 up(0, 1, 0);
-        vec3 nc = view_dir * near_;	// near center
-        vec3 fc = view_dir * far_;	// far center
-    #else
         vec3 view_dir = at_ - pos_;			view_dir = normalize(view_dir);
         vec3 right = cross(view_dir, up_);	right = normalize(right);
         vec3 up = cross(right, view_dir);	up = normalize(up);
         vec3 nc = pos_ + view_dir * near_;	// near center
         vec3 fc = pos_ + view_dir * far_;	// far center
-
-    #endif
 
         std::vector<vec3> points(8);
         if (type_ == PERSPECTIVE) {
@@ -225,13 +209,6 @@ namespace easy3d {
             points[6] = fc + right * xmax_ + up * ymax_;	// top right
             points[7] = fc + right * xmin_ + up * ymax_;	// top left
         }
-
-    #ifdef compute_in_local_system
-        const mat4& m = inverse(view_matrix());
-        for (int i = 0; i < 8; ++i) {
-            points[i] = m * points[i];
-        }
-    #endif
 
         return points;
     }

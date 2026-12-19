@@ -164,10 +164,6 @@ namespace easy3d {
         inline double compact_number(float value) {
             return compact_float(value);
         }
-
-        inline double compact_number(double value) {
-            return value;
-        }
     }
 
     // The following two functions are for vectors to be handled as json's built-in types.
@@ -348,6 +344,7 @@ namespace easy3d {
             output << std::setw(4) << settings;
             return output.good();
         }
+#undef ENCODE
 
 #define DECODE(key, var) {                                                           \
             auto pos = settings.find(key);                                           \
@@ -475,6 +472,7 @@ namespace easy3d {
 
             return true;
         }
+#undef DECODE
 
     } // namespace setting
 

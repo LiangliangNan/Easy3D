@@ -627,7 +627,6 @@ namespace easy3d {
         // the caller must fail instead of touching resolved_fbo_.
         bool _prepare_resolve_fbo();
 
-    private:
         GLuint fbo_id_;
         GLuint prev_draw_fbo_;		// for release()
         GLuint prev_read_fbo_;		// for release()
@@ -648,13 +647,12 @@ namespace easy3d {
         GLenum depth_texture_compare_func_;
 
         struct ColorAttachment {
-            ColorAttachment() : buffer(0), texture(0), internal_format(GL_RGBA8), format(GL_RGBA), type(GL_UNSIGNED_BYTE), texture_filter(GL_NEAREST) {}
-            GLuint buffer;
-            GLuint texture;
-            GLenum internal_format;
-            GLenum format;
-            GLenum type;
-            GLenum texture_filter;
+            GLuint buffer = 0;
+            GLuint texture = 0;
+            GLenum internal_format = GL_RGBA8;
+            GLenum format = GL_RGBA;
+            GLenum type = GL_UNSIGNED_BYTE;
+            GLenum texture_filter = GL_NEAREST;
         };
         std::vector<ColorAttachment> color_attachments_;
 

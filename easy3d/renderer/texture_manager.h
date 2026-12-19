@@ -38,8 +38,6 @@
 
 namespace easy3d {
 
-    class Texture;
-
     /**
      * \brief Caching CPU image data and sampler settings.
      *
@@ -79,9 +77,9 @@ namespace easy3d {
          * \brief Request a texture for rendering scalar fields from a gradually varying (from left to right) color
          *        image given its file name.
          * \details This method allows to sample the original image into a specified number of vertical stripes. The
-         *          generated texture has a unique identifier in the format: "file_name|num_stripes". If a texture with
-         *          the same identifier is requested again, no new texture will be generated and the existing one is
-         *          returned.
+         *          generated texture has a unique identifier made from the file name, the stripe count, the wrap mode,
+         *          and the filter mode. If a texture with the same identifier is requested again, the existing texture
+         *          is returned.
          * \param image_file The full path to the image file.
          * \param num_stripes The number of stripes. If num_stripes == image_width, no sampling will occur.
          * \param wrap The wrap mode.
@@ -99,12 +97,9 @@ namespace easy3d {
          *          distinct colors of color_table() and each color repeats "stride"
          *          times, then creates a texture from this image data. The generated
          *          texture has a unique identifier in the format:
-         *          "random|num_stripes|stride|wrap|filter", where the last three are
-         *          integer numbers and the prefix is the historical name of this
-         *          coloring (the colors themselves are no longer random). If the
-         *          requested number of stripes and the stride match a previously
-         *          generated texture, no new texture will be generated and the existing
-         *          texture is returned.
+         *          "color_table|num_stripes|stride|wrap|filter", where the last four
+         *          are integer numbers. If the requested arguments match a previously
+         *          generated texture, the existing texture is returned.
          * \param num_stripes The number of stripes in the texture.
          * \param stride The width of each vertical strip. So the total width of the texture is: num_stripes * stride.
          * \param wrap The wrap mode.
@@ -130,8 +125,6 @@ namespace easy3d {
 
     private:
         static std::mutex mutex_;
-        // maps of std::string can be super slow when calling find with a string literal or const char*
-        // as find forces construction/copy/destruction of a std::string copy of the const char*.
         static std::unordered_map<std::string, std::shared_ptr<Texture>> textures_;
         static std::unordered_map<std::string, bool> attempt_load_texture_; // avoid multiple attempts
     };

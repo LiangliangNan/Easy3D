@@ -26,11 +26,8 @@
 
 #include <easy3d/util/stop_watch.h>
 
-#include <cmath>
-#include <sstream>
-#include <iomanip>
-
 #include <easy3d/core/types.h>
+#include <easy3d/util/string.h>
 
 // The windows.h has to come after <easy3d/core/types.h>. Otherwise the compiler
 // will be confused by the min/max macros and the std::min, std::max.
@@ -84,29 +81,7 @@ namespace easy3d {
 
 
     std::string StopWatch::time_string(int num_digits /* = 1*/) const {
-        double time = seconds() * 1000;
-        if (std::isnan(time) || std::isinf(time))
-            return "inf";
-
-        std::string suffix = "ms";
-        if (time > 1000) {
-            time /= 1000; suffix = "s";
-            if (time > 60) {
-                time /= 60; suffix = "m";
-                if (time > 60) {
-                    time /= 60; suffix = "h";
-                    if (time > 12) {
-                        time /= 12; suffix = "d";
-                    }
-                }
-            }
-        }
-
-        std::ostringstream os;
-        os << std::setprecision(num_digits)
-            << std::fixed << time << suffix;
-
-        return os.str();
+        return string::time(seconds() * 1000, num_digits);
     }
 
 } // namespace easy3d

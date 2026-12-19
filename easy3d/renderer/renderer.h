@@ -416,7 +416,7 @@ namespace easy3d {
             return;
         }
         if (!colors) {
-            LOG(WARNING) << "color property not allocated" << "\'";
+            LOG(WARNING) << "color property not allocated";
             return;
         }
 

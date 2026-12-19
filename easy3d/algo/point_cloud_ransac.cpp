@@ -35,17 +35,33 @@
 #include <3rd_party/ransac/TorusPrimitiveShapeConstructor.h>
 #include <3rd_party/ransac/PlanePrimitiveShape.h>
 #include <3rd_party/ransac/CylinderPrimitiveShape.h>
-//#include <3rd_party/ransac/SpherePrimitiveShape.h>
-//#include <3rd_party/ransac/ConePrimitiveShape.h>
-//#include <3rd_party/ransac/TorusPrimitiveShape.h>
 
 //OMG, there is class with exactly the same name in RANSAC!!!
 typedef ::PointCloud PointCloud_Ransac;
 
 namespace easy3d {
 
-    // \cond
     namespace internal {
+
+        PointCloud::VertexProperty<vec3> check_input(PointCloud *cloud,
+                                                      const std::set<PrimitivesRansac::PrimType> &types) {
+            if (!cloud) {
+                LOG(ERROR) << "no data exists";
+                return PointCloud::VertexProperty<vec3>();
+            }
+            if (cloud->n_vertices() < 3) {
+                LOG(ERROR) << "point set has less than 3 points";
+                return PointCloud::VertexProperty<vec3>();
+            }
+            if (types.empty()) {
+                LOG(ERROR) << "no primitive types specified";
+                return PointCloud::VertexProperty<vec3>();
+            }
+            auto normals = cloud->get_vertex_property<vec3>("v:normal");
+            if (!normals)
+                LOG(ERROR) << "RANSAC Detector requires point cloud normals";
+            return normals;
+        }
 
         // returns the number of detected primitives
         int do_detect(
@@ -180,9 +196,6 @@ namespace easy3d {
                     }
                     case PrimitivesRansac::SPHERE: {
                         // parameters are discarded
-//                const Sphere& sphere = dynamic_cast<const SpherePrimitiveShape*>(primitive)->Internal();
-//                double radius = sphere.Radius();
-//                const Vec3f& center = sphere.Center();
                         for (auto id : vts) {
                             const PointCloud::Vertex v(id);
                             primitive_types[v] = PrimitivesRansac::SPHERE;
@@ -193,10 +206,6 @@ namespace easy3d {
 
                     case PrimitivesRansac::CONE: {
                         // parameters are discarded
-/*                const Cone& cone = dynamic_cast<const ConePrimitiveShape*>(primitive)->Internal();
-                const Vec3f& dir = cone.AxisDirection();
-                double angle = cone.Angle();
-                double radius = cone.RadiusAtLength(1.0f); */ // NOTE:: the center is the apex of the cone
                         for (auto id : vts) {
                             const PointCloud::Vertex v(id);
                             primitive_types[v] = PrimitivesRansac::CONE;
@@ -206,11 +215,6 @@ namespace easy3d {
                     }
                     case PrimitivesRansac::TORUS: {
                         // parameters are discarded
-//                const Torus& torus = dynamic_cast<const TorusPrimitiveShape*>(primitive)->Internal();
-//                const Vec3f& center = torus.Center();
-//                const Vec3f& dir = torus.AxisDirection();
-//                double min_radius = torus.MinorRadius();
-//                double max_radius = torus.MajorRadius();
                         for (auto id : vts) {
                             const PointCloud::Vertex v(id);
                             primitive_types[v] = PrimitivesRansac::TORUS;
@@ -226,7 +230,6 @@ namespace easy3d {
             return index;
         }
     }
-    // \endcond
 
 
     void PrimitivesRansac::add_primitive_type(PrimType t) {
@@ -246,26 +249,9 @@ namespace easy3d {
             float bitmap_reso /* = 0.02 */,
             float normal_thresh /* = 0.8 */,
             float overlook_prob /* = 0.001 */ ) {
-        if (!cloud) {
-            LOG(ERROR) << "no data exists";
+        auto normals = internal::check_input(cloud, types_);
+        if (!normals)
             return 0;
-        }
-
-        if (cloud->n_vertices() < 3) {
-            LOG(ERROR) << "point set has less than 3 points";
-            return 0;
-        }
-
-        if (types_.empty()) {
-            LOG(ERROR) << "no primitive types specified";
-            return 0;
-        }
-
-        PointCloud::VertexProperty<vec3> normals = cloud->get_vertex_property<vec3>("v:normal");
-        if (!normals) {
-            LOG(ERROR) << "RANSAC Detector requires point cloud normals";
-            return 0;
-        }
 
         // clear the existing results (if any)
         plane_primitives_.clear();
@@ -300,26 +286,9 @@ namespace easy3d {
             float bitmap_reso /* = 0.02 */,
             float normal_thresh /* = 0.8 */,
             float overlook_prob /* = 0.001 */ ) {
-        if (!cloud) {
-            LOG(ERROR) << "no data exists";
+        auto normals = internal::check_input(cloud, types_);
+        if (!normals)
             return 0;
-        }
-
-        if (cloud->n_vertices() < 3) {
-            LOG(ERROR) << "point set has less than 3 points";
-            return 0;
-        }
-
-        if (types_.empty()) {
-            LOG(ERROR) << "no primitive types specified";
-            return 0;
-        }
-
-        PointCloud::VertexProperty<vec3> normals = cloud->get_vertex_property<vec3>("v:normal");
-        if (!normals) {
-            LOG(ERROR) << "RANSAC Detector requires point cloud normals";
-            return 0;
-        }
 
         // prepare the data
         PointCloud_Ransac pc;

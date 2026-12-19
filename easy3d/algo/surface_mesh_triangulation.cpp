@@ -26,9 +26,9 @@ namespace easy3d {
         }
     } // namespace
 
-    SurfaceMeshTriangulation::SurfaceMeshTriangulation(SurfaceMesh *mesh) : mesh_(mesh) {
+    SurfaceMeshTriangulation::SurfaceMeshTriangulation(SurfaceMesh *mesh)
+            : objective_(MIN_AREA), mesh_(mesh) {
         points_ = mesh_->get_vertex_property<vec3>("v:point");
-        objective_ = MIN_AREA;
     }
 
     //-----------------------------------------------------------------------------

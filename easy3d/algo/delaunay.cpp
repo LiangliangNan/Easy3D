@@ -16,8 +16,7 @@
 namespace easy3d {
 
 
-    // \cond
-    namespace internal {
+    namespace {
         template<typename FT>
         inline FT squared_distance(unsigned int dim, const FT *p1, const FT *p2) {
             FT result(0);
@@ -28,7 +27,6 @@ namespace easy3d {
             return result;
         }
     }
-    // \endcond
 
 
     Delaunay::Delaunay(unsigned int dimension) {
@@ -80,9 +78,9 @@ namespace easy3d {
         if (nb_vertices() == 0)
             return 0;
         unsigned int result = 0;
-        float d = internal::squared_distance(dimension(), vertex_ptr(0), p);
+        float d = squared_distance(dimension(), vertex_ptr(0), p);
         for (unsigned int i = 1; i < nb_vertices(); i++) {
-            float cur_d = internal::squared_distance(dimension(), vertex_ptr(i), p);
+            float cur_d = squared_distance(dimension(), vertex_ptr(i), p);
             if (cur_d < d) {
                 d = cur_d;
                 result = i;
@@ -104,61 +102,15 @@ namespace easy3d {
     }
 
     void Delaunay::update_neighbors() {
-        std::cerr << "update neighbors begin" << std::endl;
         neighbors_.resize(nb_vertices());
-
-        //parallel_for(*this, &Delaunay::store_neighbors, 0, nb_vertices()) ;
-        /**
-         * parallel_for(f, from, to) is equivalent to
-         * the following loop, computed in parallel:
-         * for(unsigned int i=from; i<to; i++) {
-         *    f(i)
-         * }
-         * f may be anything that has an operator()(unsigned int i)
-         */
-
         for (unsigned int i = 0; i < nb_vertices(); ++i) {
             get_neighbors_internal(i, neighbors_[i]);
         }
-
-        std::cerr << "update neighbors end" << std::endl;
-
-#if 0
-        const bool show_stats = false;
-        if (show_stats) {
-            std::size_t min_N = neighbors_[0].size();
-            std::size_t max_N = neighbors_[0].size();
-            std::size_t sum = neighbors_[0].size();
-            for (std::size_t i = 1; i < neighbors_.size(); i++) {
-                sum += neighbors_[i].size();
-                min_N = std::min(min_N, neighbors_[i].size());
-                max_N = std::max(max_N, neighbors_[i].size());
-            }
-            std::cerr << "|Ni|: min=" << min_N << " max=" << max_N
-                      << " avg=" << sum / neighbors_.size() << std::endl;
-
-            std::vector<int> histogram(max_N + 1, 0);
-            for (std::size_t i = 0; i < neighbors_.size(); i++) {
-                histogram[neighbors_[i].size()]++;
-            }
-
-            static const std::string hist("histogram.dat");
-            std::ofstream out(hist.c_str());
-            for (std::size_t i = 0; i < histogram.size(); i++) {
-                out << i << " " << histogram[i] << std::endl;
-            }
-        }
-#endif
     }
 
     void Delaunay::get_neighbors_internal(
             unsigned int v, std::vector<unsigned int> &neighbors
     ) const {
-
-        //	assert(v < nb_neighbors) ;
-        //	assert(v < neighbors_.size()) ;
-
-
         // Step 1: traverse the incident cells list, and insert
         // all neighbors (maybe duplicated)
         neighbors.resize(0);
@@ -233,7 +185,7 @@ namespace easy3d {
         }
         for (unsigned int v = 0; v < nb_vertices(); v++) {
             for (auto w : neighbors_[v]) {
-                double d = internal::squared_distance(dimension(), vertex_ptr(v), vertex_ptr(w));
+                double d = squared_distance(dimension(), vertex_ptr(v), vertex_ptr(w));
                 if (d < 1e-30) {
                     LOG(WARNING) << "Vertices " << v << " and " << w << " are the same";
                     result = true;

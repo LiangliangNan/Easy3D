@@ -133,25 +133,6 @@ namespace easy3d {
         triangulateio *triangle_in_;     ///< Input data structure for the "triangle" library.
     };
 
-
-
-
-
-/*
- * The commented one is enough for basic 2D Delaunay implementation.
- * The above one is verbose for easy understanding of the interface APIs.
- */
-//class MATH_API Delaunay2 : public Delaunay {
-//public:
-//	Delaunay2() ;
-//	virtual ~Delaunay2() ;
-//	virtual void set_vertices(unsigned int nb_vertices, const double* vertices) ;
-//
-//protected:
-//	struct triangulateio* triangle_out_ ;
-//	struct triangulateio* triangle_in_ ;
-//} ;
-
 }   // namespace easy3d
 
 #endif  // EASY3D_ALGO_DELAUNAY_2D_H

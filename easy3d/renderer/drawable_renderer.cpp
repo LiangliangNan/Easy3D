@@ -155,16 +155,18 @@ namespace easy3d {
                 if (d.coloring_method() != State::UNIFORM_COLOR && d.coloring_method() != State::COLOR_PROPERTY &&
                     d.coloring_method() != State::TEXTURED && d.coloring_method() != State::SCALAR_FIELD)
                     throw std::logic_error("unknown drawable coloring method");
-                if (auto *p = dynamic_cast<const PointsDrawable *>(&d)) {
-                    if (p->impostor_type() != PointsDrawable::PLAIN && p->impostor_type() != PointsDrawable::SPHERE &&
-                        p->impostor_type() != PointsDrawable::SURFEL)
-                        throw std::logic_error("unknown point impostor type");
-                }
-                if (auto *l = dynamic_cast<const LinesDrawable *>(&d)) {
-                    if (l->impostor_type() != LinesDrawable::PLAIN && l->impostor_type() != LinesDrawable::CYLINDER &&
-                        l->impostor_type() != LinesDrawable::CONE)
+                const auto *points = dynamic_cast<const PointsDrawable *>(&d);
+                if (points && points->impostor_type() != PointsDrawable::PLAIN &&
+                    points->impostor_type() != PointsDrawable::SPHERE &&
+                    points->impostor_type() != PointsDrawable::SURFEL)
+                    throw std::logic_error("unknown point impostor type");
+                const auto *lines = dynamic_cast<const LinesDrawable *>(&d);
+                if (lines) {
+                    if (lines->impostor_type() != LinesDrawable::PLAIN &&
+                        lines->impostor_type() != LinesDrawable::CYLINDER &&
+                        lines->impostor_type() != LinesDrawable::CONE)
                         throw std::logic_error("unknown line impostor type");
-                    if (!std::isfinite(l->line_width()) || l->line_width() <= 0)
+                    if (!std::isfinite(lines->line_width()) || lines->line_width() <= 0)
                         throw std::invalid_argument("line width must be finite and positive");
                 }
                 // Opacity belongs to the host's separate transparency pass; the
@@ -180,7 +182,6 @@ namespace easy3d {
                 const auto *triangles = dynamic_cast<const TrianglesDrawable *>(&d);
                 const bool flat_shading = triangles && !triangles->smooth_shading();
                 const bool selected = model_selected || d.is_selected();
-                const auto *lines = dynamic_cast<const LinesDrawable *>(&d);
                 const bool line_impostor = lines && lines->impostor_type() != LinesDrawable::PLAIN;
                 const auto &mask = d.highlight_mask();
                 // Selection and the highlight mask tint the final shaded color in every
@@ -322,37 +323,27 @@ namespace easy3d {
                 result.geometry = entry.geometry;
                 entry.texture_image = textured ? image(d.texture()) : nullptr;
                 result.texture = entry.texture_image;
-                if (auto *p = dynamic_cast<const PointsDrawable *>(&d)) {
-                    result.point_size = p->point_size();
-                    // Surfels need normals for their orientation; without them (e.g., a cloud that has
-                    // not been given normals) fall back to a sphere impostor instead of failing.
+                if (points) {
+                    result.point_size = points->point_size();
+                    // Surfels need normals for orientation; otherwise use a sphere.
                     const bool surfel_ok = !buffers.normals.empty();
-                    result.point_style = p->impostor_type() == PointsDrawable::SPHERE   ? graphics::PointStyle::sphere
-                                         : p->impostor_type() == PointsDrawable::SURFEL ? (surfel_ok ? graphics::PointStyle::surfel : graphics::PointStyle::sphere)
-                                                                                        : graphics::PointStyle::plain;
-                    // Only the sphere/surfel pipelines read the world-space radius (a plain point
-                    // is sized in framebuffer pixels), and the conversion is degenerate when the
-                    // pivot lies in the eye plane, so leave the field alone for plain points.
+                    result.point_style = points->impostor_type() == PointsDrawable::SPHERE   ? graphics::PointStyle::sphere
+                                         : points->impostor_type() == PointsDrawable::SURFEL ? (surfel_ok ? graphics::PointStyle::surfel : graphics::PointStyle::sphere)
+                                                                                            : graphics::PointStyle::plain;
                     if (result.point_style != graphics::PointStyle::plain)
-                        result.sphere_radius = Drawable::impostor_radius(cam, p->point_size());
+                        result.sphere_radius = Drawable::impostor_radius(cam, points->point_size());
                     result.model_view = cam.model_view_matrix() * d.manipulated_matrix();
                     result.projection = cam.projection_matrix();
-                    // setting::light_position is already a view-space direction; the
-                    // impostor shaders dot it against camera-space ray normals.
                     result.sphere_light = vec3(setting::light_position);
                 }
-                if (auto *l = dynamic_cast<const LinesDrawable *>(&d)) {
-                    result.line_style = l->impostor_type() == LinesDrawable::CYLINDER ? graphics::LineStyle::cylinder
-                                        : l->impostor_type() == LinesDrawable::CONE   ? graphics::LineStyle::cone
-                                                                                      : graphics::LineStyle::plain;
-                    result.line_width = l->line_width();
-                    // Plain lines are expanded in camera space (a world-space half-width) or in
-                    // screen space (a constant pixel width); the client selects the mode.
+                if (lines) {
+                    result.line_style = lines->impostor_type() == LinesDrawable::CYLINDER ? graphics::LineStyle::cylinder
+                                        : lines->impostor_type() == LinesDrawable::CONE   ? graphics::LineStyle::cone
+                                                                                          : graphics::LineStyle::plain;
+                    result.line_width = lines->line_width();
                     result.line_screen_space_width = setting::lines_drawable_screen_space_width;
-                    // Cylinder/cone impostors always read the world-space radius and camera-space
-                    // plain lines expand by it; screen-space plain lines work in pixels only.
                     if (result.line_style != graphics::LineStyle::plain || !result.line_screen_space_width)
-                        result.line_radius = Drawable::impostor_radius(cam, l->line_width());
+                        result.line_radius = Drawable::impostor_radius(cam, lines->line_width());
                     result.model_view = cam.model_view_matrix() * d.manipulated_matrix();
                     result.projection = cam.projection_matrix();
                     result.sphere_light = vec3(setting::light_position);
@@ -391,7 +382,7 @@ namespace easy3d {
                 // impostors are lit.
                 if (lines && !line_impostor)
                     result.lighting = false;
-                if (dynamic_cast<const PointsDrawable *>(&d) || dynamic_cast<const TrianglesDrawable *>(&d)) {
+                if (points || triangles) {
                     result.material_lighting = true;
                     result.lighting_two_sides = d.lighting_two_sides();
                     result.distinct_back_color = d.distinct_back_color();
@@ -402,12 +393,12 @@ namespace easy3d {
                     result.model = d.manipulated_matrix();
                     result.eye = cam.position();
                     result.light = vec3(inverse(cam.model_view_matrix()) * setting::light_position);
-                    if (auto *p = dynamic_cast<const PointsDrawable *>(&d)) {
-                        if (p->impostor_type() != PointsDrawable::PLAIN) {
+                    if (points) {
+                        if (points->impostor_type() != PointsDrawable::PLAIN) {
                             result.eye = vec3(0);
                             result.light = vec3(setting::light_position);
                         }
-                        if (p->impostor_type() != PointsDrawable::SPHERE && d.buffer_data().normals.empty())
+                        if (points->impostor_type() != PointsDrawable::SPHERE && buffers.normals.empty())
                             result.lighting = false;
                     }
                 }

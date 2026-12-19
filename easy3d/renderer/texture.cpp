@@ -26,47 +26,52 @@
 
 #include <easy3d/renderer/texture.h>
 #include <easy3d/fileio/image_io.h>
-#include <easy3d/util/file_system.h>
 #include <easy3d/util/logging.h>
 #include <cstdint>
 #include <limits>
-#include <stdexcept>
 
 namespace easy3d {
-Texture::Texture() : wrap_mode_(CLAMP_TO_EDGE), filter_mode_(LINEAR) {
-    sizes_[0] = sizes_[1] = sizes_[2] = 0;
-}
-Texture::~Texture() = default;
-std::shared_ptr<Texture> Texture::create(const std::vector<unsigned char>& data, int width, int height, int comp,
-                         WrapMode wrap, FilterMode filter) {
-    if (width <= 0 || height <= 0 || comp < 1 || comp > 4 ||
-        uint64_t(width)*height > std::numeric_limits<size_t>::max()/unsigned(comp) ||
-        data.size() != uint64_t(width)*height*unsigned(comp)) {
-        LOG(ERROR) << "image data does not match dimensions/channels: " << width << "x" << height
-                   << "x" << comp << ", " << data.size() << " bytes";
-        return nullptr;
+
+    Texture::Texture() : sizes_{0, 0, 0}, wrap_mode_(CLAMP_TO_EDGE), filter_mode_(LINEAR) {}
+
+    Texture::~Texture() = default;
+
+    std::shared_ptr<Texture> Texture::create(const std::vector<unsigned char>& data, int width, int height, int comp,
+                                             WrapMode wrap, FilterMode filter) {
+        if (width <= 0 || height <= 0 || comp < 1 || comp > 4 ||
+            uint64_t(width) * height > std::numeric_limits<size_t>::max() / unsigned(comp) ||
+            data.size() != uint64_t(width) * height * unsigned(comp)) {
+            LOG(ERROR) << "image data does not match dimensions/channels: " << width << "x" << height
+                       << "x" << comp << ", " << data.size() << " bytes";
+            return nullptr;
+        }
+        if ((wrap != CLAMP_TO_EDGE && wrap != REPEAT) || (filter != NEAREST && filter != LINEAR)) {
+            LOG(ERROR) << "invalid texture sampler";
+            return nullptr;
+        }
+        auto texture = std::shared_ptr<Texture>(new Texture);
+        texture->pixels_ = std::make_shared<PixelData>(PixelData{width, height, comp, data});
+        texture->sizes_[0] = width;
+        texture->sizes_[1] = height;
+        texture->sizes_[2] = comp;
+        texture->wrap_mode_ = wrap;
+        texture->filter_mode_ = filter;
+        return texture;
     }
-    if ((wrap != CLAMP_TO_EDGE && wrap != REPEAT) || (filter != NEAREST && filter != LINEAR)) {
-        LOG(ERROR) << "invalid texture sampler";
-        return nullptr;
+
+    std::shared_ptr<Texture> Texture::create(const std::string& file, WrapMode wrap, FilterMode filter) {
+        int width = 0, height = 0, comp = 0;
+        std::vector<unsigned char> data;
+        if (!ImageIO::load(file, data, width, height, comp, 0, true) || data.empty())
+            return nullptr;
+        auto texture = create(data, width, height, comp, wrap, filter);
+        if (texture)
+            texture->name_ = file;
+        return texture;
     }
-    std::unique_ptr<Texture> texture(new Texture);
-    std::shared_ptr<PixelData> pixels(new PixelData{width,height,comp,data});
-    texture->pixels_ = pixels;
-    texture->sizes_[0] = width; texture->sizes_[1] = height; texture->sizes_[2] = comp;
-    texture->wrap_mode_ = wrap; texture->filter_mode_ = filter;
-    return std::shared_ptr<Texture>(std::move(texture));
-}
-std::shared_ptr<Texture> Texture::create(const std::string& file, WrapMode wrap, FilterMode filter) {
-    int width=0,height=0,comp=0;
-    std::vector<unsigned char> data;
-    if (!ImageIO::load(file,data,width,height,comp,0,true) || data.empty()) return nullptr;
-    auto texture = create(data,width,height,comp,wrap,filter);
-    if (texture) texture->name_ = file;
-    return texture;
-}
+
     void discretize_image(std::vector<unsigned char> &data, int width, int height, int channels, int num_stripes) {
-        // no stripes (or no image) leaves nothing to do: stride below would divide by zero
+        // No stripes (or no image) leaves nothing to do: stride below would divide by zero.
         if (num_stripes <= 0 || width <= 0 || num_stripes >= width)
             return;
 
@@ -80,6 +85,5 @@ std::shared_ptr<Texture> Texture::create(const std::string& file, WrapMode wrap,
             }
         }
     }
-
 
 } // namespace easy3d

@@ -86,9 +86,6 @@ namespace easy3d {
         activate();
         return Viewer::add_drawable(std::move(drawable));
     }
-} // namespace easy3d
-
-namespace easy3d {
     void OffScreen::framebuffer_size(int &w, int &h) const {
         w = width_;
         h = height_;

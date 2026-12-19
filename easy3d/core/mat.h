@@ -699,15 +699,7 @@ namespace easy3d {
     /*----------------------------------------------------------------------------*/
     template <size_t N, size_t M, typename T>
     Mat<N, M, T> Mat<N, M, T>::identity() {
-        Mat<N, M, T> result;
-        for (size_t i = 0; i < N; ++i) {
-            for (size_t j = 0; j < M; ++j)
-                if (i == j)
-                    result(i, j) = T(1);
-                else
-                    result(i, j) = T(0);
-        }
-        return result;
+        return Mat<N, M, T>(T(1));
     }
 
 
@@ -1505,11 +1497,9 @@ namespace easy3d {
                 return false;
 
             //	divide by the pivot element:
-            if (j != N) {
-                T dum = T(1) / amat(j, j);
-                for (size_t i = j + 1; i < N; ++i)
-                    amat(i, j) *= dum;
-            }
+            T dum = T(1) / amat(j, j);
+            for (size_t i = j + 1; i < N; ++i)
+                amat(i, j) *= dum;
 
         }
 
@@ -1798,22 +1788,11 @@ namespace easy3d {
 
     /*----------------------------------------------------------------------------*/
     template <typename T>
-    Mat2<T>::Mat2(T s) {
-        for (size_t i = 0; i < 2; ++i) {
-            for (size_t j = 0; j < 2; ++j)
-                if (i == j)
-                    (*this)(i, j) = T(s);
-                else
-                    (*this)(i, j) = T(0);
-        }
-    }
+    Mat2<T>::Mat2(T s) : Mat<2, 2, T>(s) {}
 
     /*----------------------------------------------------------------------------*/
     template <typename T>
-    Mat2<T>::Mat2(const Mat<2, 2, T> &rhs) {
-        for (size_t i = 0; i < 4; ++i)
-            (*this).m_[i] = rhs[i];
-    }
+    Mat2<T>::Mat2(const Mat<2, 2, T> &rhs) : Mat<2, 2, T>(rhs) {}
 
     /*----------------------------------------------------------------------------*/
     template <typename T>
@@ -2037,7 +2016,6 @@ namespace easy3d {
          * \param order: the order of the rotations to be applied. 1 first and 3 for last.
          * \note Using a different order yields different results. The default order is first Y, then Z, then X.
          * \return Rotation matrix.
-         * \return Rotation matrix.
          */
         static Mat3<T> rotation(T x, T y, T z, int order = 312);
 
@@ -2052,22 +2030,11 @@ namespace easy3d {
 
     /*----------------------------------------------------------------------------*/
     template <typename T>
-    Mat3<T>::Mat3(T s) {
-        for (size_t i = 0; i < 3; ++i) {
-            for (size_t j = 0; j < 3; ++j)
-                if (i == j)
-                    (*this)(i, j) = T(s);
-                else
-                    (*this)(i, j) = T(0);
-        }
-    }
+    Mat3<T>::Mat3(T s) : Mat<3, 3, T>(s) {}
 
     /*----------------------------------------------------------------------------*/
     template <typename T>
-    Mat3<T>::Mat3(const Mat<3, 3, T> &rhs) {
-        for (size_t i = 0; i < 9; ++i)
-            (*this).m_[i] = rhs[i];
-    }
+    Mat3<T>::Mat3(const Mat<3, 3, T> &rhs) : Mat<3, 3, T>(rhs) {}
 
     /*----------------------------------------------------------------------------*/
     template <typename T>
@@ -2208,17 +2175,7 @@ namespace easy3d {
     /*----------------------------------------------------------------------------*/
     template <typename T>
     Mat3<T> Mat3<T>::rotation(const Quat<T> &q) {
-        // input must be unit quaternion
-        assert(std::abs(q.length() - 1) < epsilon<T>());
-        const T x = q.x;
-        const T y = q.y;
-        const T z = q.z;
-        const T w = q.w;
-        Mat3<T> m;
-        m(0, 0) = 1.0 - 2.0 * (y*y + z*z);    m(0, 1) = 2.0 * (x*y - w*z);          m(0, 2) = 2.0 * (x*z + w*y);
-        m(1, 0) = 2.0 * (x*y + w*z);          m(1, 1) = 1.0 - 2.0 * (x*x + z*z);    m(1, 2) = 2.0 * (y*z - w*x);
-        m(2, 0) = 2.0 * (x*z - w*y);          m(2, 1) = 2.0 * (y*z + w*x);          m(2, 2) = 1.0 - 2.0 * (x*x + y*y);
-        return m;
+        return Mat3<T>(q);
     }
     
     /*----------------------------------------------------------------------------*/
@@ -2420,8 +2377,6 @@ namespace easy3d {
          * \param order: the order of the rotations to be applied. 1 first and 3 for last.
          * \note Using a different order yields different results. The default order is first Y, then Z, then X.
          * \return Rotation matrix.
-         *      See http://www.opengl-tutorial.org/intermediate-tutorials/tutorial-17-quaternions/
-         * \return Rotation matrix.
          */
         static Mat4<T> rotation(T x, T y, T z, int order = 312);
 
@@ -2451,22 +2406,11 @@ namespace easy3d {
 
     /*----------------------------------------------------------------------------*/
     template <typename T>
-    Mat4<T>::Mat4(T s) {
-        for (size_t i = 0; i < 4; ++i) {
-            for (size_t j = 0; j < 4; ++j)
-                if (i == j)
-                    (*this)(i, j) = T(s);
-                else
-                    (*this)(i, j) = T(0);
-        }
-    }
+    Mat4<T>::Mat4(T s) : Mat<4, 4, T>(s) {}
 
     /*----------------------------------------------------------------------------*/
     template <typename T>
-    Mat4<T>::Mat4(const Mat<4, 4, T> &rhs) {
-        for (size_t i = 0; i < 16; ++i)
-            (*this).m_[i] = rhs[i];
-    }
+    Mat4<T>::Mat4(const Mat<4, 4, T> &rhs) : Mat<4, 4, T>(rhs) {}
 
     /*----------------------------------------------------------------------------*/
     template <typename T>
@@ -2617,18 +2561,7 @@ namespace easy3d {
     /*----------------------------------------------------------------------------*/
     template <typename T>
     Mat4<T> Mat4<T>::rotation(const Quat<T> &q) {
-        // input must be unit quaternion
-        assert(std::abs(q.length() - 1) < epsilon<T>());
-        const T x = q.x;
-        const T y = q.y;
-        const T z = q.z;
-        const T w = q.w;
-        Mat4<T> m;
-        m(0, 0) = 1.0 - 2.0 * (y*y + z*z);    m(0, 1) = 2.0 * (x*y - w*z);          m(0, 2) = 2.0 * (x*z + w*y);          m(0, 3) = 0.0;
-        m(1, 0) = 2.0 * (x*y + w*z);          m(1, 1) = 1.0 - 2.0 * (x*x + z*z);    m(1, 2) = 2.0 * (y*z - w*x);          m(1, 3) = 0.0;
-        m(2, 0) = 2.0 * (x*z - w*y);          m(2, 1) = 2.0 * (y*z + w*x);          m(2, 2) = 1.0 - 2.0 * (x*x + y*y);    m(2, 3) = 0.0;
-        m(3, 0) = 0.0;                        m(3, 1) = 0.0;                        m(3, 2) = 0.0;                        m(3, 3) = 1.0;
-        return m;
+        return Mat4<T>(Mat3<T>::rotation(q));
     }
 
     /*----------------------------------------------------------------------------*/

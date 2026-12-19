@@ -29,7 +29,6 @@
 #define EASY3D_VIEWER_OFFSCREEN_H
 
 #include <easy3d/viewer/viewer.h>
-#include <type_traits>
 
 namespace easy3d {
     /**
@@ -62,7 +61,6 @@ namespace easy3d {
                            int height = 600,
                            const DeviceOptions &options = {});
 
-    public:
         /// Release the offscreen canvas and its graphics resources.
         ~OffScreen() override;
 
@@ -117,7 +115,7 @@ namespace easy3d {
         /// \return Always 1.
         float dpi_scaling() const override {
             return 1;
-        } // fixed-size pixel canvas
+        }
 
         /**
          * \brief Load and add a model file.

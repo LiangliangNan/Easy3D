@@ -511,14 +511,7 @@ namespace easy3d {
 
 
     PolyMesh::Cell PolyMesh::add_tetra(Vertex v0, Vertex v1, Vertex v2, Vertex v3) {
-        // for each face, its normal points outside the cell.
-        // the same as specified in Delaunay3::facet_vertex_
-        //      unsigned int Delaunay3::facet_vertex_[4][3] = {
-        //              {1, 2, 3},
-        //              {0, 3, 2},
-        //              {3, 0, 1},
-        //              {2, 1, 0}
-        //      };
+        // For each face, the normal points outside the cell (the same vertex order as Delaunay3::facet_vertex_).
         std::vector<HalfFace> faces = {
                 add_triangle(v1, v2, v3),
                 add_triangle(v0, v3, v2),

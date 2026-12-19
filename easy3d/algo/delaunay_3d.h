@@ -460,24 +460,6 @@ namespace easy3d {
         std::vector<bool> infinite_;
     };
 
-/*
- * The commented one is enough for basic 3D Delaunay implementation.
- * The above one is verbose for easy understanding of the interface 
- * APIs and accessing Voronoi cells.
- */
-
-//class MATH_API Delaunay3 : public Delaunay
-//{
-//public:
-//	Delaunay3() ;
-//	virtual ~Delaunay3() ;
-//	virtual void set_vertices(unsigned int nb_vertices, const double* vertices) ;
-//
-//protected:
-//	tetgenio* tetgen_out_ ;
-//	tetgenio* tetgen_in_ ;
-//} ;
-
 }   // namespace easy3d
 
 

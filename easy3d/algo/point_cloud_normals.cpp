@@ -34,7 +34,6 @@
 #include <easy3d/util/stop_watch.h>
 
 #include <cmath>
-#include <limits>
 #include <vector>
 
 

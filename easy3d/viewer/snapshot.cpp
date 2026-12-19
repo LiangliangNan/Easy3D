@@ -141,7 +141,6 @@ namespace easy3d {
             }
             return ImageIO::save(file_name, rgba, w, h, 4);
         } catch (const std::exception &e) {
-            overlay_tile_ = ivec4(0);
             LOG(ERROR) << "snapshot failed: " << e.what();
             return false;
         }

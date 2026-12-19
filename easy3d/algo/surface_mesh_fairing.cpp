@@ -173,8 +173,6 @@ namespace easy3d {
     //-----------------------------------------------------------------------------
 
     struct Triple {
-        Triple() = default;
-
         Triple(SurfaceMesh::Vertex v, double weight, unsigned int degree)
                 : vertex_(v), weight_(weight), degree_(degree) {
         }
@@ -186,7 +184,7 @@ namespace easy3d {
 
     //-----------------------------------------------------------------------------
 
-    void SurfaceMeshFairing::setup_matrix_row(const SurfaceMesh::Vertex v,
+    void SurfaceMeshFairing::setup_matrix_row(SurfaceMesh::Vertex v,
                                               SurfaceMesh::VertexProperty<double> vweight,
                                               SurfaceMesh::EdgeProperty<double> eweight,
                                               unsigned int laplace_degree,
@@ -207,14 +205,7 @@ namespace easy3d {
 
             if (d == 0) {
                 row[v] += t.weight_;
-            }
-
-                // else if (d == 1 && mesh_.is_border(v))
-                // {
-                //     // ignore?
-                // }
-
-            else {
+            } else {
                 auto ww = 0.0;
 
                 for (auto h : mesh_->halfedges(v)) {

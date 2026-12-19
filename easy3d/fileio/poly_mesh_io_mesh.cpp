@@ -332,7 +332,7 @@ namespace easy3d {
 
             if (!mesh->is_tetraheral_mesh()) {
                 LOG(ERROR) << "polyhedral mesh is not a tetrahedra (only tetrahedra can be saved in mesh format for the"
-                              "the current implementation)";
+                              " current implementation)";
                 return false;
             }
 

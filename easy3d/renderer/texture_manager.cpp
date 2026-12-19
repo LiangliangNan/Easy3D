@@ -35,7 +35,7 @@ namespace easy3d {
 
     std::mutex TextureManager::mutex_;
     std::unordered_map<std::string, std::shared_ptr<Texture>> TextureManager::textures_;
-    std::unordered_map<std::string, bool>        TextureManager::attempt_load_texture_; // avoid multiple attempt
+    std::unordered_map<std::string, bool>        TextureManager::attempt_load_texture_;
 
 
     std::shared_ptr<Texture> TextureManager::request_white() {
@@ -57,12 +57,15 @@ namespace easy3d {
         std::lock_guard<std::mutex> lock(mutex_);
         const auto key = std::string("default|")+file+"|"+std::to_string(int(wrap))+"|"+std::to_string(int(filter));
         auto found = textures_.find(key);
-        if (found != textures_.end()) return found->second;
+        if (found != textures_.end())
+            return found->second;
         auto attempted = attempt_load_texture_.find(key);
-        if (attempted != attempt_load_texture_.end() && !attempted->second) return nullptr;
-        auto texture = Texture::create(file,wrap,filter);
+        if (attempted != attempt_load_texture_.end() && !attempted->second)
+            return nullptr;
+        auto texture = Texture::create(file, wrap, filter);
         attempt_load_texture_[key] = texture != nullptr;
-        if (texture) textures_[key] = texture;
+        if (texture)
+            textures_[key] = texture;
         return texture;
     }
 
@@ -76,37 +79,36 @@ namespace easy3d {
 
         const std::string texture_name = file_name + "|" + std::to_string(num_stripes) + "|" + std::to_string(int(wrap)) + "|" + std::to_string(int(filter));
         auto pos = textures_.find(texture_name);
-        if (pos != textures_.end()) // program already exists
+        if (pos != textures_.end())
             return pos->second;
-        else {
-            auto it = attempt_load_texture_.find(texture_name);
-            if (it == attempt_load_texture_.end())
-                attempt_load_texture_[texture_name] = true;
-            else if (!attempt_load_texture_[texture_name])
-                return nullptr;
 
-            int width = 0, height = 0, comp = 0;
-            std::vector<unsigned char> data;
-            // flip the image vertically, so the first pixel in the output array is the bottom left
-            bool success = ImageIO::load(file_name, data, width, height, comp, 0, true);
-            if (!success || data.empty()) {
-                attempt_load_texture_[texture_name] = false;
-                return nullptr;
-            }
+        auto it = attempt_load_texture_.find(texture_name);
+        if (it == attempt_load_texture_.end())
+            attempt_load_texture_[texture_name] = true;
+        else if (!attempt_load_texture_[texture_name])
+            return nullptr;
 
-            discretize_image(data, width, height, comp, num_stripes);
-
-            auto texture = Texture::create(data, width, height, comp, wrap, filter);
-            if (!texture) {
-                LOG_N_TIMES(3, ERROR) << "failed to create texture from " << file_name << ". " << COUNTER;
-                attempt_load_texture_[texture_name] = false;
-                return nullptr;
-            }
-
-            texture->name_ = texture_name;
-            textures_[texture_name] = texture;
-            return texture;
+        int width = 0, height = 0, comp = 0;
+        std::vector<unsigned char> data;
+        // Flip the image vertically so that the first output pixel is at the bottom left.
+        bool success = ImageIO::load(file_name, data, width, height, comp, 0, true);
+        if (!success || data.empty()) {
+            attempt_load_texture_[texture_name] = false;
+            return nullptr;
         }
+
+        discretize_image(data, width, height, comp, num_stripes);
+
+        auto texture = Texture::create(data, width, height, comp, wrap, filter);
+        if (!texture) {
+            LOG_N_TIMES(3, ERROR) << "failed to create texture from " << file_name << ". " << COUNTER;
+            attempt_load_texture_[texture_name] = false;
+            return nullptr;
+        }
+
+        texture->name_ = texture_name;
+        textures_[texture_name] = texture;
+        return texture;
     }
 
 
@@ -118,36 +120,30 @@ namespace easy3d {
         std::lock_guard<std::mutex> lock(mutex_);
         const std::string texture_name = "color_table|" + std::to_string(num_stripes) + "|" + std::to_string(stride) + "|" + std::to_string(int(wrap)) + "|" + std::to_string(int(filter));
         auto pos = textures_.find(texture_name);
-        if (pos != textures_.end()) // program already exists
+        if (pos != textures_.end())
             return pos->second;
-        else {
-            const auto table = color_table(num_stripes);
-            // the stripes are the colors of the indices 0, 1, ...: stripe x keeps the
-            // color of x, whatever order the stripes are drawn in
-            std::vector<unsigned char> data(num_stripes * stride * 3);
-            for (int x = 0; x < num_stripes; ++x) {
-                const vec3 &c = table[x];
-                for (int j = 0; j < stride; ++j) {
-                    const int base = (x * stride + j) * 3;
-                    data[base]     = static_cast<unsigned char>(c.r * 255.0f);
-                    data[base + 1] = static_cast<unsigned char>(c.g * 255.0f);
-                    data[base + 2] = static_cast<unsigned char>(c.b * 255.0f);
-                }
+
+        const auto table = color_table(num_stripes);
+        std::vector<unsigned char> data(num_stripes * stride * 3);
+        for (int x = 0; x < num_stripes; ++x) {
+            const vec3 &c = table[x];
+            for (int j = 0; j < stride; ++j) {
+                const int base = (x * stride + j) * 3;
+                data[base]     = static_cast<unsigned char>(c.r * 255.0f);
+                data[base + 1] = static_cast<unsigned char>(c.g * 255.0f);
+                data[base + 2] = static_cast<unsigned char>(c.b * 255.0f);
             }
-
-            auto texture = Texture::create(data, num_stripes * stride, 1, 3, wrap, filter);
-            if (!texture) {
-                LOG(ERROR) << "failed creating texture from image data";
-                return nullptr;
-            }
-
-            // the texture is built, not read from a file: it is named after its own
-            // identifier, which is what the lookup above is keyed by
-            texture->name_ = texture_name;
-            textures_[texture->name_] = texture;
-
-            return texture;
         }
+
+        auto texture = Texture::create(data, num_stripes * stride, 1, 3, wrap, filter);
+        if (!texture) {
+            LOG(ERROR) << "failed creating texture from image data";
+            return nullptr;
+        }
+
+        texture->name_ = texture_name;
+        textures_[texture_name] = texture;
+        return texture;
     }
 
     void TextureManager::release(const Texture* texture) {

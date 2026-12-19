@@ -37,8 +37,6 @@
 namespace easy3d {
 
 
-    class SurfaceMesh;
-
     /**
      * \brief A collection of mesh (and polygon soup) processing functions.
      *

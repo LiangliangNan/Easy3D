@@ -232,15 +232,14 @@ namespace easy3d {
                                         int x, int y);
         // The visible drawables as one ID/depth pass: each command gets an object ID, and
         // shown[object ID] names the drawable whose triangle the pixel belongs to.
-        std::size_t face_commands(const std::vector<std::shared_ptr<TrianglesDrawable>> &drawables,
-                                 std::vector<graphics::DrawCommand> &commands,
-                                 std::vector<TrianglesDrawable *> &shown);
+        bool face_commands(const std::vector<std::shared_ptr<TrianglesDrawable>> &drawables,
+                           std::vector<graphics::DrawCommand> &commands,
+                           std::vector<TrianglesDrawable *> &shown);
         // Rasterized region selection: submits every visible face drawable with primitive
         // IDs and keeps every face that owns a pixel inside the polygon. Backend-specific
         // offscreen machinery is in picker_surface_mesh.cpp.
         std::vector<SurfaceMesh::Face> pick_visible_faces(SurfaceMesh *model, const Polygon2 &polygon);
 
-    private:
         unsigned int hit_resolution_;         // in logical screen units
         SurfaceMesh::Face picked_face_;       // stores the face-picking result
         SurfaceMesh* picked_model_ = nullptr; // borrowed, same lifetime contract as method arguments

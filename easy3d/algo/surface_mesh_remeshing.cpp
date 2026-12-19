@@ -628,8 +628,7 @@ namespace easy3d {
                         try {
                             p = minimize_squared_areas(v);
                         }
-                        catch (std::exception &e) {
-                            (void)e;
+                        catch (...) {
                             p = weighted_centroid(v);
                         }
                         u = p - mesh_->position(v);
@@ -749,8 +748,7 @@ namespace easy3d {
             x = inverse(A) * b;
         }
         catch (...) {
-            std::string what = "SurfaceMeshRemeshing: matrix not invertible.";
-            throw std::runtime_error(what);
+            throw std::runtime_error("SurfaceMeshRemeshing: matrix not invertible.");
         }
 
         return vec3(x);

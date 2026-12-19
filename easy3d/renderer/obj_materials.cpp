@@ -189,13 +189,13 @@ namespace easy3d {
                 const auto &material = obj.materials[group.first.first];
                 part.diffuse = vec3(material.Kd);
                 if (group.first.second) {
-                    part.texture_file = texture_path(material.map_Kd, absolute);
-                    // Retain the original tutorial's color-map fallbacks for assets
-                    // that only supply ambient/specular maps, preferring diffuse.
-                    if (part.texture_file.empty())
-                        part.texture_file = texture_path(material.map_Ka, absolute);
-                    if (part.texture_file.empty())
-                        part.texture_file = texture_path(material.map_Ks, absolute);
+                    // Prefer diffuse maps, then fall back to ambient/specular maps.
+                    const fastObjTexture *maps[] = {&material.map_Kd, &material.map_Ka, &material.map_Ks};
+                    for (const fastObjTexture *map : maps) {
+                        part.texture_file = texture_path(*map, absolute);
+                        if (!part.texture_file.empty())
+                            break;
+                    }
                 }
             }
             for (unsigned j = 0; j < 3; ++j)

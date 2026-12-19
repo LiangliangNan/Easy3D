@@ -132,11 +132,8 @@ namespace easy3d {
 
     void Delaunay3::get_voronoi_cell(unsigned int v, VoronoiCell3d &cell, bool geometry) const {
         if (nb_cells() == 0) {
-            // Security Radius is currently not implemented in 3D.
-            // Standard Delaunay implementation (TETGEN, QHULL or CGAL) should be used instead.
-            bool RoS_mode = true;
-            assert(!RoS_mode);
-            (void)RoS_mode;
+            // Security Radius is not implemented in 3D.
+            assert(false && "Security Radius is not implemented in 3D");
         }
         assert(v < nb_vertices());
         cell.clear();

@@ -26,8 +26,7 @@
 
 #include <easy3d/algo_ext/overlapping_faces.h>
 
-#include <set>
-#include <unordered_map>
+#include <cassert>
 
 #include <easy3d/core/surface_mesh.h>
 #include <easy3d/core/surface_mesh_builder.h>
@@ -96,7 +95,6 @@ namespace easy3d {
             return OT_SAME;
         }
 
-#if 1   // Liangliang: let's handle coplanar and partial overlap
         if (total_shared_vertices == 2) {
             //
             //  2  o    o 3
@@ -129,13 +127,10 @@ namespace easy3d {
 
                 // v2 and v3 on the same side of line v0-v1: the two triangles partially overlap
                 if (CGAL::orientation(v0, v1, v2) == CGAL::orientation(v0, v1, v3)) {
-//                    std::cout << A.triangle << std::endl;
-//                    std::cout << B.triangle << std::endl;
                     return OT_FOLDING;
                 }
             }
         }
-#endif
         return OT_NONE;
     }
 
@@ -224,20 +219,6 @@ namespace easy3d {
         LOG(INFO) << duplicate_faces.size() << " pairs of duplicate faces, " << folding_faces.size()
                   << " pairs of folding faces";
 
-#if 0   // just for debugging: visualizing the folding faces
-
-        auto to_delete = mesh->add_face_property<bool>("f:remain", true);
-        for (const auto &entry : folding_faces) {
-            to_delete[entry.first] = false;
-            to_delete[entry.second] = false;
-        }
-
-        for (auto f : mesh->faces()) {
-            if (to_delete[f]) {
-                mesh->delete_face(f);
-            }
-        }
-#endif
         mesh.collect_garbage();
 
         // construct the new mesh

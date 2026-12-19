@@ -71,7 +71,7 @@ namespace easy3d {
         /**
          * \brief Default constructor.
          */
-        Heap() : HeapVector() {}
+        Heap() = default;
 
         /**
          * \brief Constructs a heap with a given \c HeapInterface.
@@ -149,12 +149,12 @@ namespace easy3d {
             if (empty())  // must not index an empty heap when asserts are compiled out
                 return;
             interface_.set_heap_position(entry(0), -1);
-            if (size() > 1) {
+            const bool has_children = size() > 1;
+            if (has_children)
                 entry(0, entry(size() - 1));
-                HeapVector::resize(size() - 1);
+            HeapVector::resize(size() - 1);
+            if (has_children)
                 downheap(0);
-            } else
-                HeapVector::resize(size() - 1);
         }
 
         /**

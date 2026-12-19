@@ -162,40 +162,33 @@ namespace easy3d {
 
 
     bool KeyframeInterpolator::add_keyframe(const Frame &frame) {
-        // interval of each consecutive keyframes is 1.0 sec.
-        float time = 0.0f;
-        if (keyframes_.empty())
-            time = 0.0;
-        else
-            time = keyframes_.back().time() + 1.0f;
-
+        // Consecutive keyframes are one second apart by default.
+        const float time = keyframes_.empty() ? 0.0f : keyframes_.back().time() + 1.0f;
         return add_keyframe(frame, time);
     }
 
 
     bool KeyframeInterpolator::add_keyframe(const Frame &frame, float time) {
-        if ((!keyframes_.empty()) && (keyframes_.back().time() >= time)) {
+        if (!keyframes_.empty() && keyframes_.back().time() >= time) {
             LOG(ERROR) << "time is not monotone";
             return false;
         }
-        else {
-            // detect and eliminate duplicated camera positions
-            if (!keyframes_.empty()) {
-                const float sd = distance2(keyframes_.back().position(), frame.position());
-                if (sd < epsilon_sqr<float>()) {
-                    LOG(WARNING) << "could not add keyframe: camera position too close to the previous one (distance: "
-                                 << std::sqrt(sd) << ")";
-                    return false;
-                }
+        // Detect and reject duplicated camera positions.
+        if (!keyframes_.empty()) {
+            const float sd = distance2(keyframes_.back().position(), frame.position());
+            if (sd < epsilon_sqr<float>()) {
+                LOG(WARNING) << "could not add keyframe: camera position too close to the previous one (distance: "
+                             << std::sqrt(sd) << ")";
+                return false;
             }
-
-            keyframes_.emplace_back(frame, time);
-            pathIsValid_ = false;
-            last_stopped_index_ = 0;
-            playback_elapsed_ = 0.0f;
-            stop_interpolation();
-            return true;
         }
+
+        keyframes_.emplace_back(frame, time);
+        pathIsValid_ = false;
+        last_stopped_index_ = 0;
+        playback_elapsed_ = 0.0f;
+        stop_interpolation();
+        return true;
     }
 
 
@@ -441,7 +434,7 @@ namespace easy3d {
         const float total = total_duration();
         const int count = static_cast<int>(interpolated_path_.size());
         for (int id = last_stopped_index_; id < count; ++id) {
-            if (!wait_for_next_frame(0)) { // a stop was requested before this frame
+            if (!wait_for_next_frame(0)) { // stopped before this frame
                 last_stopped_index_ = id;
                 break;
             }
@@ -449,11 +442,11 @@ namespace easy3d {
             frame()->set_position_and_orientation(f.position(), f.orientation());
             playback_elapsed_ = id + 1 == count
                                 ? total : std::min(static_cast<float>(id) * time_step, total);
-            if (!wait_for_next_frame(delay)) { // stopped while waiting for the next frame
+            if (!wait_for_next_frame(delay)) { // stopped while waiting
                 last_stopped_index_ = id;
                 break;
             }
-            if (id == count - 1) { // reaches the end frame
+            if (id == count - 1) { // reached the end frame
                 last_stopped_index_ = 0;
                 playback_elapsed_ = 0.0f;
             }
@@ -465,35 +458,45 @@ namespace easy3d {
 
 
     void KeyframeInterpolator::start_manual_interpolation() {
-        if (timer_mode_used_) throw std::logic_error("manual interpolation requires a fresh, timer-free interpolator");
+        if (timer_mode_used_)
+            throw std::logic_error("manual interpolation requires a fresh, timer-free interpolator");
         stop_interpolation();
-        if (!frame_ || keyframes_.empty()) return;
-        if (!pathIsValid_) interpolate();
-        if (interpolated_path_.empty()) return;
-        if (last_stopped_index_ < 0 || size_t(last_stopped_index_) >= interpolated_path_.size()) last_stopped_index_=0;
-        manual_playback_=true;
-        interpolation_started_=true;
+        if (!frame_ || keyframes_.empty())
+            return;
+        if (!pathIsValid_)
+            interpolate();
+        if (interpolated_path_.empty())
+            return;
+        if (last_stopped_index_ < 0 || std::size_t(last_stopped_index_) >= interpolated_path_.size())
+            last_stopped_index_ = 0;
+        manual_playback_ = true;
+        interpolation_started_ = true;
     }
 
     bool KeyframeInterpolator::advance_interpolation() {
-        if (!manual_playback_ || !interpolation_started_) return false;
-        if (!frame_) {stop_interpolation();return false;}
+        if (!manual_playback_ || !interpolation_started_)
+            return false;
+        if (!frame_) {
+            stop_interpolation();
+            return false;
+        }
         const int index = last_stopped_index_;
-        const auto& sample=interpolated_path_.at(size_t(index));
-        frame_->set_position_and_orientation(sample.position(),sample.orientation());
+        const auto &sample = interpolated_path_.at(std::size_t(index));
+        frame_->set_position_and_orientation(sample.position(), sample.orientation());
         const float time_step = interpolation_speed() * static_cast<float>(interpolation_period()) / 1000.0f;
         const float total = total_duration();
         playback_elapsed_ = index + 1 == static_cast<int>(interpolated_path_.size())
                             ? total : std::min(static_cast<float>(index) * time_step, total);
-        const bool finished=++last_stopped_index_>=int(interpolated_path_.size());
+        const bool finished = ++last_stopped_index_ >= static_cast<int>(interpolated_path_.size());
         if (finished) {
-            last_stopped_index_=0;
-            playback_elapsed_=0.0f;
-            interpolation_started_=false;
-            manual_playback_=false;
+            last_stopped_index_ = 0;
+            playback_elapsed_ = 0.0f;
+            interpolation_started_ = false;
+            manual_playback_ = false;
         }
         frame_interpolated.send();
-        if (finished) interpolation_stopped.send();
+        if (finished)
+            interpolation_stopped.send();
         return true;
     }
 
@@ -694,28 +697,12 @@ namespace easy3d {
     }
 
 
-// Cinematic speed profile within one travel segment.
-//
-// A segment starts at rest if it begins at an open path's first keyframe or at one that
-// holds a dwell; it ends at rest if it ends at an open path's last keyframe or at one that
-// holds a dwell. A periodic path crosses its duplicated closing pose without stopping.
-// Between those stops it cruises at constant speed.
-//
-// The speed curve is a ramp up from rest, a cruise, and a ramp down to rest. A ramp's speed
-// follows 3t^2 - 2t^3 across it, which is zero and flat at both of its ends, so the speed is
-// continuous where a ramp meets the cruise: no velocity step and, just as important, no
-// distance jump. (The earlier trapezoid spent the same length on its deceleration ramp as on
-// its acceleration ramp, although the cruise left 2.7% more of the segment to cover, so the
-// camera kicked forward once on every arrival into a dwell or the path's end.)
-//
-// A ramp averages half the cruise speed, and every run of travel cruises at the same speed so
-// one pace carries the whole video. With this shape a segment's length adds up to
-// cruise * (1 - stops * kRamp / 2), where stops is how many of its ends stop, so the cruise is
-// 1 / (1 - kRamp/2) segment lengths per unit travel time; a segment that stops at both ends
-// gives its two ramps kRamp of the travel time between them (kRamp/2 each).
-//
-// The returned fraction is the portion of the segment's length covered at time fraction w
-// (clamped to [0,1]).
+// Cinematic speed profile within one travel segment: ramp up from rest, cruise at constant
+// speed, ramp down to rest. A segment starts or ends at rest at the path ends and at keyframes
+// with a dwell; a periodic path crosses its duplicated closing pose without stopping. The ramp
+// speed follows 3t^2 - 2t^3, which is flat at both ends, so speed and distance stay continuous
+// where a ramp meets the cruise. The returned fraction is the portion of the segment's length
+// covered at time fraction w (clamped to [0, 1]).
 float KeyframeInterpolator::segment_fraction(float w, bool stop_start, bool stop_end,
                                              SpeedProfile profile) {
     constexpr float kRamp = 0.18f;   // travel time spent ramping, at one stopping end
@@ -884,10 +871,10 @@ float KeyframeInterpolator::segment_fraction(float w, bool stop_start, bool stop
         PeriodicSplineCurveInterpolation periodic_pos_interp_fitter;
         PosFitFitter pos_fit_fitter(3, PosFitFitter::eOPEN_UNIFORM);
         const std::vector<float> length_at = length_fraction();
+        std::vector<vec3> positions(n);
+        for (std::size_t i = 0; i < n; ++i)
+            positions[i] = keyframes_[i].position();
         if (interpolation_method_ == INTERPOLATION) {
-            std::vector<vec3> positions(n);
-            for (std::size_t i = 0; i < n; ++i)
-                positions[i] = keyframes_[i].position();
             if (periodic)
                 periodic_pos_interp_fitter.set_data(length_at, positions);
             else {
@@ -895,9 +882,6 @@ float KeyframeInterpolator::segment_fraction(float w, bool stop_start, bool stop
                 pos_interp_fitter.set_points(length_at, positions);
             }
         } else {
-            std::vector<vec3> positions(n);
-            for (std::size_t i = 0; i < n; ++i)
-                positions[i] = keyframes_[i].position();
             pos_fit_fitter.set_ctrl_points(positions);
         }
 
@@ -1040,8 +1024,6 @@ float KeyframeInterpolator::segment_fraction(float w, bool stop_start, bool stop
 
 
     std::vector<float> KeyframeInterpolator::length_fraction() const {
-        // The fraction of the path's LENGTH at which each keyframe sits: 0 at the first, 1 at
-        // the last. This is the position spline's own parameter space.
         const std::size_t n = keyframes_.size();
         std::vector<float> fraction(n, 0.0f);
         if (n < 2)

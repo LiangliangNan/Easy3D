@@ -71,13 +71,7 @@ namespace easy3d {
 
     
     MATRIX inverse(const MATRIX &A) {
-        const int m = A.rows();
-        const int n = A.cols();
-        if (m != n) {
-            LOG(ERROR) << "could not compute inverse (not a square matrix)";
-            return MATRIX();  // an empty matrix reports the failure
-        }
-        MATRIX invA(m, n);
+        MATRIX invA;
         if (!inverse(A, invA))
             return MATRIX();  // an empty matrix reports the failure
         return invA;
@@ -142,22 +136,8 @@ namespace easy3d {
         for (int i = 0; i < m; ++i)
             C(i) = b[i];
 
-        // https://eigen.tuxfamily.org/dox/group__LeastSquares.html
-#if 0
-        // The solve() method in the BDCSVD class can be directly used to solve linear squares systems. It is not
-        // enough to compute only the singular values (the default for this class); you also need the singular
-        // vectors but the thin SVD decomposition suffices for computing least squares solutions.
-        Eigen::VectorXd X = M.bdcSvd(Eigen::ComputeThinU | Eigen::ComputeThinV).solve(C);
-#elif 1
-        // The solve() method in QR decomposition classes also computes the least squares solution. There are three
-        // QR decomposition classes: HouseholderQR (no pivoting, so fast but unstable), ColPivHouseholderQR (column
-        // pivoting, thus a bit slower but more accurate) and FullPivHouseholderQR (full pivoting, so slowest and
-        // most stable). Here we use the one with column pivoting.
+        // Use column pivoting QR for accuracy and stability.
         Eigen::VectorXd X = M.colPivHouseholderQr().solve(C);
-#else
-        // Solve the least squares problem using Normal Equations
-        Eigen::VectorXd X = (M.transpose() * M).ldlt().solve(M.transpose() * C);
-#endif
 
         x.resize(n);
         for (int i = 0; i < n; ++i)

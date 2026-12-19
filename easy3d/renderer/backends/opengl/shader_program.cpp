@@ -41,8 +41,6 @@
 
 #include <easy3d/renderer/backends/opengl/shader_program.h>
 
-#include <cassert>
-#include <iostream>
 #include <fstream>
 
 #include <easy3d/renderer/backends/opengl/opengl.h>
@@ -115,7 +113,8 @@ namespace easy3d {
             release();
 
 		if (glIsProgram(program_))
-			glDeleteProgram(program_);	
+			glDeleteProgram(program_);
+		program_ = 0;
 
 		pUniforms.clear();
 
@@ -221,7 +220,7 @@ namespace easy3d {
 		easy3d_debug_log_gl_error
         easy3d_debug_log_frame_buffer_error
 		if (!glIsShader(shader)) {
-			LOG(ERROR) << "failed to creat " << spStringShaderTypes[type] << (name_.empty() ? "" : " - \'" +  name_ + "\'");
+			LOG(ERROR) << "failed to create " << spStringShaderTypes[type] << (name_.empty() ? "" : " - \'" +  name_ + "\'");
 			return false;
 		}
 
@@ -263,16 +262,6 @@ namespace easy3d {
 
 		_add_uniforms();	
 		_add_blocks();		
-
-#if 0
-		// print some hints for user
-		if (OpenglUtil::is_supported("GL_ARB_program_interface_query")) {
-			LOG(INFO) << "--------------- shader program: " << name() << " ---------------";
-			print_active_attributes();
-			print_active_uniforms();
-			print_active_uniform_blocks();
-		}
-#endif
 
 		return true;
 	}
@@ -346,31 +335,34 @@ namespace easy3d {
 
 
 	ShaderProgram* ShaderProgram::set_block(const std::string& name, const void *value) {
-		if (spBlocks.count(name) == 0) {
+		const auto it = spBlocks.find(name);
+		if (it == spBlocks.end()) {
 			LOG_IF_FIRST_N(3, verbose_, WARNING) << "block \'" << name << "\' does not exist or is not active. " << COUNTER  << (name_.empty() ? "" : " - \'" +  name_ + "\'");
 			return this;
 		}
 
-		glBindBuffer(GL_UNIFORM_BUFFER, spBlocks[name].buffer);	
-		glBufferSubData(GL_UNIFORM_BUFFER, 0, spBlocks[name].size, value);	
+		glBindBuffer(GL_UNIFORM_BUFFER, it->second.buffer);
+		glBufferSubData(GL_UNIFORM_BUFFER, 0, it->second.size, value);
 		glBindBuffer(GL_UNIFORM_BUFFER, 0);	
 		return this;
 	}
 
 
 	ShaderProgram* ShaderProgram::set_block_uniform(const std::string& blockName, const std::string& uniformName, const void *value) {
-		if (spBlocks.count(blockName) == 0) {
+		const auto block = spBlocks.find(blockName);
+		if (block == spBlocks.end()) {
 			LOG_IF_FIRST_N(3, verbose_, WARNING) << "block " << blockName << " does not exist or is not active. " << COUNTER  << (name_.empty() ? "" : " - \'" +  name_ + "\'");
 			return this;
 		}
 
-		UniformBlock b = spBlocks[blockName];
-		if (b.uniformOffsets.count(uniformName) == 0) {
+		const UniformBlock &b = block->second;
+		const auto uniform = b.uniformOffsets.find(uniformName);
+		if (uniform == b.uniformOffsets.end()) {
 			LOG_IF_FIRST_N(3, verbose_, WARNING) << "block/uniform " << blockName << "/" << uniformName << " does not exist or is not active. " << COUNTER  << (name_.empty() ? "" : " - \'" +  name_ + "\'");
 			return this;
 		}
 
-		BlockUniform bUni = b.uniformOffsets[uniformName];
+		const BlockUniform &bUni = uniform->second;
 		glBindBuffer(GL_UNIFORM_BUFFER, b.buffer);	
 		glBufferSubData(GL_UNIFORM_BUFFER, bUni.offset, bUni.size, value);	
 		glBindBuffer(GL_UNIFORM_BUFFER, 0);	
@@ -379,18 +371,20 @@ namespace easy3d {
 
 
 	ShaderProgram* ShaderProgram::set_block_uniform_array_element(const std::string& blockName, const std::string& uniformName, int arrayIndex, const void * value) {
-		if (spBlocks.count(blockName) == 0) {
+		const auto block = spBlocks.find(blockName);
+		if (block == spBlocks.end()) {
 			LOG_IF_FIRST_N(3, verbose_, WARNING) << "block " << blockName << " does not exist or is not active. " << COUNTER  << (name_.empty() ? "" : " - \'" +  name_ + "\'");
 			return this;
 		}
 
-		UniformBlock b = spBlocks[blockName];
-		if (b.uniformOffsets.count(uniformName) == 0) {
+		const UniformBlock &b = block->second;
+		const auto uniform = b.uniformOffsets.find(uniformName);
+		if (uniform == b.uniformOffsets.end()) {
 			LOG_IF_FIRST_N(3, verbose_, WARNING) << "block/uniform " << blockName << "/" << uniformName << " does not exist or is not active. " << COUNTER  << (name_.empty() ? "" : " - \'" +  name_ + "\'");
 			return this;
 		}
 
-		BlockUniform bUni = b.uniformOffsets[uniformName];
+		const BlockUniform &bUni = uniform->second;
 		glBindBuffer(GL_UNIFORM_BUFFER, b.buffer);	
 		glBufferSubData(GL_UNIFORM_BUFFER, bUni.offset + bUni.arrayStride * arrayIndex, bUni.arrayStride, value);	
 		glBindBuffer(GL_UNIFORM_BUFFER, 0);	
@@ -404,7 +398,7 @@ namespace easy3d {
 			return this;
 		}
 
-		Uniform u = pUniforms[name];
+		const Uniform &u = pUniforms.find(name)->second;
 		glProgramUniform1i(program_, u.location, value);
 		return this;
 	}
@@ -416,7 +410,7 @@ namespace easy3d {
 			return this;
 		}
 
-		Uniform u = pUniforms[name];
+		const Uniform &u = pUniforms.find(name)->second;
 		glProgramUniform1ui(program_, u.location, value);	
 		return this;
 	}
@@ -428,7 +422,7 @@ namespace easy3d {
 			return this;
 		}
 
-		Uniform u = pUniforms[name];
+		const Uniform &u = pUniforms.find(name)->second;
 		glProgramUniform1f(program_, u.location, value);
 		return this;
 	}
@@ -440,7 +434,7 @@ namespace easy3d {
 			return this;
 		}
 
-		Uniform u = pUniforms[name];
+		const Uniform &u = pUniforms.find(name)->second;
 
 		switch (u.type) {
 
@@ -957,7 +951,6 @@ namespace easy3d {
 		int count;
 		GLsizei actualLen;
         int size;
-        int uniArrayStride;
 		GLenum type;
 
 		int maxUniLength;
@@ -970,7 +963,6 @@ namespace easy3d {
 			// -1 indicates that is not an active uniform, although it may be present in a uniform block
 			unsigned int loc = glGetUniformLocation(program_, name);
 			if (loc != -1) {
-                glGetActiveUniformsiv(program_, 1, (unsigned int*)&i, GL_UNIFORM_ARRAY_STRIDE, &uniArrayStride);
 				_add_uniform(name, type, size);
 			}
 		}

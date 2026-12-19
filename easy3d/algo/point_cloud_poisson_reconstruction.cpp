@@ -212,7 +212,6 @@ namespace easy3d {
 
         REAL isoValue = 0;
 
-        //if (OctNode< TreeNodeData >::NodeAllocator.blockSize != MEMORY_ALLOCATOR_BLOCK_SIZE)
         OctNode<TreeNodeData>::SetAllocator(MEMORY_ALLOCATOR_BLOCK_SIZE);
 
         Reset<REAL>();
@@ -222,10 +221,6 @@ namespace easy3d {
 
         int maxSolveDepth = depth_;
         int kernelDepth = depth_ - 2;
-        if (kernelDepth > depth_) {
-            LOG(ERROR) << "kernelDepth (" << kernelDepth << ") cannot be greater than tree depth (" << depth_ << ")";
-            kernelDepth = depth_;
-        }
 
         //////////////////////////////////////////////////////////////////////////
 
@@ -385,25 +380,24 @@ namespace easy3d {
                 profiler.start();
                 typename Octree<REAL>::SolverInfo solverInfo;
 
-                bool showResidual = false;
-                REAL solverAccuracy = 1e-3f;
-
-                solverInfo.cgDepth = cgDepth_, solverInfo.iters = gsIter_, solverInfo.cgAccuracy = solverAccuracy, solverInfo.verbose = verbose_, solverInfo.showResidual = showResidual, solverInfo.lowResIterMultiplier = std::max<double>(
-                        1., 1.);
+                solverInfo.cgDepth = cgDepth_;
+                solverInfo.iters = gsIter_;
+                solverInfo.cgAccuracy = 1e-3f;
+                solverInfo.verbose = verbose_;
+                solverInfo.showResidual = false;
+                solverInfo.lowResIterMultiplier = 1.0;
                 solution = tree.solveSystem<DEGREE, BType>(FEMSystemFunctor<DEGREE, BType>(0, 1., 0), iInfo,
                                                            constraints, solveDepth, solverInfo);
                 if (verbose_)
                     profiler.print(" - Linear system solved: ");
-                if (iInfo)
-                    delete iInfo, iInfo = nullptr;
+                delete iInfo;
+                iInfo = nullptr;
 
                 LOG(INFO) << "memory usage: " << float(MemoryInfo::Usage()) / (1 << 20) << " MB. "
                           << t.time_string();
             }
         }
 
-        // 	CoredFileMeshData< PlyVertex< Real > > mesh;		// no depth recorded, so can not trim
-        // 	CoredFileMeshData< PlyColorVertex< Real > > mesh;	// no depth, but has color
         CoredFileMeshData<PlyColorAndValueVertex<REAL> > mesh;
         {
             t.restart();
@@ -421,8 +415,10 @@ namespace easy3d {
             isoValue = weightSum > 0 ? (REAL) (valueSum / weightSum) : (REAL) 0;
 
             PointCloud::VertexProperty<vec3> colors = cloud->get_vertex_property<vec3>("v:color");
-            if (!colors && samples)
-                delete samples, samples = nullptr;
+            if (!colors) {
+                delete samples;
+                samples = nullptr;
+            }
             if (verbose_) {
                 profiler.print(" - Got average:          ");
                 LOG(INFO) << " - Iso-Value: " << isoValue;
@@ -440,7 +436,8 @@ namespace easy3d {
                 colorData = new SparseNodeData<ProjectiveData<Point3D<REAL>, REAL>, DATA_DEGREE>();
                 *colorData = tree.template setDataField<DATA_DEGREE, false>(*samples, *sampleData,
                                                                             (DensityEstimator *) nullptr);
-                delete sampleData, sampleData = nullptr;
+                delete sampleData;
+                sampleData = nullptr;
                 for (const OctNode<TreeNodeData> *n = tree.tree().nextNode(); n; n = tree.tree().nextNode(n)) {
                     ProjectiveData<Point3D<REAL>, REAL> *clr = (*colorData)(n);
                     if (clr)
@@ -546,7 +543,6 @@ namespace easy3d {
             polygons.push_back(plg);
         }
 
-//	StopWatch t; t.start();
         LOG(INFO) << "Surface Trimmer (V5)";
         trim_mesh(vertices, polygons, REAL(trim_value), REAL(area_ratio), triangulate);
 
@@ -580,8 +576,6 @@ namespace easy3d {
             }
             trimmed_mesh->add_face(face_vts);
         }
-
-//    LOG(INFO) << "done. " << t.time_string();
 
         return trimmed_mesh;
     }

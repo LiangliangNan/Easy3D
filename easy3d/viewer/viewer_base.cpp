@@ -33,7 +33,6 @@
 #include <3rd_party/glfw/include/GLFW/glfw3.h>
 #include <cmath>
 #include <algorithm>
-#include <limits>
 #include <stdexcept>
 
 namespace easy3d {

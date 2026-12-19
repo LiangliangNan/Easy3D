@@ -59,15 +59,9 @@ namespace easy3d {
 
     /**
      * \brief Convert a color from HSV to RGB.
-     * \details The hue is a position on the HSV color wheel rather than an angle,
-     *      and the wheel is divided into the six sectors whose RGB axes the color
-     *      mixes between. HSV value is not perceptual luminance, so a hue near blue
-     *      still looks darker than a hue near green at the same value.
      * \param hue Hue as a fraction of a full turn: 0 is red, 1/3 green, 2/3 blue.
-     *      Values outside [0,1] wrap around the wheel, so 1.2 and 0.2 are the same
-     *      hue, as are -0.2 and 0.8.
-     * \param saturation Saturation in [0,1]: 0 gives the gray of that brightness, 1
-     *      the fully colored one.
+     *      Values outside [0,1] wrap around the color wheel.
+     * \param saturation Saturation in [0,1]: 0 gives gray, 1 the full color.
      * \param value Value in [0,1]: 0 is black, 1 the brightest the hue can be.
      * \return The RGB components in [0,1].
      */
@@ -97,25 +91,15 @@ namespace easy3d {
 
     /**
      * \brief Generate a pseudo-random vivid RGB color.
-     * \details Sampling red, green, and blue independently is simple, but does
-     * not control the resulting hue, saturation, or brightness; it can produce
-     * dull or very dark colors, and its hue distribution is not uniform. This
-     * function instead samples hue uniformly around the HSV color wheel,
-     * restricts saturation to [0.75, 1], then converts the result to RGB.
-     * Unless \p allow_dark is true, HSV value is restricted to [0.8, 1], so
-     * the strongest RGB channel stays bright. HSV value is not perceptual
-     * luminance, so some hues (notably blue) can still appear darker than
-     * others. Independently generated colors are not guaranteed to be distinct,
-     * and are not reproducible from run to run: colors that must differ and must
-     * come back the same for the same thing are the job of color_from_index().
-     * \param allow_dark If true, allow HSV value to range from 0 to 1; hue and
-     *        saturation ranges are unchanged.
+     * \details Samples hue uniformly around the HSV color wheel, with saturation
+     *      in [0.75, 1] and value in [0.8, 1] unless \p allow_dark is true.
+     *      Results are not reproducible from run to run; use color_from_index()
+     *      for stable colors.
+     * \param allow_dark If true, allow HSV value to range from 0 to 1.
      * \return RGB components in [0, 1].
      */
     inline vec3 random_color(bool allow_dark = false) {
-        // The three draws are sequenced here instead of written as arguments to the
-        // conversion: they share the global generator state, and the order in which
-        // arguments are evaluated is the compiler's.
+        // Draw in a fixed order: the calls share global generator state.
         const float hue = random_float();
         const float saturation = random_float(0.75f, 1.0f);
         const float value = random_float(allow_dark ? 0.0f : 0.8f, 1.0f);
@@ -123,25 +107,11 @@ namespace easy3d {
     }
 
     /**
-     * \brief Generate a color by an index. Colors from different indices have visual
-     *      distinction.
-     * \details The hue of an index steps by the golden angle (137.50776 degrees, the
-     *      turn whose whole-number steps never land back on a hue already used) around
-     *      the color wheel, so the colors of successive indices keep falling as far from
-     *      each other as a fixed step can: dividing the wheel by the number of colors
-     *      instead would put neighbors side by side and repaint every color when one
-     *      more is added. Saturation and value are fixed at the vivid end of the ranges
-     *      random_color() samples ([0.75, 1] and [0.8, 1]), so every color is bright and
-     *      two of them differ in hue rather than in shade. Unlike random_color() the
-     *      result depends only on the index: the same thing keeps its color across a
-     *      redraw, a rerun and a second viewer.
-     *      How far apart is measured as the RGB distance between the closest pair of the
-     *      colors of the indices 0, 1, ...: 0.26 for the first 8, 0.14 for 16, 0.06 for
-     *      32 and 0.03 for 64. The step does come back near hues it already used, so the
-     *      distinction is a claim about a handful to a few dozen colors, not hundreds.
-     * \param index Which color of the sequence. It is a size, so the wheel is stepped
-     *      forward from the zero value and never back: -1 is not a hue wrapped the other
-     *      way around but the very large index it converts to.
+     * \brief Generate a stable, vivid color by an index.
+     * \details Steps hue by the golden angle around the color wheel, so nearby
+     *      indices stay visually distinct and the same index keeps its color across
+     *      redraws and runs. Saturation and value are fixed at 0.75 and 0.9.
+     * \param index Sequence index.
      * \return RGB components in [0, 1].
      */
     inline vec3 color_from_index(std::size_t index) {
@@ -152,18 +122,8 @@ namespace easy3d {
     }
 
     /**
-     * \brief Generate a color table consisting of \p num distinct colors
-     * \details The table holds color_from_index() of the indices 0, 1, ... \p num - 1,
-     *      i.e. the color at entry i belongs to index i, so an entry can be asked for on
-     *      its own and the two agree. Build one table for a whole set of things (segments,
-     *      groups, components) rather than calling color_from_index() with an unrelated
-     *      counter: the table is what makes the indices of the set the indices of the
-     *      colors. See color_from_index() for how long the colors stay distinct from
-     *      each other.
-     * \param num Number of colors, and the size of the table: zero gives an empty table.
-     *      It is a size rather than an index because a size is what the table is built
-     *      from, and the callers derive a non-negative count from their index ranges; a
-     *      negative count is not a request for a table.
+     * \brief Generate a table of \p num colors from color_from_index().
+     * \param num Number of colors; zero gives an empty table.
      * \return A vector of \p num RGB colors, each channel in [0, 1].
      */
     inline std::vector<vec3> color_table(std::size_t num) {

@@ -268,12 +268,10 @@ namespace easy3d {
         }
 
         // how many elements?
-        unsigned int nv, ne, nh, nf;
-        nv = n_vertices();
-        ne = n_edges();
-        nh = n_halfedges();
-        nf = n_faces();
-        nh = 2*ne;
+        const unsigned int nv = n_vertices();
+        const unsigned int ne = n_edges();
+        const unsigned int nh = 2 * ne;
+        const unsigned int nf = n_faces();
 
         output.write((char*)&nv, sizeof(unsigned int));
         output.write((char*)&ne, sizeof(unsigned int));
@@ -1179,26 +1177,12 @@ namespace easy3d {
             hend = h;
             do
             {
-#if 0
-                // I believe this function is not robust for concave polygons.
-                if (distance2(p2, p1) < min<float>() || distance2(p0, p1) < min<float>() || distance2(p2, p0) < min<float>())
-                    LOG(WARNING) << "degenarate case encountered";
-                else
-                    n += cross(p2 - p1, p0 - p1);
-#else
-                // This is a robust solution:
-                //   - Choose any point C near the polygon(any vertex or mass center).
-                //   - Sum cross products(P[i] - C) x (P[i + 1] - C) for all i(including last and first points pair).
-                //   - Normalize the sum vector.
-                // Note that after step 2 you have a vector which has normal direction with proper orientation, and its magnitude is 2 S, 
-                // where S is the area of your polygon. That's why it should work unless your polygon has zero or almost zero area. 
-                // By the way, point C is used here only to make calculation a bit more precise for small polygons located far from the origin.
-                // You can choose C = (0, 0, 0), efficiently removing it from calculations.
+                // Sum cross products (P[i] - C) x (P[i + 1] - C) around the polygon. This is robust
+                // for concave polygons; C = (0, 0, 0) keeps the calculation simple.
                 if (distance2(p0, p1) < min<float>())
                     LOG(WARNING) << "0-length edge encountered";
                 else
-                    n += cross(p0, p1); // C = (0, 0, 0)
-#endif
+                    n += cross(p0, p1);
                 h  = next(h);
                 p0 = p1;
                 p1 = p2;
@@ -1265,12 +1249,9 @@ namespace easy3d {
                         else if (cosine >  1.0) cosine =  1.0;
                         angle = std::acos(cosine);
 
-#if 0   // not robust for concave vertices
-                        n   = cross(p1, p2);
-#else   // using face normals previouly calculated by the robust function "compute_face_normal(Face f)"
+                        // Use face normals computed by the robust compute_face_normal(Face).
                         assert(fnormal_);
                         n   = fnormal_[face(h)];
-#endif
 
                         // check whether normal is != 0
                         denom = norm(n);
@@ -2077,11 +2058,8 @@ namespace easy3d {
         if (!is_valid(f) || fdeleted_[f])  return;
 
         // mark face deleted
-        if (!fdeleted_[f])
-        {
-            fdeleted_[f] = true;
-            deleted_faces_++;
-        }
+        fdeleted_[f] = true;
+        deleted_faces_++;
 
         // boundary edges of face f to be deleted
         std::vector<Edge> deleted_edges;
@@ -2322,13 +2300,9 @@ namespace easy3d {
         deleted_vertices_ = deleted_edges_ = deleted_faces_ = 0;
         garbage_ = false;
 
-#if 1
-        // [Liangliang]: It seems the outgoing halfedges of the vertices may be broken after garbage collection, e.g.,
-        // the index of a vertex's outgoing halfedge may go out of range in some cases (e.g., after deleting faces).
-        // The reason was that the mesh may have an invalid state when elements were marked deleted but still exist.
-        // This can be easily fixed by assigning a correct outgoing halfedge to each vertex.
+        // Outgoing halfedges may be stale after garbage collection (for example, after deleting faces).
+        // Reassign a valid outgoing halfedge to each vertex.
         adjust_outgoing_halfedges();
-#endif
 
     }
 
@@ -2366,13 +2340,8 @@ namespace easy3d {
             hend = h;
             do
             {
-                if (degenerate_corner(p0, p1, p2)) {
-                    h  = next(h);
-                    p0 = p1; p1 = p2; p2 = vpoint_[target(h)];
-                    continue;
-                }
-
-                ++num_good;
+                if (!degenerate_corner(p0, p1, p2))
+                    ++num_good;
                 h  = next(h);
                 p0 = p1;
                 p1 = p2;

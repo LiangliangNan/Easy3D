@@ -69,8 +69,7 @@ namespace easy3d {
         }
 
         mat4 perspective(float fov_y, float aspect, float zNear, float zFar) {
-            //assert(abs(aspect - std::numeric_limits<float>::epsilon()) > 0.0f);
-            float tanHalfFovy = std::tan(fov_y / 2.0f);
+            const float tanHalfFovy = std::tan(fov_y / 2.0f);
 
             mat4 proj(0.0f);
             proj(0, 0) = 1.0f / (aspect * tanHalfFovy);
@@ -83,9 +82,8 @@ namespace easy3d {
 
         // Creates a right-handed perspective projection matrix based on a field of view.
         mat4 perspective(float fov, float width, float height, float zNear, float zFar) {
-            float rad = fov;
-            float h = std::cos(0.5f * rad) / std::sin(0.5f * rad);
-            float w = h * height / width;
+            const float h = std::cos(0.5f * fov) / std::sin(0.5f * fov);
+            const float w = h * height / width;
 
             mat4 proj(0.0f);
             proj(0, 0) = w;
@@ -95,21 +93,6 @@ namespace easy3d {
             proj(2, 3) = -(2.0f * zFar * zNear) / (zFar - zNear);
             return proj;
         }
-
-        /*
-        // The equivalent conversion from perspective() to frustum() is described in the following code:
-        // This creates a symmetric frustum. It converts to 6 params (l, r, b, t, n, f) for frustum()
-        // from given 4 params (fovy, aspect, near, far)
-        void makeFrustum(double fovy, double aspect, double near_plane, double far_plane)
-        {
-            const double DEG2RAD = 3.14159265 / 180;
-            double tangent = std::tan(fovy / 2 * DEG2RAD);   // tangent of half fovy
-            double height = near_plane * tangent;				// half height of near plane
-            double width = height * aspect;				// half width of near plane
-            // params: left, right, bottom, top, near, far
-            glFrustum(-width, width, -height, height, near_plane, far_plane);
-        }
-        */
 
         mat4 infinite_perspective(float fov_y, float aspect, float zNear) {
             float const range = std::tan(fov_y / 2.0f) * zNear;
@@ -228,7 +211,6 @@ namespace easy3d {
         }
 
         mat4 pick_matrix(const vec2& center, const vec2& delta, const vec4& viewport) {
-            //assert(delta.x > 0.0f && delta.y > 0.0f);
             LOG(WARNING) << "Warning: not sure if pick_matrix() works for lowerleft or upperleft origined viewport.";
 
             mat4 pick(1.0f);
@@ -260,15 +242,14 @@ namespace easy3d {
         mat43 normal_matrix_padded(const mat4& mat) {
             const mat3& N = normal_matrix(mat);
             mat43 result;
-            result(0, 0) = N(0, 0);	result(0, 1) = N(0, 1);	result(0, 2) = N(0, 2);
-            result(1, 0) = N(1, 0);	result(1, 1) = N(1, 1);	result(1, 2) = N(1, 2);
-            result(2, 0) = N(2, 0);	result(2, 1) = N(2, 1);	result(2, 2) = N(2, 2);
-            // Set the last row to zeros because of the column major storage. Otherwise
-            // you need to set the last column to be zeros).
-            result(3, 0) = 0;   result(3, 1) = 0;   result(3, 2) = 0;
+            for (unsigned r = 0; r < 3; ++r)
+                for (unsigned c = 0; c < 3; ++c)
+                    result(r, c) = N(r, c);
+            // Column-major storage: the padding is the last row.
+            result(3, 0) = 0; result(3, 1) = 0; result(3, 2) = 0;
             return result;
         }
 
-    }	
+    }
 
-}//namespace easy3d
+} // namespace easy3d

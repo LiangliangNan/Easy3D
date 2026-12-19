@@ -27,7 +27,6 @@
 #include <easy3d/renderer/drawable.h>
 
 #include <algorithm>
-#include <cassert>
 #include <limits>
 #include <stdexcept>
 
@@ -51,6 +50,11 @@ namespace easy3d {
         void advance_revision(Drawable::BufferData &data) {
             require_revision(data);
             ++data.revision;
+        }
+
+        std::size_t primitive_count(Drawable::Type type, std::size_t vertices, std::size_t indices) {
+            const std::size_t stride = type == Drawable::DT_TRIANGLES ? 3 : type == Drawable::DT_LINES ? 2 : 1;
+            return (indices ? indices : vertices) / stride;
         }
     }
 
@@ -134,12 +138,9 @@ namespace easy3d {
             throw;
         }
 
-        // The mask numbers the rendered primitives, not the vertices, so a new attribute layout (a
-        // new coloring scheme) keeps the tint on the same points, lines or triangles. Only a rebuild
-        // that changes the number of primitives (a topology edit, or a drawable narrowed to a part)
-        // drops it, together with the geometry it described.
-        const std::size_t stride = type() == DT_TRIANGLES ? 3 : type() == DT_LINES ? 2 : 1;
-        const std::size_t primitives = (num_indices_ ? num_indices_ : num_vertices_) / stride;
+        // The mask numbers rendered primitives, so a rebuild that keeps the same primitive
+        // count (for example a new coloring scheme) keeps the tint. A topology change drops it.
+        const std::size_t primitives = primitive_count(type(), num_vertices_, num_indices_);
         if (highlight_strengths_.empty() && !previous_highlights.empty() &&
             previous_highlights.size() == primitives) {
             require_revision(*cpu_buffers_);
@@ -150,8 +151,7 @@ namespace easy3d {
 
     Drawable::Drawable(const std::string &name, Model *model)
             : name_(name), model_(model), num_vertices_(0), num_indices_(0),
-              needs_realization_(true), realizing_(false),
-              update_func_(nullptr), manipulator_(nullptr) {
+              needs_realization_(true), realizing_(false) {
         cpu_buffers_.reset(new BufferData);
         material_ = Material(setting::material_ambient, setting::material_specular, setting::material_shininess);
     }
@@ -211,9 +211,7 @@ namespace easy3d {
     void Drawable::update_highlight_mask(const std::vector<float> &strengths) {
         if (!realizing_)
             cpu_buffers();
-        const std::size_t stride = type() == DT_TRIANGLES ? 3 : type() == DT_LINES ? 2 : 1;
-        const std::size_t base = num_indices_ ? num_indices_ : num_vertices_;
-        const std::size_t primitives = base / stride;
+        const std::size_t primitives = primitive_count(type(), num_vertices_, num_indices_);
         if (!strengths.empty()) {
             if (strengths.size() != primitives)
                 throw std::invalid_argument("highlight mask must have one strength per rendered primitive");

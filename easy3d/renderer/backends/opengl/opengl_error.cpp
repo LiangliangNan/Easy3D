@@ -27,14 +27,12 @@
 #include <easy3d/renderer/backends/opengl/opengl_error.h>
 #include <easy3d/renderer/backends/opengl/opengl.h>
 #include <easy3d/util/file_system.h>
-#include <easy3d/util/logging.h>
 
 
 namespace easy3d {
 
     namespace opengl {
 
-        // \cond
         // Convert an OpenGL error code into a descriptive string.
         inline std::string gl_error_string(GLenum code) {
             switch (code)
@@ -243,8 +241,6 @@ namespace easy3d {
                 glDebugMessageCallback(opengl_debug_callback, nullptr);  // no user data
             }
         }
-
-        // \endcond
 
     }
 

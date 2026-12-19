@@ -59,13 +59,10 @@ namespace easy3d {
         else if (ext == "bvg")
             success = io::PointCloudIO_vg::load_bvg(file_name, cloud.get());
 
-        else if (ext.empty()) {
+        else if (ext.empty())
             LOG(ERROR) << "unknown file format: no extension";
-            success = false;
-        } else {
+        else
             LOG(ERROR) << "unknown file format: " << ext;
-            success = false;
-        }
 
 		if (!success || cloud->n_vertices() == 0) {
             LOG(WARNING) << "load point cloud failed: " << file_system::convert_to_native_style(file_name);
@@ -106,22 +103,18 @@ namespace easy3d {
         else if (ext == "las" || ext == "laz")
             success = io::save_las(final_name, cloud);
         else if (ext == "vg")
-            success = io::PointCloudIO_vg::save_vg(file_name, cloud);
+            success = io::PointCloudIO_vg::save_vg(final_name, cloud);
         else if (ext == "bvg")
-            success = io::PointCloudIO_vg::save_bvg(file_name, cloud);
-        else {
+            success = io::PointCloudIO_vg::save_bvg(final_name, cloud);
+        else
             LOG(ERROR) << "unknown file format: " << ext;
-            success = false;
-        }
 
         if (success) {
             LOG(INFO) << "save model done. " << w.time_string();
             return true;
         }
-        else {
-            LOG(INFO) << "save model failed";
-            return false;
-        }
+        LOG(INFO) << "save model failed";
+        return false;
 
 	}
 

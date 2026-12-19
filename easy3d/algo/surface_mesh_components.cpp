@@ -51,15 +51,14 @@ namespace easy3d {
 
 
     std::shared_ptr<SurfaceMesh> SurfaceMeshComponent::to_mesh() const {
-        const SurfaceMeshComponent *comp = this;
-        SurfaceMesh *mesh = comp->mesh();
+        SurfaceMesh *mesh = mesh_;
         auto result = std::make_shared<SurfaceMesh>();
 
         auto points = mesh->get_vertex_property<vec3>("v:point");
         auto vertex_id = mesh->add_vertex_property<int>("SurfaceMeshComponent::construct_mesh:vertex_id");
         auto orig_vertex = result->add_vertex_property<SurfaceMesh::Vertex>("SurfaceMeshComponent::construct_mesh:orig_vertex");
         int id = 0;
-        for (auto v : comp->vertices()) {
+        for (auto v : vertices_) {
             auto vtx = result->add_vertex(points[v]);
             orig_vertex[vtx] = v;
             vertex_id[v] = id;
@@ -67,7 +66,7 @@ namespace easy3d {
         }
 
         auto orig_face = result->add_face_property<SurfaceMesh::Face>("SurfaceMeshComponent::construct_mesh:orig_face");
-        for (auto f : comp->faces()) {
+        for (auto f : faces_) {
             std::vector<SurfaceMesh::Vertex> vts;
             for (auto v : mesh->vertices(f)) {
                 int idx = vertex_id[v];

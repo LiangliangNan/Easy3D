@@ -16,6 +16,7 @@
 #include <easy3d/core/surface_mesh.h>
 #include <vector>
 #include <set>
+#include <map>
 #include <cfloat>
 #include <climits>
 
@@ -64,7 +65,7 @@ namespace easy3d {
 
         //! \brief Use the normalized distances as texture coordinates
         //! \details Stores the normalized distances in a vertex property of type
-        //! TexCoord named "v:tex". Re-uses any existing vertex property of the
+        //! vec2 named "v:texcoord". Re-uses any existing vertex property of the
         //! same type and name.
         void distance_to_texture_coordinates();
 

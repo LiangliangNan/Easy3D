@@ -39,7 +39,7 @@ namespace easy3d {
         Tessellator tessellator;
         tessellator.set_winding_rule(Tessellator::WINDING_ODD);
 
-#if 1   // generate bottom faces
+        // generate bottom faces
         tessellator.begin_polygon(vec3(0, 0, -1));
         for (std::size_t index = 0; index < contours.size(); ++index) {
             const auto &contour = contours[index];
@@ -53,13 +53,11 @@ namespace easy3d {
             tessellator.end_contour();
         }
         tessellator.end_polygon();
-#endif
 
-#if 1   // generate top faces
+        // generate top faces
         tessellator.begin_polygon(vec3(0, 0, 1));
         for (std::size_t index = 0; index < contours.size(); ++index) {
             const auto &contour = contours[index];
-            tessellator.set_winding_rule(Tessellator::WINDING_ODD);
             tessellator.begin_contour();
             for (std::size_t j = 0; j < contour.size(); ++j) {
                 const vec2 p = contour[j];
@@ -70,10 +68,9 @@ namespace easy3d {
             tessellator.end_contour();
         }
         tessellator.end_polygon();
-#endif
 
         //-------------------------------------------------------------------------------------
-#if 1 // generate the side faces
+        // generate the side faces
         for (std::size_t index = 0; index < contours.size(); ++index) {
             const Polygon2 &contour = contours[index];
             for (std::size_t j = 0; j < contour.size(); ++j) {
@@ -103,7 +100,6 @@ namespace easy3d {
                 tessellator.end_polygon();
             }
         }
-#endif
 
         //-------------------------------------------------------------------------------------
 
@@ -141,12 +137,10 @@ namespace easy3d {
     std::shared_ptr<SurfaceMesh> extrude(const std::vector<Polygon2> &simple_contours, float height) {
         if (simple_contours.empty())
             return nullptr;
-        else {
-            auto mesh = std::make_shared<SurfaceMesh>();
-            if (extrude(mesh.get(), simple_contours, height))
-                return mesh;
-            return nullptr;
-        }
+        auto mesh = std::make_shared<SurfaceMesh>();
+        if (extrude(mesh.get(), simple_contours, height))
+            return mesh;
+        return nullptr;
     }
 
 }

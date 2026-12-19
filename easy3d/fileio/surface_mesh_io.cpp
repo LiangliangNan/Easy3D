@@ -59,13 +59,10 @@ namespace easy3d {
         else if (ext == "geojson")
             success = io::load_geojson(file_name, mesh.get());
 
-        else if (ext.empty()) {
-            LOG(ERROR) << "unknown file format: no extension" << ext;
-            success = false;
-        } else {
+        else if (ext.empty())
+            LOG(ERROR) << "unknown file format: no extension";
+        else
             LOG(ERROR) << "unknown file format: " << ext;
-            success = false;
-        }
 
         if (!success || mesh->n_vertices() == 0 || mesh->n_faces() == 0) {
             LOG(INFO) << "load surface mesh failed: " << file_system::convert_to_native_style(file_name);
@@ -84,7 +81,7 @@ namespace easy3d {
 
     bool SurfaceMeshIO::save(const std::string &file_name, const SurfaceMesh *mesh) {
         if (!mesh || mesh->n_faces() == 0) {
-            LOG(ERROR) << "surface mesh is null";
+            LOG(ERROR) << "surface mesh is null or empty";
             return false;
         }
 
@@ -96,7 +93,7 @@ namespace easy3d {
 
         if (ext == "ply" || ext.empty()) {
             if (ext.empty()) {
-                LOG(ERROR) << "no extension specified, default to ply" << ext;
+                LOG(ERROR) << "no extension specified, default to ply";
                 final_name = final_name + ".ply";
             }
             success = io::save_ply(final_name, mesh, true);
@@ -111,16 +108,14 @@ namespace easy3d {
 
         else {
             LOG(ERROR) << "unknown file format: " << ext;
-            success = false;
         }
 
         if (success) {
             LOG(INFO) << "save model done. " << w.time_string();
             return true;
-        } else {
-            LOG(INFO) << "save model failed";
-            return false;
         }
+        LOG(INFO) << "save model failed";
+        return false;
     }
 
 

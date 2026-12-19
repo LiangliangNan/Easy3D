@@ -46,13 +46,7 @@ namespace easy3d {
 	VertexArrayObject::VertexArrayObject()
 		: id_(0)
 	{
-        // Liangliang: it is a bad idea to initialize OpenGL stuff in the constructors
-        //			   because the OpenGL context may not exist. In Easy3D, I always
-        //             follow the "create when needed" rule.
-        // glGenVertexArrays(1, &id_);	easy3d_debug_log_gl_error
-        // if (id_ == 0) {
-        //     LOG(ERROR) << "generating VertexArrayObject failed";
-		//}
+        // Create the VAO when it is first bound, not here: the context may not exist yet.
 	}
 
 
@@ -183,11 +177,7 @@ namespace easy3d {
 
 
     void* VertexArrayObject::map_buffer(GLenum target, GLuint buffer, GLenum access) {
-		// Liangliang: should work, but haven't tested yet.
         glBindBuffer(target, buffer);                   easy3d_debug_log_gl_error
-		// Liangliang: Finally, I found this is the place to call glMemoryBarrier()
-		// we don't have shader storage buffer
-//		glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);	easy3d_debug_log_gl_error
         void* ptr = glMapBuffer(target, access);        easy3d_debug_log_gl_error
         glBindBuffer(target, 0);                        easy3d_debug_log_gl_error
 		return ptr;
@@ -195,7 +185,6 @@ namespace easy3d {
 
 
     void VertexArrayObject::unmap_buffer(GLenum target, GLuint buffer) {
-		// Liangliang: should work, but haven't tested yet.
         glBindBuffer(target, buffer);	easy3d_debug_log_gl_error
         glUnmapBuffer(target);          easy3d_debug_log_gl_error
         glBindBuffer(target, 0);        easy3d_debug_log_gl_error

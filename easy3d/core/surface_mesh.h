@@ -1870,7 +1870,7 @@ namespace easy3d {
          *      In this case it returns an invalid property.
          * Example:
          *      \code
-         *          auto trans = cloud->add_model_property<mat4>("transformation", mat4::identity());
+         *          auto trans = mesh->add_model_property<mat4>("transformation", mat4::identity());
          *          trans[0] = mat4::translation(-x0, -y0, -z0);
          *      \endcode
          */
@@ -1922,7 +1922,7 @@ namespace easy3d {
          *         the type does not match.
          * Example:
          *      \code
-         *          auto T = cloud->get_model_property<mat4>("transformation");
+         *          auto T = mesh->get_model_property<mat4>("transformation");
          *          T[0] = mat4::translation(-x0, -y0, -z0);
          *      \endcode
          */
@@ -2232,7 +2232,7 @@ namespace easy3d {
 
         /**
          * \brief Returns an iterator to the beginning of the halfedges.
-         * \return EdgeIterator pointing to the first halfedge.
+         * \return HalfedgeIterator pointing to the first halfedge.
          */
         HalfedgeIterator halfedges_begin() const {
             return HalfedgeIterator(Halfedge(0), this);
@@ -2240,7 +2240,7 @@ namespace easy3d {
 
         /**
          * \brief Returns an iterator to the end of the halfedges.
-         * \return EdgeIterator pointing past the last halfedges.
+         * \return HalfedgeIterator pointing past the last halfedge.
          */
         HalfedgeIterator halfedges_end() const {
             return HalfedgeIterator(Halfedge(static_cast<int>(halfedges_size())), this);
@@ -2248,7 +2248,7 @@ namespace easy3d {
 
         /**
          * \brief Returns a container for range-based iteration over halfedges.
-         * \return EdgeContainer containing all halfedges.
+         * \return HalfedgeContainer containing all halfedges.
          */
         HalfedgeContainer halfedges() const {
             return HalfedgeContainer(halfedges_begin(), halfedges_end());

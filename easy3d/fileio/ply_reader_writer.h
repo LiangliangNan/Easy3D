@@ -138,7 +138,6 @@ namespace easy3d {
 			// Meanwhile, convert the "list" intermediate representation into the user requested format.
 			void collect_elements(std::vector<Element>& elements) const;
 
-		private:
             // For simpler code, it is possible to save all data as properties of type PLY_LIST with value type double.
             // This can allow us to use a single callback function to handle all the properties. However, the
             // performance is not optimal. Thus, I process list properties and value properties separately.

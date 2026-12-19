@@ -85,19 +85,8 @@ namespace easy3d {
         if (bb[2] > length)
             length = bb[(axis = 2)];
 
-#if 1
         // split in the middle
-        float split = bbox.center()[axis];
-#else
-        // find split position as median
-        std::vector<float> v;
-        v.reserve(node->faces->size() * 3);
-        for (fit = node->faces->begin(); fit != fend; ++fit)
-            for (i = 0; i < 3; ++i)
-                v.push_back(fit->x[i][axis]]);
-        std::sort(v.begin(), v.end());
-        split = v[v.size() / 2];
-#endif
+        const float split = bbox.center()[axis];
 
         // create children
         auto *left = new Node();

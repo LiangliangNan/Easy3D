@@ -154,7 +154,6 @@ namespace easy3d {
 		 */
 		char consumeWhitespace()
 		{
-			//VERBOSE_TOKEN_DEBUG("consuming whitespace");
 			mTermChar = 0;
 			while (!atEOF() && isWhitespace(*mSrcBuf))
 				mTermChar = *mSrcBuf++;
@@ -166,7 +165,6 @@ namespace easy3d {
 		 */
 		char consumeOneDelim()
 		{
-			//VERBOSE_TOKEN_DEBUG("consuming delimiter");
 			consumeWhitespace();
 			mTermChar = 0;
 			// eat ONE delimiter...

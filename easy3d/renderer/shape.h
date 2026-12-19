@@ -180,61 +180,6 @@ namespace easy3d {
         // @}
 
 
-        // create an image plane (useful for rendering images in 3D using camera extrinsic parameters)
-//        void create_image_plane(const easy3d::mat3 &R, const easy3d::vec3 &t) {
-//            if (!image_plane_) {
-//                image_plane_ = new TrianglesDrawable("image_plane");
-//                image_plane_->set_visible(show_images_);
-//                image_plane_->update_texcoord_buffer({vec2(0, 0), vec2(1, 0), vec2(1, 1), vec2(0, 1)});
-//                image_plane_->update_index_buffer({0, 2, 1, 0, 3, 2});
-//                add_drawable(image_plane_);
-//
-//                if (!texture_1_)
-//                    texture_1_ = Texture::create(resource::directory() + "/data/image_1.png");
-//
-//                if (texture_1_) {
-//                    image_plane_->set_texture(texture_1_);
-//                    image_plane_->set_use_texture(true);
-//                }
-//            }
-//
-//            if (!view_frustum_) {
-//                view_frustum_ = new LinesDrawable("view_frustum");
-//                view_frustum_->set_visible(show_images_);
-//                add_drawable(view_frustum_);
-//            }
-//
-//            const float fov = camera()->field_of_view();
-//            const float hw_ratio = static_cast<float>(height()) / width();
-//            const float halfWidth = camera()->scene_radius() * 2;  // large enough to put the image plane behind the object
-//            const float halfHeight = halfWidth * hw_ratio;
-//            const float dist = halfHeight / std::tan(fov * 0.5);
-//
-//            // coordinates in camera frame
-//            const vec3 c(0.0f, 0.0f, 0.0f);  // camera center
-//            std::vector<vec3> corners = {
-//                    vec3(-halfWidth, -halfHeight, -dist),
-//                    vec3(halfWidth, -halfHeight, -dist),
-//                    vec3(halfWidth, halfHeight, -dist),
-//                    vec3(-halfWidth, halfHeight, -dist)
-//            };
-//
-//            Box3 box = current_model()->bounding_box();
-//            // convert to world coordinate system
-//            for (auto &p : corners) {
-//                p = camera()->world_coordinates_of(p);
-//                box.grow(p);
-//            }
-//            box.grow(camera()->position());
-//            camera()->set_scene_bounding_box(box);
-//
-//            image_plane_->update_vertex_buffer(corners);
-//
-//            corners.push_back(camera()->position());
-//            view_frustum_->update_vertex_buffer(corners);
-//            view_frustum_->update_index_buffer({0, 4, 1, 4, 2, 4, 3, 4});
-//        }
-
     }
 
 }

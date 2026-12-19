@@ -46,12 +46,10 @@ namespace easy3d {
         const std::string& ext = file_system::extension(file_name, true);
         if (ext == "ply")
             success = io::load_ply(file_name, graph.get());
-        else if (ext.empty()){
-            LOG(ERROR) << "unknown file format: no extension" << ext;
-            success = false;
-        }
+        else if (ext.empty())
+            LOG(ERROR) << "unknown file format: no extension";
         else {
-            LOG(ERROR) << "unknown file format: " << ext << ". Only PLY format is supported for Graph" << ext;
+            LOG(ERROR) << "unknown file format: " << ext << ". Only PLY format is supported for Graph";
             return nullptr;
         }
 
@@ -90,16 +88,14 @@ namespace easy3d {
             success = io::save_ply(final_name, graph, true);
         } else {
             LOG(ERROR) << "unknown file format: " << ext << ". Only PLY format is supported for Graph";
-            success = false;
         }
 
         if (success) {
             LOG(INFO) << "save model done. " << w.time_string();
             return true;
-        } else {
-            LOG(INFO) << "save model failed";
-            return false;
         }
+        LOG(INFO) << "save model failed";
+        return false;
 	}
 
 

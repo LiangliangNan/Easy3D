@@ -96,7 +96,7 @@ namespace easy3d {
 
         /// Test whether the model is empty (i.e., contains no points).
         /// \return True when points() is empty.
-        bool empty() const { return points().empty(); };
+        bool empty() const { return points().empty(); }
 
         /**
          * \brief Write property names and statistics to a stream.

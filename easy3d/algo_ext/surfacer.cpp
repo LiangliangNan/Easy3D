@@ -883,8 +883,8 @@ namespace easy3d {
             std::vector<std::pair<SurfaceMesh::Face, SurfaceMesh::Face> > &folding_faces,
             double dist_threshold)
     {
-        easy3d::OverlappingFaces rdf;
-        return rdf.detect(mesh, duplicate_faces, folding_faces, dist_threshold);
+        OverlappingFaces faces;
+        faces.detect(mesh, duplicate_faces, folding_faces, dist_threshold);
     }
 
 
@@ -896,43 +896,8 @@ namespace easy3d {
 
     std::vector<std::pair<SurfaceMesh::Face, SurfaceMesh::Face> >
     Surfacer::detect_self_intersections(SurfaceMesh *mesh) {
-#if 1
         SelfIntersection msi;
         return msi.detect(mesh, false);
-#else // this ca
-        std::vector<std::pair<SurfaceMesh::Face, SurfaceMesh::Face> > result;
-        if (!mesh->is_triangle_mesh()) {
-            LOG(WARNING) << "only triangle meshes can be checked";
-            return result;
-        }
-
-        CGALMesh cgal_mesh;
-        internal::to_cgal(mesh, cgal_mesh);
-
-        std::vector<CGALMesh::Face_index> degenerate_faces;
-        CGAL::Polygon_mesh_processing::degenerate_faces(cgal_mesh, std::back_inserter(degenerate_faces));
-
-        std::cout << "faces: " << cgal_mesh.number_of_faces() << std::endl;
-        for (auto f : degenerate_faces)
-            cgal_mesh.remove_face(f);
-        cgal_mesh.collect_garbage();
-        std::cout << "faces: " << cgal_mesh.number_of_faces() << std::endl;
-        std::cout << degenerate_faces.size() << " degenerate_faces deleted" << std::endl;
-        internal::to_easy3d(cgal_mesh, mesh);
-
-        std::vector<std::pair<CGALMesh::Face_index, CGALMesh::Face_index> > intersected_tris;
-        CGAL::Polygon_mesh_processing::self_intersections<CGAL::Parallel_if_available_tag>(CGAL::faces(cgal_mesh), cgal_mesh, std::back_inserter(intersected_tris));
-
-        result.resize(intersected_tris.size());
-        for (std::size_t i=0; i<intersected_tris.size(); ++i) {
-            const auto& face_pair = intersected_tris[i];
-            result[i] = std::make_pair(
-                    SurfaceMesh::Face(face_pair.first),
-                    SurfaceMesh::Face(face_pair.second)
-            );
-        }
-        return result;
-    #endif
     }
 
 

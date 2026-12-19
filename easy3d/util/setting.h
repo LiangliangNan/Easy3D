@@ -65,10 +65,10 @@ namespace easy3d {
         /**
          * \brief Load rendering settings from a JSON stream.
          * \details The caller owns the stream (e.g., an \c std::ifstream it opened). Missing setting keys
-         *          leave the corresponding current values unchanged.
+         *          leave the corresponding current values unchanged. Invalid JSON is logged and reported
+         *          as a failed load; incompatible value types may throw an exception.
          * \param input Source stream containing a JSON object.
-         * \return True if the settings were read; invalid or incompatible JSON throws an exception.
-         * \note Invalid JSON or incompatible value types may throw an exception.
+         * \return True if the settings were read; false if the JSON is invalid or not an object.
          */
         bool load(std::istream &input);
 

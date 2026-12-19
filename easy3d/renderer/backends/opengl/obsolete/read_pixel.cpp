@@ -225,9 +225,6 @@ namespace easy3d {
 			// See http://www.opengl-tutorial.org/miscellaneous/clicking-on-objects/picking-with-an-opengl-hack/
 			// and: https://www.khronos.org/opengl/wiki/Common_Mistakes
 			glPixelStorei(GL_PACK_ALIGNMENT, 1);				easy3d_debug_log_gl_error
-			// Bind to 0 for conventional pixel operation. See http://www.songho.ca/opengl/gl_pbo.html
-			// I don't need it because no PBO is used.
-			//glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);				easy3d_debug_log_gl_error
 
 			buffer.resize(bytes_per_pixel * w * h);
 			glReadPixels(0, 0, w, h, format, GL_UNSIGNED_BYTE, buffer.data());	easy3d_debug_log_gl_error
@@ -328,7 +325,7 @@ namespace easy3d {
 
             std::vector<unsigned char> bits;
 
-            const std::string& ext = file_system::extension(file_name, true);
+            const std::string ext = file_system::extension(file_name, true);
             if (ext == "png" || ext == "jpg") {
                 read_color(bits, GL_RGBA, true);
                 ImageIO::save(file_name, bits, w, h, 4);

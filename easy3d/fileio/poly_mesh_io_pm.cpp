@@ -26,10 +26,8 @@
 
 #include <easy3d/fileio/poly_mesh_io.h>
 
-#include <iostream>
 #include <fstream>
 #include <limits>
-#include <set>
 
 #include <easy3d/core/poly_mesh.h>
 #include <easy3d/util/progress.h>

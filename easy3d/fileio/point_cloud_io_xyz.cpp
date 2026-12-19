@@ -63,7 +63,7 @@ namespace easy3d {
             std::vector<dvec3> points;
 			while (!input.eof()) {
 			    if (progress.is_canceled()) {
-                    LOG(WARNING) << "saving point cloud file cancelled";
+                    LOG(WARNING) << "loading point cloud file cancelled";
                     return false;
                 }
 				in.get_line();
@@ -172,7 +172,7 @@ namespace easy3d {
 
 			// num of points in the file
 			std::size_t num = length / element_size;
-			if (num <= 0)
+			if (num == 0)
 				return false;
 
 			cloud->resize(static_cast<unsigned int>(num));

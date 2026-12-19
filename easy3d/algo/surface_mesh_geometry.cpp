@@ -138,38 +138,25 @@ namespace easy3d {
         //-----------------------------------------------------------------------------
 
         double cotan_weight(const SurfaceMesh *mesh, SurfaceMesh::Edge e) {
-            double weight = 0.0;
-
             const SurfaceMesh::Halfedge h0 = mesh->halfedge(e, 0);
             const SurfaceMesh::Halfedge h1 = mesh->halfedge(e, 1);
 
             const dvec3 p0 = (dvec3) mesh->position(mesh->target(h0));
             const dvec3 p1 = (dvec3) mesh->position(mesh->target(h1));
 
-            if (!mesh->is_border(h0)) {
-                const dvec3 p2 =
-                        (dvec3) mesh->position(mesh->target(mesh->next(h0)));
+            const auto halfedge_weight = [&](SurfaceMesh::Halfedge h) {
+                if (mesh->is_border(h))
+                    return 0.0;
+                const dvec3 p2 = (dvec3) mesh->position(mesh->target(mesh->next(h)));
                 const dvec3 d0 = p0 - p2;
                 const dvec3 d1 = p1 - p2;
                 const double area = norm(cross(d0, d1));
-                if (area > std::numeric_limits<double>::min()) {
-                    const double cot = dot(d0, d1) / area;
-                    weight += clamp_cot(cot);
-                }
-            }
+                if (area <= std::numeric_limits<double>::min())
+                    return 0.0;
+                return clamp_cot(dot(d0, d1) / area);
+            };
 
-            if (!mesh->is_border(h1)) {
-                const dvec3 p2 =
-                        (dvec3) mesh->position(mesh->target(mesh->next(h1)));
-                const dvec3 d0 = p0 - p2;
-                const dvec3 d1 = p1 - p2;
-                const double area = norm(cross(d0, d1));
-                if (area > std::numeric_limits<double>::min()) {
-                    const double cot = dot(d0, d1) / area;
-                    weight += clamp_cot(cot);
-                }
-            }
-
+            const double weight = halfedge_weight(h0) + halfedge_weight(h1);
             assert(!std::isnan(weight));
             assert(!std::isinf(weight));
 

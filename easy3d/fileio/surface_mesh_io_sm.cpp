@@ -156,11 +156,10 @@ namespace easy3d {
             }
 
             // how many elements?
-            unsigned int nv, ne, nh, nf;
-            nv = mesh->n_vertices();
-            ne = mesh->n_edges();
-            nf = mesh->n_faces();
-            nh = 2*ne;
+            const unsigned int nv = mesh->n_vertices();
+            const unsigned int ne = mesh->n_edges();
+            const unsigned int nf = mesh->n_faces();
+            const unsigned int nh = 2 * ne;
 
             output.write((char*)&nv, sizeof(unsigned int));
             output.write((char*)&ne, sizeof(unsigned int));

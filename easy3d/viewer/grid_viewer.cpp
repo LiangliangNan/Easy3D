@@ -86,7 +86,7 @@ void configure_cell(Camera &cell, const Camera &source, int width, int height) {
 } // namespace
 
 GridViewer::GridViewer(int rows, int cols, const std::string &title,
-                         const WindowOptions &window, const DeviceOptions &options)
+                       const WindowOptions &window, const DeviceOptions &options)
     : Viewer(title, window, options) {
     snapshot_hud_ = false;
     set_layout(rows, cols);
@@ -476,8 +476,6 @@ bool GridViewer::snapshot(const std::string &file, float scale, int count, int b
                 }
             }
         }
-        overlay_tile_ = ivec4(0);
-
         if (bg == 2) {
             for (size_t i = 0; i < rgba.size(); i += 4) {
                 const unsigned alpha = rgba[i + 3];

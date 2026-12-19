@@ -44,7 +44,7 @@ namespace easy3d {
         namespace internal {
 
             // helper for extracting the coordinates of a polygon
-            void extract_polygon(const json::const_iterator& it_coordinates, std::vector<double> &coordinates) {
+            static void extract_polygon(const json::const_iterator& it_coordinates, std::vector<double> &coordinates) {
                 for (auto it = it_coordinates->begin(); it != it_coordinates->end(); ++it) {
                     if (it->is_array())
                         extract_polygon(it, coordinates);
@@ -194,48 +194,36 @@ namespace easy3d {
             SurfaceMeshBuilder builder(mesh);
             builder.begin_surface();
 
-            if (Translator::instance()->status() == Translator::DISABLED) {
-                for (const auto& face : faces) {
-                    std::vector<SurfaceMesh::Vertex> f;
-                    for (const auto& p : face) {
-                        auto v = builder.add_vertex(vec3(p.data()));
-                        f.push_back(v);
-                    }
-                    builder.add_face(f);
-                }
-            } else if (Translator::instance()->status() == Translator::TRANSLATE_USE_FIRST_POINT) {
-                // the first point
-                const dvec3 origin = faces[0][0];
+            const Translator::Status status = Translator::instance()->status();
+            const bool translate = status != Translator::DISABLED;
+            dvec3 origin(0, 0, 0);
+            if (status == Translator::TRANSLATE_USE_FIRST_POINT) {
+                origin = faces[0][0];
                 Translator::instance()->set_translation(origin);
-                for (const auto& face : faces) {
-                    std::vector<SurfaceMesh::Vertex> f;
-                    for (const auto& p : face) {
-                        auto v = builder.add_vertex(vec3(
-                                static_cast<float>(p.x - origin.x), static_cast<float>(p.y - origin.y), static_cast<float>(p.z - origin.z)
-                                ));
-                        f.push_back(v);
-                    }
-                    builder.add_face(f);
+            } else if (status == Translator::TRANSLATE_USE_LAST_KNOWN_OFFSET) {
+                origin = Translator::instance()->translation();
+            }
+
+            for (const auto& face : faces) {
+                std::vector<SurfaceMesh::Vertex> f;
+                f.reserve(face.size());
+                for (const auto& p : face) {
+                    const vec3 q = translate
+                            ? vec3(static_cast<float>(p.x - origin.x), static_cast<float>(p.y - origin.y), static_cast<float>(p.z - origin.z))
+                            : vec3(p.data());
+                    f.push_back(builder.add_vertex(q));
                 }
-                auto trans = mesh->add_model_property<dvec3>("translation", dvec3(0,0,0));
+                builder.add_face(f);
+            }
+
+            if (translate) {
+                auto trans = mesh->add_model_property<dvec3>("translation", dvec3(0, 0, 0));
                 trans[0] = origin;
-                LOG(INFO) << "model translated w.r.t. the first vertex (" << origin << "), stored as ModelProperty<dvec3>(\"translation\")";
-            } else if (Translator::instance()->status() == Translator::TRANSLATE_USE_LAST_KNOWN_OFFSET) {
-                const dvec3 &origin = Translator::instance()->translation();
-                for (const auto& face : faces) {
-                    std::vector<SurfaceMesh::Vertex> f;
-                    for (const auto& p : face) {
-                        auto v = builder.add_vertex(vec3(
-                                static_cast<float>(p.x - origin.x), static_cast<float>(p.y - origin.y), static_cast<float>(p.z - origin.z)
-                        ));
-                        f.push_back(v);
-                    }
-                    builder.add_face(f);
-                }
-                auto trans = mesh->add_model_property<dvec3>("translation", dvec3(0,0,0));
-                trans[0] = origin;
-                LOG(INFO) << "model translated w.r.t. last known reference point (" << origin
-                          << "), stored as ModelProperty<dvec3>(\"translation\")";
+                if (status == Translator::TRANSLATE_USE_FIRST_POINT)
+                    LOG(INFO) << "model translated w.r.t. the first vertex (" << origin << "), stored as ModelProperty<dvec3>(\"translation\")";
+                else
+                    LOG(INFO) << "model translated w.r.t. last known reference point (" << origin
+                              << "), stored as ModelProperty<dvec3>(\"translation\")";
             }
             builder.end_surface();
 

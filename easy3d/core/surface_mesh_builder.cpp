@@ -29,7 +29,6 @@
 #include <set>
 
 #include <easy3d/util/logging.h>
-#include <easy3d/util/file_system.h>
 
 
 namespace easy3d {
@@ -123,8 +122,6 @@ namespace easy3d {
             mesh_->collect_garbage();
 
         // ---------------------------------------------------------------------------------
-
-        // Let me do some more checks
 
         // Check if the mesh is valid
         for (auto v : mesh_->vertices()) {
@@ -226,7 +223,7 @@ namespace easy3d {
 
 
     SurfaceMesh::Vertex SurfaceMeshBuilder::add_vertex(const vec3 &p) {
-        DLOG_IF(!original_vertex_, ERROR) << "you must call begin_surface() before the constructing a surface mesh";
+        DLOG_IF(!original_vertex_, ERROR) << "you must call begin_surface() before constructing a surface mesh";
         Vertex v = mesh_->add_vertex(p);
         original_vertex_[v] = v;
         return v;
@@ -392,7 +389,7 @@ namespace easy3d {
             if (a->name() == "v:connectivity" || a->name() == "v:deleted" ||
                 a->name() == name_known_nm_vertex ||
                 a->name() == name_visited_vertex ||
-                a->name() == name_visited_halfedge||
+                a->name() == name_visited_halfedge ||
                 a->name() == name_original_vertex)
                 continue;
             a->copy(v.idx(), new_v.idx());
@@ -469,15 +466,6 @@ namespace easy3d {
         // for each umbrella
         for (auto h : non_manifold_cones)
             resolve_non_manifold_vertex(h, mesh, copy_record);
-
-#if 0    // This is the history how vertices were duplicate.
-        for (const auto& copy : dmap) {
-            LOG(INFO) << "Non-manifold vertex " << copy.first << " was fixed by creating";
-            for (auto v : copy.second)
-                std::cout << " " << v;
-            std::cout << std::endl;
-        }
-#endif
 
         mesh->remove_vertex_property(known_nm_vertex);
         mesh->remove_vertex_property(visited_vertex);

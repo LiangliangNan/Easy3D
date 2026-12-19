@@ -78,9 +78,7 @@ namespace easy3d {
 
         triangle_in_->numberofpoints = static_cast<int>(nb_vertices);
 
-        // Liangliang: if you provide "vertices" as double type, you can just assign the pointer, but it
-        //			   seems float may not work properly for some of my data, so I always use double.
-        //triangle_in_->pointlist = const_cast<float*>(vertices) ;
+        // copied to double because Triangle does not handle float input reliably
         // allocated with malloc() because free_triangulateio() (and Triangle itself) uses free()
         triangle_in_->pointlist = static_cast<double *>(malloc(sizeof(double) * 2 * nb_vertices));
         for (unsigned int i = 0; i < nb_vertices * 2; ++i) {
@@ -90,10 +88,8 @@ namespace easy3d {
         // Q: quiet
         // z: numbering starts from 0
         // n: output neighbors
-        //std::cerr << "Calling triangulate" << std::endl ;
         triangulate((char *) "Qzn", triangle_in_, triangle_out_, nullptr);
 
-        //std::cerr << "Calling set_arrays" << std::endl ;
         set_arrays(
                 triangle_out_->numberoftriangles,
                 triangle_out_->trianglelist, triangle_out_->neighborlist

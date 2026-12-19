@@ -61,9 +61,9 @@ namespace easy3d {
 
 	/*! Copy constructor. Performs a deep copy of all members using operator=(). */
 	ManipulatedCameraFrame::ManipulatedCameraFrame(const ManipulatedCameraFrame &mcf)
-		: ManipulatedFrame(mcf), zooms_on_pivot_point_(true)
+		: ManipulatedFrame(mcf)
 	{
-		(*this) = (mcf);
+		(*this) = mcf;
 	}
 
 	////////////////////////////////////////////////////////////////////////////////
@@ -123,53 +123,33 @@ namespace easy3d {
         if (dx == 0 && dy == 0)
             return;
 
-        if (axis == NONE) {    // free translation
-            vec3 trans(-static_cast<float>(dx), static_cast<float>(dy), 0.0f);
-            // Scale to fit the screen mouse displacement
-            switch (camera->type())
-            {
-                case Camera::PERSPECTIVE:
-                    trans *= 2.0f * std::tan(camera->field_of_view() / 2.0f) *
-                             fabs((camera->frame()->coordinates_of(pivot_point())).z) /
-                            static_cast<float>(camera->screen_height());
-                    break;
-                case Camera::ORTHOGRAPHIC: {
-                    float w, h;
-                    camera->get_ortho_width_height(w, h);
-                    trans[0] *= 2.0f * w / static_cast<float>(camera->screen_width());
-                    trans[1] *= 2.0f * h / static_cast<float>(camera->screen_height());
-                    break;
-                }
-            }
-            translate(inverse_transform_of(translation_sensitivity() * trans));
+        vec3 trans;
+        if (axis == NONE)
+            trans = vec3(-static_cast<float>(dx), static_cast<float>(dy), 0.0f);
+        else if (axis == HORIZONTAL)
+            trans = vec3(-static_cast<float>(dx), 0.0f, 0.0f);
+        else if (axis == VERTICAL)
+            trans = vec3(0.0f, static_cast<float>(dy), 0.0f);
+        else
+            return;
+
+        // Scale to fit the screen mouse displacement
+        switch (camera->type()) {
+        case Camera::PERSPECTIVE:
+            trans *= 2.0f * std::tan(camera->field_of_view() / 2.0f) *
+                     std::fabs((camera->frame()->coordinates_of(pivot_point())).z) /
+                     static_cast<float>(camera->screen_height());
+            break;
+        case Camera::ORTHOGRAPHIC: {
+            float w, h;
+            camera->get_ortho_width_height(w, h);
+            trans[0] *= 2.0f * w / static_cast<float>(camera->screen_width());
+            trans[1] *= 2.0f * h / static_cast<float>(camera->screen_height());
+            break;
         }
-        else {
-			vec3 trans;
-            if (axis == HORIZONTAL)
-                trans = vec3(-static_cast<float>(dx), 0.0f, 0.0f);
-            else if (axis == VERTICAL)
-                trans = vec3(0.0f, static_cast<float>(dy), 0.0f);
-            else
-                return;
+        }
 
-			switch (camera->type()) {
-			case Camera::PERSPECTIVE:
-				trans *= 2.0f * std::tan(camera->field_of_view() / 2.0f) *
-					fabs((camera->frame()->coordinates_of(pivot_point())).z) /
-                        static_cast<float>(camera->screen_height());
-				break;
-			case Camera::ORTHOGRAPHIC: {
-				float w, h;
-				camera->get_ortho_width_height(w, h);
-				trans[0] *= 2.0f * w / static_cast<float>(camera->screen_width());
-				trans[1] *= 2.0f * h / static_cast<float>(camera->screen_height());
-				break;
-			}
-			}
-
-			translate(inverse_transform_of(translation_sensitivity() * trans));
-		}
-
+        translate(inverse_transform_of(translation_sensitivity() * trans));
         modified.send();
 	}
 
@@ -180,67 +160,39 @@ namespace easy3d {
 	    if (!std::isfinite(delta))
 	        return;
 
+	    const float radius = camera->scene_radius();
+	    const float safe_radius = std::isfinite(radius) && radius > 0.0f ? radius : 1.0f;
+	    const float min_distance = std::max(camera->z_near(), 1e-3f * safe_radius);
+	    const float max_distance = 100.0f * safe_radius;
+
 	    if (zooms_on_pivot_point_) {
-	        // The zoom operation is constrained by maintaining a valid camera-to-pivot distance. Instead of simply
-	        // rejecting zoom operations when the camera reaches a limit, we compute the proposed new distance and
-	        // clamp it to a valid range defined by a minimum and maximum distance relative to the scene radius.
-	        // The minimum distance prevents the camera from getting too close to the pivot, which could cause
-	        // numerical instability and invalid homogeneous coordinates during projection. The maximum distance
-	        // prevents the camera from moving excessively far away, which could lead to floating-point overflow
-	        // or non-finite rendering states. By clamping the distance rather than rejecting the operation, zooming
-	        // remains responsive at both limits, and the user can always zoom back in after reaching the maximum
-	        // zoom-out distance.
+	        // Clamp the camera-to-pivot distance. This keeps the zoom responsive at the limits
+	        // and avoids numerical instability and overflow.
 	        const vec3 direction = camera->pivot_point() - position();
 	        const float distance_squared = dot(direction, direction);
 	        if (!std::isfinite(distance_squared) || distance_squared <= 0.0f)
 	            return;
 	        const float distance = std::sqrt(distance_squared);
-	        const float radius = camera->scene_radius();
-	        const float safe_radius = std::isfinite(radius) && radius > 0.0f ? radius : 1.0f;
-	        // Minimum and maximum camera-to-pivot distances.
-	        const float min_distance = std::max(camera->z_near(), 1e-3f * safe_radius);
-	        // avoid the camera-to-pivot vector to become numerically extreme.
-	        const float max_distance = 100.0f * safe_radius;
-	        // Compute the new distance.
 	        const float new_distance = distance * (1.0f - delta);
 	        if (!std::isfinite(new_distance))
 	            return;
-	        // Clamp the new distance.
 	        const float clamped_distance = clamp(new_distance, min_distance, max_distance);
-	        // Convert the clamped distance back to a translation factor.
 	        const float actual_delta = 1.0f - clamped_distance / distance;
-            // now it is safe
 	        translate(actual_delta * direction);
 	    }
 	    else {
-	        // The zoom operation is performed along the camera's local Z-axis, using the scene center as the
-	        // reference point. To prevent numerical instability, we calculate the proposed new depth of the scene
-	        // center and clamp it to a valid range determined by the scene radius. The minimum depth prevents the
-	        // camera from approaching or crossing the scene center, which could result in invalid projection
-	        // coordinates. The maximum depth prevents excessive zooming out, which could lead to floating-point
-	        // overflow or non-finite rendering states. By clamping the depth rather than rejecting the zoom operation,
-	        // the camera remains responsive at both limits, allowing the user to zoom back in after reaching the
-	        // maximum zoom-out distance.
+	        // Clamp the new depth of the scene center along the camera's local Z axis.
 	        const vec3& target = camera->frame()->coordinates_of(camera->scene_center());
 	        const float depth = -target.z;
 	        if (!std::isfinite(depth) || depth <= 0.0f)
 	            return;
-	        const float radius = camera->scene_radius();
-	        const float safe_radius = std::isfinite(radius) && radius > 0.0f ? radius : 1.0f;
-	        // Minimum and maximum camera-space depth.
-	        const float min_depth = std::max(camera->z_near(), 1e-3f * safe_radius);
-	        const float max_depth = 100.0f * safe_radius;
-	        // Compute and clamp the new depth.
 	        const float new_depth = depth * (1.0f - delta);
 	        if (!std::isfinite(new_depth))
 	            return;
-	        const float clamped_depth = clamp(new_depth, min_depth, max_depth);
-	        // Convert the clamped depth back to a translation factor.
+	        const float clamped_depth = clamp(new_depth, min_distance, max_distance);
 	        const float actual_delta = 1.0f - clamped_depth / depth;
-	        // Translation in camera space.
-	        const vec3 trans_eye(0.0f, 0.0f, target.z * actual_delta);
-	        // Translation in world space.
-	        translate(inverse_transform_of(trans_eye));
+	        // Translation in camera space, then in world space.
+	        translate(inverse_transform_of(vec3(0.0f, 0.0f, target.z * actual_delta)));
 	    }
 
         modified.send();
@@ -250,8 +202,8 @@ namespace easy3d {
 	}
 
 
-	void ManipulatedCameraFrame::action_turn(float angle_radian, Camera *const camera) {
-		// The rotation around current camera Y, proportional to the horizontal mouse position
+	void ManipulatedCameraFrame::action_turn(float angle_radian, Camera *const) {
+		// Rotate around the current camera Y axis.
         const quat rot(vec3(0.0, 1.0, 0.0), angle_radian);
 		rotate(rot);
         modified.send();

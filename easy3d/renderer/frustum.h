@@ -37,7 +37,7 @@
 namespace easy3d {
 
     /**
-     * \brief A Frustum description for perspective projection.
+     * \brief A viewing frustum for perspective or orthographic projection.
      * \class Frustum easy3d/renderer/frustum.h
      */
     class Frustum
@@ -119,23 +119,23 @@ namespace easy3d {
          * \brief Returns the half width of the frustum at the near plane.
          * \return The half width of the near plane.
          */
-        float near_width() const;	// frustum width at near plane
+        float near_width() const;
         /**
          * \brief Returns the half height of the frustum at the near plane.
          * \return The half height of the near plane.
          */
-        float near_height() const;	// frustum height at near plane
+        float near_height() const;
 
         /**
          * \brief Returns the half width of the frustum at the far plane.
          * \return The half width of the far plane.
          */
-        float far_width() const;	// frustum width at far plane
+        float far_width() const;
         /**
          * \brief Returns the half height of the frustum at the far plane.
          * \return The half height of the far plane.
          */
-        float far_height() const;	// frustum height at far plane
+        float far_height() const;
 
         /**
          * \brief Returns the position of the frustum in world space.

@@ -30,16 +30,7 @@
 #include <3rd_party/easyloggingpp/easylogging++.cc>
 
 
-#if 1
 INITIALIZE_EASYLOGGINGPP
-#else // the above macro is equivalent to the following code:
-namespace el {
-    namespace base {
-        el::base::type::StoragePointer elStorage(new el::base::Storage(el::LogBuilderPtr(new el::base::DefaultLogBuilder())));
-    }
-    el::base::debug::CrashHandler elCrashHandler(ELPP_USE_DEF_CRASH_HANDLER);
-}
-#endif
 
 
 namespace easy3d
@@ -161,9 +152,6 @@ namespace easy3d
                     log_file_name = file_system::convert_to_native_style(full_path_log_file);
                 }
             }
-
-//            // configures existing logger - everything in global.conf
-//            el::Loggers::configureFromGlobal("global.conf");
 
             el::Configurations defaultConf;
             defaultConf.setToDefault();
