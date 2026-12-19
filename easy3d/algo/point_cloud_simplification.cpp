@@ -83,7 +83,7 @@ namespace easy3d {
     }
 
 
-    namespace internal {
+    namespace {
 
         /// Utility class for grid simplification of point set.
         /// LessEpsilonPoints defines a 3D points order: two points are equal
@@ -137,8 +137,8 @@ namespace easy3d {
 
         // Merge points that belong to the same cell of a grid of cell size = epsilon.
         // points_to_keep will contain 1 point per cell; the others will be in points_to_remove.
-        std::set<Point, internal::LessEpsilonPoints<Point> > points_to_keep{
-                internal::LessEpsilonPoints<Point>(epsilon)};
+        std::set<Point, LessEpsilonPoints<Point> > points_to_keep{
+                LessEpsilonPoints<Point>(epsilon)};
         std::vector<PointCloud::Vertex> points_to_remove;
 
         const auto &points = cloud->points();
@@ -200,7 +200,7 @@ namespace easy3d {
     //----- uniform simplification (specifying expected point number) ---------------------------------
 
 
-    namespace internal {
+    namespace {
 
         struct PointPair {
             PointPair(unsigned int idx_a, unsigned int idx_b, float dist) : distance(dist) {
@@ -230,7 +230,7 @@ namespace easy3d {
         // Only one pass. After execution, some points are deleted, but the number of remaining points may 
         // still be greater than the expected number. 
         // NOTE: the returned indices are w.r.t. the new point cloud (a subset of the original point cloud). 
-        static std::vector<int> uniform_simplification(PointCloud *cloud, unsigned int expected_num) {
+        std::vector<int> uniform_simplification(PointCloud *cloud, unsigned int expected_num) {
             const std::vector<vec3> &points = cloud->points();
             unsigned int num = cloud->n_vertices();
 
@@ -302,7 +302,7 @@ namespace easy3d {
         bool cloud_is_new = false;
 
         while (points_to_delete.size() < num_should_delete) {
-            const std::vector<int> &to_delete = internal::uniform_simplification(point_cloud, num_expected);
+            const std::vector<int> &to_delete = easy3d::uniform_simplification(point_cloud, num_expected);
 
             for (auto new_id : to_delete) {
                 auto orig_id = original_index[new_id];

@@ -41,7 +41,7 @@ typedef ::PointCloud PointCloud_Ransac;
 
 namespace easy3d {
 
-    namespace internal {
+    namespace {
 
         PointCloud::VertexProperty<vec3> check_input(PointCloud *cloud,
                                                       const std::set<PrimitivesRansac::PrimType> &types) {
@@ -249,7 +249,7 @@ namespace easy3d {
             float bitmap_reso /* = 0.02 */,
             float normal_thresh /* = 0.8 */,
             float overlook_prob /* = 0.001 */ ) {
-        auto normals = internal::check_input(cloud, types_);
+        auto normals = check_input(cloud, types_);
         if (!normals)
             return 0;
 
@@ -274,7 +274,7 @@ namespace easy3d {
             pc[i].index = i;
         }
 
-        return internal::do_detect(cloud, pc, types_, plane_primitives_, cylinder_primitives_, min_support, dist_thresh, bitmap_reso, normal_thresh, overlook_prob);
+        return do_detect(cloud, pc, types_, plane_primitives_, cylinder_primitives_, min_support, dist_thresh, bitmap_reso, normal_thresh, overlook_prob);
     }
 
 
@@ -286,7 +286,7 @@ namespace easy3d {
             float bitmap_reso /* = 0.02 */,
             float normal_thresh /* = 0.8 */,
             float overlook_prob /* = 0.001 */ ) {
-        auto normals = internal::check_input(cloud, types_);
+        auto normals = check_input(cloud, types_);
         if (!normals)
             return 0;
 
@@ -312,7 +312,7 @@ namespace easy3d {
             pc[index].index = idx;
         }
 
-        return internal::do_detect(cloud, pc, types_, plane_primitives_, cylinder_primitives_, min_support, dist_thresh, bitmap_reso, normal_thresh, overlook_prob);
+        return do_detect(cloud, pc, types_, plane_primitives_, cylinder_primitives_, min_support, dist_thresh, bitmap_reso, normal_thresh, overlook_prob);
     }
 
 }

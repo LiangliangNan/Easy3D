@@ -93,7 +93,7 @@ namespace easy3d {
     }
 
 
-    namespace internal {
+    namespace {
 
         /// The normal propagation graph of Hoppe et al. (SIGGRAPH 1992): each point is
         /// connected with its k nearest neighbors and an edge is weighted by the Riemannian
@@ -265,8 +265,8 @@ namespace easy3d {
         LOG(INFO) << "constructing graph...";
         Graph graph;
         std::vector<float> weights;
-        internal::build_graph(cloud, &kdtree, k, graph, weights);
-        const auto roots = internal::component_roots(cloud, graph);
+        build_graph(cloud, &kdtree, k, graph, weights);
+        const auto roots = component_roots(cloud, graph);
         LOG(INFO) << "done. #vertices: " << graph.n_vertices()
                   << ", #edges: " << graph.n_edges()
                   << ", #components: " << roots.size()
@@ -283,7 +283,7 @@ namespace easy3d {
 
         w.restart();
         LOG(INFO) << "propagate...";
-        internal::propagate(cloud, roots, predecessor);
+        propagate(cloud, roots, predecessor);
         LOG(INFO) << "done. " << w.time_string();
 
         return true;

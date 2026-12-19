@@ -502,8 +502,7 @@ namespace easy3d {
             return false;
         }
 
-        //\cond
-        namespace internal {
+        namespace {
             /** Helper to iterate over elements of a path (including Windows' root, if any). **/
             class PathIterator {
             public:
@@ -549,7 +548,6 @@ namespace easy3d {
                 return std::find_first_of(it, end, PATH_SEPARATORS, PATH_SEPARATORS+PATH_SEPARATORS_LEN);
             }
         }
-        //\endcond
 
         std::string relative_path(const std::string& from_path, const std::string& to_path) {
             // This implementation is not 100% robust, and should be replaced with C++0x "std::path" as soon as possible.
@@ -573,7 +571,7 @@ namespace easy3d {
             }
 
             // 3
-            internal::PathIterator itFrom(from), itTo(to);
+            PathIterator itFrom(from), itTo(to);
             // Iterators may point to Windows roots. As we tested they are equal, there is no need to ++itFrom and ++itTo.
             // However, if we got a Unix root, we must add it to the result.
             std::string res(root == "/" ? "/" : "");

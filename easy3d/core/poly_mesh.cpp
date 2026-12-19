@@ -35,7 +35,7 @@
 
 namespace easy3d {
 
-    namespace internal {
+    namespace {
 
         template<typename T>
         inline void read(std::istream &input, std::set<T>& data) {
@@ -72,62 +72,62 @@ namespace easy3d {
 
 
     void PolyMesh::VertexConnectivity::read(std::istream &input) {
-        internal::read(input, vertices_);
-        internal::read(input, edges_);
-        internal::read(input, halffaces_);
-        internal::read(input, cells_);
+        easy3d::read(input, vertices_);
+        easy3d::read(input, edges_);
+        easy3d::read(input, halffaces_);
+        easy3d::read(input, cells_);
     }
 
 
     void PolyMesh::VertexConnectivity::write(std::ostream &output) const {
-        internal::write(output, vertices_);
-        internal::write(output, edges_);
-        internal::write(output, halffaces_);
-        internal::write(output, cells_);
+        easy3d::write(output, vertices_);
+        easy3d::write(output, edges_);
+        easy3d::write(output, halffaces_);
+        easy3d::write(output, cells_);
     }
 
 
     void PolyMesh::EdgeConnectivity::read(std::istream &input) {
-        internal::read(input, vertices_);
-        internal::read(input, halffaces_);
-        internal::read(input, cells_);
+        easy3d::read(input, vertices_);
+        easy3d::read(input, halffaces_);
+        easy3d::read(input, cells_);
     }
 
 
     void PolyMesh::EdgeConnectivity::write(std::ostream &output) const {
-        internal::write(output, vertices_);
-        internal::write(output, halffaces_);
-        internal::write(output, cells_);
+        easy3d::write(output, vertices_);
+        easy3d::write(output, halffaces_);
+        easy3d::write(output, cells_);
     }
 
 
     void PolyMesh::HalfFaceConnectivity::read(std::istream &input) {
-        internal::read(input, vertices_);
-        internal::read(input, edges_);
+        easy3d::read(input, vertices_);
+        easy3d::read(input, edges_);
         input.read((char*)(&cell_), sizeof(Cell));
         input.read((char*)(&opposite_), sizeof(HalfFace));
     }
 
 
     void PolyMesh::HalfFaceConnectivity::write(std::ostream &output) const {
-        internal::write(output, vertices_);
-        internal::write(output, edges_);
+        easy3d::write(output, vertices_);
+        easy3d::write(output, edges_);
         output.write((char*)(&cell_), sizeof(Cell));
         output.write((char*)(&opposite_), sizeof(HalfFace));
     }
 
 
     void PolyMesh::CellConnectivity::read(std::istream &input) {
-        internal::read(input, vertices_);
-        internal::read(input, edges_);
-        internal::read(input, halffaces_);
+        easy3d::read(input, vertices_);
+        easy3d::read(input, edges_);
+        easy3d::read(input, halffaces_);
     }
 
 
     void PolyMesh::CellConnectivity::write(std::ostream &output) const {
-        internal::write(output, vertices_);
-        internal::write(output, edges_);
-        internal::write(output, halffaces_);
+        easy3d::write(output, vertices_);
+        easy3d::write(output, edges_);
+        easy3d::write(output, halffaces_);
     }
 
 

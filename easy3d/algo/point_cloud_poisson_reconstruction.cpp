@@ -107,8 +107,7 @@ namespace easy3d {
 
     PoissonReconstruction::~PoissonReconstruction() = default;
 
-    // \cond
-    namespace internal {
+    namespace {
 
         template<class Vertex>
         std::shared_ptr<SurfaceMesh>
@@ -188,7 +187,6 @@ namespace easy3d {
             return result;
         }
     }
-    // \endcond
 
     std::shared_ptr<SurfaceMesh> PoissonReconstruction::apply(const PointCloud *cloud, const std::string &density_attr_name) const {
         if (!cloud) {
@@ -479,7 +477,7 @@ namespace easy3d {
         //////////////////////////////////////////////////////////////////////////
 
         PointCloud::VertexProperty<vec3> colors = cloud->get_vertex_property<vec3>("v:color");
-        auto result = internal::convert_to_mesh(mesh, iXForm, density_attr_name, colors);
+        auto result = convert_to_mesh(mesh, iXForm, density_attr_name, colors);
         if (!result)
             return nullptr;
         const std::string &file_name = file_system::name_less_extension(cloud->name()) + "_Poisson.ply";

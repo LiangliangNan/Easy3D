@@ -19,7 +19,7 @@
 namespace easy3d {
 
 
-    namespace internal {
+    namespace {
         // copy vertex property from mesh to component
         template<typename FT>
         inline void copy_vertex_property(SurfaceMesh *mesh, SurfaceMesh *comp_mesh,
@@ -82,16 +82,16 @@ namespace easy3d {
         const auto& v_prop_names = mesh->vertex_properties();
         for (const auto& prop_name : v_prop_names) {
             // the existence of each property will be checked within each copy function
-            internal::copy_vertex_property<float>(mesh, result.get(), orig_vertex, prop_name);
-            internal::copy_vertex_property<double>(mesh, result.get(), orig_vertex, prop_name);
-            internal::copy_vertex_property<int>(mesh, result.get(), orig_vertex, prop_name);
-            internal::copy_vertex_property<unsigned int>(mesh, result.get(), orig_vertex, prop_name);
-            internal::copy_vertex_property<std::size_t>(mesh, result.get(), orig_vertex, prop_name);
-            internal::copy_vertex_property<bool>(mesh, result.get(), orig_vertex, prop_name);
-            internal::copy_vertex_property<char>(mesh, result.get(), orig_vertex, prop_name);
-            internal::copy_vertex_property<unsigned char>(mesh, result.get(), orig_vertex, prop_name);
-            internal::copy_vertex_property<vec2>(mesh, result.get(), orig_vertex, prop_name);
-            internal::copy_vertex_property<vec3>(mesh, result.get(), orig_vertex, prop_name);
+            copy_vertex_property<float>(mesh, result.get(), orig_vertex, prop_name);
+            copy_vertex_property<double>(mesh, result.get(), orig_vertex, prop_name);
+            copy_vertex_property<int>(mesh, result.get(), orig_vertex, prop_name);
+            copy_vertex_property<unsigned int>(mesh, result.get(), orig_vertex, prop_name);
+            copy_vertex_property<std::size_t>(mesh, result.get(), orig_vertex, prop_name);
+            copy_vertex_property<bool>(mesh, result.get(), orig_vertex, prop_name);
+            copy_vertex_property<char>(mesh, result.get(), orig_vertex, prop_name);
+            copy_vertex_property<unsigned char>(mesh, result.get(), orig_vertex, prop_name);
+            copy_vertex_property<vec2>(mesh, result.get(), orig_vertex, prop_name);
+            copy_vertex_property<vec3>(mesh, result.get(), orig_vertex, prop_name);
         }
         result->remove_vertex_property(orig_vertex);
 
@@ -99,16 +99,16 @@ namespace easy3d {
         const auto& f_prop_names = mesh->face_properties();
         for (const auto& prop_name : f_prop_names) {
             // the existence of each property will be checked within each copy function
-            internal::copy_face_property<float>(mesh, result.get(), orig_face, prop_name);
-            internal::copy_face_property<double>(mesh, result.get(), orig_face, prop_name);
-            internal::copy_face_property<int>(mesh, result.get(), orig_face, prop_name);
-            internal::copy_face_property<unsigned int>(mesh, result.get(), orig_face, prop_name);
-            internal::copy_face_property<std::size_t>(mesh, result.get(), orig_face, prop_name);
-            internal::copy_face_property<bool>(mesh, result.get(), orig_face, prop_name);
-            internal::copy_face_property<char>(mesh, result.get(), orig_face, prop_name);
-            internal::copy_face_property<unsigned char>(mesh, result.get(), orig_face, prop_name);
-            internal::copy_face_property<vec2>(mesh, result.get(), orig_face, prop_name);
-            internal::copy_face_property<vec3>(mesh, result.get(), orig_face, prop_name);
+            copy_face_property<float>(mesh, result.get(), orig_face, prop_name);
+            copy_face_property<double>(mesh, result.get(), orig_face, prop_name);
+            copy_face_property<int>(mesh, result.get(), orig_face, prop_name);
+            copy_face_property<unsigned int>(mesh, result.get(), orig_face, prop_name);
+            copy_face_property<std::size_t>(mesh, result.get(), orig_face, prop_name);
+            copy_face_property<bool>(mesh, result.get(), orig_face, prop_name);
+            copy_face_property<char>(mesh, result.get(), orig_face, prop_name);
+            copy_face_property<unsigned char>(mesh, result.get(), orig_face, prop_name);
+            copy_face_property<vec2>(mesh, result.get(), orig_face, prop_name);
+            copy_face_property<vec3>(mesh, result.get(), orig_face, prop_name);
         }
         result->remove_face_property(orig_face);
 

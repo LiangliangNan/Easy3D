@@ -41,7 +41,7 @@ namespace easy3d {
 
     namespace io {
 
-        namespace internal {
+        namespace {
 
             // helper for extracting the coordinates of a polygon
             static void extract_polygon(const json::const_iterator& it_coordinates, std::vector<double> &coordinates) {
@@ -127,7 +127,7 @@ namespace easy3d {
                     return;
                 }
                 std::vector<double> coordinates;
-                internal::extract_polygon(it_ring, coordinates);
+                extract_polygon(it_ring, coordinates);
 
                 // an empty or single-point ring would underflow "size() - 2" below
                 if (coordinates.size() < 4) {

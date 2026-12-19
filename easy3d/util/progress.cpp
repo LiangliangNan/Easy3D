@@ -17,8 +17,7 @@
 
 namespace easy3d {
 
-    //  \cond
-    namespace internal {
+    namespace {
 
         class Progress {
         public:
@@ -68,17 +67,16 @@ namespace easy3d {
                 client_->notify(percent, update_viewer);
         }
     }
-    //  \endcond
 
     //_________________________________________________________
 
 
     ProgressClient::ProgressClient() {
-        internal::Progress::instance()->set_client(this);
+        Progress::instance()->set_client(this);
     }
 
     void ProgressClient::cancel() {
-        internal::Progress::instance()->cancel();
+        Progress::instance()->cancel();
     }
 
     //_________________________________________________________
@@ -91,17 +89,17 @@ namespace easy3d {
             , quiet_(quiet)
             , update_viewer_(update_viewer)
     {
-        internal::Progress::instance()->push();
+        Progress::instance()->push();
         if (!quiet_) {
-            internal::Progress::instance()->notify(0, update_viewer_);
+            Progress::instance()->notify(0, update_viewer_);
         }
     }
 
 
     ProgressLogger::~ProgressLogger() {
         // one more notification to make sure the progress reaches its end
-        internal::Progress::instance()->notify(100, update_viewer_);
-        internal::Progress::instance()->pop();
+        Progress::instance()->notify(100, update_viewer_);
+        Progress::instance()->pop();
     }
 
 
@@ -118,7 +116,7 @@ namespace easy3d {
 
 
     bool ProgressLogger::is_canceled() const {
-        return internal::Progress::instance()->is_canceled();
+        return Progress::instance()->is_canceled();
     }
 
 
@@ -133,7 +131,7 @@ namespace easy3d {
         if (percent != cur_percent_) {
             cur_percent_ = percent;
             if (!quiet_) {
-                internal::Progress::instance()->notify(std::min<std::size_t>(cur_percent_, 100), update_viewer_);
+                Progress::instance()->notify(std::min<std::size_t>(cur_percent_, 100), update_viewer_);
             }
         }
     }

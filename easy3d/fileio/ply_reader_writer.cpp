@@ -547,7 +547,7 @@ namespace easy3d {
         }
 
 
-        namespace internal {
+        namespace {
 
             template<typename VT_Input, typename VT_Output>
             inline void convert(const GenericProperty<VT_Input> &input, GenericProperty<VT_Output> &output) {
@@ -593,9 +593,9 @@ namespace easy3d {
                                                 const std::string &z_name,
                                                 Vec3Property &prop) {
                 PropertyT x_coords, y_coords, z_coords;
-                if (internal::extract_named_property(properties, x_coords, x_name) &&
-                    internal::extract_named_property(properties, y_coords, y_name) &&
-                    internal::extract_named_property(properties, z_coords, z_name)) {
+                if (extract_named_property(properties, x_coords, x_name) &&
+                    extract_named_property(properties, y_coords, y_name) &&
+                    extract_named_property(properties, z_coords, z_name)) {
                     std::size_t num = x_coords.size();
                     prop.resize(num);
                     for (std::size_t j = 0; j < num; ++j)
@@ -614,8 +614,8 @@ namespace easy3d {
                                                 const std::string &x_name, const std::string &y_name,
                                                 Vec2Property &prop) {
                 PropertyT x_coords, y_coords;
-                if (internal::extract_named_property(properties, x_coords, x_name) &&
-                    internal::extract_named_property(properties, y_coords, y_name) ) {
+                if (extract_named_property(properties, x_coords, x_name) &&
+                    extract_named_property(properties, y_coords, y_name) ) {
                     std::size_t num = x_coords.size();
                     prop.resize(num);
                     for (std::size_t j = 0; j < num; ++j)
@@ -628,7 +628,7 @@ namespace easy3d {
                     return false;
             }
 
-        } // namespace internal
+        } // namespace
 
 
         void PlyReader::collect_elements(std::vector<Element> &elements) const {
@@ -668,13 +668,13 @@ namespace easy3d {
                 auto type = e_ply_type(prop->orig_value_type);
                 if (type == PLY_FLOAT || type == PLY_DOUBLE || type == PLY_FLOAT32 || type == PLY_FLOAT64) {
                     FloatListProperty values;
-                    internal::convert(*prop, values);
+                    convert(*prop, values);
                     element->float_list_properties.push_back(values);
                 } else { // must be one of the following integer types:
                     //       PLY_INT8, PLY_UINT8, PLY_INT16, PLY_UINT16, PLY_INT32, PLY_UINT32,
                     //       PLY_CHAR, PLY_UCHAR, PLY_SHORT, PLY_USHORT, PLY_INT, PLY_UINT
                     IntListProperty values;
-                    internal::convert(*prop, values);
+                    convert(*prop, values);
                     element->int_list_properties.push_back(values);
                 }
             }
@@ -685,13 +685,13 @@ namespace easy3d {
                 auto type = e_ply_type(prop->orig_value_type);
                 if (type == PLY_FLOAT || type == PLY_DOUBLE || type == PLY_FLOAT32 || type == PLY_FLOAT64) {
                     FloatProperty values;
-                    internal::convert(*prop, values);
+                    convert(*prop, values);
                     element->float_properties.push_back(values);
                 } else { // must be one of the following integer types:
                     //       PLY_INT8, PLY_UINT8, PLY_INT16, PLY_UINT16, PLY_INT32, PLY_UINT32,
                     //       PLY_CHAR, PLY_UCHAR, PLY_SHORT, PLY_USHORT, PLY_INT, PLY_UINT
                     IntProperty values;
-                    internal::convert(*prop, values);
+                    convert(*prop, values);
                     element->int_properties.push_back(values);
                 }
             }
@@ -699,19 +699,19 @@ namespace easy3d {
             // extract some standard vec3 properties, e.g., points, normals, colors, texture coords
             for (auto &element : elements) {
                 Vec3Property prop_point("point");
-                if (internal::extract_vector_property(element.float_properties, "x", "y", "z", prop_point) ||
-                    internal::extract_vector_property(element.float_properties, "X", "Y", "Z", prop_point)) {
+                if (extract_vector_property(element.float_properties, "x", "y", "z", prop_point) ||
+                    extract_vector_property(element.float_properties, "X", "Y", "Z", prop_point)) {
                     element.vec3_properties.push_back(prop_point);
                 }
 
                 Vec2Property prop_texcoord("texcoord");
-                if (internal::extract_vector_property(element.float_properties, "texcoord_x", "texcoord_y", prop_texcoord)) {
+                if (extract_vector_property(element.float_properties, "texcoord_x", "texcoord_y", prop_texcoord)) {
                     element.vec2_properties.push_back(prop_texcoord);
                 }
 
                 Vec3Property prop_normal("normal");
-                if (internal::extract_vector_property(element.float_properties, "nx", "ny", "nz", prop_normal) ||
-                    internal::extract_vector_property(element.float_properties, "normal_x", "normal_y", "normal_z", prop_normal)) {
+                if (extract_vector_property(element.float_properties, "nx", "ny", "nz", prop_normal) ||
+                    extract_vector_property(element.float_properties, "normal_x", "normal_y", "normal_z", prop_normal)) {
                     element.vec3_properties.push_back(prop_normal);
                     // check if the normals are normalized
                     if (!prop_normal.empty()) {
@@ -723,10 +723,10 @@ namespace easy3d {
                 }
 
                 Vec3Property prop_color("color");
-                if (internal::extract_vector_property(element.float_properties, "r", "g", "b", prop_color))
+                if (extract_vector_property(element.float_properties, "r", "g", "b", prop_color))
                     element.vec3_properties.push_back(prop_color);
-                else if (internal::extract_vector_property(element.int_properties, "red", "green", "blue", prop_color) ||
-                         internal::extract_vector_property(element.int_properties, "diffuse_red", "diffuse_green",
+                else if (extract_vector_property(element.int_properties, "red", "green", "blue", prop_color) ||
+                         extract_vector_property(element.int_properties, "diffuse_red", "diffuse_green",
                                                           "diffuse_blue", prop_color)) {
                     for (std::size_t i = 0; i < prop_color.size(); ++i)
                         prop_color[i] /= 255.0f;
@@ -735,12 +735,12 @@ namespace easy3d {
 
                 // "alpha" property is stored separately (if exists)
                 FloatProperty prop_alpha("alpha");
-                if (internal::extract_named_property(element.float_properties, prop_alpha, "a"))
+                if (extract_named_property(element.float_properties, prop_alpha, "a"))
                     element.float_properties.push_back(prop_alpha);
 
                 else { // might be in Int format
                     IntProperty temp("alpha");
-                    if (internal::extract_named_property(element.int_properties, temp, "alpha")) {
+                    if (extract_named_property(element.int_properties, temp, "alpha")) {
                         prop_alpha.resize(temp.size());
                         for (std::size_t i = 0; i < prop_alpha.size(); ++i)
                             prop_alpha[i] = static_cast<float>(temp[i]) / 255.0f;

@@ -110,8 +110,7 @@ namespace easy3d {
 
 //________________________________________________________________________________
 
-    // \cond
-    namespace internal {
+    namespace {
 
         inline bool contains(const std::vector<unsigned int> &V, unsigned int x) {
             return std::find(V.begin(), V.end(), x) != V.end();
@@ -128,7 +127,6 @@ namespace easy3d {
         }
 
     }
-    // \endcond
 
     void Delaunay3::get_voronoi_cell(unsigned int v, VoronoiCell3d &cell, bool geometry) const {
         if (nb_cells() == 0) {
@@ -147,7 +145,7 @@ namespace easy3d {
             // For each edge (t,neigh) incident to v
             for (unsigned int lv = 0; lv < 4; lv++) {
                 unsigned int neigh = tet_vertex(t, lv);
-                if (lv != lvit && !internal::contains(visited_neigh, neigh)) {
+                if (lv != lvit && !contains(visited_neigh, neigh)) {
                     visited_neigh.push_back(neigh);
                     get_voronoi_facet(cell, t, lvit, lv, geometry);
                 }
@@ -202,7 +200,7 @@ namespace easy3d {
             lv2 = index(cur, static_cast<int>(v2));
             // note: 'f' must not be shadowed here, the border facet of 'cur' is used below
             f = next_around_halfedge_[lv1][lv2];
-            unsigned int lv3 = internal::other(lv1, lv2, f);
+            unsigned int lv3 = other(lv1, lv2, f);
 
             if (geometry) {
                 cell.add_to_facet(tet_vertex(cur, lv3), tet_circumcenter(cur), false);

@@ -54,7 +54,7 @@ typedef K::Plane_3                                          Plane_3;
 
 namespace easy3d {
 
-    namespace internal {
+    namespace {
 
         void to_cgal(SurfaceMesh *input, CGALMesh &output) {
             if (input->has_garbage())
@@ -471,9 +471,9 @@ namespace easy3d {
 
     int Surfacer::stitch_borders(SurfaceMesh *input) {
         CGALMesh mesh;
-        internal::to_cgal(input, mesh);
+        to_cgal(input, mesh);
         auto num = CGAL::Polygon_mesh_processing::stitch_borders(mesh);
-        internal::to_easy3d(mesh, input);
+        to_easy3d(mesh, input);
         return static_cast<int>(num);
     }
 
@@ -484,10 +484,10 @@ namespace easy3d {
 
         std::vector<vec3> points;
         std::vector<Polygon> polygons;
-        internal::to_polygon_soup(mesh, points, polygons);
+        to_polygon_soup(mesh, points, polygons);
 
         bool status = orient_and_stitch_polygon_soup(points, polygons);
-        internal::to_polygon_mesh(points, polygons, mesh);
+        to_polygon_mesh(points, polygons, mesh);
 
         return status;
     }
@@ -495,7 +495,7 @@ namespace easy3d {
 
     void Surfacer::merge_reversible_connected_components(SurfaceMesh *input) {
         CGALMesh mesh;
-        internal::to_cgal(input, mesh);
+        to_cgal(input, mesh);
 
         typedef boost::property_map<CGALMesh, CGAL::dynamic_face_property_t<std::size_t> >::type Fccmap;
         Fccmap fccmap = CGAL::get(CGAL::dynamic_face_property_t<std::size_t>(), mesh);
@@ -513,7 +513,7 @@ namespace easy3d {
             count_prev = count_now;
         } while (true);
 
-        internal::to_easy3d(mesh, input);
+        to_easy3d(mesh, input);
     }
 
 
@@ -524,9 +524,9 @@ namespace easy3d {
         }
 
         CGALMesh mesh;
-        internal::to_cgal(input_mesh, mesh);
+        to_cgal(input_mesh, mesh);
         CGAL::Polygon_mesh_processing::orient(mesh);
-        internal::to_easy3d(mesh, input_mesh);
+        to_easy3d(mesh, input_mesh);
     }
 
 
@@ -535,11 +535,11 @@ namespace easy3d {
         const auto num_faces = input_polygons.size();
 
         // stitch
-        internal::remove_duplicate_vertices(input_points, input_polygons);
+        remove_duplicate_vertices(input_points, input_polygons);
 
         std::vector<K::Point_3> points;
         std::vector<std::vector<std::size_t> > polygons(input_polygons.size());
-        internal::to_cgal(input_points, input_polygons, points, polygons);
+        to_cgal(input_points, input_polygons, points, polygons);
 
         bool status = CGAL::Polygon_mesh_processing::orient_polygon_soup(points, polygons);
         if (!CGAL::Polygon_mesh_processing::is_polygon_soup_a_polygon_mesh(polygons)) {
@@ -548,7 +548,7 @@ namespace easy3d {
         }
 
         // convert to easy3d
-        internal::to_easy3d(points, polygons, input_points, input_polygons);
+        to_easy3d(points, polygons, input_points, input_polygons);
 
         std::string msg;
         int diff_vertices = static_cast<int>(num_vertices - input_points.size());
@@ -572,11 +572,11 @@ namespace easy3d {
         const auto num_vertices = input_points.size();
         const auto num_faces = input_polygons.size();
 
-        internal::remove_duplicate_vertices(input_points, input_polygons);
+        remove_duplicate_vertices(input_points, input_polygons);
 
         std::vector<K::Point_3> points;
         std::vector<std::vector<std::size_t> > polygons(input_polygons.size());
-        internal::to_cgal(input_points, input_polygons, points, polygons);
+        to_cgal(input_points, input_polygons, points, polygons);
 
         CGAL::Polygon_mesh_processing::repair_polygon_soup(points, polygons);
 
@@ -587,7 +587,7 @@ namespace easy3d {
             return;
         }
 
-        internal::to_easy3d(points, polygons, input_points, input_polygons);
+        to_easy3d(points, polygons, input_points, input_polygons);
 
         int diff_vertices = static_cast<int>(num_vertices - input_points.size());
         int diff_faces = static_cast<int>(num_faces - input_polygons.size());
@@ -612,12 +612,12 @@ namespace easy3d {
 
         std::vector<vec3> points;
         std::vector<Polygon> polygons;
-        internal::to_polygon_soup(mesh, points, polygons);
+        to_polygon_soup(mesh, points, polygons);
 
         repair_polygon_soup(points, polygons);
 
         // convert to easy3d
-        internal::to_polygon_mesh(points, polygons, mesh);
+        to_polygon_mesh(points, polygons, mesh);
     }
 
 
@@ -627,7 +627,7 @@ namespace easy3d {
             return false;
         }
 
-        if (!internal::is_valid_plane(input_plane)) {
+        if (!is_valid_plane(input_plane)) {
             LOG(WARNING) << "invalid plane: the normal must not be zero";
             return false;
         }
@@ -642,12 +642,12 @@ namespace easy3d {
         // already has, which corefinement refuses. Clipping then reduces to the selection between the
         // parts that are already separated, and since no cut is made the result is as manifold as the
         // mesh was.
-        const float slack = internal::plane_slack(input_mesh);
-        if (!internal::crosses_a_triangle(input_mesh, input_plane, slack)) {
+        const float slack = plane_slack(input_mesh);
+        if (!crosses_a_triangle(input_mesh, input_plane, slack)) {
             std::vector<SurfaceMesh::Face> discard;
             for (auto f : input_mesh->faces()) {
                 for (auto v : input_mesh->vertices(f)) {
-                    if (internal::distance_to(input_plane, input_mesh->position(v)) > slack) {
+                    if (distance_to(input_plane, input_mesh->position(v)) > slack) {
                         discard.push_back(f);
                         break;
                     }
@@ -669,10 +669,10 @@ namespace easy3d {
         // then meets the same point twice on one of its own constrained edges, which CGAL asserts on.
         // The components do not touch each other, so cutting them apart and putting the results back
         // is the same cut as over the whole mesh.
-        for (const auto &component : internal::connected_components(input_mesh)) {
+        for (const auto &component : connected_components(input_mesh)) {
             CGALMesh part;
-            internal::to_cgal(input_mesh, component, part);
-            dropped += internal::drop_degenerate_faces(&part);
+            to_cgal(input_mesh, component, part);
+            dropped += drop_degenerate_faces(&part);
             try {
                 const bool clipped = CGAL::Polygon_mesh_processing::clip(
                         part,
@@ -692,15 +692,15 @@ namespace easy3d {
                 LOG(WARNING) << "clipping failed: " << e.what();
                 return false;
             }
-            internal::append(part, &cut);
+            append(part, &cut);
         }
 
         if (dropped != 0)
             LOG(INFO) << dropped << " degenerate faces removed before clipping";
 
-        internal::to_easy3d(cut, input_mesh);
+        to_easy3d(cut, input_mesh);
 
-        if (const std::size_t removed = internal::drop_degenerate_faces(input_mesh))
+        if (const std::size_t removed = drop_degenerate_faces(input_mesh))
             LOG(INFO) << removed << " degenerate faces removed by clipping";
 
         return true;
@@ -713,7 +713,7 @@ namespace easy3d {
             return;
         }
 
-        if (!internal::is_valid_plane(input_plane)) {
+        if (!is_valid_plane(input_plane)) {
             LOG(WARNING) << "invalid plane: the normal must not be zero";
             return;
         }
@@ -721,7 +721,7 @@ namespace easy3d {
         // See crosses_a_triangle(): a plane the mesh was already cut open along has nothing left to
         // split, and the splitter coinciding with existing border edges is a configuration
         // corefinement asserts on.
-        if (!internal::crosses_a_triangle(input_mesh, input_plane, internal::plane_slack(input_mesh))) {
+        if (!crosses_a_triangle(input_mesh, input_plane, plane_slack(input_mesh))) {
             LOG(INFO) << "the plane does not cut the mesh: nothing to split";
             return;
         }
@@ -732,10 +732,10 @@ namespace easy3d {
         // One component at a time, for the reason given in clip(): the coincident borders an earlier
         // cut leaves behind are what corefinement trips over, and apart from each other they are
         // ordinary borders.
-        for (const auto &component : internal::connected_components(input_mesh)) {
+        for (const auto &component : connected_components(input_mesh)) {
             CGALMesh part;
-            internal::to_cgal(input_mesh, component, part);
-            dropped += internal::drop_degenerate_faces(&part);
+            to_cgal(input_mesh, component, part);
+            dropped += drop_degenerate_faces(&part);
             try {
                 CGAL::Polygon_mesh_processing::split(part, plane);
             } catch (const std::exception &e) {
@@ -743,15 +743,15 @@ namespace easy3d {
                 LOG(WARNING) << "splitting failed: " << e.what();
                 return;
             }
-            internal::append(part, &cut);
+            append(part, &cut);
         }
 
         if (dropped != 0)
             LOG(INFO) << dropped << " degenerate faces removed before splitting";
 
-        internal::to_easy3d(cut, input_mesh);
+        to_easy3d(cut, input_mesh);
 
-        if (const std::size_t removed = internal::drop_degenerate_faces(input_mesh))
+        if (const std::size_t removed = drop_degenerate_faces(input_mesh))
             LOG(INFO) << removed << " degenerate faces removed by splitting";
     }
 
@@ -793,7 +793,7 @@ namespace easy3d {
         };
 
         CGALMesh mesh;
-        internal::to_cgal(input_mesh, mesh);
+        to_cgal(input_mesh, mesh);
         // Slicer constructor from the mesh
         CGAL::Polygon_mesh_slicer<CGALMesh , K> slicer(mesh);
 

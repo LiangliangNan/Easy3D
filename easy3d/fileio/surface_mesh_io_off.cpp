@@ -40,7 +40,7 @@ namespace easy3d {
 
 	namespace io {
 
-        namespace internal {
+        namespace {
             // Some OFF files may skip lines or may have comments starting with '#'
             static void get_line(LineInputStream& in) {
                 do {
@@ -66,7 +66,7 @@ namespace easy3d {
             // Vertex index starts by 0 in off format.
 
             LineInputStream input(in) ;
-            internal::get_line(input) ;
+            get_line(input) ;
 
             std::string magic ;
             input >> magic ;
@@ -78,7 +78,7 @@ namespace easy3d {
             }
 
             if(magic != "NOFF") {
-                internal::get_line(input) ;
+                get_line(input) ;
             }
 
             int nb_vertices, nb_facets, nb_edges;
@@ -104,7 +104,7 @@ namespace easy3d {
             if (Translator::instance()->status() == Translator::DISABLED) {
                 vec3 p;
                 for (int i = 0; i < nb_vertices; i++) {
-                    internal::get_line(input);
+                    get_line(input);
                     input >> p;
                     if (!input.fail())
                         builder.add_vertex(p);
@@ -115,7 +115,7 @@ namespace easy3d {
             } else if (Translator::instance()->status() == Translator::TRANSLATE_USE_FIRST_POINT) {
                 dvec3 p, origin;
                 for (int i = 0; i < nb_vertices; i++) {
-                    internal::get_line(input);
+                    get_line(input);
                     input >> p;
                     if (!input.fail()) {
                         if (i == 0) { // the first point
@@ -135,7 +135,7 @@ namespace easy3d {
                 const dvec3 &origin = Translator::instance()->translation();
                 dvec3 p;
                 for (int i = 0; i < nb_vertices; i++) {
-                    internal::get_line(input);
+                    get_line(input);
                     input >> p;
                     if (!input.fail())
                         builder.add_vertex(vec3(static_cast<float>(p.x - origin.x), static_cast<float>(p.y - origin.y), static_cast<float>(p.z - origin.z)));
@@ -150,7 +150,7 @@ namespace easy3d {
 
             for (int i = 0; i < nb_facets; i++) {
                 int nv;
-                internal::get_line(input);
+                get_line(input);
                 input >> nv;
 
                 if (!input.fail()) {

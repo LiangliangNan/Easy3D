@@ -38,8 +38,7 @@
 
 namespace easy3d {
 
-    //  \cond
-    namespace internal {
+    namespace {
 
         // VertexManager manages the actual vertices to make sure that the points are unique.
         class VertexManager {
@@ -93,7 +92,6 @@ namespace easy3d {
             std::unordered_map<uint64_t, std::size_t> hash_table_;
         };
     }
-    //  \endcond
 
 
     // -------------------------------------------------------------------------------------------------------------
@@ -125,12 +123,12 @@ namespace easy3d {
         TessProperty(tess, TESS_TOLERANCE, 0.);
 
         tess_obj_ = tess;
-        vertex_manager_ = new internal::VertexManager;
+        vertex_manager_ = new VertexManager;
     }
 
 
     Tessellator::~Tessellator() {
-        delete reinterpret_cast<internal::VertexManager *>(vertex_manager_);
+        delete reinterpret_cast<VertexManager *>(vertex_manager_);
         // the constructor may have returned early, in which case there is no tessellator object
         if (tess_obj_)
             DeleteTess(get_tess(tess_obj_));
@@ -168,7 +166,7 @@ namespace easy3d {
     void Tessellator::add_vertex(const Vertex &v) {
         vertex_data_size_ = v.size();
 
-        Vertex *new_v = reinterpret_cast<internal::VertexManager *>(vertex_manager_)->find_or_create(v);
+        Vertex *new_v = reinterpret_cast<VertexManager *>(vertex_manager_)->find_or_create(v);
 
         // TessVertex() takes 3 params: tess object, pointer to vertex coords,
         // and pointer to vertex data to be passed to vertex callback.
@@ -241,7 +239,7 @@ namespace easy3d {
 
 
     const std::vector<Tessellator::Vertex *> &Tessellator::vertices() const {
-        return reinterpret_cast<internal::VertexManager *>(vertex_manager_)->vertices();
+        return reinterpret_cast<VertexManager *>(vertex_manager_)->vertices();
     }
 
 
@@ -351,7 +349,7 @@ namespace easy3d {
         auto v = reinterpret_cast<Vertex *>(vertex);
         auto tessellator = reinterpret_cast<Tessellator *>(cbdata);
         // Adds a vertex index using the vertex manager. This can cause the vertex list to grow.
-        std::size_t id = reinterpret_cast<internal::VertexManager *>(tessellator->vertex_manager_)->vertex_id(*v);
+        std::size_t id = reinterpret_cast<VertexManager *>(tessellator->vertex_manager_)->vertex_id(*v);
         tessellator->vertex_ids_.push_back(id);
     }
 
@@ -402,12 +400,12 @@ namespace easy3d {
             v[i] = value;
         }
 
-        *dataOut = reinterpret_cast<internal::VertexManager *>(tessellator->vertex_manager_)->find_or_create(v);
+        *dataOut = reinterpret_cast<VertexManager *>(tessellator->vertex_manager_)->find_or_create(v);
     }
 
 
     void Tessellator::reset() {
-        reinterpret_cast<internal::VertexManager *>(vertex_manager_)->clear();
+        reinterpret_cast<VertexManager *>(vertex_manager_)->clear();
 
         num_elements_in_polygon_ = 0;
 

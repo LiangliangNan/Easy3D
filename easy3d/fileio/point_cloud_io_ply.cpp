@@ -36,7 +36,7 @@ namespace easy3d {
 
 	namespace io {
 
-        namespace internal {
+        namespace {
 
 			template <typename T, typename PropertyT>
 			inline void add_properties(PointCloud* cloud, const std::vector<PropertyT>& properties)
@@ -50,7 +50,7 @@ namespace easy3d {
 				}
 			}
 
-		} // namespace internal
+		} // namespace
 
 		bool load_ply(const std::string& file_name, PointCloud* cloud) {
 			std::vector<Element> elements;
@@ -67,12 +67,12 @@ namespace easy3d {
 
             for (const auto& e : elements) {
                 if (e.name == "vertex") {
-                    internal::add_properties<vec3>(cloud, e.vec3_properties);
-                    internal::add_properties<vec2>(cloud, e.vec2_properties);
-                    internal::add_properties<float>(cloud, e.float_properties);
-                    internal::add_properties<int>(cloud, e.int_properties);
-                    internal::add_properties< std::vector<int> >(cloud, e.int_list_properties);
-                    internal::add_properties< std::vector<float> >(cloud, e.float_list_properties);
+                    add_properties<vec3>(cloud, e.vec3_properties);
+                    add_properties<vec2>(cloud, e.vec2_properties);
+                    add_properties<float>(cloud, e.float_properties);
+                    add_properties<int>(cloud, e.int_properties);
+                    add_properties< std::vector<int> >(cloud, e.int_list_properties);
+                    add_properties< std::vector<float> >(cloud, e.float_list_properties);
                 }
                 else {
                     const std::string name = "element-" + e.name;
@@ -121,7 +121,7 @@ namespace easy3d {
 		}
 
 
-		namespace internal {
+		namespace {
 
 			template <typename T>
 			inline void collect_properties(const PointCloud* cloud, std::vector< GenericProperty<T> >& properties) {
@@ -136,7 +136,7 @@ namespace easy3d {
 				}
 			}
 
-		} // namespace internal
+		} // namespace
 
 		bool save_ply(const std::string& file_name, const PointCloud* cloud, bool binary/* = true*/) {
 			if (!cloud || cloud->n_vertices() == 0) {
@@ -146,12 +146,12 @@ namespace easy3d {
 
 			Element element_vertex("vertex", cloud->n_vertices());
 
-			internal::collect_properties(cloud, element_vertex.vec3_properties);
-            internal::collect_properties(cloud, element_vertex.vec2_properties);
-			internal::collect_properties(cloud, element_vertex.float_properties);
-			internal::collect_properties(cloud, element_vertex.int_properties);
-			internal::collect_properties(cloud, element_vertex.int_list_properties);
-			internal::collect_properties(cloud, element_vertex.float_list_properties);
+			collect_properties(cloud, element_vertex.vec3_properties);
+            collect_properties(cloud, element_vertex.vec2_properties);
+			collect_properties(cloud, element_vertex.float_properties);
+			collect_properties(cloud, element_vertex.int_properties);
+			collect_properties(cloud, element_vertex.int_list_properties);
+			collect_properties(cloud, element_vertex.float_list_properties);
 
             auto trans = cloud->get_model_property<dvec3>("translation");
             if (trans) { // has translation
