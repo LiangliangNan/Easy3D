@@ -209,29 +209,63 @@ namespace easy3d {
             const Sampler sampler_;
         };
 
-        /// Symmetric 3x3 world-space covariance stored as six unique entries.
+        /**
+         * \brief Symmetric 3x3 world-space covariance stored as six unique entries.
+         * \details The matrix is [[xx, xy, xz], [xy, yy, yz], [xz, yz, zz]].
+         */
         struct SplatCovariance {
-            float xx = 0.0f, xy = 0.0f, xz = 0.0f;
-            float yy = 0.0f, yz = 0.0f, zz = 0.0f;
+            float xx = 0.0f; ///< Covariance entry (0, 0).
+            float xy = 0.0f; ///< Covariance entry (0, 1) and (1, 0).
+            float xz = 0.0f; ///< Covariance entry (0, 2) and (2, 0).
+            float yy = 0.0f; ///< Covariance entry (1, 1).
+            float yz = 0.0f; ///< Covariance entry (1, 2) and (2, 1).
+            float zz = 0.0f; ///< Covariance entry (2, 2).
         };
 
-        /// Immutable compact Gaussian splat snapshot for persistent GPU rendering.
+        /**
+         * \brief Immutable compact Gaussian splat snapshot for persistent GPU rendering.
+         */
         class SplatCloud {
         public:
+            /**
+             * \brief Create a splat cloud from matching per-splat arrays.
+             * \param positions Splat centers in world space.
+             * \param covariances World-space covariance of each splat.
+             * \param opacities Opacity of each splat.
+             * \param sh Spherical harmonic and color data, with sh_floats_per_splat() floats per splat.
+             * \param sh_coefficients_per_channel SH coefficients per color channel: 0, 3, 8, or 15.
+             * \param antialiased True for mip/anti-aliased-trained scenes that need opacity compensation.
+             * \throws std::invalid_argument If the arrays are empty, have mismatched sizes, or use an invalid SH layout.
+             */
             SplatCloud(std::vector<vec3> positions,
                        std::vector<SplatCovariance> covariances,
                        std::vector<float> opacities,
                        std::vector<float> sh,
                        int sh_coefficients_per_channel,
                        bool antialiased = false);
+            /// Return the splat centers in world space.
+            /// \return Per-splat world-space centers.
             const std::vector<vec3> &positions() const { return positions_; }
+            /// Return the world-space covariances.
+            /// \return Per-splat covariances.
             const std::vector<SplatCovariance> &covariances() const { return covariances_; }
+            /// Return the splat opacities.
+            /// \return Per-splat opacities.
             const std::vector<float> &opacities() const { return opacities_; }
+            /// Return the spherical harmonic and color data.
+            /// \return Flattened SH data with sh_floats_per_splat() floats per splat.
             const std::vector<float> &sh() const { return sh_; }
+            /// Return the number of SH coefficients per color channel.
+            /// \return SH coefficients per channel: 0, 3, 8, or 15.
             int sh_coefficients_per_channel() const { return sh_coefficients_per_channel_; }
             /// True for mip/anti-aliased-trained scenes that need opacity compensation.
+            /// \return True when opacity compensation is enabled.
             bool antialiased() const { return antialiased_; }
+            /// Return the number of splats.
+            /// \return Splat count.
             std::size_t size() const { return positions_.size(); }
+            /// Return the number of SH floats stored per splat.
+            /// \return SH floats per splat, including the three color values.
             int sh_floats_per_splat() const { return 3 + 3 * sh_coefficients_per_channel_; }
 
         private:

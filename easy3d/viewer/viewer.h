@@ -230,6 +230,7 @@ namespace easy3d {
 
         /// Asks whether the viewer may close. Escape and Alt + F4 ask it, so a subclass can
         /// override it to ask in its own words. The window's close button closes at once.
+        /// \return True if the viewer may close; false to keep it open.
         virtual bool confirm_close();
 
         /// Asks the close question at the start of the next frame, never inside a window callback.
