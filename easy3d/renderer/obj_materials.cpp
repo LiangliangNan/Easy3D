@@ -37,18 +37,16 @@
 #include <limits>
 #include <map>
 #include <stdexcept>
-#define FAST_OBJ_IMPLEMENTATION
-#include <3rd_party/fastobj/fast_obj.h>
+#define TINYOBJLOADER_IMPLEMENTATION
+#include <3rd_party/tinyobjloader/tiny_obj_loader.h>
 
 namespace easy3d {
     namespace {
-        std::string texture_path(const fastObjTexture &map, const std::string &obj) {
-            if (map.name && file_system::is_absolute_path(map.name) && file_system::is_file(map.name))
-                return map.name;
-            if (map.path && file_system::is_file(map.path))
-                return map.path;
-            if (map.name) {
-                const auto relative = file_system::join_path(file_system::parent_directory(obj), map.name);
+        std::string texture_path(const std::string &name, const std::string &obj) {
+            if (!name.empty() && file_system::is_absolute_path(name) && file_system::is_file(name))
+                return name;
+            if (!name.empty()) {
+                const auto relative = file_system::join_path(file_system::parent_directory(obj), name);
                 if (file_system::is_file(relative))
                     return relative;
             }
@@ -57,14 +55,21 @@ namespace easy3d {
     } // namespace
     ObjMaterialMesh load_obj_materials(const std::string &file) {
         const auto absolute = file_system::absolute_path(file);
-        std::unique_ptr<fastObjMesh, decltype(&fast_obj_destroy)> source(fast_obj_read(absolute.c_str()),
-                                                                         fast_obj_destroy);
-        if (!source)
-            throw std::runtime_error("could not read OBJ: " + file);
-        const auto &obj = *source;
-        if (obj.position_count <= 1 || obj.position_count - 1 > unsigned(std::numeric_limits<int>::max()) ||
-            !obj.face_count)
+
+        tinyobj::ObjReaderConfig config;
+        config.triangulate = false;
+        config.vertex_color = false;
+        tinyobj::ObjReader reader;
+        if (!reader.ParseFromFile(absolute, config))
+            throw std::runtime_error("could not read OBJ: " + file + ". " + reader.Error() + reader.Warning());
+
+        const auto &attrib = reader.GetAttrib();
+        const auto &shapes = reader.GetShapes();
+        const auto &materials = reader.GetMaterials();
+
+        if (attrib.vertices.empty() || shapes.empty())
             throw std::runtime_error("OBJ has no renderable surface: " + file);
+
         ObjMaterialMesh result;
         result.mesh = std::make_shared<SurfaceMesh>();
         result.mesh->set_name(file);
@@ -80,95 +85,108 @@ namespace easy3d {
         // File > Loading's translation, stored like the plain OBJ loader stores it.
         const auto translator = Translator::instance();
         dvec3 translation(0);
-        if (translator->status() == Translator::TRANSLATE_USE_FIRST_POINT) {
-            translation = dvec3(obj.positions + 3); // index 0 is the dummy position
+        if (translator->status() == Translator::TRANSLATE_USE_FIRST_POINT && attrib.vertices.size() >= 3) {
+            translation = dvec3(attrib.vertices.data());
             translator->set_translation(translation);
         } else if (translator->status() == Translator::TRANSLATE_USE_LAST_KNOWN_OFFSET)
             translation = translator->translation();
-        for (unsigned i = 1; i < obj.position_count; ++i) {
-            const double *data = obj.positions + i * 3;
+        for (std::size_t v = 0; v < attrib.vertices.size(); v += 3) {
+            const float *data = attrib.vertices.data() + v;
             const vec3 point(static_cast<float>(data[0] - translation.x), static_cast<float>(data[1] - translation.y),
                              static_cast<float>(data[2] - translation.z));
             if (!std::isfinite(point.x) || !std::isfinite(point.y) || !std::isfinite(point.z))
                 error = "non-finite vertex";
             builder.add_vertex(point);
         }
-        std::size_t offset = 0;
-        for (unsigned i = 0; i < obj.face_count && error.empty(); ++i) {
-            const unsigned count = obj.face_vertices[i];
-            if (count < 3) {
-                LOG_N_TIMES(3, WARNING) << "face skipped: less than 3 vertices. " << COUNTER;
-                offset += count;
-                continue;
-            }
-            if (offset > std::numeric_limits<std::size_t>::max() - count) {
-                error = "invalid face size";
-                break;
-            }
-            const unsigned material = obj.material_count ? obj.face_materials[i] : 0;
-            if (obj.material_count && material >= obj.material_count) {
-                error = "invalid material index";
-                break;
-            }
-            bool complete_uv = true;
-            std::vector<SurfaceMesh::Vertex> vertices;
-            std::vector<vec2> coords;
-            for (unsigned j = 0; j < count; ++j) {
-                const auto &index = obj.indices[offset + j];
-                if (!index.p || index.p >= obj.position_count || (index.t && index.t >= obj.texcoord_count)) {
-                    error = "invalid position/UV index";
+        for (std::size_t s = 0; s < shapes.size() && error.empty(); ++s) {
+            const auto &shape_mesh = shapes[s].mesh;
+            std::size_t index_offset = 0;
+            for (std::size_t f = 0; f < shape_mesh.num_face_vertices.size() && error.empty(); ++f) {
+                const std::size_t count = shape_mesh.num_face_vertices[f];
+                if (count < 3) {
+                    LOG_N_TIMES(3, WARNING) << "face skipped: less than 3 vertices. " << COUNTER;
+                    index_offset += count;
+                    continue;
+                }
+                if (index_offset > std::numeric_limits<std::size_t>::max() - count) {
+                    error = "invalid face size";
                     break;
                 }
-                vertices.emplace_back(int(index.p - 1));
-                const vec2 coord = index.t ? vec2(obj.texcoords + index.t * 2) : vec2(0);
-                if (!std::isfinite(coord.x) || !std::isfinite(coord.y)) {
-                    error = "non-finite UV";
+                const int material_id = shape_mesh.material_ids[f];
+                const unsigned material = (material_id >= 0) ? static_cast<unsigned>(material_id) : 0;
+                if (material_id >= 0 && static_cast<std::size_t>(material_id) >= materials.size()) {
+                    error = "invalid material index";
                     break;
                 }
-                coords.push_back(coord);
-                complete_uv = complete_uv && index.t != 0;
-            }
-            offset += count;
-            if (!error.empty())
-                break;
-            // A face that repeats a vertex cannot be added to a surface mesh. Real OBJ
-            // files contain such faces; skip them with a warning instead of failing the file.
-            bool duplicate = false;
-            for (unsigned j = 0; j < count && !duplicate; ++j)
-                for (unsigned k = j + 1; k < count; ++k)
-                    if (vertices[j] == vertices[k]) {
-                        duplicate = true;
+                bool complete_uv = true;
+                std::vector<SurfaceMesh::Vertex> vertices;
+                std::vector<vec2> coords;
+                for (std::size_t j = 0; j < count; ++j) {
+                    const auto &index = shape_mesh.indices[index_offset + j];
+                    if (index.vertex_index < 0 ||
+                        static_cast<std::size_t>(index.vertex_index) * 3 >= attrib.vertices.size()) {
+                        error = "invalid position/UV index";
                         break;
                     }
-            if (duplicate) {
-                LOG_N_TIMES(3, WARNING) << "face skipped: duplicate vertices. " << COUNTER;
-                continue;
-            }
-            const auto face = builder.add_face(vertices);
-            if (!face.is_valid()) {
-                LOG_N_TIMES(3, WARNING) << "face skipped: rejected by the mesh builder. " << COUNTER;
-                continue;
-            }
-            // Builder may duplicate vertices; its ordered face_vertices preserves the
-            // source corner order. The mesh circulator's starting corner is arbitrary.
-            SurfaceMesh::Halfedge begin;
-            for (auto h : mesh.halfedges(face))
-                if (mesh.target(h) == builder.face_vertices()[0]) {
-                    begin = h;
+                    if (index.texcoord_index >= 0 &&
+                        static_cast<std::size_t>(index.texcoord_index) * 2 >= attrib.texcoords.size()) {
+                        error = "invalid position/UV index";
+                        break;
+                    }
+                    vertices.emplace_back(index.vertex_index);
+                    const vec2 coord = index.texcoord_index >= 0
+                                           ? vec2(attrib.texcoords.data() + index.texcoord_index * 2)
+                                           : vec2(0);
+                    if (!std::isfinite(coord.x) || !std::isfinite(coord.y)) {
+                        error = "non-finite UV";
+                        break;
+                    }
+                    coords.push_back(coord);
+                    complete_uv = complete_uv && index.texcoord_index >= 0;
+                }
+                index_offset += count;
+                if (!error.empty())
+                    break;
+                // A face that repeats a vertex cannot be added to a surface mesh. Real OBJ
+                // files contain such faces; skip them with a warning instead of failing the file.
+                bool duplicate = false;
+                for (std::size_t j = 0; j < count && !duplicate; ++j)
+                    for (std::size_t k = j + 1; k < count; ++k)
+                        if (vertices[j] == vertices[k]) {
+                            duplicate = true;
+                            break;
+                        }
+                if (duplicate) {
+                    LOG_N_TIMES(3, WARNING) << "face skipped: duplicate vertices. " << COUNTER;
+                    continue;
+                }
+                const auto face = builder.add_face(vertices);
+                if (!face.is_valid()) {
+                    LOG_N_TIMES(3, WARNING) << "face skipped: rejected by the mesh builder. " << COUNTER;
+                    continue;
+                }
+                // Builder may duplicate vertices; its ordered face_vertices preserves the
+                // source corner order. The mesh circulator's starting corner is arbitrary.
+                SurfaceMesh::Halfedge begin;
+                for (auto h : mesh.halfedges(face))
+                    if (mesh.target(h) == builder.face_vertices()[0]) {
+                        begin = h;
+                        break;
+                    }
+                if (!begin.is_valid()) {
+                    error = "could not map OBJ face corners";
                     break;
                 }
-            if (!begin.is_valid()) {
-                error = "could not map OBJ face corners";
-                break;
+                auto h = begin;
+                for (std::size_t j = 0; j < count; ++j) {
+                    uv[h] = coords[j];
+                    h = mesh.next(h);
+                }
+                if (!materials.empty() && material_id >= 0 &&
+                    static_cast<std::size_t>(material_id) < materials.size())
+                    color[face] = vec3(materials[material_id].diffuse);
+                groups[{material, complete_uv}].push_back(face);
             }
-            auto h = begin;
-            for (unsigned j = 0; j < count; ++j) {
-                uv[h] = coords[j];
-                h = mesh.next(h);
-            }
-            if (obj.material_count)
-                color[face] = vec3(obj.materials[material].Kd);
-            groups[{material, complete_uv}].push_back(face);
         }
         builder.end_surface(false);
         if (!error.empty())
@@ -185,13 +203,14 @@ namespace easy3d {
         for (const auto &group : groups) {
             ObjMaterialMesh::Part part;
             part.name = "faces_" + std::to_string(group.first.first) + (group.first.second ? "" : "_untextured");
-            if (obj.material_count) {
-                const auto &material = obj.materials[group.first.first];
-                part.diffuse = vec3(material.Kd);
+            if (!materials.empty() && group.first.first < materials.size()) {
+                const auto &material = materials[group.first.first];
+                part.diffuse = vec3(material.diffuse);
                 if (group.first.second) {
                     // Prefer diffuse maps, then fall back to ambient/specular maps.
-                    const fastObjTexture *maps[] = {&material.map_Kd, &material.map_Ka, &material.map_Ks};
-                    for (const fastObjTexture *map : maps) {
+                    const std::string *maps[] = {&material.diffuse_texname, &material.ambient_texname,
+                                                 &material.specular_texname};
+                    for (const std::string *map : maps) {
                         part.texture_file = texture_path(*map, absolute);
                         if (!part.texture_file.empty())
                             break;
