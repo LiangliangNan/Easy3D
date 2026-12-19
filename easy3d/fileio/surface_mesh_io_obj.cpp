@@ -43,9 +43,13 @@
 #include <easy3d/util/logging.h>
 
 // Easy3D uses tinyobjloader, which is robust and handles multi-material files.
-// LoadObjOpt() has no 256 MB StreamReader file-size limit. The legacy fallback
-// and material loading still use StreamReader, so raise its limit here.
+// LoadObjOpt() is used instead of ObjReader because it avoids the 256 MB
+// StreamReader file-size limit for most tokens, but falls back to whole-file
+// parsing for line ('l'), point ('p'), and vertex weight ('vw') tokens.
+// Those fallback paths are bounded by TINYOBJLOADER_STREAM_READER_MAX_BYTES,
+// hence the 2 GB limit below.
 #define TINYOBJLOADER_IMPLEMENTATION
+#define TINYOBJLOADER_USE_MULTITHREADING
 #define TINYOBJLOADER_USE_DOUBLE // use double
 #define TINYOBJLOADER_STREAM_READER_MAX_BYTES (size_t(2048) * size_t(1024) * size_t(1024)) // 2 GB limit
 #include <3rd_party/tinyobjloader/tiny_obj_loader.h>
