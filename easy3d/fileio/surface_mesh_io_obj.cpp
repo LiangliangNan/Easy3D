@@ -43,9 +43,8 @@
 #include <easy3d/util/logging.h>
 
 // Easy3D uses tinyobjloader, which is robust and handles multi-material files.
-// Raise the 256 MB StreamReader file-size limit so large OBJ files (e.g. >256 MB)
-// can be loaded. The StreamReader buffers the whole file, so this trades memory
-// for the ability to load very large models.
+// LoadObjOpt() has no 256 MB StreamReader file-size limit. The legacy fallback
+// and material loading still use StreamReader, so raise its limit here.
 #define TINYOBJLOADER_IMPLEMENTATION
 #define TINYOBJLOADER_USE_DOUBLE // use double
 #define TINYOBJLOADER_STREAM_READER_MAX_BYTES (size_t(2048) * size_t(1024) * size_t(1024)) // 2 GB limit
@@ -57,11 +56,18 @@ namespace easy3d {
 
         namespace {
 
-            tinyobj::ObjReaderConfig reader_config() {
-                tinyobj::ObjReaderConfig config;
+            tinyobj::OptLoadConfig opt_load_config() {
+                tinyobj::OptLoadConfig config;
                 config.triangulate = false;
-                config.vertex_color = false;
                 return config;
+            }
+
+            std::string parse_message(const std::string &err, const std::string &warn) {
+                if (err.empty())
+                    return warn;
+                if (warn.empty())
+                    return err;
+                return err + " " + warn;
             }
 
             std::string material_texture_path(const std::string &name, const std::string &obj) {
@@ -88,21 +94,22 @@ namespace easy3d {
                 return false;
             }
 
-            tinyobj::ObjReader reader;
-            if (!reader.ParseFromFile(file_name, reader_config())) {
-                LOG(ERROR) << "failed parsing file: " + file_name + ". " << reader.Error() << reader.Warning();
+            tinyobj::basic_attrib_t<> attrib;
+            std::vector<tinyobj::basic_shape_t<>> shapes;
+            std::vector<tinyobj::material_t> materials;
+            std::string warn, err;
+            if (!tinyobj::LoadObjOpt(&attrib, &shapes, &materials, &warn, &err,
+                                     file_name.c_str(), nullptr, opt_load_config())) {
+                LOG(ERROR) << "failed parsing file: " + file_name + ". " + parse_message(err, warn);
                 return false;
             }
 
             // --------------------- collect the data ------------------------
 
-            const std::vector<tinyobj::shape_t> &shapes = reader.GetShapes();
             if (shapes.empty()) {
                 LOG(WARNING) << "file contains no shape";
                 return false;
             }
-            const tinyobj::attrib_t &attrib = reader.GetAttrib();
-            const std::vector<tinyobj::material_t> &materials = reader.GetMaterials();
 
             std::vector<vec2> texcoords;
             for (std::size_t v = 0; v < attrib.texcoords.size(); v += 2)
@@ -241,13 +248,14 @@ namespace easy3d {
             MaterialMeshData load_materials_data(const std::string &file) {
                 const auto absolute = file_system::absolute_path(file);
 
-                tinyobj::ObjReader reader;
-                if (!reader.ParseFromFile(absolute, reader_config()))
-                    throw std::runtime_error("could not read OBJ: " + file + ". " + reader.Error() + reader.Warning());
-
-                const auto &attrib = reader.GetAttrib();
-                const auto &shapes = reader.GetShapes();
-                const auto &materials = reader.GetMaterials();
+                tinyobj::basic_attrib_t<> attrib;
+                std::vector<tinyobj::basic_shape_t<>> shapes;
+                std::vector<tinyobj::material_t> materials;
+                std::string warn, err;
+                if (!tinyobj::LoadObjOpt(&attrib, &shapes, &materials, &warn, &err,
+                                         absolute.c_str(), nullptr, opt_load_config())) {
+                    throw std::runtime_error("could not read OBJ: " + file + ". " + parse_message(err, warn));
+                }
 
                 if (attrib.vertices.empty() || shapes.empty())
                     throw std::runtime_error("OBJ has no renderable surface: " + file);
