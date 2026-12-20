@@ -2,17 +2,17 @@
 ===============================================================================
 
   FILE:  lasreaderbuffered.cpp
-  
+
   CONTENTS:
-  
+
     see corresponding header file
-  
+
   PROGRAMMERS:
-  
+
     info@rapidlasso.de  -  https://rapidlasso.de
-  
+
   COPYRIGHT:
-  
+
     (c) 2007-2012, rapidlasso GmbH - fast tools to catch reality
 
     This is free software; you can redistribute and/or modify it under the
@@ -21,15 +21,16 @@
 
     This software is distributed WITHOUT ANY WARRANTY and without even the
     implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
-  
+
   CHANGE HISTORY:
-  
+
     see corresponding header file
-  
+
 ===============================================================================
 */
 #include "lasreaderbuffered.hpp"
 
+#include "lasmessage.hpp"
 #include "lasindex.hpp"
 #include "lasfilter.hpp"
 #include "lastransform.hpp"
@@ -96,14 +97,14 @@ BOOL LASreaderBuffered::set_file_name(const char* file_name)
   // do we have a file name
   if (file_name == 0)
   {
-    fprintf(stderr, "ERROR: file name pointer is NULL\n");
+    laserror("file name pointer is NULL");
     return FALSE;
   }
   // does the file exist
-  FILE* file = fopen(file_name, "r");
+  FILE* file = LASfopen(file_name, "r");
   if (file == 0)
   {
-    fprintf(stderr, "ERROR: file '%s' cannot be opened\n", file_name);
+    laserror("file '%s' cannot be opened", file_name);
     return FALSE;
   }
   fclose(file);
@@ -117,14 +118,14 @@ BOOL LASreaderBuffered::add_neighbor_file_name(const char* file_name)
   // do we have a file name
   if (file_name == 0)
   {
-    fprintf(stderr, "ERROR: file name pointer is NULL\n");
+    laserror("file name pointer is NULL");
     return FALSE;
   }
   // does the file exist
-  FILE* file = fopen(file_name, "r");
+  FILE* file = LASfopen(file_name, "r");
   if (file == 0)
   {
-    fprintf(stderr, "ERROR: file '%s' cannot be opened\n", file_name);
+    laserror("file '%s' cannot be opened", file_name);
     return FALSE;
   }
   fclose(file);
@@ -142,7 +143,7 @@ BOOL LASreaderBuffered::open()
 {
   if (!lasreadopener.active())
   {
-    fprintf(stderr, "ERROR: no input name\n");
+    laserror("no input name");
     return FALSE;
   }
 
@@ -151,7 +152,7 @@ BOOL LASreaderBuffered::open()
   lasreader = lasreadopener.open();
   if (lasreader == 0)
   {
-    fprintf(stderr, "ERROR: opening '%s'\n", lasreadopener.get_file_name());
+    laserror("opening '%s'", lasreadopener.get_file_name());
     return FALSE;
   }
 
@@ -204,20 +205,20 @@ BOOL LASreaderBuffered::open()
     LASreader* lasreader_neighbor = lasreadopener_neighbors.open();
     if (lasreader_neighbor == 0)
     {
-      fprintf(stderr, "ERROR: opening neighbor '%s'\n", lasreadopener_neighbors.get_file_name());
+      laserror("opening neighbor '%s'", lasreadopener_neighbors.get_file_name());
       return FALSE;
     }
 
     // a point type change could be problematic
     if (header.point_data_format != lasreader_neighbor->header.point_data_format)
     {
-      if (!point_type_change) fprintf(stderr, "WARNING: files have different point types: %d vs %d\n", header.point_data_format, lasreader_neighbor->header.point_data_format);
+      if (!point_type_change) LASMessage(LAS_WARNING, "files have different point types: %d vs %d", header.point_data_format, lasreader_neighbor->header.point_data_format);
       point_type_change = TRUE;
     }
     // a point size change could be problematic
     if (header.point_data_record_length != lasreader_neighbor->header.point_data_record_length)
     {
-      if (!point_size_change) fprintf(stderr, "WARNING: files have different point sizes: %d vs %d\n", header.point_data_record_length, lasreader_neighbor->header.point_data_record_length);
+      if (!point_size_change) LASMessage(LAS_WARNING, "files have different point sizes: %d vs %d", header.point_data_record_length, lasreader_neighbor->header.point_data_record_length);
       point_size_change = TRUE;
     }
 
@@ -271,7 +272,7 @@ BOOL LASreaderBuffered::open()
       header.extended_number_of_point_records += buffered_points;
     }
 
-    fprintf(stderr, "LASreaderBuffered: adding %u buffer points.\n", buffered_points);
+    LASMessage(LAS_INFO, "LASreaderBuffered: adding %u buffer points.", buffered_points);
   }
 
   // check if the header can support the enlarged bounding box
@@ -289,19 +290,19 @@ BOOL LASreaderBuffered::open()
     }
     if (header.x_scale_factor != x_scale_factor)
     {
-      fprintf(stderr, "WARNING: i changed x_scale_factor from %g to %g to accommodate enlarged bounding box\n", header.x_scale_factor, x_scale_factor);
+      LASMessage(LAS_WARNING, "i changed x_scale_factor from %g to %g to accommodate enlarged bounding box", header.x_scale_factor, x_scale_factor);
       header.x_scale_factor = x_scale_factor;
       rescale = TRUE;
     }
     // maybe we changed the resolution ... so do we really need to adjuste the offset
     if ((((header.max_x - header.x_offset) / x_scale_factor) > I32_MAX) || (((header.min_x - header.x_offset) / x_scale_factor) < I32_MIN))
     {
-      fprintf(stderr, "WARNING: i changed x_offset from %g to %g to accommodate enlarged bounding box\n", header.x_offset, x_offset);
+      LASMessage(LAS_WARNING, "i changed x_offset from %g to %g to accommodate enlarged bounding box", header.x_offset, x_offset);
       header.x_offset = x_offset;
       reoffset = TRUE;
     }
   }
-    
+
   // check y
 
   if ((((header.max_y - header.y_offset) / header.y_scale_factor) > I32_MAX) || (((header.min_y - header.y_offset) / header.y_scale_factor) < I32_MIN))
@@ -315,19 +316,19 @@ BOOL LASreaderBuffered::open()
     }
     if (header.y_scale_factor != y_scale_factor)
     {
-      fprintf(stderr, "WARNING: i changed y_scale_factor from %g to %g to accommodate enlarged bounding box\n", header.y_scale_factor, y_scale_factor);
+      LASMessage(LAS_WARNING, "i changed y_scale_factor from %g to %g to accommodate enlarged bounding box", header.y_scale_factor, y_scale_factor);
       header.y_scale_factor = y_scale_factor;
       rescale = TRUE;
     }
     // maybe we changed the resolution ... so do we really need to adjuste the offset
     if ((((header.max_y - header.y_offset) / y_scale_factor) > I32_MAX) || (((header.min_y - header.y_offset) / y_scale_factor) < I32_MIN))
     {
-      fprintf(stderr, "WARNING: i changed y_offset from %g to %g to accommodate enlarged bounding box\n", header.y_offset, y_offset);
+      LASMessage(LAS_WARNING, "i changed y_offset from %g to %g to accommodate enlarged bounding box", header.y_offset, y_offset);
       header.y_offset = y_offset;
       reoffset = TRUE;
     }
   }
-    
+
   // check z
 
   if ((((header.max_z - header.z_offset) / header.z_scale_factor) > I32_MAX) || (((header.min_z - header.z_offset) / header.z_scale_factor) < I32_MIN))
@@ -341,28 +342,30 @@ BOOL LASreaderBuffered::open()
     }
     if (header.z_scale_factor != z_scale_factor)
     {
-      fprintf(stderr, "WARNING: i changed  z_scale_factor from %g to %g to accommodate enlarged bounding box\n", header.z_scale_factor, z_scale_factor);
+      LASMessage(LAS_WARNING, "i changed  z_scale_factor from %g to %g to accommodate enlarged bounding box", header.z_scale_factor, z_scale_factor);
       header.z_scale_factor = z_scale_factor;
       rescale = TRUE;
     }
     // maybe we changed the resolution ... so do we really need to adjuste the offset
     if ((((header.max_z - header.z_offset) / z_scale_factor) > I32_MAX) || (((header.min_z - header.z_offset) / z_scale_factor) < I32_MIN))
     {
-      fprintf(stderr, "WARNING: i changed z_offset from %g to %g to accommodate enlarged bounding box\n", header.z_offset, z_offset);
+      LASMessage(LAS_WARNING, "i changed z_offset from %g to %g to accommodate enlarged bounding box", header.z_offset, z_offset);
       header.z_offset = z_offset;
       reoffset = TRUE;
     }
   }
 
   npoints = (header.number_of_point_records ? header.number_of_point_records : header.extended_number_of_point_records);
-  p_count = 0;
+  p_idx = 0;
+  p_cnt = 0;
 
   return TRUE;
 }
 
 BOOL LASreaderBuffered::reopen()
 {
-  p_count = 0;
+  p_idx = 0;
+  p_cnt = 0;
   point_count = 0;
   if (lasreader)
   {
@@ -410,8 +413,8 @@ BOOL LASreaderBuffered::inside_tile(const F32 ll_x, const F32 ll_y, const F32 si
   t_ur_y = ll_y + size;
   header.min_x = ll_x;
   header.min_y = ll_y;
-  header.max_x = ll_x + size - 0.001f * header.x_scale_factor;
-  header.max_y = ll_y + size - 0.001f * header.y_scale_factor;
+  header.max_x = static_cast<F64>(ll_x) + static_cast<F64>(size) - 0.001f * header.x_scale_factor;
+  header.max_y = static_cast<F64>(ll_y) + static_cast<F64>(size) - 0.001f * header.y_scale_factor;
   return TRUE;
 }
 
@@ -466,13 +469,15 @@ BOOL LASreaderBuffered::read_point_default()
     if (lasreader->read_point())
     {
       point = lasreader->point;
-      p_count++;
+      p_idx++;
+      p_cnt++;
       return TRUE;
     }
     else if (point_count < buffered_points)
     {
       copy_point_from_buffer();
-      p_count++;
+      p_idx++;
+      p_cnt++;
       return TRUE;
     }
     lasreader->close();
@@ -483,7 +488,7 @@ BOOL LASreaderBuffered::read_point_default()
 
 void LASreaderBuffered::close(BOOL close_stream)
 {
-  if (lasreader) 
+  if (lasreader)
   {
     lasreader->close(close_stream);
   }
@@ -493,7 +498,7 @@ void LASreaderBuffered::close(BOOL close_stream)
 void LASreaderBuffered::clean()
 {
 /*
-  if (lasreader) 
+  if (lasreader)
   {
     delete lasreader;
     lasreader = 0;
@@ -530,19 +535,22 @@ BOOL LASreaderBuffered::copy_point_to_buffer()
     if (buffers == 0)
     {
       size_of_buffers_array = 1024;
-      buffers = (U8**)malloc(sizeof(U8*)*size_of_buffers_array);
+      buffers = (U8**)malloc_las(sizeof(U8*) * size_of_buffers_array);
       number_of_buffers = 0;
     }
     else if (number_of_buffers == size_of_buffers_array)
     {
       size_of_buffers_array *= 2;
-      buffers = (U8**)realloc(buffers, sizeof(U8*)*size_of_buffers_array);
+      buffers = (U8**)realloc_las(buffers, sizeof(U8*)*size_of_buffers_array);
     }
-    buffers[number_of_buffers] = (U8*)malloc(point.total_point_size * points_per_buffer);
-    current_buffer = buffers[number_of_buffers];
+    if (buffers != nullptr)
+    {
+      buffers[number_of_buffers] = (U8*)malloc_las((size_t)point.total_point_size * (size_t)points_per_buffer);
+      current_buffer = buffers[number_of_buffers];
+    }
     number_of_buffers++;
   }
-  point.copy_to(&(current_buffer[point_count_in_buffer*point.total_point_size]));
+  if (current_buffer != nullptr) point.copy_to(&(current_buffer[point_count_in_buffer * point.total_point_size]));
   buffered_points++;
   return TRUE;
 }
@@ -564,7 +572,7 @@ BOOL LASreaderBuffered::copy_point_from_buffer()
   return TRUE;
 }
 
-LASreaderBuffered::LASreaderBuffered() : points_per_buffer(10000)
+LASreaderBuffered::LASreaderBuffered(LASreadOpener* opener): LASreader(opener), points_per_buffer(10000)
 {
   lasreader = 0;
   lasreadopener_neighbors.set_merged(TRUE);

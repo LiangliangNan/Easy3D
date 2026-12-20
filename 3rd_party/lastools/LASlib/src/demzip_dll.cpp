@@ -32,7 +32,7 @@
 #define DEMZIP_DYN_LINK
 #define DEMZIP_SOURCE
 
-#include "demzip_api.h"
+#include "../dll/demzip_api.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -50,6 +50,7 @@
 #include "lasreadpoint.hpp"
 #include "lasquadtree.hpp"
 #include "lasindex.hpp"
+#include "lasmessage.hpp"
 
 class demzip_dll_inventory
 {
@@ -63,6 +64,8 @@ public:
   I32 min_Y;
   I32 max_Z;
   I32 min_Z;
+  F64 max_gps_time;
+  F64 min_gps_time;
   void add(const demzip_point_struct* point)
   {
     number_of_point_records++;
@@ -79,6 +82,7 @@ public:
       min_X = max_X = point->X;
       min_Y = max_Y = point->Y;
       min_Z = max_Z = point->Z;
+      min_gps_time = max_gps_time = point->gps_time;
       first = FALSE;
     }
     else
@@ -89,6 +93,8 @@ public:
       else if (point->Y > max_Y) max_Y = point->Y;
       if (point->Z < min_Z) min_Z = point->Z;
       else if (point->Z > max_Z) max_Z = point->Z;
+      if (point->gps_time < min_gps_time) { min_gps_time = point->gps_time; }
+      else if (point->gps_time > max_gps_time) { max_gps_time = point->gps_time; }
     }
   }
   demzip_dll_inventory()
@@ -99,6 +105,7 @@ public:
     max_X = min_X = 0;
     max_Y = min_Y = 0;
     max_Z = min_Z = 0;
+    min_gps_time = max_gps_time = 0;
     first = TRUE;
   }
 private:
@@ -1831,11 +1838,7 @@ demzip_prepare_header_for_write(
     {
       if (demzip_dll->header.number_of_point_records != 0)
       {
-#ifdef _WIN32
-        sprintf(demzip_dll->error, "inconsistent number_of_point_records %u and extended_number_of_point_records %I64d", demzip_dll->header.number_of_point_records, demzip_dll->header.extended_number_of_point_records);
-#else
         sprintf(demzip_dll->error, "inconsistent number_of_point_records %u and extended_number_of_point_records %llu", demzip_dll->header.number_of_point_records, demzip_dll->header.extended_number_of_point_records);
-#endif
         return 1;
       }
       else if (demzip_dll->header.extended_number_of_point_records <= U32_MAX)
@@ -1849,11 +1852,7 @@ demzip_prepare_header_for_write(
       {
         if (demzip_dll->header.number_of_points_by_return[i] != 0)
         {
-#ifdef _WIN32
-          sprintf(demzip_dll->error, "inconsistent number_of_points_by_return[%u] %u and extended_number_of_points_by_return[%u] %I64d", i, demzip_dll->header.number_of_points_by_return[i], i, demzip_dll->header.extended_number_of_points_by_return[i]);
-#else
           sprintf(demzip_dll->error, "inconsistent number_of_points_by_return[%u] %u and extended_number_of_points_by_return[%u] %llu", i, demzip_dll->header.number_of_points_by_return[i], i, demzip_dll->header.extended_number_of_points_by_return[i]);
-#endif
           return 1;
         }
         else if (demzip_dll->header.extended_number_of_points_by_return[i] <= U32_MAX)
@@ -1875,6 +1874,7 @@ demzip_prepare_point_for_write(
 )
 {
   U32 i;
+  U8 version_minor_orig = laszip_dll->header.version_minor;
 
   if (demzip_dll->header.point_data_format > 5)
   {
@@ -1898,11 +1898,7 @@ demzip_prepare_point_for_write(
 
       if (demzip_dll->header.extended_number_of_point_records > U32_MAX)
       {
-#ifdef _WIN32
-        sprintf(demzip_dll->error, "extended_number_of_point_records of %I64d is too much for 32-bit counters of compatibility mode", demzip_dll->header.extended_number_of_point_records);
-#else
         sprintf(demzip_dll->error, "extended_number_of_point_records of %llu is too much for 32-bit counters of compatibility mode", demzip_dll->header.extended_number_of_point_records);
-#endif
         return 1;
       }
 
@@ -1949,10 +1945,17 @@ demzip_prepare_point_for_write(
       // downgrade to LAS 1.2 or LAS 1.3
       if (demzip_dll->header.point_data_format <= 8)
       {
-        demzip_dll->header.version_minor = 2;
-        // LAS 1.2 header is 148 bytes less than LAS 1.4+ header
-        demzip_dll->header.header_size -= 148;
-        demzip_dll->header.offset_to_point_data -= 148;
+          if (demzip_dll->header.version_minor >= 4) {
+              // LAS 1.2 header is 148 bytes less than LAS 1.4 header
+              demzip_dll->header.header_size -= 148;
+              demzip_dll->header.offset_to_point_data -= 148;
+          }
+          if (demzip_dll->header.version_minor >= 5) {
+              // LAS 1.4 header is 18 bytes less than LAS 1.5 header
+              demzip_dll->header.header_size -= 18;
+              demzip_dll->header.offset_to_point_data -= 18;
+          }
+          laszip_dll->header.version_minor = 2;
       }
       else
       {
@@ -1979,6 +1982,9 @@ demzip_prepare_point_for_write(
       U16 demzip_version = (U16)LASZIP_VERSION_BUILD_DATE;
       out->put16bitsLE((U8*)&demzip_version);
       U16 compatible_version = 3;
+      if (version_minor_orig == 5) {
+          compatible_version = 4;
+      }
       out->put16bitsLE((U8*)&compatible_version);
       U32 unused = 0;
       out->put32bitsLE((U8*)&unused);
@@ -1986,29 +1992,21 @@ demzip_prepare_point_for_write(
       U64 start_of_waveform_data_packet_record = demzip_dll->header.start_of_waveform_data_packet_record;
       if (start_of_waveform_data_packet_record != 0)
       {
-#ifdef _WIN32
-        fprintf(stderr,"WARNING: header->start_of_waveform_data_packet_record is %I64d. writing 0 instead.\n", start_of_waveform_data_packet_record);
-#else
-        fprintf(stderr,"WARNING: header->start_of_waveform_data_packet_record is %llu. writing 0 instead.\n", start_of_waveform_data_packet_record);
-#endif
+        LASMessage(LAS_WARNING, "header->start_of_waveform_data_packet_record is %llu. writing 0 instead.", start_of_waveform_data_packet_record);
         start_of_waveform_data_packet_record = 0;
       }
       out->put64bitsLE((U8*)&start_of_waveform_data_packet_record);
       U64 start_of_first_extended_variable_length_record = demzip_dll->header.start_of_first_extended_variable_length_record;
       if (start_of_first_extended_variable_length_record != 0)
       {
-#ifdef _WIN32
-        fprintf(stderr,"WARNING: EVLRs not supported. header->start_of_first_extended_variable_length_record is %I64d. writing 0 instead.\n", start_of_first_extended_variable_length_record);
-#else
-        fprintf(stderr,"WARNING: EVLRs not supported. header->start_of_first_extended_variable_length_record is %llu. writing 0 instead.\n", start_of_first_extended_variable_length_record);
-#endif
+        LASMessage(LAS_WARNING, "EVLRs not supported. header->start_of_first_extended_variable_length_record is %llu. writing 0 instead.", start_of_first_extended_variable_length_record);
         start_of_first_extended_variable_length_record = 0;
       }
       out->put64bitsLE((U8*)&start_of_first_extended_variable_length_record);
       U32 number_of_extended_variable_length_records = demzip_dll->header.number_of_extended_variable_length_records;
       if (number_of_extended_variable_length_records != 0)
       {
-        fprintf(stderr,"WARNING: EVLRs not supported. header->number_of_extended_variable_length_records is %u. writing 0 instead.\n", number_of_extended_variable_length_records);
+        LASMessage(LAS_WARNING, "EVLRs not supported. header->number_of_extended_variable_length_records is %u. writing 0 instead.", number_of_extended_variable_length_records);
         number_of_extended_variable_length_records = 0;
       }
       out->put32bitsLE((U8*)&number_of_extended_variable_length_records);
@@ -2028,9 +2026,23 @@ demzip_prepare_point_for_write(
         out->put64bitsLE((U8*)&extended_number_of_points_by_return);
       }
 
+      // standard vlr size for LAS 1.4
+      U16 vlr_size = 2 + 2 + 4 + 148;
+
+      // las 1.5
+      if (version_minor_orig >= 5) {
+          F64 max_gps_time = demzip_dll->header.max_gps_time;
+          out->put64bitsLE((U8*)&max_gps_time);
+          F64 min_gps_time = demzip_dll->header.min_gps_time;
+          out->put64bitsLE((U8*)&min_gps_time);
+          U16 time_offset = demzip_dll->header.time_offset;
+          out->put16bitsLE((U8*)&time_offset);
+          vlr_size += 18;
+      }
+
       // add the compatibility VLR
 
-      if (demzip_add_vlr(demzip_dll, "lascompatible\0\0", 22204, (demzip_U16)(2+2+4+148), 0, (demzip_U8*)out->takeData()))
+      if (demzip_add_vlr(demzip_dll, "lascompatible\0\0", 22204, (demzip_U16)(vlr_size), 0, (demzip_U8*)out->takeData()))
       {
         sprintf(demzip_dll->error, "adding the compatibility VLR");
         return 1;
@@ -2571,11 +2583,7 @@ demzip_write_header(
     {
       if (demzip_dll->header.start_of_waveform_data_packet_record != 0)
       {
-#ifdef _WIN32
-        sprintf(demzip_dll->warning, "header.start_of_waveform_data_packet_record is %I64d. writing 0 instead.", demzip_dll->header.start_of_waveform_data_packet_record);
-#else
         sprintf(demzip_dll->warning, "header.start_of_waveform_data_packet_record is %llu. writing 0 instead.", demzip_dll->header.start_of_waveform_data_packet_record);
-#endif
         demzip_dll->header.start_of_waveform_data_packet_record = 0;
       }
       try { demzip_dll->streamout->put64bitsLE((const U8*)&(demzip_dll->header.start_of_waveform_data_packet_record)); } catch(...)
@@ -2626,6 +2634,34 @@ demzip_write_header(
       }
       demzip_dll->header.user_data_in_header_size = demzip_dll->header.header_size - 375;
     }
+  }
+  // special handling for LAS 1.5
+  if ((demzip_dll->header.version_major == 1) && (demzip_dll->header.version_minor >= 5))
+  {
+      if (demzip_dll->header.header_size < 393)
+      {
+          sprintf(demzip_dll->error, "for LAS 1.%d header_size should at least be 393 but it is only %d", demzip_dll->header.version_minor, demzip_dll->header.header_size);
+          return 1;
+      }
+      else
+      {
+          try { demzip_dll->streamout->put64bitsLE((const U8*)&(demzip_dll->header.max_gps_time)); } catch (...)
+          {
+              sprintf(demzip_dll->error, "writing header.max_gps_time");
+              return 1;
+          }
+          try { demzip_dll->streamout->put64bitsLE((const U8*)&(demzip_dll->header.min_gps_time)); } catch (...)
+          {
+              sprintf(demzip_dll->error, "writing header.min_gps_time");
+              return 1;
+          }
+          try { demzip_dll->streamout->put16bitsLE((const U8*)&(demzip_dll->header.time_offset)); } catch (...)
+          {
+              sprintf(demzip_dll->error, "writing header.time_offset");
+              return 1;
+          }
+          demzip_dll->header.user_data_in_header_size = demzip_dll->header.header_size - 393;
+      }
   }
 
   // write any number of user-defined bytes that might have been added to the header
@@ -2845,8 +2881,10 @@ setup_demzip_items(
     }
 
     // request version (old point types only, new point types always use version 3)
+    // laszip->request_version(2);
 
-    laszip->request_version(2);
+    // request version depending on las version and point type
+    laszip->request_version(laszip->get_default_version(point_type, header->version_major, header->version_minor));
 
     // maybe we should change the chunk size
 
@@ -3111,11 +3149,7 @@ demzip_write_point(
     // write the point
     if (!demzip_dll->writer->write(demzip_dll->point_items))
     {
-#ifdef _WIN32
-      sprintf(demzip_dll->error, "writing point %I64d of %I64d total points", demzip_dll->p_count, demzip_dll->npoints);
-#else
       sprintf(demzip_dll->error, "writing point %lld of %lld total points", demzip_dll->p_count, demzip_dll->npoints);
-#endif
       return 1;
     }
 
@@ -3145,11 +3179,7 @@ demzip_write_indexed_point(
     // write the point
     if (!demzip_dll->writer->write(demzip_dll->point_items))
     {
-#ifdef _WIN32
-      sprintf(demzip_dll->error, "writing point %I64d of %I64d total points", demzip_dll->p_count, demzip_dll->npoints);
-#else
       sprintf(demzip_dll->error, "writing point %lld of %lld total points", demzip_dll->p_count, demzip_dll->npoints);
-#endif
       return 1;
     }
     // index the point
@@ -3657,6 +3687,37 @@ demzip_read_header(
       demzip_dll->header.user_data_in_header_size = demzip_dll->header.header_size - 375;
     }
   }
+  // special handling for LAS 1.5
+  if ((demzip_dll->header.version_major == 1) && (demzip_dll->header.version_minor >= 5))
+  {
+      if (demzip_dll->header.header_size < 393)
+      {
+          sprintf(demzip_dll->error, "for LAS 1.%d header_size should at least be 393 but it is only %d", demzip_dll->header.version_minor, demzip_dll->header.header_size);
+          return 1;
+      }
+      else
+      {
+          try { demzip_dll->streamin->get64bitsLE((U8*)&(demzip_dll->header.max_gps_time)); }
+          catch (...)
+          {
+              sprintf(demzip_dll->error, "reading header.max_gps_time");
+              return 1;
+          }
+          try { laszip_dll->streamin->get64bitsLE((U8*)&(demzip_dll->header.min_gps_time)); }
+          catch (...)
+          {
+              sprintf(demzip_dll->error, "reading header.min_gps_time");
+              return 1;
+          }
+          try { laszip_dll->streamin->get16bitsLE((U8*)&(demzip_dll->header.time_offset)); }
+          catch (...)
+          {
+              sprintf(demzip_dll->error, "reading header.time_offset");
+              return 1;
+          }
+          demzip_dll->header.user_data_in_header_size = demzip_dll->header.header_size - 393;
+      }
+  }
 
   // load any number of user-defined bytes that might have been added to the header
   if (demzip_dll->header.user_data_in_header_size)
@@ -4025,14 +4086,15 @@ demzip_read_header(
 
       for (i = 0; i < demzip_dll->header.number_of_variable_length_records; i++)
       {
-        if ((strncmp(demzip_dll->header.vlrs[i].user_id, "lascompatible\0\0", 16) == 0) && (demzip_dll->header.vlrs[i].record_id == 22204))
-        {
-          if (demzip_dll->header.vlrs[i].record_length_after_header == 2+2+4+148)
+          
+          if ((strncmp(demzip_dll->header.vlrs[i].user_id, "lascompatible\0\0", 16) == 0) && (demzip_dll->header.vlrs[i].record_id == 22204))
           {
-            compatibility_VLR = &(demzip_dll->header.vlrs[i]);
-            break;
+              if ((demzip_dll->header.vlrs[i].record_length_after_header == 2 + 2 + 4 + 148) || (demzip_dll->header.vlrs[i].record_length_after_header == 2 + 2 + 4 + 148 + 18))
+              {
+                  compatibility_VLR = &(demzip_dll->header.vlrs[i]);
+                  break;
+              }
           }
-        }
       }
 
       if (compatibility_VLR)
@@ -4077,40 +4139,28 @@ demzip_read_header(
           in->get64bitsLE((U8*)&start_of_waveform_data_packet_record);
           if (start_of_waveform_data_packet_record != 0)
           {
-#ifdef _WIN32
-            fprintf(stderr,"WARNING: start_of_waveform_data_packet_record is %I64d. reading 0 instead.\n", start_of_waveform_data_packet_record);
-#else
-            fprintf(stderr,"WARNING: start_of_waveform_data_packet_record is %llu. reading 0 instead.\n", start_of_waveform_data_packet_record);
-#endif
+            LASMessage(LAS_WARNING, "start_of_waveform_data_packet_record is %llu. reading 0 instead.", start_of_waveform_data_packet_record);
           }
           demzip_dll->header.start_of_waveform_data_packet_record = 0;
           U64 start_of_first_extended_variable_length_record;
           in->get64bitsLE((U8*)&start_of_first_extended_variable_length_record);
           if (start_of_first_extended_variable_length_record != 0)
           {
-#ifdef _WIN32
-            fprintf(stderr,"WARNING: EVLRs not supported. start_of_first_extended_variable_length_record is %I64d. reading 0 instead.\n", start_of_first_extended_variable_length_record);
-#else
-            fprintf(stderr,"WARNING: EVLRs not supported. start_of_first_extended_variable_length_record is %llu. reading 0 instead.\n", start_of_first_extended_variable_length_record);
-#endif
+            LASMessage(LAS_WARNING, "EVLRs not supported. start_of_first_extended_variable_length_record is %llu. reading 0 instead.", start_of_first_extended_variable_length_record);
           }
           demzip_dll->header.start_of_first_extended_variable_length_record = 0;
           U32 number_of_extended_variable_length_records ;
           in->get32bitsLE((U8*)&number_of_extended_variable_length_records);
           if (number_of_extended_variable_length_records != 0)
           {
-            fprintf(stderr,"WARNING: EVLRs not supported. number_of_extended_variable_length_records is %u. reading 0 instead.\n", number_of_extended_variable_length_records);
+            LASMessage(LAS_WARNING, "EVLRs not supported. number_of_extended_variable_length_records is %u. reading 0 instead.", number_of_extended_variable_length_records);
           }
           demzip_dll->header.number_of_extended_variable_length_records = 0;
           U64 extended_number_of_point_records = 0;
           in->get64bitsLE((U8*)&extended_number_of_point_records);
           if (demzip_dll->header.number_of_point_records != 0 && ((U64)(demzip_dll->header.number_of_point_records)) != extended_number_of_point_records)
           {
-#ifdef _WIN32
-            fprintf(stderr,"WARNING: number_of_point_records is %u. but extended_number_of_point_records is %I64u.\n", demzip_dll->header.number_of_point_records, extended_number_of_point_records);
-#else
-            fprintf(stderr,"WARNING: number_of_point_records is %u. but extended_number_of_point_records is %llu.\n", demzip_dll->header.number_of_point_records, extended_number_of_point_records);
-#endif
+            LASMessage(LAS_WARNING, "number_of_point_records is %u. but extended_number_of_point_records is %llu.", demzip_dll->header.number_of_point_records, extended_number_of_point_records);
           }
           demzip_dll->header.extended_number_of_point_records = extended_number_of_point_records;
           U64 extended_number_of_points_by_return;
@@ -4119,13 +4169,21 @@ demzip_read_header(
             in->get64bitsLE((U8*)&extended_number_of_points_by_return);
             if ((r < 5) && demzip_dll->header.number_of_points_by_return[r] != 0 && ((U64)(demzip_dll->header.number_of_points_by_return[r])) != extended_number_of_points_by_return)
             {
-#ifdef _WIN32
-              fprintf(stderr,"WARNING: number_of_points_by_return[%u] is %u. but extended_number_of_points_by_return[%u] is %I64u.\n", r, demzip_dll->header.number_of_points_by_return[r], r, extended_number_of_points_by_return);
-#else
-              fprintf(stderr,"WARNING: number_of_points_by_return[%u] is %u. but extended_number_of_points_by_return[%u] is %llu.\n", r, demzip_dll->header.number_of_points_by_return[r], r, extended_number_of_points_by_return);
-#endif
+              LASMessage(LAS_WARNING, "number_of_points_by_return[%u] is %u. but extended_number_of_points_by_return[%u] is %llu.", r, demzip_dll->header.number_of_points_by_return[r], r, extended_number_of_points_by_return);
             }
             demzip_dll->header.extended_number_of_points_by_return[r] = extended_number_of_points_by_return;
+          }
+          // read the additional 18 bytes of the extended LAS 1.5 header
+          if (compatible_version == 4) {
+              F64 max_gps_time;
+              in->get64bitsLE((U8*)&max_gps_time);
+              demzip_dll->header.max_gps_time = max_gps_time;
+              F64 min_gps_time;
+              in->get64bitsLE((U8*)&min_gps_time);
+              demzip_dll->header.min_gps_time = min_gps_time;
+              U16 time_offset;
+              in->get16bitsLE((U8*)&time_offset);
+              demzip_dll->header.time_offset = time_offset;
           }
           delete in;
 
@@ -4177,7 +4235,15 @@ demzip_read_header(
             demzip_dll->header.header_size += 140;
             demzip_dll->header.offset_to_point_data += 140;
           }
-          demzip_dll->header.version_minor = 4;
+          // upgrade to las 1.5, 18 additional bytes
+          if (compatible_version == 4) {
+              demzip_dll->header.header_size += 18;
+              demzip_dll->header.offset_to_point_data += 18;
+              demzip_dll->header.version_minor = 5;
+          }
+          else {
+              demzip_dll->header.version_minor = 4;
+          }
 
           // maybe turn on the bit indicating the presence of the OGC WKT
           for (i = 0; i < demzip_dll->header.number_of_variable_length_records; i++)
@@ -4517,11 +4583,7 @@ demzip_seek_point(
     // seek to the point
     if (!demzip_dll->reader->seek((U32)demzip_dll->p_count, (U32)index))
     {
-#ifdef _WIN32
-      sprintf(demzip_dll->error, "seeking from index %I64d to index %I64d for file with %I64d points", demzip_dll->p_count, index, demzip_dll->npoints);
-#else
       sprintf(demzip_dll->error, "seeking from index %lld to index %lld for file with %lld points", demzip_dll->p_count, index, demzip_dll->npoints);
-#endif
       return 1;
     }
     demzip_dll->p_count = index;
@@ -4550,11 +4612,7 @@ demzip_read_point(
     // read the point
     if (!demzip_dll->reader->read(demzip_dll->point_items))
     {
-#ifdef _WIN32
-      sprintf(demzip_dll->error, "reading point %I64d of %I64d total points", demzip_dll->p_count, demzip_dll->npoints);
-#else
       sprintf(demzip_dll->error, "reading point %lld of %lld total points", demzip_dll->p_count, demzip_dll->npoints);
-#endif
       return 1;
     }
 
@@ -4660,11 +4718,7 @@ demzip_read_inside_point(
       {
         if (demzip_dll->p_count < demzip_dll->npoints)
         {
-#ifdef _WIN32
-          sprintf(demzip_dll->error, "reading point %I64d of %I64d total points", demzip_dll->p_count, demzip_dll->npoints);
-#else
           sprintf(demzip_dll->error, "reading point %lld of %lld total points", demzip_dll->p_count, demzip_dll->npoints);
-#endif
           return 1;
         }
       }

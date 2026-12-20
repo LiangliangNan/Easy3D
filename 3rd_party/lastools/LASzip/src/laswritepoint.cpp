@@ -107,20 +107,20 @@ BOOL LASwritePoint::setup(const U32 num_items, const LASitem* items, const LASzi
     switch (items[i].type)
     {
     case LASitem::POINT10:
-      if (IS_LITTLE_ENDIAN())
+      if (Endian::IS_LITTLE_ENDIAN)
         writers_raw[i] = new LASwriteItemRaw_POINT10_LE();
       else
         writers_raw[i] = new LASwriteItemRaw_POINT10_BE();
       break;
     case LASitem::GPSTIME11:
-      if (IS_LITTLE_ENDIAN())
+      if (Endian::IS_LITTLE_ENDIAN)
         writers_raw[i] = new LASwriteItemRaw_GPSTIME11_LE();
       else
         writers_raw[i] = new LASwriteItemRaw_GPSTIME11_BE();
       break;
     case LASitem::RGB12:
     case LASitem::RGB14:
-      if (IS_LITTLE_ENDIAN())
+      if (Endian::IS_LITTLE_ENDIAN)
         writers_raw[i] = new LASwriteItemRaw_RGB12_LE();
       else
         writers_raw[i] = new LASwriteItemRaw_RGB12_BE();
@@ -130,20 +130,20 @@ BOOL LASwritePoint::setup(const U32 num_items, const LASitem* items, const LASzi
       writers_raw[i] = new LASwriteItemRaw_BYTE(items[i].size);
       break;
     case LASitem::POINT14:
-      if (IS_LITTLE_ENDIAN())
+      if (Endian::IS_LITTLE_ENDIAN)
         writers_raw[i] = new LASwriteItemRaw_POINT14_LE();
       else
         writers_raw[i] = new LASwriteItemRaw_POINT14_BE();
       break;
     case LASitem::RGBNIR14:
-      if (IS_LITTLE_ENDIAN())
+      if (Endian::IS_LITTLE_ENDIAN)
         writers_raw[i] = new LASwriteItemRaw_RGBNIR14_LE();
       else
         writers_raw[i] = new LASwriteItemRaw_RGBNIR14_BE();
       break;
     case LASitem::WAVEPACKET13:
     case LASitem::WAVEPACKET14:
-      if (IS_LITTLE_ENDIAN())
+      if (Endian::IS_LITTLE_ENDIAN)
         writers_raw[i] = new LASwriteItemRaw_WAVEPACKET13_LE();
       else
         writers_raw[i] = new LASwriteItemRaw_WAVEPACKET13_BE();
@@ -436,14 +436,14 @@ BOOL LASwritePoint::add_chunk_to_table()
     if (chunk_bytes == 0)
     {
       alloced_chunks = 1024;
-      if (chunk_size == U32_MAX) chunk_sizes = (U32*)malloc(sizeof(U32)*alloced_chunks); 
-      chunk_bytes = (U32*)malloc(sizeof(U32)*alloced_chunks); 
+      if (chunk_size == U32_MAX) chunk_sizes = (U32*)malloc_las(sizeof(U32) * alloced_chunks); 
+      chunk_bytes = (U32*)malloc_las(sizeof(U32) * alloced_chunks); 
     }
     else
     {
       alloced_chunks *= 2;
-      if (chunk_size == U32_MAX) chunk_sizes = (U32*)realloc(chunk_sizes, sizeof(U32)*alloced_chunks); 
-      chunk_bytes = (U32*)realloc(chunk_bytes, sizeof(U32)*alloced_chunks); 
+      if (chunk_size == U32_MAX) chunk_sizes = (U32*)realloc_las(chunk_sizes, sizeof(U32)*alloced_chunks); 
+      chunk_bytes = (U32*)realloc_las(chunk_bytes, sizeof(U32)*alloced_chunks); 
     }
     if (chunk_size == U32_MAX && chunk_sizes == 0) return FALSE;
     if (chunk_bytes == 0) return FALSE;

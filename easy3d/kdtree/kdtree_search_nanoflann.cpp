@@ -134,7 +134,7 @@ namespace easy3d {
         nanoflann::KNNResultSet<float> result_set(1);
         result_set.init(&index, &squared_distance);
 
-        get_tree(tree_)->findNeighbors(result_set, p, nanoflann::SearchParams(10));
+        get_tree(tree_)->findNeighbors(result_set, p.data(), nanoflann::SearchParameters(10));
         if (result_set.size() == 0)
             return -1;
         return static_cast<int>(source_index(index));
@@ -164,7 +164,7 @@ namespace easy3d {
 
         nanoflann::KNNResultSet<float, int> result_set(count);
         result_set.init(&indices[0], &sqr_distances[0]);
-        get_tree(tree_)->findNeighbors(result_set, p, nanoflann::SearchParams(10));
+        get_tree(tree_)->findNeighbors(result_set, p.data(), nanoflann::SearchParameters(10));
 
         const std::size_t found = result_set.size();
         neighbors.resize(found);
@@ -193,10 +193,10 @@ namespace easy3d {
         if (!tree_ || points_num_ == 0)
             return;
 
-        std::vector<std::pair<int , float> >   matches;
-        nanoflann::SearchParams params;
+        std::vector<nanoflann::ResultItem<int, float>> matches;
+        nanoflann::SearchParameters params;
         params.sorted = false;
-        const std::size_t num = get_tree(tree_)->radiusSearch(p, squared_radius, matches, params);
+        const std::size_t num = get_tree(tree_)->radiusSearch(p.data(), squared_radius, matches, params);
 
         neighbors.resize(num);
         squared_distances.resize(num);

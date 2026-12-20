@@ -30,8 +30,9 @@
 */
 
 #include "lasreaditemcompressed_v3.hpp"
+#include "lasmessage.hpp"
 
-#include <assert.h>
+#include <cassert>
 #include <string.h>
 
 typedef struct LASpoint14
@@ -323,7 +324,7 @@ inline BOOL LASreadItemCompressed_POINT14_v3::createAndInitModelsAndDecompressor
   contexts[context].ic_Z->initDecompressor();
   for (i = 0; i < 8; i++)
   {
-    contexts[context].last_Z[i] = ((LASpoint14*)item)->Z;
+    contexts[context].last_Z[i] = ((const LASpoint14*)item)->Z;
   }
 
   /* for the classification layer */
@@ -342,7 +343,7 @@ inline BOOL LASreadItemCompressed_POINT14_v3::createAndInitModelsAndDecompressor
   contexts[context].ic_intensity->initDecompressor();
   for (i = 0; i < 8; i++)
   {
-    contexts[context].last_intensity[i] = ((LASpoint14*)item)->intensity;
+    contexts[context].last_intensity[i] = ((const LASpoint14*)item)->intensity;
   }
 
   /* for the scan_angle layer */
@@ -367,7 +368,7 @@ inline BOOL LASreadItemCompressed_POINT14_v3::createAndInitModelsAndDecompressor
   contexts[context].multi_extreme_counter[1] = 0;
   contexts[context].multi_extreme_counter[2] = 0;
   contexts[context].multi_extreme_counter[3] = 0;
-  contexts[context].last_gpstime[0].f64 = ((LASpoint14*)item)->gps_time;
+  contexts[context].last_gpstime[0].f64 = ((const LASpoint14*)item)->gps_time;
   contexts[context].last_gpstime[1].u64 = 0;
   contexts[context].last_gpstime[2].u64 = 0;
   contexts[context].last_gpstime[3].u64 = 0;
@@ -377,7 +378,7 @@ inline BOOL LASreadItemCompressed_POINT14_v3::createAndInitModelsAndDecompressor
   memcpy(contexts[context].last_item, item, sizeof(LASpoint14));
   ((LASpoint14*)contexts[context].last_item)->gps_time_change = FALSE;
 
-//  fprintf(stderr, "INIT: current_context %d last item %.14g %d %d %d %d %d %d\n", current_context, ((LASpoint14*)item)->gps_time, ((LASpoint14*)item)->X, ((LASpoint14*)item)->Y, ((LASpoint14*)item)->Z, ((LASpoint14*)item)->intensity, ((LASpoint14*)item)->return_number, ((LASpoint14*)item)->number_of_returns);
+//  LASMessage(LAS_VERBOSE, "INIT: current_context %d last item %.14g %d %d %d %d %d %d", current_context, ((LASpoint14*)item)->gps_time, ((LASpoint14*)item)->X, ((LASpoint14*)item)->Y, ((LASpoint14*)item)->Z, ((LASpoint14*)item)->intensity, ((LASpoint14*)item)->return_number, ((LASpoint14*)item)->number_of_returns);
 
   contexts[context].unused = FALSE;
 
@@ -417,7 +418,7 @@ BOOL LASreadItemCompressed_POINT14_v3::init(const U8* item, U32& context)
   {
     /* create instreams */
 
-    if (IS_LITTLE_ENDIAN())
+    if (Endian::IS_LITTLE_ENDIAN)
     {
       instream_channel_returns_XY = new ByteStreamInArrayLE();
       instream_Z = new ByteStreamInArrayLE();
@@ -695,7 +696,7 @@ BOOL LASreadItemCompressed_POINT14_v3::init(const U8* item, U32& context)
 
   /* set scanner channel as current context */
 
-  current_context = ((LASpoint14*)item)->scanner_channel;
+  current_context = ((const LASpoint14*)item)->scanner_channel;
   context = current_context; // the POINT14 reader sets context for all other items
 
   /* create and init models and decompressors */
@@ -990,8 +991,12 @@ inline void LASreadItemCompressed_POINT14_v3::read(U8* item, U32& context)
     }
   }
 
+  // save deleted_flag because seek can overwrite internal fields during memcpy
+  U8 old_deleted_flag = ((LASpoint14*)item)->deleted_flag;
   // copy the last item
   memcpy(item, last_item, sizeof(LASpoint14));
+  // deleted_flag restore
+  ((LASpoint14*)item)->deleted_flag = old_deleted_flag;
   // remember if the last point had a gps_time_change
   ((LASpoint14*)last_item)->gps_time_change = gps_time_change;
 }
@@ -1236,7 +1241,7 @@ BOOL LASreadItemCompressed_RGB14_v3::init(const U8* item, U32& context)
   {
     /* create instreams */
 
-    if (IS_LITTLE_ENDIAN())
+    if (Endian::IS_LITTLE_ENDIAN)
     {
       instream_RGB = new ByteStreamInArrayLE();
     }
@@ -1580,7 +1585,7 @@ BOOL LASreadItemCompressed_RGBNIR14_v3::init(const U8* item, U32& context)
   {
     /* create instreams */
 
-    if (IS_LITTLE_ENDIAN())
+    if (Endian::IS_LITTLE_ENDIAN)
     {
       instream_RGB = new ByteStreamInArrayLE();
       instream_NIR = new ByteStreamInArrayLE();
@@ -1968,7 +1973,7 @@ BOOL LASreadItemCompressed_WAVEPACKET14_v3::init(const U8* item, U32& context)
   {
     /* create instreams */
 
-    if (IS_LITTLE_ENDIAN())
+    if (Endian::IS_LITTLE_ENDIAN)
     {
       instream_wavepacket = new ByteStreamInArrayLE();
     }
@@ -2281,7 +2286,7 @@ BOOL LASreadItemCompressed_BYTE14_v3::init(const U8* item, U32& context)
 
     /* create instreams */
 
-    if (IS_LITTLE_ENDIAN())
+    if (Endian::IS_LITTLE_ENDIAN)
     {
       for (i = 0; i < number; i++)
       {

@@ -35,12 +35,12 @@
 #else
 #include "lasreader.hpp"
 #endif
+#include "lasmessage.hpp"
 
 #include <deque>
 #include <cmath>
 #include <algorithm>
-
-#define MAX(a, b, c) ((a) <= (b)? (b) <= (c)? (c) : (b) : (a) <= (c)? (c) : (a)) // MSVC does not like std::max({a, b, c})
+#include <cstdint>
 
 EPTkey::EPTkey(I32 d, I32 x, I32 y, I32 z) : d(d), x(x), y(y), z(z) {}
 EPTkey::EPTkey() : EPTkey(-1, -1, -1, -1) {}
@@ -104,7 +104,7 @@ EPToctant::EPToctant(const LASvlr_copc_entry entry, const F64 xmin, const F64 ym
   position.end = end;
 
   // Step size accounts for depth level
-  F64 size = MAX(xmax - xmin, ymax - ymin, zmax - zmin);
+  F64 size = MAX3(xmax - xmin, ymax - ymin, zmax - zmin);
   F64 res  = size / std::pow(2, d);
 
   // Bounding box
@@ -128,13 +128,14 @@ EPToctree::EPToctree(const LASheader& header)
     zmax = header.vlr_copc_info->center_z + header.vlr_copc_info->halfsize;
     point_spacing = header.vlr_copc_info->spacing;
     max_depth = 0;
+    grid_size = 0;
   }
   else
   {
     F64 center_x = (header.min_x + header.max_x)/2;
     F64 center_y = (header.min_y + header.max_y)/2;
     F64 center_z = (header.min_z + header.max_z)/2;
-    F64 halfsize = MAX(header.max_x - header.min_x, header.max_y - header.min_y, header.max_z - header.min_z)/2;
+    F64 halfsize = MAX3(header.max_x - header.min_x, header.max_y - header.min_y, header.max_z - header.min_z)/2;
 
     xmin = center_x - halfsize;
     ymin = center_y - halfsize;
@@ -144,6 +145,7 @@ EPToctree::EPToctree(const LASheader& header)
     zmax = center_z + halfsize;
     point_spacing = 0;
     max_depth = 0;
+    grid_size = 0;
   }
 
   if (header.vlr_copc_info && header.vlr_copc_entries)
@@ -184,7 +186,7 @@ BOOL EPToctree::set_vlr_entries(const U8* data, const U64 offset_to_first_copc_e
   std::vector<LASvlr_copc_entry> page;
   std::vector<LASvlr_copc_entry> entries;
   std::deque<LASvlr_copc_entry> child_entries;
-  LASvlr_copc_entry* payload = (LASvlr_copc_entry*)data;
+  const LASvlr_copc_entry* payload = (const LASvlr_copc_entry*)data;
 
   // Read the root page
   U64 n_root_entries = header.vlr_copc_info->root_hier_size/sizeof(LASvlr_copc_entry);
@@ -225,7 +227,7 @@ BOOL EPToctree::set_vlr_entries(const U8* data, const U64 offset_to_first_copc_e
 
   if (sum != header.extended_number_of_point_records)
   {
-    fprintf(stderr, "WARNING: COPC EPT hierarchy EVLR number of point does not match with the header.\n");
+    LASMessage(LAS_WARNING, "COPC EPT hierarchy EVLR number of point does not match with the header.");
     return FALSE;
   }
 
@@ -243,8 +245,8 @@ I32 EPToctree::compute_max_depth(const LASheader& header, U64 max_points_per_oct
   F64 xsize = header.max_x - header.min_x;
   F64 ysize = header.max_y - header.min_y;
   F64 zsize = header.max_z - header.min_z;
-  F64 size  = MAX(xsize, ysize, zsize);
-  U64 npts  = MAX((U64)header.number_of_point_records, header.extended_number_of_point_records, 0);
+  F64 size  = MAX3(xsize, ysize, zsize);
+  U64 npts  = MAX3((U64)header.number_of_point_records, header.extended_number_of_point_records, 0);
   I32 max_depth = 0;
 
   while (npts > max_points_per_octant)
@@ -281,7 +283,7 @@ EPTkey EPToctree::get_key(const LASpoint* p, const I32 depth) const
 I32 EPToctree::get_cell(const LASpoint*p, const EPTkey& key) const
 {
   F64 size = get_halfsize()*2;
-  F64 res  = size / (1 << key.d);
+  F64 res  = size / (static_cast<uint64_t>(1) << key.d);
 
   // Bounding box of the octant
   F64 minx = res * key.x + (get_center_x() - get_halfsize());
@@ -520,7 +522,7 @@ BOOL COPCindex::seek_next(LASreader* reader)
     if (!has_intervals()) return FALSE;
     reader->seek(start);
   }
-  if (reader->p_count == (I64)end)
+  if (reader->p_idx == (I64)end)
   {
     have_interval = FALSE;
   }

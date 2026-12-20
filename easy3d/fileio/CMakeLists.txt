@@ -44,4 +44,5 @@ set(${module}_sources
 add_module(${module} "${${module}_headers}" "${${module}_sources}" "${private_dependencies}" "${public_dependencies}")
 set(LASTOOLS_INCLUDE_DIR ${Easy3D_THIRD_PARTY}/lastools/LASzip/src ${Easy3D_THIRD_PARTY}/lastools/LASlib/inc)
 target_include_directories(easy3d_${module} PRIVATE ${LASTOOLS_INCLUDE_DIR})
+target_compile_features(easy3d_${module} PRIVATE cxx_std_17)
 install_module(${module})

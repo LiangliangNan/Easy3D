@@ -216,7 +216,7 @@ std::vector<easy3d::graphics::DrawCommand> ImGuiLayer::render(int framebuffer_wi
 
     const ImVec2 scale = data->FramebufferScale;
     const ImVec2 origin = data->DisplayPos;
-    const ImTextureID font_texture = ImGui::GetIO().Fonts->TexID;
+    const ImTextureID font_texture = ImGui::GetIO().Fonts->TexRef.GetTexID();
 
     for (int n = 0; n < data->CmdListsCount; ++n) {
         const ImDrawList *list = data->CmdLists[n];

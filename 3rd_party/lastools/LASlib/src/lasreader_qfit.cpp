@@ -30,6 +30,7 @@
 */
 #include "lasreader_qfit.hpp"
 
+#include "lasmessage.hpp"
 #include "bytestreamin.hpp"
 #include "bytestreamin_file.hpp"
 
@@ -44,23 +45,22 @@ BOOL LASreaderQFIT::open(const char* file_name)
 {
   if (file_name == 0)
   {
-    fprintf(stderr,"ERROR: file name pointer is zero\n");
+    laserror("file name pointer is zero");
     return FALSE;
   }
 
   // open file
-
-  file = fopen(file_name, "rb");
+  file = LASfopen(file_name, "rb");
   if (file == 0)
   {
-    fprintf(stderr, "ERROR: cannot open file '%s'\n", file_name);
+    laserror("cannot open file '%s'", file_name);
     return FALSE;
   }
 
   // create input stream
 
   ByteStreamIn* in;
-  if (IS_LITTLE_ENDIAN())
+  if (Endian::IS_LITTLE_ENDIAN)
     in = new ByteStreamInFileLE(file);
   else
     in = new ByteStreamInFileBE(file);
@@ -125,7 +125,7 @@ BOOL LASreaderQFIT::open(ByteStreamIn* stream)
 
   if (stream == 0)
   {
-    fprintf(stderr,"ERROR: ByteStreamIn* pointer is zero\n");
+    laserror("ByteStreamIn* pointer is zero");
     return FALSE;
   }
 
@@ -135,7 +135,7 @@ BOOL LASreaderQFIT::open(ByteStreamIn* stream)
 
   try { stream->get32bitsLE((U8*)&version); } catch(...)
   {
-    fprintf(stderr,"ERROR: reading QFIT header\n");
+    laserror("reading QFIT header");
     return FALSE;
   }
 
@@ -144,19 +144,19 @@ BOOL LASreaderQFIT::open(ByteStreamIn* stream)
   if (version == 40 || version == 48 || version == 56)
   {
     little_endian = TRUE;
-    endian_swap = (IS_LITTLE_ENDIAN() == FALSE);
+    endian_swap = (Endian::IS_LITTLE_ENDIAN == FALSE);
   }
   else
   {
-    ENDIAN_SWAP_32((U8*)&version);
+    ENDIAN_SWAP_32_((U8*)&version);
     if (version == 40 || version == 48 || version == 56)
     {
       little_endian = FALSE;
-      endian_swap = (IS_LITTLE_ENDIAN() == TRUE);
+      endian_swap = (Endian::IS_LITTLE_ENDIAN == TRUE);
     }
     else
     {
-      fprintf(stderr,"ERROR: corrupt QFIT header.\n");
+      laserror("corrupt QFIT header.");
       return FALSE;
     }
   }
@@ -165,7 +165,7 @@ BOOL LASreaderQFIT::open(ByteStreamIn* stream)
 
   try { stream->getBytes((U8*)buffer, version); } catch(...)
   {
-    fprintf(stderr,"ERROR: reading %d bytes until point start offset from QFIT header\n", version);
+    laserror("reading %d bytes until point start offset from QFIT header", version);
     return FALSE;
   }
 
@@ -173,7 +173,7 @@ BOOL LASreaderQFIT::open(ByteStreamIn* stream)
 
   try { if (little_endian) stream->get32bitsLE((U8*)&offset); else stream->get32bitsBE((U8*)&offset); } catch(...)
   {
-    fprintf(stderr,"ERROR: reading point start offset from QFIT header\n");
+    laserror("reading point start offset from QFIT header");
     return FALSE;
   }
 
@@ -188,8 +188,8 @@ BOOL LASreaderQFIT::open(ByteStreamIn* stream)
 
   // populate the header as much as possible
 
-  sprintf(header.system_identifier, "LAStools (c) by rapidlasso GmbH");
-  sprintf(header.generating_software, "via LASreaderQFIT (%d)", LAS_TOOLS_VERSION);
+  snprintf(header.system_identifier, LAS_HEADER_CHAR_LEN, LAS_TOOLS_COPYRIGHT);
+  snprintf(header.generating_software, LAS_HEADER_CHAR_LEN, "via LASreaderQFIT (%d)", LAS_TOOLS_VERSION);
 
   header.number_of_point_records = (U32)npoints;
   header.number_of_points_by_return[0] = header.number_of_point_records;
@@ -212,7 +212,7 @@ BOOL LASreaderQFIT::open(ByteStreamIn* stream)
     header.add_attribute(scan_azimuth);
   }
   catch(...) {
-    fprintf(stderr,"ERROR: initializing attribute scan_azimuth\n");
+    laserror("initializing attribute scan_azimuth");
     return FALSE;
   }
 
@@ -225,7 +225,7 @@ BOOL LASreaderQFIT::open(ByteStreamIn* stream)
     header.add_attribute(pitch);
   }
   catch(...) {
-    fprintf(stderr,"ERROR: initializing attribute pitch\n");
+    laserror("initializing attribute pitch");
     return FALSE;
   }
 
@@ -238,7 +238,7 @@ BOOL LASreaderQFIT::open(ByteStreamIn* stream)
     header.add_attribute(roll);
   }
   catch(...) {
-    fprintf(stderr,"ERROR: initializing attribute roll\n");
+    laserror("initializing attribute roll");
     return FALSE;
   }
 
@@ -249,7 +249,7 @@ BOOL LASreaderQFIT::open(ByteStreamIn* stream)
       header.add_attribute(pulse_width);
     }
     catch(...) {
-      fprintf(stderr,"ERROR: initializing attribute pulse width\n");
+      laserror("initializing attribute pulse width");
       return FALSE;
     }
   }
@@ -274,15 +274,11 @@ BOOL LASreaderQFIT::open(ByteStreamIn* stream)
   {
     pulse_width_start = point.attributer->get_attribute_start("pulse width");
   }
-
   // set point count to zero
-
-  p_count = 0;
-
+  p_idx = 0;
+  p_cnt = 0;
   // approximate bounding box init
-
   populated_header = FALSE;
-
   if (!read_point()) return FALSE;
 
   header.min_x = header.max_x = point.get_x();
@@ -294,7 +290,6 @@ BOOL LASreaderQFIT::open(ByteStreamIn* stream)
     if (!seek(i)) return FALSE;
     if (!read_point()) return FALSE;
   }
-
   return seek(0);
 }
 
@@ -302,7 +297,7 @@ BOOL LASreaderQFIT::seek(const I64 p_index)
 {
   if (p_index < npoints)
   {
-    p_count = p_index;
+    p_idx = p_index;
     return stream->seek(p_index*version+offset);
   }
   return FALSE;
@@ -310,34 +305,34 @@ BOOL LASreaderQFIT::seek(const I64 p_index)
 
 BOOL LASreaderQFIT::read_point_default()
 {
-  if (p_count < npoints)
+  if (p_idx < npoints)
   {
     try { stream->getBytes((U8*)buffer, version); } catch(...)
     {
-      fprintf(stderr,"ERROR: reading QFIT point after %u of %u\n", (U32)p_count, (U32)npoints);
+      laserror("reading QFIT point after %u of %u", (U32)p_cnt, (U32)npoints);
       return FALSE;
     }
 
     if (endian_swap)
     {
-      ENDIAN_SWAP_32((U8*)&buffer[0]);
-      ENDIAN_SWAP_32((U8*)&buffer[1]);
-      ENDIAN_SWAP_32((U8*)&buffer[2]);
-      ENDIAN_SWAP_32((U8*)&buffer[3]);
-      ENDIAN_SWAP_32((U8*)&buffer[5]);
-      ENDIAN_SWAP_32((U8*)&buffer[6]);
-      ENDIAN_SWAP_32((U8*)&buffer[7]);
-      ENDIAN_SWAP_32((U8*)&buffer[8]);
-      ENDIAN_SWAP_32((U8*)&buffer[9]);
+      ENDIAN_SWAP_32_((U8*)&buffer[0]);
+      ENDIAN_SWAP_32_((U8*)&buffer[1]);
+      ENDIAN_SWAP_32_((U8*)&buffer[2]);
+      ENDIAN_SWAP_32_((U8*)&buffer[3]);
+      ENDIAN_SWAP_32_((U8*)&buffer[5]);
+      ENDIAN_SWAP_32_((U8*)&buffer[6]);
+      ENDIAN_SWAP_32_((U8*)&buffer[7]);
+      ENDIAN_SWAP_32_((U8*)&buffer[8]);
+      ENDIAN_SWAP_32_((U8*)&buffer[9]);
       if (version >= 48)
       {
-        ENDIAN_SWAP_32((U8*)&buffer[10]);
-        ENDIAN_SWAP_32((U8*)&buffer[11]);
+        ENDIAN_SWAP_32_((U8*)&buffer[10]);
+        ENDIAN_SWAP_32_((U8*)&buffer[11]);
       }
       if (version >= 56)
       {
-        ENDIAN_SWAP_32((U8*)&buffer[12]);
-        ENDIAN_SWAP_32((U8*)&buffer[13]);
+        ENDIAN_SWAP_32_((U8*)&buffer[12]);
+        ENDIAN_SWAP_32_((U8*)&buffer[13]);
       }
     }
 
@@ -347,8 +342,7 @@ BOOL LASreaderQFIT::read_point_default()
     point.set_Y(buffer[1]);
     point.set_Z(buffer[3]);
     point.intensity = buffer[5];
-    point.scan_angle_rank = I8_CLAMP(I16_QUANTIZE((0.001*buffer[6])-180.0));
-
+    point.set_scan_angle(0.001f*buffer[6]-180.0f);
     point.set_attribute(scan_azimuth_start, (I32)buffer[6]);
     point.set_attribute(pitch_start, (I32)buffer[7]);
     point.set_attribute(roll_start, (I32)buffer[8]);
@@ -361,15 +355,25 @@ BOOL LASreaderQFIT::read_point_default()
     {
       point.compute_coordinates();
       // update bounding box
-      if (point.coordinates[0] < header.min_x) header.min_x = point.coordinates[0];
-      else if (point.coordinates[0] > header.max_x) header.max_x = point.coordinates[0];
-      if (point.coordinates[1] < header.min_y) header.min_y = point.coordinates[1];
-      else if (point.coordinates[1] > header.max_y) header.max_y = point.coordinates[1];
-      if (point.coordinates[2] < header.min_z) header.min_z = point.coordinates[2];
-      else if (point.coordinates[2] > header.max_z) header.max_z = point.coordinates[2];
+      if (opener->is_offset_adjust() == FALSE) 
+      {
+        if (point.coordinates[0] < header.min_x)
+          header.min_x = point.coordinates[0];
+        else if (point.coordinates[0] > header.max_x)
+          header.max_x = point.coordinates[0];
+        if (point.coordinates[1] < header.min_y)
+          header.min_y = point.coordinates[1];
+        else if (point.coordinates[1] > header.max_y)
+          header.max_y = point.coordinates[1];
+        if (point.coordinates[2] < header.min_z)
+          header.min_z = point.coordinates[2];
+        else if (point.coordinates[2] > header.max_z)
+          header.max_z = point.coordinates[2];
+      }
     }
     
-    p_count++;
+    p_idx++;
+    p_cnt++;
     return TRUE;
   }
   populated_header = TRUE;
@@ -402,32 +406,31 @@ BOOL LASreaderQFIT::reopen(const char* file_name)
 {
   if (file_name == 0)
   {
-    fprintf(stderr,"ERROR: file name pointer is zero\n");
+    laserror("file name pointer is zero");
     return FALSE;
   }
 
   // open file
-
-  file = fopen(file_name, "rb");
+  file = LASfopen(file_name, "rb");
   if (file == 0)
   {
-    fprintf(stderr, "ERROR: cannot open file '%s'\n", file_name);
+    laserror("cannot open file '%s'", file_name);
     return FALSE;
   }
 
   // create input stream
 
-  if (IS_LITTLE_ENDIAN())
+  if (Endian::IS_LITTLE_ENDIAN)
     stream = new ByteStreamInFileLE(file);
   else
     stream = new ByteStreamInFileBE(file);
 
-  p_count = 0;
-
+  p_idx = 0;
+  p_cnt = 0;
   return stream->seek(offset);
 }
 
-LASreaderQFIT::LASreaderQFIT()
+LASreaderQFIT::LASreaderQFIT(LASreadOpener* opener) :LASreader(opener)
 {
   file = 0;
   stream = 0;
@@ -440,6 +443,12 @@ LASreaderQFIT::LASreaderQFIT()
   pitch_start = -1;
   roll_start = -1;
   pulse_width_start = -1;
+  orig_x_offset = 0.0;
+  orig_y_offset = 0.0;
+  orig_z_offset = 0.0;
+  orig_x_scale_factor = 0.01;
+  orig_y_scale_factor = 0.01;
+  orig_z_scale_factor = 0.01;
 }
 
 LASreaderQFIT::~LASreaderQFIT()
@@ -447,7 +456,7 @@ LASreaderQFIT::~LASreaderQFIT()
   if (stream) close();
 }
 
-LASreaderQFITrescale::LASreaderQFITrescale(F64 x_scale_factor, F64 y_scale_factor, F64 z_scale_factor) : LASreaderQFIT()
+LASreaderQFITrescale::LASreaderQFITrescale(LASreadOpener* opener, F64 x_scale_factor, F64 y_scale_factor, F64 z_scale_factor) : LASreaderQFIT(opener)
 {
   scale_factor[0] = x_scale_factor;
   scale_factor[1] = y_scale_factor;
@@ -473,7 +482,7 @@ BOOL LASreaderQFITrescale::open(ByteStreamIn* stream)
   return TRUE;
 }
 
-LASreaderQFITreoffset::LASreaderQFITreoffset(F64 x_offset, F64 y_offset, F64 z_offset) : LASreaderQFIT()
+LASreaderQFITreoffset::LASreaderQFITreoffset(LASreadOpener* opener, F64 x_offset, F64 y_offset, F64 z_offset) : LASreaderQFIT(opener)
 {
   this->offset[0] = x_offset;
   this->offset[1] = y_offset;
@@ -499,7 +508,10 @@ BOOL LASreaderQFITreoffset::open(ByteStreamIn* stream)
   return TRUE;
 }
 
-LASreaderQFITrescalereoffset::LASreaderQFITrescalereoffset(F64 x_scale_factor, F64 y_scale_factor, F64 z_scale_factor, F64 x_offset, F64 y_offset, F64 z_offset) : LASreaderQFITrescale(x_scale_factor, y_scale_factor, z_scale_factor), LASreaderQFITreoffset(x_offset, y_offset, z_offset)
+LASreaderQFITrescalereoffset::LASreaderQFITrescalereoffset(LASreadOpener* opener, F64 x_scale_factor, F64 y_scale_factor, F64 z_scale_factor, F64 x_offset, F64 y_offset, F64 z_offset) : 
+  LASreaderQFIT(opener),
+  LASreaderQFITrescale(opener, x_scale_factor, y_scale_factor, z_scale_factor),
+  LASreaderQFITreoffset(opener, x_offset, y_offset, z_offset) 
 {
 }
 

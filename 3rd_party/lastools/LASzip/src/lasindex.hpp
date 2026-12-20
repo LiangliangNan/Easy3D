@@ -62,7 +62,7 @@ public:
   // create spatial index
   void prepare(LASquadtree* spatial, I32 threshold=1000);
   BOOL add(const F64 x, const F64 y, const U32 index);
-  void complete(U32 minimum_points=100000, I32 maximum_intervals=-1, const BOOL verbose=TRUE);
+  void complete(U32 minimum_points=100000, I32 maximum_intervals=-1);
 
   // read from file or write to file
   BOOL read(FILE* file);
@@ -96,7 +96,7 @@ public:
 #endif
 
   // for debugging
-  void print(BOOL verbose);
+  void print();
 
   // for visualization
   LASquadtree* get_spatial() const;
@@ -104,7 +104,6 @@ public:
 
 private:
   BOOL merge_intervals();
-
   LASquadtree* spatial;
   LASinterval* interval;
   BOOL have_interval;

@@ -30,6 +30,7 @@
 */
 #include "laswaveform13writer.hpp"
 
+#include "lasmessage.hpp"
 #include "bytestreamout_file.hpp"
 #include "arithmeticencoder.hpp"
 #include "integercompressor.hpp"
@@ -73,7 +74,7 @@ BOOL LASwaveform13writer::open(const char* file_name, const LASvlr_wave_packet_d
 {
   if (file_name == 0)
   {
-    fprintf(stderr,"ERROR: file name pointer is zero\n");
+    laserror("file name pointer is zero");
     return FALSE;
   }
 
@@ -81,7 +82,7 @@ BOOL LASwaveform13writer::open(const char* file_name, const LASvlr_wave_packet_d
 
   if (wave_packet_descr == 0)
   {
-    fprintf(stderr,"ERROR: wave packet descriptor pointer is zero\n");
+    laserror("wave packet descriptor pointer is zero");
     return FALSE;
   }
 
@@ -89,7 +90,7 @@ BOOL LASwaveform13writer::open(const char* file_name, const LASvlr_wave_packet_d
 
   if (wave_packet_descr[0] != 0)
   {
-    fprintf(stderr,"ERROR: wave_packet_descr[0] with index 0 must be zero\n");
+    laserror("wave_packet_descr[0] with index 0 must be zero");
     return FALSE;
   }
 
@@ -145,11 +146,11 @@ BOOL LASwaveform13writer::open(const char* file_name, const LASvlr_wave_packet_d
     file_name_temp[len-2] = 'd';
     file_name_temp[len-1] = (compressed ? 'z' : 'p');
   }
-  file = fopen(file_name_temp, "wb");
+  file = LASfopen(file_name_temp, "wb");
 
   if (file == 0)
   {
-    fprintf(stderr, "ERROR: cannot open waveform file '%s'\n", file_name_temp);
+    laserror("cannot open waveform file '%s'", file_name_temp);
     free(file_name_temp);
     return FALSE;
   }
@@ -157,7 +158,7 @@ BOOL LASwaveform13writer::open(const char* file_name, const LASvlr_wave_packet_d
 
   // create stream
 
-  if (IS_LITTLE_ENDIAN())
+  if (Endian::IS_LITTLE_ENDIAN)
   {
     stream = new ByteStreamOutFileLE(file);
   }
@@ -168,10 +169,10 @@ BOOL LASwaveform13writer::open(const char* file_name, const LASvlr_wave_packet_d
 
   // write extended variable length header variable after variable (to avoid alignment issues)
 
-  U16 reserved = 0xAABB;
+  U16 reserved = 0; // used to be 0xAABB
   if (!stream->put16bitsLE((U8*)&reserved))
   {
-    fprintf(stderr,"ERROR: writing EVLR reserved\n");
+    laserror("writing EVLR reserved");
     return FALSE;
   }
   I8 user_id[16];
@@ -179,44 +180,44 @@ BOOL LASwaveform13writer::open(const char* file_name, const LASvlr_wave_packet_d
   strcpy(user_id, "LASF_Spec");
   if (!stream->putBytes((U8*)user_id, 16))
   {
-    fprintf(stderr,"ERROR: writing EVLR user_id\n");
+    laserror("writing EVLR user_id");
     return FALSE;
   }
   U16 record_id = 65535;
   if (!stream->put16bitsLE((U8*)&record_id))
   {
-    fprintf(stderr,"ERROR: writing EVLR record_id\n");
+    laserror("writing EVLR record_id");
     return FALSE;
   }
   I64 record_length_after_header = 0;
   if (!stream->put64bitsLE((U8*)&record_length_after_header))
   {
-    fprintf(stderr,"ERROR: writing EVLR record_length_after_header\n");
+    laserror("writing EVLR record_length_after_header");
     return FALSE;
   }
   I8 description[32];
   memset(description, 0, 32);
-  sprintf(description, "%s by LAStools (%d)", (compressed ? "compressed" : "created"), LAS_TOOLS_VERSION);
+  snprintf(description, sizeof(description), "%s by LAStools (%d)", (compressed ? "compressed" : "created"), LAS_TOOLS_VERSION);
   if (!stream->putBytes((U8*)description, 32))
   {
-    fprintf(stderr,"ERROR: writing EVLR description\n");
+    laserror("writing EVLR description");
     return FALSE;
   }
 
   // write waveform descriptor cross-check
 
   char magic[25];
-  sprintf(magic, "LAStools waveform %d", LAS_TOOLS_VERSION);
+  snprintf(magic, sizeof(magic), "LAStools waveform %d", LAS_TOOLS_VERSION);
 
   if (!stream->putBytes((U8*)magic, 24))
   {
-    fprintf(stderr,"ERROR: writing waveform descriptor cross-check\n");
+    laserror("writing waveform descriptor cross-check");
     return FALSE;
   }
 
   if (!stream->put16bitsLE((U8*)&number))
   {
-    fprintf(stderr,"ERROR: writing number of waveform descriptors\n");
+    laserror("writing number of waveform descriptors");
     return FALSE;
   }
 
@@ -226,22 +227,22 @@ BOOL LASwaveform13writer::open(const char* file_name, const LASvlr_wave_packet_d
     {
       if (!stream->put16bitsLE((U8*)&i))
       {
-        fprintf(stderr,"ERROR: writing index of waveform descriptor %d\n", i);
+        laserror("writing index of waveform descriptor %d", i);
         return FALSE;
       }
       if (!stream->putByte(waveforms[i]->compression))
       {
-        fprintf(stderr,"ERROR: writing compression of waveform descriptor %d\n", i);
+        laserror("writing compression of waveform descriptor %d", i);
         return FALSE;
       }
       if (!stream->putByte(waveforms[i]->nbits))
       {
-        fprintf(stderr,"ERROR: writing nbits of waveform descriptor %d\n", i);
+        laserror("writing nbits of waveform descriptor %d", i);
         return FALSE;
       }
       if (!stream->put16bitsLE((U8*)&(waveforms[i]->nsamples)))
       {
-        fprintf(stderr,"ERROR: writing nsamples of waveform descriptor %d\n", i);
+        laserror("writing nsamples of waveform descriptor %d", i);
         return FALSE;
       }
     }
@@ -270,14 +271,14 @@ BOOL LASwaveform13writer::write_waveform(LASpoint* point, U8* samples)
   U32 nbits = waveforms[index]->nbits;
   if ((nbits != 8) && (nbits != 16))
   {
-    fprintf(stderr, "ERROR: waveform with %d bits per samples not supported yet\n", nbits);
+    laserror("waveform with %d bits per samples not supported yet", nbits);
     return FALSE;
   }
 
   U32 nsamples = waveforms[index]->nsamples;
   if (nsamples == 0)
   {
-    fprintf(stderr, "ERROR: waveform has no samples\n");
+    laserror("waveform has no samples");
     return FALSE;
   }
 
@@ -293,7 +294,7 @@ BOOL LASwaveform13writer::write_waveform(LASpoint* point, U8* samples)
     U32 size = ((nbits/8) * nsamples);
     if (!stream->putBytes(samples, size))
     {
-      fprintf(stderr, "ERROR: cannot write %u bytes for waveform with %u samples of %u bits\n", size, nsamples, nbits);
+      laserror("cannot write %u bytes for waveform with %u samples of %u bits", size, nsamples, nbits);
       return FALSE;
     }
     point->wavepacket.setSize(size);
@@ -338,7 +339,7 @@ void LASwaveform13writer::close()
     stream->seek(18);
     if (!stream->put64bitsLE((U8*)&record_length_after_header))
     {
-      fprintf(stderr,"ERROR: updating EVLR record_length_after_header\n");
+      laserror("updating EVLR record_length_after_header");
     }
     stream->seekEnd();
   }

@@ -30,6 +30,7 @@
 */
 #include "lasreader_bil.hpp"
 
+#include "lasmessage.hpp"
 #include "lasvlrpayload.hpp"
 
 #include <stdlib.h>
@@ -43,7 +44,7 @@ BOOL LASreaderBIL::open(const CHAR* file_name)
 {
   if (file_name == 0)
   {
-    fprintf(stderr,"ERROR: file name pointer is zero\n");
+    laserror("file name pointer is zero");
     return FALSE;
   }
 
@@ -55,7 +56,7 @@ BOOL LASreaderBIL::open(const CHAR* file_name)
 
   if (!read_hdr_file(file_name))
   {
-    fprintf(stderr,"ERROR: reading the *.hdr file for '%s'\n", file_name);
+    laserror("reading the *.hdr file for '%s'", file_name);
     return FALSE;
   }
 
@@ -63,7 +64,7 @@ BOOL LASreaderBIL::open(const CHAR* file_name)
 
   if (!read_blw_file(file_name))
   {
-    fprintf(stderr,"WARNING: reading the *.blw file for '%s'\n", file_name);
+    LASMessage(LAS_WARNING, "reading the *.blw file for '%s'", file_name);
   }
 
   // check that we have all the needed info
@@ -71,45 +72,44 @@ BOOL LASreaderBIL::open(const CHAR* file_name)
   if (xdim <= 0)
   {
     xdim = 1;
-    fprintf(stderr,"WARNING: xdim was not set. setting to %g\n", xdim);
+    LASMessage(LAS_WARNING, "xdim was not set. setting to %g", xdim);
   }
 
   if (ydim <= 0)
   {
     ydim = 1;
-    fprintf(stderr,"WARNING: ydim was not set. setting to %g\n", ydim);
+    LASMessage(LAS_WARNING, "ydim was not set. setting to %g", ydim);
   }
 
   if (ulxcenter == F64_MAX)
   {
     ulxcenter = 0.5*xdim;
-    fprintf(stderr,"WARNING: ulxcenter was not set. setting to %g\n", ulxcenter);
+    LASMessage(LAS_WARNING, "ulxcenter was not set. setting to %g", ulxcenter);
   }
 
   if (ulycenter == F64_MAX)
   {
     ulycenter = (-0.5+nrows)*ydim;
-    fprintf(stderr,"WARNING: ulycenter was not set. setting to %g\n", ulycenter);
+    LASMessage(LAS_WARNING, "ulycenter was not set. setting to %g", ulycenter);
   }
 
   // open the BIL file
-
-  file = fopen(file_name, "rb");
+  file = LASfopen(file_name, "rb");
   if (file == 0)
   {
-    fprintf(stderr, "ERROR: cannot open file '%s'\n", file_name);
+    laserror("cannot open file '%s'", file_name);
     return FALSE;
   }
 
   if (setvbuf(file, NULL, _IOFBF, 2*LAS_TOOLS_IO_IBUFFER_SIZE) != 0)
   {
-    fprintf(stderr, "WARNING: setvbuf() failed with buffer size %d\n", 2*LAS_TOOLS_IO_IBUFFER_SIZE);
+    LASMessage(LAS_WARNING, "setvbuf() failed with buffer size %d", 2*LAS_TOOLS_IO_IBUFFER_SIZE);
   }
 
   // populate the header as much as it makes sense
 
-  sprintf(header.system_identifier, "LAStools (c) by rapidlasso GmbH");
-  sprintf(header.generating_software, "via LASreaderBIL (%d)", LAS_TOOLS_VERSION);
+  snprintf(header.system_identifier, LAS_HEADER_CHAR_LEN, LAS_TOOLS_COPYRIGHT);
+  snprintf(header.generating_software, LAS_HEADER_CHAR_LEN, "via LASreaderBIL (%d)", LAS_TOOLS_VERSION);
 
   // maybe set creation date
 
@@ -140,8 +140,8 @@ BOOL LASreaderBIL::open(const CHAR* file_name)
   // init the bounding box x y
 
   header.min_x = ulxcenter;
-  header.min_y = ulycenter - (nrows-1)*ydim;
-  header.max_x = ulxcenter + (ncols-1)*xdim;
+  header.min_y = ulycenter - (nrows-1)*static_cast<F64>(ydim);
+  header.max_x = ulxcenter + (ncols-1)*static_cast<F64>(xdim);
   header.max_y = ulycenter;
   header.min_z = F64_MAX;
   header.max_z = F64_MIN;
@@ -329,7 +329,7 @@ BOOL LASreaderBIL::open(const CHAR* file_name)
   }
   else
   {
-    fprintf(stderr,"WARNING: BIL raster contains only no data values\n");
+    LASMessage(LAS_WARNING, "BIL raster contains only no data values");
     header.min_z = 0;
     header.max_z = 0;
   }
@@ -362,7 +362,7 @@ BOOL LASreaderBIL::read_hdr_file(const CHAR* file_name)
 {
   if (file_name == 0)
   {
-    fprintf(stderr,"ERROR: file name pointer is zero\n");
+    laserror("file name pointer is zero");
     return FALSE;
   }
 
@@ -375,7 +375,7 @@ BOOL LASreaderBIL::read_hdr_file(const CHAR* file_name)
 
   if ((len == 0) && (file_name_hdr[len] != '.'))
   {
-    fprintf(stderr,"ERROR: file name '%s' is not a valid BIL file\n", file_name);
+    laserror("file name '%s' is not a valid BIL file", file_name);
     return FALSE;
   }
 
@@ -383,7 +383,7 @@ BOOL LASreaderBIL::read_hdr_file(const CHAR* file_name)
   file_name_hdr[len+2] = 'd';
   file_name_hdr[len+3] = 'r';
 
-  FILE* file = fopen(file_name_hdr, "r");
+  FILE* file = LASfopen(file_name_hdr, "r");
 
   if (file == 0)
   {
@@ -391,15 +391,15 @@ BOOL LASreaderBIL::read_hdr_file(const CHAR* file_name)
     file_name_hdr[len+2] = 'D';
     file_name_hdr[len+3] = 'R';
 
-    file = fopen(file_name_hdr, "r");
-    free(file_name_hdr);
+    file = LASfopen(file_name_hdr, "r");
 
     if (file == 0)
     {
       file_name_hdr[len] = '\0';
-      fprintf(stderr, "ERROR: cannot open files '%s.hdr' or '%s.HDR'\n", file_name_hdr, file_name_hdr);
+      laserror("cannot open files '%s.hdr' or '%s.HDR'", file_name_hdr, file_name_hdr);
       return FALSE;
     }
+    free(file_name_hdr);
   }
   else
   {
@@ -429,39 +429,39 @@ BOOL LASreaderBIL::read_hdr_file(const CHAR* file_name)
     }
     else if (strstr(line, "ncols") || strstr(line, "NCOLS"))
     {
-      sscanf(line, "%s %d", dummy, &ncols);
+      sscanf_las(line, "%s %d", dummy, &ncols);
     }
     else if (strstr(line, "nrows") || strstr(line, "NROWS"))
     {
-      sscanf(line, "%s %d", dummy, &nrows);
+      sscanf_las(line, "%s %d", dummy, &nrows);
     }
     else if (strstr(line, "nbands") || strstr(line, "NBANDS"))
     {
-      sscanf(line, "%s %d", dummy, &nbands);
+      sscanf_las(line, "%s %d", dummy, &nbands);
     }
     else if (strstr(line, "nbits") || strstr(line, "NBITS"))
     {
-      sscanf(line, "%s %d", dummy, &nbits);
+      sscanf_las(line, "%s %d", dummy, &nbits);
     }
     else if (strstr(line, "layout") || strstr(line, "LAYOUT"))
     {
-      CHAR layout[32];
+      CHAR layout[32] = {0};
       if (sscanf(line, "%s %s", dummy, layout) == 2)
       {
         if (strcmp(layout, "bil") && strcmp(layout, "BIL"))
         {
-          fprintf(stderr, "WARNING: %s '%s' not recognized by LASreader_bil\n", dummy, layout);
+          LASMessage(LAS_WARNING, "%s '%s' not recognized by LASreader_bil", dummy, layout);
         }
       }
       else
       {
-        fprintf(stderr, "WARNING: argument of %s missing for LASreader_bil\n", dummy);
+        LASMessage(LAS_WARNING, "argument of %s missing for LASreader_bil", dummy);
       }
     }
     else if (strstr(line, "pixeltype") || strstr(line, "PIXELTYPE"))
     {
-      CHAR pixeltype[32];
-      sscanf(line, "%s %s", dummy, pixeltype);
+      CHAR pixeltype[32] = {0};
+      sscanf_las(line, "%s %s", dummy, pixeltype);
       if ((strcmp(pixeltype, "float") == 0) || (strcmp(pixeltype, "FLOAT") == 0))
       {
         floatpixels = TRUE;
@@ -472,37 +472,37 @@ BOOL LASreaderBIL::read_hdr_file(const CHAR* file_name)
       }
       else
       {
-        fprintf(stderr, "WARNING: pixeltype '%s' not recognized by LASreader_bil\n", pixeltype);
+        LASMessage(LAS_WARNING, "pixeltype '%s' not recognized by LASreader_bil", pixeltype);
       }
     }
     else if (strstr(line, "nodata") || strstr(line, "NODATA"))
     {
-      sscanf(line, "%s %f", dummy, &nodata);
+      sscanf_las(line, "%s %f", dummy, &nodata);
     }
     else if (strstr(line, "byteorder") || strstr(line, "BYTEORDER")) // if little or big endian machine (i == intel, m == motorola)
     {
-      CHAR byteorder[32];
-      sscanf(line, "%s %s", dummy, byteorder);
+      CHAR byteorder[32] = {0};
+      sscanf_las(line, "%s %s", dummy, byteorder);
       if (strcmp(byteorder, "i") && strcmp(byteorder, "I"))
       {
-        fprintf(stderr, "WARNING: byteorder '%s' not recognized by LASreader_bil\n", byteorder);
+        LASMessage(LAS_WARNING, "byteorder '%s' not recognized by LASreader_bil", byteorder);
       }
     }
     else if (strstr(line, "ulxmap") || strstr(line, "ULXMAP"))
     {
-      sscanf(line, "%s %lf", dummy, &ulxmap);
+      sscanf_las(line, "%s %lf", dummy, &ulxmap);
     }
     else if (strstr(line, "ulymap") || strstr(line, "ULYMAP"))
     {
-      sscanf(line, "%s %lf", dummy, &ulymap);
+      sscanf_las(line, "%s %lf", dummy, &ulymap);
     }
     else if (strstr(line, "xdim") || strstr(line, "XDIM"))
     {
-      sscanf(line, "%s %f", dummy, &xdim);
+      sscanf_las(line, "%s %f", dummy, &xdim);
     }
     else if (strstr(line, "ydim") || strstr(line, "YDIM"))
     {
-      sscanf(line, "%s %f", dummy, &ydim);
+      sscanf_las(line, "%s %f", dummy, &ydim);
     }
   }
 
@@ -520,11 +520,12 @@ BOOL LASreaderBIL::read_hdr_file(const CHAR* file_name)
 
   if ((ncols <= 0) || (nrows <= 0) || (nbands <= 0) || (nbits <= 0))
   {
-    fprintf(stderr,"WARNING: not able to find all entries in HDR file\n");
-    fprintf(stderr,"       ncols  = %d\n", ncols);
-    fprintf(stderr,"       nrows  = %d\n", nrows);
-    fprintf(stderr,"       nbands = %d\n", nbands);
-    fprintf(stderr,"       nbits  = %d\n", nbits);
+    //pre-formated multiline message
+    LASMessage(LAS_WARNING, "not able to find all entries in HDR file\n" \
+                            "       ncols  = %d\n" \
+                            "       nrows  = %d\n" \
+                            "       nbands = %d\n" \
+                            "       nbits  = %d\n", ncols, nrows, nbands, nbits);
     return FALSE;
   }
 
@@ -535,7 +536,7 @@ BOOL LASreaderBIL::read_blw_file(const CHAR* file_name)
 {
   if (file_name == 0)
   {
-    fprintf(stderr,"ERROR: file name pointer is zero\n");
+    laserror("file name pointer is zero");
     return FALSE;
   }
 
@@ -548,7 +549,7 @@ BOOL LASreaderBIL::read_blw_file(const CHAR* file_name)
 
   if ((len == 0) && (file_name_bwl[len] != '.'))
   {
-    fprintf(stderr,"ERROR: file name '%s' is not a valid BIL file\n", file_name);
+    laserror("file name '%s' is not a valid BIL file", file_name);
     return FALSE;
   }
 
@@ -556,7 +557,7 @@ BOOL LASreaderBIL::read_blw_file(const CHAR* file_name)
   file_name_bwl[len+2] = 'l';
   file_name_bwl[len+3] = 'w';
 
-  FILE* file = fopen(file_name_bwl, "r");
+  FILE* file = LASfopen(file_name_bwl, "r");
 
   if (file == 0)
   {
@@ -564,12 +565,12 @@ BOOL LASreaderBIL::read_blw_file(const CHAR* file_name)
     file_name_bwl[len+2] = 'L';
     file_name_bwl[len+3] = 'W';
 
-    file = fopen(file_name_bwl, "r");
+    file = LASfopen(file_name_bwl, "r");
 
     if (file == 0)
     {
       file_name_bwl[len] = '\0';
-      fprintf(stderr, "WARNING: cannot open files '%s.blw' or '%s.BLW'\n", file_name_bwl, file_name_bwl);
+      LASMessage(LAS_WARNING, "cannot open files '%s.blw' or '%s.BLW'", file_name_bwl, file_name_bwl);
       free(file_name_bwl);
       return FALSE;
     }
@@ -581,39 +582,39 @@ BOOL LASreaderBIL::read_blw_file(const CHAR* file_name)
 
   if (!fgets(line, 256, file))
   {
-    fprintf(stderr, "WARNING: corrupt world file\n");
+    LASMessage(LAS_WARNING, "corrupt world file");
     return FALSE;
   }
-  sscanf(line, "%f", &xdim);
+  sscanf_las(line, "%f", &xdim);
   if (!fgets(line, 256, file))
   {
-    fprintf(stderr, "WARNING: corrupt world file\n");
-    return FALSE;
-  }
-  if (!fgets(line, 256, file))
-  {
-    fprintf(stderr, "WARNING: corrupt world file\n");
+    LASMessage(LAS_WARNING, "corrupt world file");
     return FALSE;
   }
   if (!fgets(line, 256, file))
   {
-    fprintf(stderr, "WARNING: corrupt world file\n");
+    LASMessage(LAS_WARNING, "corrupt world file");
     return FALSE;
   }
-  sscanf(line, "%f", &ydim);
+  if (!fgets(line, 256, file))
+  {
+    LASMessage(LAS_WARNING, "corrupt world file");
+    return FALSE;
+  }
+  sscanf_las(line, "%f", &ydim);
   ydim = -1*ydim;
   if (!fgets(line, 256, file))
   {
-    fprintf(stderr, "WARNING: corrupt world file\n");
+    LASMessage(LAS_WARNING, "corrupt world file");
     return FALSE;
   }
-  sscanf(line, "%lf", &ulxcenter);
+  sscanf_las(line, "%lf", &ulxcenter);
   if (!fgets(line, 256, file))
   {
-    fprintf(stderr, "WARNING: corrupt world file\n");
+    LASMessage(LAS_WARNING, "corrupt world file");
     return FALSE;
   }
-  sscanf(line, "%lf", &ulycenter);
+  sscanf_las(line, "%lf", &ulycenter);
 
   fclose(file);
 
@@ -661,7 +662,7 @@ BOOL LASreaderBIL::seek(const I64 p_index)
 BOOL LASreaderBIL::read_point_default()
 {
   F32 elevation;
-  while (p_count < npoints)
+  while (p_idx < npoints)
   {
     if (col == ncols)
     {
@@ -675,12 +676,8 @@ BOOL LASreaderBIL::read_point_default()
       {
         if (fread((void*)&elevation, 4, 1, file) != 1)
         {
-#ifdef _WIN32
-          fprintf(stderr,"WARNING: end-of-file after %d of %d rows and %d of %d cols. read %I64d points\n", row, nrows, col, ncols, p_count);
-#else
-          fprintf(stderr,"WARNING: end-of-file after %d of %d rows and %d of %d cols. read %lld points\n", row, nrows, col, ncols, p_count);
-#endif
-          npoints = p_count;
+          LASMessage(LAS_WARNING, "end-of-file after %d of %d rows and %d of %d cols. read %lld points", row, nrows, col, ncols, p_cnt);
+          npoints = p_idx;
           return FALSE;
         }
       }
@@ -689,12 +686,8 @@ BOOL LASreaderBIL::read_point_default()
         I32 elev;
         if (fread((void*)&elev, 4, 1, file) != 1)
         {
-#ifdef _WIN32
-          fprintf(stderr,"WARNING: end-of-file after %d of %d rows and %d of %d cols. read %I64d points\n", row, nrows, col, ncols, p_count);
-#else
-          fprintf(stderr,"WARNING: end-of-file after %d of %d rows and %d of %d cols. read %lld points\n", row, nrows, col, ncols, p_count);
-#endif
-          npoints = p_count;
+          LASMessage(LAS_WARNING, "end-of-file after %d of %d rows and %d of %d cols. read %lld points", row, nrows, col, ncols, p_cnt);
+          npoints = p_idx;
           return FALSE;
         }
         elevation = (F32)elev;
@@ -707,12 +700,8 @@ BOOL LASreaderBIL::read_point_default()
         I16 elev;
         if (fread((void*)&elev, 2, 1, file) != 1)
         {
-#ifdef _WIN32
-          fprintf(stderr,"WARNING: end-of-file after %d of %d rows and %d of %d cols. read %I64d points\n", row, nrows, col, ncols, p_count);
-#else
-          fprintf(stderr,"WARNING: end-of-file after %d of %d rows and %d of %d cols. read %lld points\n", row, nrows, col, ncols, p_count);
-#endif
-          npoints = p_count;
+          LASMessage(LAS_WARNING, "end-of-file after %d of %d rows and %d of %d cols. read %lld points", row, nrows, col, ncols, p_cnt);
+          npoints = p_idx;
           return FALSE;
         }
         elevation = (F32)elev;
@@ -722,12 +711,8 @@ BOOL LASreaderBIL::read_point_default()
         U16 elev;
         if (fread((void*)&elev, 2, 1, file) != 1)
         {
-#ifdef _WIN32
-          fprintf(stderr,"WARNING: end-of-file after %d of %d rows and %d of %d cols. read %I64d points\n", row, nrows, col, ncols, p_count);
-#else
-          fprintf(stderr,"WARNING: end-of-file after %d of %d rows and %d of %d cols. read %lld points\n", row, nrows, col, ncols, p_count);
-#endif
-          npoints = p_count;
+          LASMessage(LAS_WARNING, "end-of-file after %d of %d rows and %d of %d cols. read %lld points", row, nrows, col, ncols, p_cnt);
+          npoints = p_idx;
           return FALSE;
         }
         elevation = (F32)elev;
@@ -740,12 +725,8 @@ BOOL LASreaderBIL::read_point_default()
         I8 rgb[4];
         if (fread((void*)rgb, 1, nbands, file) != (U32)nbands)
         {
-#ifdef _WIN32
-          fprintf(stderr,"WARNING: end-of-file after %d of %d rows and %d of %d cols. read %I64d points\n", row, nrows, col, ncols, p_count);
-#else
-          fprintf(stderr,"WARNING: end-of-file after %d of %d rows and %d of %d cols. read %lld points\n", row, nrows, col, ncols, p_count);
-#endif
-          npoints = p_count;
+          LASMessage(LAS_WARNING, "end-of-file after %d of %d rows and %d of %d cols. read %lld points", row, nrows, col, ncols, p_cnt);
+          npoints = p_idx;
           return FALSE;
         }
         elevation = rgb[0];
@@ -755,12 +736,8 @@ BOOL LASreaderBIL::read_point_default()
         U8 rgb[4];
         if (fread((void*)rgb, 1, nbands, file) != (U32)nbands)
         {
-#ifdef _WIN32
-          fprintf(stderr,"WARNING: end-of-file after %d of %d rows and %d of %d cols. read %I64d points\n", row, nrows, col, ncols, p_count);
-#else
-          fprintf(stderr,"WARNING: end-of-file after %d of %d rows and %d of %d cols. read %lld points\n", row, nrows, col, ncols, p_count);
-#endif
-          npoints = p_count;
+          LASMessage(LAS_WARNING, "end-of-file after %d of %d rows and %d of %d cols. read %lld points", row, nrows, col, ncols, p_cnt);
+          npoints = p_idx;
           return FALSE;
         }
         elevation = rgb[0];
@@ -769,21 +746,58 @@ BOOL LASreaderBIL::read_point_default()
 
     if (elevation != nodata)
     {
-      if (!point.set_x(ulxcenter + col * xdim))
+      F64 x = ulxcenter + col * static_cast<F64>(xdim);
+      F64 y = ulycenter - row * static_cast<F64>(ydim);
+      F64 z = elevation;
+
+      if (opener->is_offset_adjust() == FALSE) 
       {
-        overflow_I32_x++;
-      }
-      if (!point.set_y(ulycenter - row * ydim))
+        // compute the quantized x, y, and z values
+        if (!point.set_x(x)) {
+          overflow_I32_x++;
+        }
+        if (!point.set_y(y)) {
+          overflow_I32_y++;
+        }
+        if (!point.set_z(z)) {
+          overflow_I32_z++;
+        }
+      } 
+      else 
       {
-        overflow_I32_y++;
+        I64 X = 0;
+        I64 Y = 0;
+        I64 Z = 0;
+        if (x >= orig_x_offset)
+          X = ((I64)((x / orig_x_scale_factor) + 0.5));
+        else
+          X = ((I64)((x / orig_x_scale_factor) - 0.5));
+        if (y >= orig_y_offset)
+          Y = ((I64)(((y - orig_y_offset) / orig_y_scale_factor) + 0.5));
+        else
+          Y = ((I64)(((y - orig_y_offset) / orig_y_scale_factor) - 0.5));
+        if (z >= orig_z_offset)
+          Z = ((I64)(((z - orig_z_offset) / orig_z_scale_factor) + 0.5));
+        else
+          Z = ((I64)(((z - orig_z_offset) / orig_z_scale_factor) - 0.5));
+
+        if (I32_FITS_IN_RANGE(X))
+          point.set_X(static_cast<I32>(X));
+        else
+          overflow_I32_x++;
+        if (I32_FITS_IN_RANGE(Y))
+          point.set_Y(static_cast<I32>(Y));
+        else
+          overflow_I32_y++;
+        if (I32_FITS_IN_RANGE(Z))
+          point.set_Z(static_cast<I32>(Z));
+        else
+          overflow_I32_z++;
       }
-      if (!point.set_z(elevation))
-      {
-        overflow_I32_z++;
-      }
-      p_count++;
+      p_idx++;
+      p_cnt++;
       col++;
-      return TRUE;
+      return TRUE;    
     }
     else
     {
@@ -802,29 +816,17 @@ void LASreaderBIL::close(BOOL close_stream)
 {
   if (overflow_I32_x)
   {
-#ifdef _WIN32
-    fprintf(stderr, "WARNING: total of %I64d integer overflows in x\n", overflow_I32_x);
-#else
-    fprintf(stderr, "WARNING: total of %lld integer overflows in x\n", overflow_I32_x);
-#endif
+    LASMessage(LAS_WARNING, "total of %lld integer overflows in x", overflow_I32_x);
     overflow_I32_x = 0;
   }
   if (overflow_I32_y)
   {
-#ifdef _WIN32
-    fprintf(stderr, "WARNING: total of %I64d integer overflows in y\n", overflow_I32_y);
-#else
-    fprintf(stderr, "WARNING: total of %lld integer overflows in y\n", overflow_I32_y);
-#endif
+    LASMessage(LAS_WARNING, "total of %lld integer overflows in y", overflow_I32_y);
     overflow_I32_y = 0;
   }
   if (overflow_I32_z)
   {
-#ifdef _WIN32
-    fprintf(stderr, "WARNING: total of %I64d integer overflows in z\n", overflow_I32_z);
-#else
-    fprintf(stderr, "WARNING: total of %lld integer overflows in z\n", overflow_I32_z);
-#endif
+    LASMessage(LAS_WARNING, "total of %lld integer overflows in z", overflow_I32_z);
     overflow_I32_z = 0;
   }
   if (file)
@@ -838,25 +840,26 @@ BOOL LASreaderBIL::reopen(const CHAR* file_name)
 {
   if (file_name == 0)
   {
-    fprintf(stderr,"ERROR: file name pointer is zero\n");
+    laserror("file name pointer is zero");
     return FALSE;
   }
 
-  file = fopen(file_name, "rb");
+  file = LASfopen(file_name, "rb");
   if (file == 0)
   {
-    fprintf(stderr, "ERROR: cannot reopen file '%s'\n", file_name);
+    laserror("cannot reopen file '%s'", file_name);
     return FALSE;
   }
 
   if (setvbuf(file, NULL, _IOFBF, 2*LAS_TOOLS_IO_IBUFFER_SIZE) != 0)
   {
-    fprintf(stderr, "WARNING: setvbuf() failed with buffer size %d\n", 2*LAS_TOOLS_IO_IBUFFER_SIZE);
+    LASMessage(LAS_WARNING, "setvbuf() failed with buffer size %d", 2*LAS_TOOLS_IO_IBUFFER_SIZE);
   }
 
   col = 0;
   row = 0;
-  p_count = 0;
+  p_idx = 0;
+  p_cnt = 0;
 
   return TRUE;
 }
@@ -886,11 +889,17 @@ void LASreaderBIL::clean()
   overflow_I32_z = 0;
 }
 
-LASreaderBIL::LASreaderBIL()
+LASreaderBIL::LASreaderBIL(LASreadOpener* opener) :LASreader(opener)
 {
   file = 0;
   scale_factor = 0;
   offset = 0;
+  orig_x_offset = 0.0;
+  orig_y_offset = 0.0;
+  orig_z_offset = 0.0;
+  orig_x_scale_factor = 0.01;
+  orig_y_scale_factor = 0.01;
+  orig_z_scale_factor = 0.01;
   clean();
 }
 
@@ -946,6 +955,9 @@ void LASreaderBIL::populate_scale_and_offset()
     }
     header.z_scale_factor = 0.01;
   }
+  orig_x_scale_factor = header.x_scale_factor;
+  orig_y_scale_factor = header.y_scale_factor;
+  orig_z_scale_factor = header.z_scale_factor;
 
   // if not specified in the command line, set a reasonable offset
   if (offset)
@@ -971,6 +983,9 @@ void LASreaderBIL::populate_scale_and_offset()
     else
       header.z_offset = 0;
   }
+  orig_x_offset = header.x_offset;
+  orig_y_offset = header.y_offset;
+  orig_z_offset = header.z_offset;
 }
 
 void LASreaderBIL::populate_bounding_box()
@@ -988,8 +1003,8 @@ void LASreaderBIL::populate_bounding_box()
 
   if ((header.min_x > 0) != (dequant_min_x > 0))
   {
-    fprintf(stderr, "WARNING: quantization sign flip for min_x from %g to %g.\n", header.min_x, dequant_min_x);
-    fprintf(stderr, "         set scale factor for x coarser than %g with '-rescale'\n", header.x_scale_factor);
+    LASMessage(LAS_WARNING, "quantization sign flip for min_x from %g to %g.\n" \
+                            "\tset scale factor for x coarser than %g with '-rescale'\n", header.min_x, dequant_min_x, header.x_scale_factor);
   }
   else
   {
@@ -997,8 +1012,8 @@ void LASreaderBIL::populate_bounding_box()
   }
   if ((header.max_x > 0) != (dequant_max_x > 0))
   {
-    fprintf(stderr, "WARNING: quantization sign flip for max_x from %g to %g.\n", header.max_x, dequant_max_x);
-    fprintf(stderr, "         set scale factor for x coarser than %g with '-rescale'\n", header.x_scale_factor);
+    LASMessage(LAS_WARNING, "quantization sign flip for max_x from %g to %g.\n" \
+                            "\tset scale factor for x coarser than %g with '-rescale'\n", header.max_x, dequant_max_x, header.x_scale_factor);
   }
   else
   {
@@ -1006,8 +1021,8 @@ void LASreaderBIL::populate_bounding_box()
   }
   if ((header.min_y > 0) != (dequant_min_y > 0))
   {
-    fprintf(stderr, "WARNING: quantization sign flip for min_y from %g to %g.\n", header.min_y, dequant_min_y);
-    fprintf(stderr, "         set scale factor for y coarser than %g with '-rescale'\n", header.y_scale_factor);
+    LASMessage(LAS_WARNING, "quantization sign flip for min_y from %g to %g.\n" \
+                            "\tset scale factor for y coarser than %g with '-rescale'\n", header.min_y, dequant_min_y, header.y_scale_factor);
   }
   else
   {
@@ -1015,8 +1030,8 @@ void LASreaderBIL::populate_bounding_box()
   }
   if ((header.max_y > 0) != (dequant_max_y > 0))
   {
-    fprintf(stderr, "WARNING: quantization sign flip for max_y from %g to %g.\n", header.max_y, dequant_max_y);
-    fprintf(stderr, "         set scale factor for y coarser than %g with '-rescale'\n", header.y_scale_factor);
+    LASMessage(LAS_WARNING, "quantization sign flip for max_y from %g to %g.\n" \
+                            "\tset scale factor for y coarser than %g with '-rescale'\n", header.max_y, dequant_max_y, header.y_scale_factor);
   }
   else
   {
@@ -1024,8 +1039,8 @@ void LASreaderBIL::populate_bounding_box()
   }
   if ((header.min_z > 0) != (dequant_min_z > 0))
   {
-    fprintf(stderr, "WARNING: quantization sign flip for min_z from %g to %g.\n", header.min_z, dequant_min_z);
-    fprintf(stderr, "         set scale factor for z coarser than %g with '-rescale'\n", header.z_scale_factor);
+    LASMessage(LAS_WARNING, "quantization sign flip for min_z from %g to %g.\n" \
+                            "\tset scale factor for z coarser than %g with '-rescale'\n", header.min_z, dequant_min_z, header.z_scale_factor);
   }
   else
   {
@@ -1033,8 +1048,8 @@ void LASreaderBIL::populate_bounding_box()
   }
   if ((header.max_z > 0) != (dequant_max_z > 0))
   {
-    fprintf(stderr, "WARNING: quantization sign flip for max_z from %g to %g.\n", header.max_z, dequant_max_z);
-    fprintf(stderr, "         set scale factor for z coarser than %g with '-rescale'\n", header.z_scale_factor);
+    LASMessage(LAS_WARNING, "quantization sign flip for max_z from %g to %g.\n" \
+                            "\tset scale factor for z coarser than %g with '-rescale'\n", header.max_z, dequant_max_z, header.z_scale_factor);
   }
   else
   {
@@ -1042,7 +1057,7 @@ void LASreaderBIL::populate_bounding_box()
   }
 }
 
-LASreaderBILrescale::LASreaderBILrescale(F64 x_scale_factor, F64 y_scale_factor, F64 z_scale_factor) : LASreaderBIL()
+LASreaderBILrescale::LASreaderBILrescale(LASreadOpener* opener, F64 x_scale_factor, F64 y_scale_factor, F64 z_scale_factor) : LASreaderBIL(opener)
 {
   scale_factor[0] = x_scale_factor;
   scale_factor[1] = y_scale_factor;
@@ -1056,7 +1071,7 @@ BOOL LASreaderBILrescale::open(const CHAR* file_name)
   return TRUE;
 }
 
-LASreaderBILreoffset::LASreaderBILreoffset(F64 x_offset, F64 y_offset, F64 z_offset) : LASreaderBIL()
+LASreaderBILreoffset::LASreaderBILreoffset(LASreadOpener* opener, F64 x_offset, F64 y_offset, F64 z_offset) : LASreaderBIL(opener)
 {
   this->offset[0] = x_offset;
   this->offset[1] = y_offset;
@@ -1070,7 +1085,10 @@ BOOL LASreaderBILreoffset::open(const CHAR* file_name)
   return TRUE;
 }
 
-LASreaderBILrescalereoffset::LASreaderBILrescalereoffset(F64 x_scale_factor, F64 y_scale_factor, F64 z_scale_factor, F64 x_offset, F64 y_offset, F64 z_offset) : LASreaderBILrescale(x_scale_factor, y_scale_factor, z_scale_factor), LASreaderBILreoffset(x_offset, y_offset, z_offset)
+LASreaderBILrescalereoffset::LASreaderBILrescalereoffset(LASreadOpener* opener, F64 x_scale_factor, F64 y_scale_factor, F64 z_scale_factor, F64 x_offset, F64 y_offset, F64 z_offset) : 
+  LASreaderBIL(opener),
+  LASreaderBILrescale(opener, x_scale_factor, y_scale_factor, z_scale_factor),
+  LASreaderBILreoffset(opener, x_offset, y_offset, z_offset)
 {
 }
 

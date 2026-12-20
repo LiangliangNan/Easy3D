@@ -85,7 +85,7 @@ public:
   ByteStreamIn* get_stream() const { return 0; };
   void close(BOOL close_stream=TRUE);
 
-  LASreaderMerged();
+  LASreaderMerged(LASreadOpener* opener);
   ~LASreaderMerged();
 
 protected:
@@ -106,6 +106,7 @@ private:
   LASreaderQFIT* lasreaderqfit;
   LASreaderTXT* lasreadertxt;
   BOOL point_type_change;
+  BOOL gps_transform;
   BOOL point_size_change;
   BOOL additional_attribute_change;
   BOOL rescale;

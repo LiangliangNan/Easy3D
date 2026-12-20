@@ -33,15 +33,14 @@
   
 ===============================================================================
 */
-#ifndef LAS_QUADTREE_HPP
-#define LAS_QUADTREE_HPP
+#pragma once
 
 #include "mydefs.hpp"
 
 class ByteStreamIn;
 class ByteStreamOut;
 
-#define LAS_SPATIAL_QUAD_TREE 0
+constexpr int LAS_SPATIAL_QUAD_TREE = 0;
 
 class LASLIB_DLL LASquadtree
 {
@@ -142,8 +141,8 @@ private:
   U32 sub_level;
   U32 sub_level_index;
   U32 level_offset[20];
-  U32 coarser_indices[4];
-  U32 adaptive_alloc;
+  U32 coarser_indices[4] = {0};
+  size_t adaptive_alloc;
   U32* adaptive;
 
   void intersect_rectangle_with_cells(const F64 r_min_x, const F64 r_min_y, const F64 r_max_x, const F64 r_max_y, const F32 cell_min_x, const F32 cell_max_x, const F32 cell_min_y, const F32 cell_max_y, U32 level, U32 level_index);
@@ -157,5 +156,3 @@ private:
   void* current_cells;
   U32 next_cell_index;
 };
-
-#endif

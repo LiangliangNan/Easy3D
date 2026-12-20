@@ -39,7 +39,7 @@ namespace easy3d {
         poly.SetHole(false);
         for (std::size_t i=0; i<input_polygon.size(); ++i) {
             const auto& p = input_polygon[i];
-            poly[static_cast<int>(i)] = {p.x, p.y, i};
+            poly[static_cast<int>(i)] = {p.x, p.y, static_cast<int>(i)};
         }
 
         TPPLPartition partition;
@@ -54,7 +54,7 @@ namespace easy3d {
             const long size = plg.GetNumPoints();
             Polygon polygon;
             for (long i=0; i<size; ++i)
-                polygon.push_back(plg[i].index);
+                polygon.push_back(plg[i].id);
             parts.push_back(polygon);
         }
 
@@ -68,7 +68,7 @@ namespace easy3d {
         poly.SetHole(false);
         for (std::size_t i=0; i<input_polygon.size(); ++i) {
             const auto& p = input_polygon[i];
-            poly[static_cast<int>(i)] = {p.x, p.y, i};
+            poly[static_cast<int>(i)] = {p.x, p.y, static_cast<int>(i)};
         }
 
         TPPLPartition partition;
@@ -83,7 +83,7 @@ namespace easy3d {
             const long size = plg.GetNumPoints();
             Polygon polygon;
             for (long i=0; i<size; ++i)
-                polygon.push_back(plg[i].index);
+                polygon.push_back(plg[i].id);
             parts.push_back(polygon);
         }
 
@@ -115,7 +115,7 @@ namespace easy3d {
             for (std::size_t i=0; i<plg.size(); ++i) {
                 std::size_t idx = plg[i];
                 const auto& p = points[idx];
-                poly[static_cast<int>(i)] = {p.x, p.y, idx};
+                poly[static_cast<int>(i)] = {p.x, p.y, static_cast<int>(idx)};
             }
             inpolys.push_back(poly);
         }
@@ -128,7 +128,7 @@ namespace easy3d {
             for (std::size_t i=0; i<hole.size(); ++i) {
                 std::size_t idx = hole[i];
                 const auto& p = points[idx];
-                hole_poly[static_cast<int>(i)] = {p.x, p.y, idx};
+                hole_poly[static_cast<int>(i)] = {p.x, p.y, static_cast<int>(idx)};
             }
             inpolys.push_back(hole_poly);
         }
@@ -154,7 +154,7 @@ namespace easy3d {
             const long size = plg.GetNumPoints();
             Polygon polygon;
             for (long i=0; i<size; ++i)
-                polygon.push_back(plg[i].index);
+                polygon.push_back(plg[i].id);
             parts.push_back(polygon);
         }
         return true;

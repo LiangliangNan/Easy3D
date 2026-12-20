@@ -6,8 +6,6 @@
 #  PYTHONLIBS_FOUND           - have the Python libs been found
 #  PYTHON_PREFIX              - path to the Python installation
 #  PYTHON_LIBRARIES           - path to the python library
-#  PYTHON_EXECUTABLE          - path to the python executable
-#  PYTHON_RUNTIME_DLL         - (Windows only) path to the Python runtime DLL (e.g., python310.dll)
 #  PYTHON_INCLUDE_DIRS        - path to where Python.h is found
 #  PYTHON_MODULE_EXTENSION    - lib extension, e.g. '.so' or '.pyd'
 #  PYTHON_MODULE_PREFIX       - lib name prefix: usually an empty string
@@ -94,7 +92,7 @@ endif()
 
 # Use the Python interpreter to find the libs.
 if(NOT PythonLibsNew_FIND_VERSION)
-  set(PythonLibsNew_FIND_VERSION "3.8")
+  set(PythonLibsNew_FIND_VERSION "3.9")
 endif()
 
 if(NOT CMAKE_VERSION VERSION_LESS "3.27")
@@ -246,18 +244,30 @@ string(REGEX REPLACE "\\\\" "/" PYTHON_SITE_PACKAGES "${PYTHON_SITE_PACKAGES}")
 if(DEFINED PYTHON_LIBRARY)
   # Don't write to PYTHON_LIBRARY if it's already set
 elseif(CMAKE_HOST_WIN32)
-  # Try the specific version first (e.g., python314.lib)
-  set(PYTHON_LIBRARY "${PYTHON_PREFIX}/libs/python${PYTHON_VERSION_MAJOR}${PYTHON_VERSION_MINOR}.lib")
+  set(PYTHON_LIBRARY "${PYTHON_PREFIX}/libs/python${PYTHON_LIBRARY_SUFFIX}.lib")
 
-  # If that doesn't exist, try the generic python3.lib (often used in Conda/Mingw)
+  # when run in a venv, PYTHON_PREFIX points to it. But the libraries remain in the
+  # original python installation. They may be found relative to PYTHON_INCLUDE_DIR.
   if(NOT EXISTS "${PYTHON_LIBRARY}")
-    set(PYTHON_LIBRARY "${PYTHON_PREFIX}/libs/python${PYTHON_VERSION_MAJOR}.lib")
+    get_filename_component(_PYTHON_ROOT ${PYTHON_INCLUDE_DIR} DIRECTORY)
+    set(PYTHON_LIBRARY "${_PYTHON_ROOT}/libs/python${PYTHON_LIBRARY_SUFFIX}.lib")
   endif()
 
-  # Last resort: use a glob search to find ANY python3x.lib
-  if(NOT EXISTS "${PYTHON_LIBRARY}")
-    file(GLOB POSSIBLE_PYTHON_LIBS "${PYTHON_PREFIX}/libs/python3*.lib")
-    list(GET POSSIBLE_PYTHON_LIBS 0 PYTHON_LIBRARY)
+  # if we are in MSYS & MINGW, and we didn't find windows python lib, look for system python lib
+  if(DEFINED ENV{MSYSTEM}
+     AND MINGW
+     AND NOT EXISTS "${PYTHON_LIBRARY}")
+    if(PYTHON_MULTIARCH)
+      set(_PYTHON_LIBS_SEARCH "${PYTHON_LIBDIR}/${PYTHON_MULTIARCH}" "${PYTHON_LIBDIR}")
+    else()
+      set(_PYTHON_LIBS_SEARCH "${PYTHON_LIBDIR}")
+    endif()
+    unset(PYTHON_LIBRARY)
+    find_library(
+      PYTHON_LIBRARY
+      NAMES "python${PYTHON_LIBRARY_SUFFIX}"
+      PATHS ${_PYTHON_LIBS_SEARCH}
+      NO_DEFAULT_PATH)
   endif()
 
   # raise an error if the python libs are still not found.
@@ -308,36 +318,3 @@ set(PythonLibsNew_FOUND TRUE)
 if(NOT PYTHON_MODULE_PREFIX)
   set(PYTHON_MODULE_PREFIX "")
 endif()
-
-
-
-# Liangliang: Windows also requires the Python runtime DLL (e.g., python310.dll)
-if (WIN32)
-  # Use a wildcard to catch 'python314.dll', 'python314t.dll', etc.
-  find_file(PYTHON_RUNTIME_DLL
-          NAMES
-              "python${PYTHON_VERSION_MAJOR}${PYTHON_VERSION_MINOR}.dll"
-              "python3${PYTHON_VERSION_MINOR}.dll"
-              "python3${PYTHON_VERSION_MINOR}t.dll"
-              "python3.dll"
-          PATHS
-              "${PYTHON_PREFIX}" "${PYTHON_PREFIX}/DLLs"
-          NO_DEFAULT_PATH
-  )
-  if (NOT PYTHON_RUNTIME_DLL)
-    message(WARNING "Python runtime DLL not found in ${PYTHON_PREFIX} or ${PYTHON_PREFIX}/DLLs")
-  else ()
-    message(STATUS "Found Python runtime DLL: ${PYTHON_RUNTIME_DLL}")
-  endif ()
-endif ()
-
-message(STATUS "Found Python include directories: ${PYTHON_INCLUDE_DIRS}")
-message(STATUS "Found Python libraries: ${PYTHON_LIBRARIES}")
-message(STATUS "Found Python executable: ${PYTHON_EXECUTABLE}")
-#message(STATUS "-------------- PYTHON_PREFIX: ${PYTHON_PREFIX}")
-#message(STATUS "-------------- PYTHON_MODULE_EXTENSION: ${PYTHON_MODULE_EXTENSION}")
-#message(STATUS "-------------- PYTHON_MODULE_PREFIX: ${PYTHON_MODULE_PREFIX}")
-#message(STATUS "-------------- PYTHON_SITE_PACKAGES: ${PYTHON_SITE_PACKAGES}")
-#message(STATUS "-------------- PYTHON_IS_DEBUG: ${PYTHON_IS_DEBUG}")
-#message(STATUS "-------------- PYTHON_RUNTIME_DLL_NAME: ${PYTHON_RUNTIME_DLL_NAME}")
-#message(STATUS "-------------- PYTHON_RUNTIME_DLL: ${PYTHON_RUNTIME_DLL}")

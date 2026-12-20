@@ -237,7 +237,7 @@ void ViewerImGui::pre_draw() {
             const int bottom = std::min(fh, int(std::ceil((draw.ClipRect.w - origin.y) * scale.y)));
             if (right <= x || bottom <= y)
                 continue;
-            if (draw.GetTexID() != ImGui::GetIO().Fonts->TexID)
+            if (draw.GetTexID() != ImGui::GetIO().Fonts->TexRef.GetTexID())
                 throw std::logic_error("this tutorial supports the ImGui font atlas texture only");
             // Expand the indexed triangles into a plain vertex list, converting ImGui's
             // packed RGBA color and pixel-space position into Easy3D vertex attributes.

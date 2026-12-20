@@ -1,6 +1,6 @@
 get_filename_component(module ${CMAKE_CURRENT_SOURCE_DIR} NAME)
 
-project(GLFW VERSION 3.4.0 LANGUAGES C)
+project(GLFW VERSION 3.5.1 LANGUAGES C)
 
 include(CMakeDependentOption)
 
