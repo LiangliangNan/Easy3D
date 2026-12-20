@@ -82,5 +82,7 @@ set(${module}_sources
 
 add_module(${module} "${${module}_headers}" "${${module}_sources}" "${private_dependencies}" "${public_dependencies}")
 target_include_directories(easy3d_${module} PRIVATE ${Easy3D_THIRD_PARTY}/eigen ${Easy3D_THIRD_PARTY}/ransac)
+# The Poisson reconstruction headers require C++17. Public headers remain C++11 compatible.
+target_compile_features(easy3d_${module} PRIVATE cxx_std_17)
 
 install_module(${module})

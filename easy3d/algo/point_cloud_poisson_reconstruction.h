@@ -108,10 +108,10 @@ namespace easy3d {
          */
         void set_full_depth(int v) { full_depth_ = v; }
         /**
-         * \brief Set the conjugate gradient depth.
-         * \param v The conjugate gradient depth value.
+         * \brief Set the base depth of the multigrid solver.
+         * \param v The base depth. Zero keeps the automatic default.
          */
-        void set_cg_depth(int v) { cgDepth_ = v; }
+        void set_base_depth(int v) { base_depth_ = v; }
         /**
          * \brief Set the scale factor.
          * \param v The scale factor value.
@@ -143,11 +143,10 @@ namespace easy3d {
 
     private:
         // These parameters usually do not need to change.
-        int cgDepth_;
+        int base_depth_;
         float scale_;
         float pointWeight_;       ///< Interpolation weight of the screened Poisson equation.
         int gsIter_;
-        int threads_;
         bool verbose_;
     };
 

@@ -27,168 +27,543 @@
 #include <easy3d/algo/point_cloud_poisson_reconstruction.h>
 
 #include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <limits>
+#include <unordered_map>
+#include <vector>
 
 #include <easy3d/core/surface_mesh.h>
 #include <easy3d/core/point_cloud.h>
 #include <easy3d/util/file_system.h>
+#include <easy3d/util/logging.h>
 #include <easy3d/util/stop_watch.h>
 
-#include <3rd_party/poisson/MyTime.h>
-#include <3rd_party/poisson/MemoryUsage.h>
-#include <3rd_party/poisson/MarchingCubes.h>
-#include <3rd_party/poisson/Octree.h>
-#include <3rd_party/poisson/MultiGridOctreeData.h>
-#include <3rd_party/poisson/SurfaceTrimmer.h>
+#include <3rd_party/poisson/PreProcessor.h>
+#include <3rd_party/poisson/Reconstructors.h>
+#include <3rd_party/poisson/MAT.h>
+
+namespace PoissonRecon {
+
+    template<typename Real>
+    struct RGBColor {
+        Real r, g, b;
+
+        RGBColor(Real r_ = 0, Real g_ = 0, Real b_ = 0) : r(r_), g(g_), b(b_) {}
+
+        RGBColor &operator+=(const RGBColor &c) {
+            r += c.r, g += c.g, b += c.b;
+            return *this;
+        }
+
+        RGBColor &operator-=(const RGBColor &c) {
+            r -= c.r, g -= c.g, b -= c.b;
+            return *this;
+        }
+
+        RGBColor &operator*=(Real s) {
+            r *= s, g *= s, b *= s;
+            return *this;
+        }
+
+        RGBColor &operator/=(Real s) {
+            return operator*=(Real(1) / s);
+        }
+
+        RGBColor operator+(const RGBColor &c) const { return RGBColor(r + c.r, g + c.g, b + c.b); }
+
+        RGBColor operator-(const RGBColor &c) const { return RGBColor(r - c.r, g - c.g, b - c.b); }
+
+        RGBColor operator*(Real s) const { return RGBColor(r * s, g * s, b * s); }
+
+        RGBColor operator/(Real s) const { return operator*(Real(1) / s); }
+    };
+
+    template<typename Real>
+    struct Atomic<RGBColor<Real>> {
+        static void Add(volatile RGBColor<Real> &a, const RGBColor<Real> &b) {
+            Atomic<Real>::Add(a.r, b.r);
+            Atomic<Real>::Add(a.g, b.g);
+            Atomic<Real>::Add(a.b, b.b);
+        }
+    };
+}
 
 
 namespace easy3d {
 
+    namespace {
 
-#if defined( _WIN32 ) || defined( _WIN64 )
-    double PeakMemoryUsageMB(void)
-    {
-        HANDLE h = GetCurrentProcess();
-        PROCESS_MEMORY_COUNTERS pmc;
-        return GetProcessMemoryInfo(h, &pmc, sizeof(pmc)) ? ((double)pmc.PeakWorkingSetSize) / (1 << 20) : 0;
-    }
-#endif // _WIN32 || _WIN64
+        using Real = float;
+        constexpr unsigned int Dim = 3;
+        static constexpr unsigned int FEMSig = PoissonRecon::FEMDegreeAndBType<
+                PoissonRecon::Reconstructor::Poisson::DefaultFEMDegree,
+                PoissonRecon::Reconstructor::Poisson::DefaultFEMBoundary>::Signature;
+        using FEMSigs = PoissonRecon::IsotropicUIntPack<Dim, FEMSig>;
+        using Color = PoissonRecon::RGBColor<Real>;
 
-#define REAL    float
+        struct ReconVertex {
+            vec3 point;
+            float density;
+            vec3 color;
+        };
 
-#define DEGREE           2
-#define DATA_DEGREE      1        // The order of the B-Spline used to splat in data for color interpolation
-#define WEIGHT_DEGREE    2        // The order of the B-Spline used to splat in the weights for density estimation
-#define NORMAL_DEGREE    2        // The order of the B-Spline used to splat int the normals for constructing the Laplacian constraints
+        // Reads points and normals directly from a point cloud.
+        struct CloudSampleStream : public PoissonRecon::Reconstructor::InputOrientedSampleStream<Real, Dim> {
+            CloudSampleStream(const std::vector<vec3> &points, const std::vector<vec3> &normals)
+                    : _points(points), _normals(normals), _index(0) {}
 
-#define BType  BOUNDARY_NEUMANN
+            void reset() override { _index = 0; }
 
+            bool read(PoissonRecon::Point<Real, Dim> &p, PoissonRecon::Point<Real, Dim> &n) override {
+                if (_index >= _points.size())
+                    return false;
+                const vec3 &pp = _points[_index];
+                const vec3 &nn = _normals[_index];
+                p = PoissonRecon::Point<Real, Dim>(pp.x, pp.y, pp.z);
+                n = PoissonRecon::Point<Real, Dim>(nn.x, nn.y, nn.z);
+                ++_index;
+                return true;
+            }
 
-    template<class Real>
-    struct OctreeProfiler {
-        Octree<Real> &tree;
-        double t;
+        protected:
+            const std::vector<vec3> &_points;
+            const std::vector<vec3> &_normals;
+            size_t _index;
+        };
 
-        explicit OctreeProfiler(Octree<Real> &_t) : tree(_t), t(0) {}
+        // Reads points, normals and colors directly from a point cloud.
+        struct CloudSampleWithColorStream : public PoissonRecon::Reconstructor::InputOrientedSampleStream<Real, Dim, Color> {
+            CloudSampleWithColorStream(const std::vector<vec3> &points, const std::vector<vec3> &normals,
+                                       const std::vector<vec3> &colors)
+                    : _points(points), _normals(normals), _colors(colors), _index(0) {}
 
-        void start() { t = Time(), tree.resetLocalMemoryUsage(); }
+            void reset() override { _index = 0; }
 
-        void print(const char *header) const {
-            tree.memoryUsage();
-#if defined( _WIN32 ) || defined( _WIN64 )
-            if (header)
-                printf("%s %9.1f (s), %9.1f (MB) / %9.1f (MB) / %9.1f (MB)\n", header, Time() - t, tree.localMemoryUsage(), tree.maxMemoryUsage(), PeakMemoryUsageMB());
-            else
-                printf("%9.1f (s), %9.1f (MB) / %9.1f (MB) / %9.1f (MB)\n", Time() - t, tree.localMemoryUsage(), tree.maxMemoryUsage(), PeakMemoryUsageMB());
-#else // !_WIN32 && !_WIN64
-            if (header)
-                printf("%s %9.1f (s), %9.1f (MB) / %9.1f (MB)\n", header, Time() - t, tree.localMemoryUsage(),
-                       tree.maxMemoryUsage());
-            else
-                printf("%9.1f (s), %9.1f (MB) / %9.1f (MB)\n", Time() - t, tree.localMemoryUsage(),
-                       tree.maxMemoryUsage());
-#endif // _WIN32 || _WIN64
+            bool read(PoissonRecon::Point<Real, Dim> &p, PoissonRecon::Point<Real, Dim> &n,
+                      Color &c) override {
+                if (_index >= _points.size())
+                    return false;
+                const vec3 &pp = _points[_index];
+                const vec3 &nn = _normals[_index];
+                const vec3 &cc = _colors[_index];
+                p = PoissonRecon::Point<Real, Dim>(pp.x, pp.y, pp.z);
+                n = PoissonRecon::Point<Real, Dim>(nn.x, nn.y, nn.z);
+                c = Color(cc.x, cc.y, cc.z);
+                ++_index;
+                return true;
+            }
+
+        protected:
+            const std::vector<vec3> &_points;
+            const std::vector<vec3> &_normals;
+            const std::vector<vec3> &_colors;
+            size_t _index;
+        };
+
+        // Collects the extracted vertices.
+        struct ReconVertexStream : public PoissonRecon::Reconstructor::OutputLevelSetVertexStream<Real, Dim> {
+            explicit ReconVertexStream(std::vector<ReconVertex> &vertices) : _vertices(vertices) {}
+
+            size_t size() const override { return _vertices.size(); }
+
+            size_t write(const PoissonRecon::Reconstructor::Position<Real, Dim> &p,
+                         const PoissonRecon::Reconstructor::Gradient<Real, Dim> &,
+                         const PoissonRecon::Reconstructor::Weight<Real> &w) override {
+                ReconVertex v;
+                v.point = vec3(p[0], p[1], p[2]);
+                v.density = w;
+                v.color = vec3(0.0f);
+                _vertices.push_back(v);
+                return _vertices.size() - 1;
+            }
+
+        protected:
+            std::vector<ReconVertex> &_vertices;
+        };
+
+        // Collects the extracted vertices with colors.
+        struct ReconVertexWithColorStream
+                : public PoissonRecon::Reconstructor::OutputLevelSetVertexStream<Real, Dim, Color> {
+            explicit ReconVertexWithColorStream(std::vector<ReconVertex> &vertices) : _vertices(vertices) {}
+
+            size_t size() const override { return _vertices.size(); }
+
+            size_t write(const PoissonRecon::Reconstructor::Position<Real, Dim> &p,
+                         const PoissonRecon::Reconstructor::Gradient<Real, Dim> &,
+                         const PoissonRecon::Reconstructor::Weight<Real> &w,
+                         const Color &c) override {
+                ReconVertex v;
+                v.point = vec3(p[0], p[1], p[2]);
+                v.density = w;
+                v.color = vec3(c.r, c.g, c.b);
+                _vertices.push_back(v);
+                return _vertices.size() - 1;
+            }
+
+        protected:
+            std::vector<ReconVertex> &_vertices;
+        };
+
+        // Collects the extracted faces.
+        struct ReconFaceStream : public PoissonRecon::Reconstructor::OutputFaceStream<2> {
+            std::vector<std::vector<PoissonRecon::node_index_type>> polygons;
+
+            size_t size() const override { return polygons.size(); }
+
+            size_t write(const PoissonRecon::Reconstructor::Face<2> &f) override {
+                polygons.push_back(f);
+                return polygons.size() - 1;
+            }
+        };
+
+        template<bool HasColor>
+        void reconstruct(const PointCloud *cloud,
+                         const PoissonRecon::Reconstructor::Poisson::SolutionParameters<Real> &sParams,
+                         const PoissonRecon::Reconstructor::LevelSetExtractionParameters &meParams,
+                         std::vector<ReconVertex> &vertices,
+                         std::vector<std::vector<PoissonRecon::node_index_type>> &polygons) {
+            using Solver = PoissonRecon::Reconstructor::Poisson::Solver<Real, Dim, FEMSigs, Color>;
+            using NoColorSolver = PoissonRecon::Reconstructor::Poisson::Solver<Real, Dim, FEMSigs>;
+            using Implicit = PoissonRecon::Reconstructor::Implicit<Real, Dim, FEMSigs, Color>;
+            using NoColorImplicit = PoissonRecon::Reconstructor::Implicit<Real, Dim, FEMSigs>;
+
+            const std::vector<vec3> &points = cloud->points();
+            auto normals = cloud->get_vertex_property<vec3>("v:normal");
+            const std::vector<vec3> &normal_values = normals.vector();
+
+            ReconFaceStream faceStream;
+            if constexpr (HasColor) {
+                auto colors = cloud->get_vertex_property<vec3>("v:color");
+                const std::vector<vec3> &color_values = colors.vector();
+                CloudSampleWithColorStream sampleStream(points, normal_values, color_values);
+                std::unique_ptr<Implicit> implicit(Solver::Solve(sampleStream, sParams, Color()));
+                ReconVertexWithColorStream vertexStream(vertices);
+                implicit->extractLevelSet(vertexStream, faceStream, meParams);
+            }
+            else {
+                CloudSampleStream sampleStream(points, normal_values);
+                std::unique_ptr<NoColorImplicit> implicit(NoColorSolver::Solve(sampleStream, sParams));
+                ReconVertexStream vertexStream(vertices);
+                implicit->extractLevelSet(vertexStream, faceStream, meParams);
+            }
+            polygons = std::move(faceStream.polygons);
         }
-    };
+
+        // ---------------------------------------------------------------------------------------------
+        // Surface trimming (adapted from the SurfaceTrimmer tool of PoissonRecon).
+        // ---------------------------------------------------------------------------------------------
+
+        struct TrimVertex {
+            PoissonRecon::Point<Real, Dim> point;
+            Real value;
+            vec3 color;
+        };
+
+        uint64_t trim_edge_key(int v1, int v2) {
+            const uint32_t a = static_cast<uint32_t>(std::min(v1, v2));
+            const uint32_t b = static_cast<uint32_t>(std::max(v1, v2));
+            return (static_cast<uint64_t>(a) << 32) | static_cast<uint64_t>(b);
+        }
+
+        TrimVertex trim_interpolate(const TrimVertex &v1, const TrimVertex &v2, Real value) {
+            const Real dx = (v1.value - value) / (v1.value - v2.value);
+            TrimVertex v;
+            v.point = v1.point * (Real(1) - dx) + v2.point * dx;
+            v.value = value;
+            v.color = v1.color * (Real(1) - dx) + v2.color * dx;
+            return v;
+        }
+
+        void trim_split_polygon(const std::vector<int> &polygon,
+                                std::vector<TrimVertex> &vertices,
+                                std::vector<std::vector<int>> *ltPolygons,
+                                std::vector<std::vector<int>> *gtPolygons,
+                                std::vector<bool> *ltFlags,
+                                std::vector<bool> *gtFlags,
+                                std::unordered_map<uint64_t, int> &vertexTable,
+                                Real trimValue) {
+            const int sz = static_cast<int>(polygon.size());
+            std::vector<bool> gt(sz);
+            int gtCount = 0;
+            for (int j = 0; j < sz; ++j) {
+                gt[j] = vertices[polygon[j]].value > trimValue;
+                if (gt[j])
+                    ++gtCount;
+            }
+            if (gtCount == sz) {
+                if (gtPolygons)
+                    gtPolygons->push_back(polygon);
+                if (gtFlags)
+                    gtFlags->push_back(false);
+            }
+            else if (gtCount == 0) {
+                if (ltPolygons)
+                    ltPolygons->push_back(polygon);
+                if (ltFlags)
+                    ltFlags->push_back(false);
+            }
+            else {
+                int start;
+                for (start = 0; start < sz; ++start)
+                    if (gt[start] && !gt[(start + sz - 1) % sz])
+                        break;
+
+                bool gtFlag = true;
+                std::vector<int> poly;
+
+                {
+                    const int j1 = (start + sz - 1) % sz;
+                    const int j2 = start;
+                    const int v1 = polygon[j1], v2 = polygon[j2];
+                    int vIdx;
+                    auto iter = vertexTable.find(trim_edge_key(v1, v2));
+                    if (iter == vertexTable.end()) {
+                        vIdx = static_cast<int>(vertices.size());
+                        vertexTable[trim_edge_key(v1, v2)] = vIdx;
+                        vertices.push_back(trim_interpolate(vertices[v1], vertices[v2], trimValue));
+                    }
+                    else
+                        vIdx = iter->second;
+                    poly.push_back(vIdx);
+                }
+
+                for (int _j = 0; _j <= sz; ++_j) {
+                    const int j1 = (_j + start + sz - 1) % sz;
+                    const int j2 = (_j + start) % sz;
+                    const int v1 = polygon[j1], v2 = polygon[j2];
+                    if (gt[j2] == gtFlag)
+                        poly.push_back(v2);
+                    else {
+                        int vIdx;
+                        auto iter = vertexTable.find(trim_edge_key(v1, v2));
+                        if (iter == vertexTable.end()) {
+                            vIdx = static_cast<int>(vertices.size());
+                            vertexTable[trim_edge_key(v1, v2)] = vIdx;
+                            vertices.push_back(trim_interpolate(vertices[v1], vertices[v2], trimValue));
+                        }
+                        else
+                            vIdx = iter->second;
+                        poly.push_back(vIdx);
+                        if (gtFlag) {
+                            if (gtPolygons)
+                                gtPolygons->push_back(poly);
+                            if (ltFlags)
+                                ltFlags->push_back(true);
+                        }
+                        else {
+                            if (ltPolygons)
+                                ltPolygons->push_back(poly);
+                            if (gtFlags)
+                                gtFlags->push_back(true);
+                        }
+                        poly.clear();
+                        poly.push_back(vIdx);
+                        poly.push_back(v2);
+                        gtFlag = !gtFlag;
+                    }
+                }
+            }
+        }
+
+        double trim_triangle_area(const PoissonRecon::Point<Real, Dim> &v1,
+                                  const PoissonRecon::Point<Real, Dim> &v2,
+                                  const PoissonRecon::Point<Real, Dim> &v3) {
+            return static_cast<double>(PoissonRecon::Area(v1, v2, v3));
+        }
+
+        double trim_polygon_area(const std::vector<TrimVertex> &vertices, const std::vector<int> &polygon) {
+            if (polygon.size() < 3)
+                return 0.0;
+            if (polygon.size() == 3)
+                return trim_triangle_area(vertices[polygon[0]].point, vertices[polygon[1]].point,
+                                          vertices[polygon[2]].point);
+            PoissonRecon::Point<Real, Dim> center;
+            for (int idx : polygon)
+                center += vertices[idx].point;
+            center /= static_cast<Real>(polygon.size());
+            double area = 0.0;
+            for (size_t i = 0; i < polygon.size(); ++i)
+                area += trim_triangle_area(center, vertices[polygon[i]].point,
+                                           vertices[polygon[(i + 1) % polygon.size()]].point);
+            return area;
+        }
+
+        void trim_triangulate(const std::vector<TrimVertex> &vertices,
+                              const std::vector<std::vector<int>> &polygons,
+                              std::vector<std::vector<int>> &triangles) {
+            triangles.clear();
+            for (const auto &polygon : polygons) {
+                if (polygon.size() > 3) {
+                    std::vector<PoissonRecon::Point<Real, Dim>> points(polygon.size());
+                    for (size_t j = 0; j < polygon.size(); ++j)
+                        points[j] = vertices[polygon[j]].point;
+                    const auto tris = PoissonRecon::MinimalAreaTriangulation<int, Real, Dim>(
+                            (ConstPointer(PoissonRecon::Point<Real, Dim>))(points.data()), points.size());
+                    for (const auto &tri : tris) {
+                        std::vector<int> triangle(3);
+                        for (int k = 0; k < 3; ++k)
+                            triangle[k] = polygon[tri.idx[k]];
+                        triangles.push_back(triangle);
+                    }
+                }
+                else if (polygon.size() == 3)
+                    triangles.push_back(polygon);
+            }
+        }
+
+        void trim_connected_components(const std::vector<std::vector<int>> &polygons,
+                                       std::vector<std::vector<int>> &components) {
+            std::vector<int> polygonRoots(polygons.size());
+            for (size_t i = 0; i < polygons.size(); ++i)
+                polygonRoots[i] = static_cast<int>(i);
+            std::unordered_map<uint64_t, int> edgeTable;
+            for (size_t i = 0; i < polygons.size(); ++i) {
+                const int sz = static_cast<int>(polygons[i].size());
+                for (int j = 0; j < sz; ++j) {
+                    const int j1 = j, j2 = (j + 1) % sz;
+                    const int v1 = polygons[i][j1], v2 = polygons[i][j2];
+                    const uint64_t eKey = trim_edge_key(v1, v2);
+                    auto iter = edgeTable.find(eKey);
+                    if (iter == edgeTable.end())
+                        edgeTable[eKey] = static_cast<int>(i);
+                    else {
+                        int p = iter->second;
+                        while (polygonRoots[p] != p) {
+                            const int temp = polygonRoots[p];
+                            polygonRoots[p] = static_cast<int>(i);
+                            p = temp;
+                        }
+                        polygonRoots[p] = static_cast<int>(i);
+                    }
+                }
+            }
+            for (size_t i = 0; i < polygonRoots.size(); ++i) {
+                int p = static_cast<int>(i);
+                while (polygonRoots[p] != p)
+                    p = polygonRoots[p];
+                const int root = p;
+                p = static_cast<int>(i);
+                while (polygonRoots[p] != p) {
+                    const int temp = polygonRoots[p];
+                    polygonRoots[p] = root;
+                    p = temp;
+                }
+            }
+            int cCount = 0;
+            std::unordered_map<int, int> vMap;
+            for (int i = 0; i < static_cast<int>(polygonRoots.size()); ++i) {
+                if (polygonRoots[i] == i)
+                    vMap[i] = cCount++;
+            }
+            components.resize(cCount);
+            for (int i = 0; i < static_cast<int>(polygonRoots.size()); ++i)
+                components[vMap[polygonRoots[i]]].push_back(i);
+        }
+
+        void trim_remove_hanging_vertices(std::vector<TrimVertex> &vertices,
+                                          std::vector<std::vector<int>> &polygons) {
+            std::unordered_map<int, int> vMap;
+            std::vector<bool> vertexFlags(vertices.size(), false);
+            for (const auto &polygon : polygons)
+                for (int idx : polygon)
+                    vertexFlags[idx] = true;
+            int vCount = 0;
+            for (int i = 0; i < static_cast<int>(vertices.size()); ++i)
+                if (vertexFlags[i])
+                    vMap[i] = vCount++;
+            for (auto &polygon : polygons)
+                for (int &idx : polygon)
+                    idx = vMap[idx];
+
+            std::vector<TrimVertex> kept(vCount);
+            for (int i = 0; i < static_cast<int>(vertices.size()); ++i)
+                if (vertexFlags[i])
+                    kept[vMap[i]] = vertices[i];
+            vertices = std::move(kept);
+        }
+
+        void trim_mesh(std::vector<TrimVertex> &vertices,
+                       std::vector<std::vector<int>> &polygons,
+                       Real trim_value,
+                       Real area_ratio,
+                       bool triangulate) {
+            std::unordered_map<uint64_t, int> vertexTable;
+            std::vector<std::vector<int>> ltPolygons, gtPolygons;
+            std::vector<bool> ltFlags, gtFlags;
+
+            for (const auto &polygon : polygons)
+                trim_split_polygon(polygon, vertices, &ltPolygons, &gtPolygons, &ltFlags, &gtFlags,
+                                   vertexTable, trim_value);
+
+            if (area_ratio > 0) {
+                std::vector<std::vector<int>> _ltPolygons, _gtPolygons;
+                std::vector<std::vector<int>> ltComponents, gtComponents;
+                trim_connected_components(ltPolygons, ltComponents);
+                trim_connected_components(gtPolygons, gtComponents);
+                std::vector<double> ltAreas(ltComponents.size(), 0.0), gtAreas(gtComponents.size(), 0.0);
+                std::vector<bool> ltComponentFlags(ltComponents.size(), false),
+                        gtComponentFlags(gtComponents.size(), false);
+                double area = 0.0;
+                for (size_t i = 0; i < ltComponents.size(); ++i) {
+                    for (int polyIdx : ltComponents[i]) {
+                        ltAreas[i] += trim_polygon_area(vertices, ltPolygons[polyIdx]);
+                        ltComponentFlags[i] = ltComponentFlags[i] || ltFlags[polyIdx];
+                    }
+                    area += ltAreas[i];
+                }
+                for (size_t i = 0; i < gtComponents.size(); ++i) {
+                    for (int polyIdx : gtComponents[i]) {
+                        gtAreas[i] += trim_polygon_area(vertices, gtPolygons[polyIdx]);
+                        gtComponentFlags[i] = gtComponentFlags[i] || gtFlags[polyIdx];
+                    }
+                    area += gtAreas[i];
+                }
+                for (size_t i = 0; i < ltComponents.size(); ++i) {
+                    const bool flip = ltAreas[i] < area * area_ratio && ltComponentFlags[i];
+                    for (int polyIdx : ltComponents[i])
+                        (flip ? _gtPolygons : _ltPolygons).push_back(ltPolygons[polyIdx]);
+                }
+                for (size_t i = 0; i < gtComponents.size(); ++i) {
+                    const bool flip = gtAreas[i] < area * area_ratio && gtComponentFlags[i];
+                    for (int polyIdx : gtComponents[i])
+                        (flip ? _ltPolygons : _gtPolygons).push_back(gtPolygons[polyIdx]);
+                }
+                ltPolygons = std::move(_ltPolygons);
+                gtPolygons = std::move(_gtPolygons);
+            }
+
+            if (triangulate) {
+                std::vector<std::vector<int>> triangles;
+                trim_triangulate(vertices, ltPolygons, triangles);
+                ltPolygons = std::move(triangles);
+                trim_triangulate(vertices, gtPolygons, triangles);
+                gtPolygons = std::move(triangles);
+            }
+
+            trim_remove_hanging_vertices(vertices, gtPolygons);
+            polygons = std::move(gtPolygons);
+        }
+
+    } // namespace
 
 
     PoissonReconstruction::PoissonReconstruction()
             : depth_(8), samples_per_node_(1.0f), triangulate_mesh_(true) {
         // other default parameters
         full_depth_ = 5;
-        cgDepth_ = 0;
+        base_depth_ = 0;
         scale_ = 1.1f;
         pointWeight_ = 4.0f;
         gsIter_ = 8;
-        threads_ = omp_get_num_procs();
-        LOG(INFO) << "number of threads: " << threads_;
 
         verbose_ = false;
     }
 
     PoissonReconstruction::~PoissonReconstruction() = default;
 
-    namespace {
-
-        template<class Vertex>
-        std::shared_ptr<SurfaceMesh>
-        convert_to_mesh(CoredFileMeshData<Vertex> &mesh, const XForm4x4<REAL> &iXForm,
-                        const std::string &density_attr_name,
-                        bool has_colors) {
-            std::size_t num_ic_pts = mesh.inCorePoints.size();
-            int num_ooc_pts = mesh.outOfCorePointCount();
-            int num_face = mesh.polygonCount();
-            if (num_face <= 0) {
-                LOG(ERROR) << "reconstructed mesh has 0 facet";
-                return nullptr;
-            }
-
-            auto result = std::make_shared<SurfaceMesh>();
-            SurfaceMesh::VertexProperty<float> density = result->add_vertex_property<float>(density_attr_name);
-            SurfaceMesh::VertexProperty<vec3> color;
-            if (has_colors)
-                color = result->add_vertex_property<vec3>("v:color");
-
-            std::vector<SurfaceMesh::Vertex> all_vertices;
-
-            REAL min_density = FLT_MAX;
-            REAL max_density = -FLT_MAX;
-            mesh.resetIterator();
-            for (std::size_t i = 0; i < num_ic_pts; ++i) {
-                const Vertex &v = mesh.inCorePoints[i];
-                const Point3D<REAL> &pt = iXForm * v.point;
-                SurfaceMesh::Vertex vv = result->add_vertex(vec3(pt.coords[0], pt.coords[1], pt.coords[2]));
-                all_vertices.push_back(vv);
-                density[vv] = v.value;
-                min_density = std::min(min_density, v.value);
-                max_density = std::max(max_density, v.value);
-
-                if (has_colors) {
-                    vec3 c(v.color);
-                    color[vv] = c / 255.0f;
-                }
-            }
-
-            for (int i = 0; i < num_ooc_pts; ++i) {
-                Vertex v;
-                mesh.nextOutOfCorePoint(v);
-                const Point3D<REAL> &pt = iXForm * v.point;
-                SurfaceMesh::Vertex vv = result->add_vertex(vec3(pt.coords[0], pt.coords[1], pt.coords[2]));
-                all_vertices.push_back(vv);
-                density[vv] = v.value;
-                min_density = std::min(min_density, v.value);
-                max_density = std::max(max_density, v.value);
-
-                if (has_colors) {
-                    vec3 c(v.color);
-                    color[vv] = c / 255.0f;
-                }
-            }
-
-            for (int i = 0; i < num_face; ++i) {
-                std::vector<CoredVertexIndex> vertices;
-                mesh.nextPolygon(vertices);
-
-                std::vector<SurfaceMesh::Vertex> face_vts;
-                for (auto v : vertices) {
-                    std::size_t id = v.idx;
-                    if (!v.inCore)
-                        id += num_ic_pts;
-                    face_vts.push_back(all_vertices[id]);
-                }
-                result->add_face(face_vts);
-            }
-
-            LOG(INFO)
-                    << "vertex property \'" << density_attr_name << "\' added with range ["
-                    << min_density << ", " << max_density << "]";
-            if (has_colors)
-                LOG(INFO) << "vertex property 'v:color' added.";
-
-            return result;
-        }
-    }
-
-    std::shared_ptr<SurfaceMesh> PoissonReconstruction::apply(const PointCloud *cloud, const std::string &density_attr_name) const {
+    std::shared_ptr<SurfaceMesh>
+    PoissonReconstruction::apply(const PointCloud *cloud, const std::string &density_attr_name) const {
         if (!cloud) {
             LOG(ERROR) << "nullptr point cloud";
             return nullptr;
@@ -205,281 +580,97 @@ namespace easy3d {
             return nullptr;
         }
 
-        typedef typename Octree<REAL>::template DensityEstimator<WEIGHT_DEGREE> DensityEstimator;
-        typedef typename Octree<REAL>::template InterpolationInfo<false> InterpolationInfo;
+        LOG(INFO) << "Screened Poisson Reconstruction (V" << ADAPTIVE_SOLVERS_VERSION << ")";
+        StopWatch w;
 
-        REAL isoValue = 0;
+        PoissonRecon::Reconstructor::Poisson::SolutionParameters<Real> sParams;
+        sParams.verbose = verbose_;
+        sParams.scale = scale_;
+        sParams.samplesPerNode = samples_per_node_;
+        sParams.pointWeight = pointWeight_;
+        sParams.depth = static_cast<unsigned int>(std::max(depth_, 0));
+        sParams.solveDepth = sParams.depth;
+        sParams.fullDepth = static_cast<unsigned int>(std::max(full_depth_, 0));
+        sParams.kernelDepth = sParams.depth > 2 ? sParams.depth - 2 : 0;
+        sParams.iters = static_cast<unsigned int>(std::max(gsIter_, 0));
+        sParams.cgSolverAccuracy = 1e-3f;
+        sParams.baseDepth = base_depth_ > 0
+                            ? static_cast<unsigned int>(base_depth_)
+                            : static_cast<unsigned int>(-1);
+        sParams.alignDir = Dim - 1;
 
-        OctNode<TreeNodeData>::SetAllocator(MEMORY_ALLOCATOR_BLOCK_SIZE);
+        PoissonRecon::Reconstructor::LevelSetExtractionParameters meParams;
+        meParams.linearFit = false;
+        meParams.outputGradients = false;
+        meParams.forceManifold = true;
+        meParams.polygonMesh = !triangulate_mesh_;
+        meParams.gridCoordinates = false;
+        meParams.outputDensity = true;
+        meParams.verbose = verbose_;
 
-        Reset<REAL>();
-        Octree<REAL> tree;
-        OctreeProfiler<REAL> profiler(tree);
-        tree.threads = threads_;
-
-        int maxSolveDepth = depth_;
-        int kernelDepth = depth_ - 2;
-
-        //////////////////////////////////////////////////////////////////////////
-
-        LOG(INFO) << "Screened Poisson Reconstruction (V9.0.1)";
-        StopWatch t, w;
-
-        //////////////////////////////////////////////////////////////////////////
-
-        int pointCount;
-
-        REAL pointWeightSum;
-        auto samples = new std::vector<typename Octree<REAL>::PointSample>();
-        std::vector<ProjectiveData<Point3D<REAL>, REAL> > *sampleData = nullptr;
-        DensityEstimator *density = nullptr;
-        SparseNodeData<Point3D<REAL>, NORMAL_DEGREE> *normalInfo = nullptr;
-        REAL targetValue = (REAL) 0.5;
-        XForm4x4<REAL> xForm, iXForm;
-
-        { // Load the samples (and color data)
-            LOG(INFO) << "loading data into tree... ";
-            t.restart();
-            profiler.start();
-            const float *pts = cloud->points()[0];
-            const float *nms = normals.vector()[0];
-            const float *cls = nullptr;
-            PointCloud::VertexProperty<vec3> colors = cloud->get_vertex_property<vec3>("v:color");
-            if (colors) {
-                cls = colors.vector()[0];
-                sampleData = new std::vector<ProjectiveData<Point3D<REAL>, REAL> >();
-            }
-
-            xForm = XForm4x4<REAL>::Identity();
-            {
-                const Box3 &box = cloud->bounding_box();
-
-                Point3D<REAL> min_p(box.min_coord(0), box.min_coord(1), box.min_coord(2)), max_p(box.max_coord(0), box.max_coord(1), box.max_coord(2));
-                Point3D<REAL> center = (max_p + min_p) / 2;
-                REAL scale = std::max<REAL>(max_p[0] - min_p[0],
-                                            std::max<REAL>(max_p[1] - min_p[1], max_p[2] - min_p[2]));
-                scale *= scale_;
-                for (int i = 0; i < 3; i++)
-                    center[i] -= scale / 2;
-                XForm4x4<REAL> tXForm = XForm4x4<REAL>::Identity(), sXForm = XForm4x4<REAL>::Identity();
-                for (int i = 0; i < 3; i++)
-                    sXForm(i, i) = (REAL) (1. / scale), tXForm(3, i) = -center[i];
-                xForm = (sXForm * tXForm) * xForm;
-            }
-
-            pointCount = tree.init<Point3D<REAL> >(cloud->n_vertices(), pts, nms, cls, xForm, maxSolveDepth, false,
-                                                   *samples, sampleData);
-            iXForm = xForm.inverse();
-
-#pragma omp parallel for num_threads(threads_)
-            for (int i = 0; i < (int) samples->size(); i++)
-                (*samples)[i].sample.data.n *= (REAL) -1;
-
-            if (verbose_)
-                profiler.print(" - Load input into tree: ");
-
-            LOG(INFO) << "input points/samples: " << pointCount << "/" << samples->size() <<
-                      ". memory usage: " << float(MemoryInfo::Usage()) / (1 << 20) << " MB. " << t.time_string();
-        }
-
-        //////////////////////////////////////////////////////////////////////////
-
-        DenseNodeData<REAL, DEGREE> solution;
-        {
-            DenseNodeData<REAL, DEGREE> constraints;
-            InterpolationInfo *iInfo = nullptr;
-            int solveDepth = maxSolveDepth;
-
-            tree.resetNodeIndices();
-
-            // Get the kernel density estimator [If discarding, compute anew. Otherwise, compute once.]
-            {
-                t.restart();
-                profiler.start();
-                density = tree.setDensityEstimator<WEIGHT_DEGREE>(*samples, kernelDepth, samples_per_node_);
-                if (verbose_)
-                    profiler.print(" - Got kernel density:   ");
-            }
-
-            // Transform the Hermite samples into a vector field [If discarding, compute anew. Otherwise, compute once.]
-            {
-                LOG(INFO) << "setting normal field... ";
-                t.restart();
-                profiler.start();
-                normalInfo = new SparseNodeData<Point3D<REAL>, NORMAL_DEGREE>();
-                *normalInfo = tree.setNormalField<NORMAL_DEGREE>(*samples, *density, pointWeightSum, true);
-                if (verbose_)
-                    profiler.print(" - Got normal field:     ");
-
-                LOG(INFO) << "memory usage: " << float(MemoryInfo::Usage()) / (1 << 20) << " MB. "
-                          << t.time_string();
-            }
-
-            // Trim the tree and prepare for multi-grid
-            {
-                LOG(INFO) << "trimming tree and preparing for multi-grid... ";
-
-                t.restart();
-                profiler.start();
-                std::vector<int> indexMap;
-
-                constexpr int MAX_DEGREE = (NORMAL_DEGREE > DEGREE) ? NORMAL_DEGREE : DEGREE;
-                tree.inalizeForBroodedMultigrid<MAX_DEGREE, DEGREE, BType>(full_depth_,
-                                                                           typename Octree<REAL>::template HasNormalDataFunctor<NORMAL_DEGREE>(
-                                                                                   *normalInfo), &indexMap);
-
-                normalInfo->remapIndices(indexMap);
-                density->remapIndices(indexMap);
-                if (verbose_)
-                    profiler.print(" - Finalized tree:       ");
-
-                LOG(INFO) << "memory usage: " << float(MemoryInfo::Usage()) / (1 << 20) << " MB. "
-                          << t.time_string();
-            }
-
-            // Add the FEM constraints
-            {
-                t.restart();
-                profiler.start();
-                constraints = tree.initDenseNodeData<DEGREE>();
-                tree.addFEMConstraints<DEGREE, BType, NORMAL_DEGREE, BType>(
-                        FEMVFConstraintFunctor<NORMAL_DEGREE, BType, DEGREE, BType>(1., 0.), *normalInfo, constraints,
-                        solveDepth);
-                if (verbose_)
-                    profiler.print(" - Set FEM constraints:  ");
-            }
-
-            // Free up the normal info [If we don't need it for subsequent iterations.]
-            delete normalInfo;
-            normalInfo = nullptr;
-
-            // Add the interpolation constraints
-            if (pointWeight_ > 0) {
-                t.restart();
-                profiler.start();
-                int AdaptiveExponent = 1;
-                iInfo = new InterpolationInfo(tree, *samples, targetValue, AdaptiveExponent,
-                                              (REAL) pointWeight_ * pointWeightSum, (REAL) 0);
-                tree.addInterpolationConstraints<DEGREE, BType>(*iInfo, constraints, solveDepth);
-                if (verbose_)
-                    profiler.print(" - Set point constraints:");
-            }
-
-            if (verbose_) {
-                LOG(INFO) << " - Leaf Nodes / Active Nodes / Ghost Nodes: " << (int) tree.leaves() << " / "
-                          << (int) tree.nodes() << " / " << (int) tree.ghostNodes();
-            }
-
-            // Solve the linear system
-            {
-                LOG(INFO) << "solving the linear system... ";
-
-                t.restart();
-                profiler.start();
-                typename Octree<REAL>::SolverInfo solverInfo;
-
-                solverInfo.cgDepth = cgDepth_;
-                solverInfo.iters = gsIter_;
-                solverInfo.cgAccuracy = 1e-3f;
-                solverInfo.verbose = verbose_;
-                solverInfo.showResidual = false;
-                solverInfo.lowResIterMultiplier = 1.0;
-                solution = tree.solveSystem<DEGREE, BType>(FEMSystemFunctor<DEGREE, BType>(0, 1., 0), iInfo,
-                                                           constraints, solveDepth, solverInfo);
-                if (verbose_)
-                    profiler.print(" - Linear system solved: ");
-                delete iInfo;
-                iInfo = nullptr;
-
-                LOG(INFO) << "memory usage: " << float(MemoryInfo::Usage()) / (1 << 20) << " MB. "
-                          << t.time_string();
-            }
-        }
-
-        CoredFileMeshData<PlyColorAndValueVertex<REAL> > mesh;
-        {
-            t.restart();
-            profiler.start();
-            double valueSum = 0, weightSum = 0;
-            typename Octree<REAL>::template MultiThreadedEvaluator<DEGREE, BType> evaluator(&tree, solution, threads_);
-#pragma omp parallel for num_threads(threads_) reduction( + : valueSum, weightSum )
-            for (int j = 0; j < samples->size(); j++) {
-                ProjectiveData<OrientedPoint3D<REAL>, REAL> &sample = (*samples)[j].sample;
-                if (sample.weight > 0)
-                    weightSum += sample.weight, valueSum += evaluator.value(sample.data.p / sample.weight, omp_get_thread_num(),
-                                                                (*samples)[j].node) * sample.weight;
-            }
-            // the weights can all be zero for degenerate (e.g. duplicated) input samples
-            isoValue = weightSum > 0 ? (REAL) (valueSum / weightSum) : (REAL) 0;
-
-            PointCloud::VertexProperty<vec3> colors = cloud->get_vertex_property<vec3>("v:color");
-            if (!colors) {
-                delete samples;
-                samples = nullptr;
-            }
-            if (verbose_) {
-                profiler.print(" - Got average:          ");
-                LOG(INFO) << " - Iso-Value: " << isoValue;
-            }
-        }
-
-        {
-            LOG(INFO) << "extracting mesh... ";
-
-            t.restart();
-            profiler.start();
-            SparseNodeData<ProjectiveData<Point3D<REAL>, REAL>, DATA_DEGREE> *colorData = nullptr;
-            if (sampleData) {
-                float colorValue = 16.0f;
-                colorData = new SparseNodeData<ProjectiveData<Point3D<REAL>, REAL>, DATA_DEGREE>();
-                *colorData = tree.template setDataField<DATA_DEGREE, false>(*samples, *sampleData,
-                                                                            (DensityEstimator *) nullptr);
-                delete sampleData;
-                sampleData = nullptr;
-                for (const OctNode<TreeNodeData> *n = tree.tree().nextNode(); n; n = tree.tree().nextNode(n)) {
-                    ProjectiveData<Point3D<REAL>, REAL> *clr = (*colorData)(n);
-                    if (clr)
-                        (*clr) *= (REAL) pow(colorValue, tree.depth(n));
-                }
-            }
-
-            bool nonLinearFit = true;
-            bool addBarycenter = true;
-            tree.getMCIsoSurface<DEGREE, BType, WEIGHT_DEGREE, DATA_DEGREE>(density, colorData, solution, isoValue,
-                                                                            mesh, nonLinearFit, addBarycenter,
-                                                                            !triangulate_mesh_);
-
-            if (verbose_) {
-                LOG(INFO) << " - Vertices / Polygons: " << mesh.outOfCorePointCount() + mesh.inCorePoints.size()
-                          << " / " << mesh.polygonCount();
-                if (!triangulate_mesh_)
-                    profiler.print(" - Got polygons:         ");
-                else
-                    profiler.print(" - Got triangles:        ");
-            }
-
-            if (colorData) {
-                delete colorData;
-                colorData = nullptr;
-            }
-            if (density) {
-                delete density;
-                density = nullptr;
-            }
-            if (samples) {
-                delete samples;
-                samples = nullptr;
-            }
-
-            LOG(INFO) << "memory usage: " << float(MemoryInfo::Usage()) / (1 << 20) << " MB. " << t.time_string();
-        }
-
-        //////////////////////////////////////////////////////////////////////////
-
+        std::vector<ReconVertex> vertices;
+        std::vector<std::vector<PoissonRecon::node_index_type>> polygons;
         PointCloud::VertexProperty<vec3> colors = cloud->get_vertex_property<vec3>("v:color");
-        auto result = convert_to_mesh(mesh, iXForm, density_attr_name, colors);
-        if (!result)
+        const bool has_colors = static_cast<bool>(colors);
+        if (has_colors)
+            reconstruct<true>(cloud, sParams, meParams, vertices, polygons);
+        else
+            reconstruct<false>(cloud, sParams, meParams, vertices, polygons);
+
+        if (polygons.empty()) {
+            LOG(ERROR) << "reconstructed mesh has 0 facet";
             return nullptr;
+        }
+
+        auto result = std::make_shared<SurfaceMesh>();
+        SurfaceMesh::VertexProperty<float> density = result->add_vertex_property<float>(density_attr_name);
+        SurfaceMesh::VertexProperty<vec3> color;
+        if (has_colors)
+            color = result->add_vertex_property<vec3>("v:color");
+
+        std::vector<SurfaceMesh::Vertex> all_vertices;
+        all_vertices.reserve(vertices.size());
+        float min_density = std::numeric_limits<float>::max();
+        float max_density = -std::numeric_limits<float>::max();
+        int non_finite_density = 0;
+        for (const auto &v : vertices) {
+            SurfaceMesh::Vertex vv = result->add_vertex(v.point);
+            all_vertices.push_back(vv);
+            float density_value = v.density;
+            if (!std::isfinite(density_value)) {
+                density_value = 1.0f;
+                ++non_finite_density;
+            }
+            density[vv] = density_value;
+            min_density = std::min(min_density, density_value);
+            max_density = std::max(max_density, density_value);
+            if (has_colors)
+                color[vv] = v.color;
+        }
+        if (non_finite_density > 0)
+            LOG(WARNING) << "replaced " << non_finite_density << " non-finite density values";
+
+        for (const auto &poly : polygons) {
+            std::vector<SurfaceMesh::Vertex> face_vts;
+            face_vts.reserve(poly.size());
+            for (auto idx : poly) {
+                if (idx >= all_vertices.size())
+                    continue;
+                face_vts.push_back(all_vertices[static_cast<size_t>(idx)]);
+            }
+            if (face_vts.size() >= 3)
+                result->add_face(face_vts);
+        }
+        if (result->n_faces() == 0) {
+            LOG(ERROR) << "reconstructed mesh has 0 facet";
+            return nullptr;
+        }
+
+        LOG(INFO) << "vertex property '" << density_attr_name << "' added with range ["
+                  << min_density << ", " << max_density << "]";
+        if (has_colors)
+            LOG(INFO) << "vertex property 'v:color' added.";
+
         const std::string &file_name = file_system::name_less_extension(cloud->name()) + "_Poisson.ply";
         result->set_name(file_name);
         LOG(INFO) << "total reconstruction time: " << w.time_string();
@@ -493,8 +684,7 @@ namespace easy3d {
             float trim_value,
             float area_ratio,
             bool triangulate,
-            const std::string &density_attr_name)
-    {
+            const std::string &density_attr_name) {
         if (!mesh)
             return nullptr;
 
@@ -505,10 +695,10 @@ namespace easy3d {
         }
 
         auto color = mesh->get_vertex_property<vec3>("v:color");
-        bool has_color = color;
+        const bool has_color = static_cast<bool>(color);
 
-        std::vector<PlyColorAndValueVertex<REAL> > vertices;
-        std::vector<std::vector<int> > polygons;
+        std::vector<TrimVertex> vertices;
+        std::vector<std::vector<int>> polygons;
 
         // faces refer to vertices by handle, which only equals the position in 'vertices' on a mesh without
         // uncollected garbage, so translate the handles explicitly
@@ -516,16 +706,11 @@ namespace easy3d {
         std::vector<int> vertex_index(mesh->vertices_size(), -1);
         for (auto vv : mesh->vertices()) {
             const vec3 &p = points[vv];
-            PlyColorAndValueVertex<REAL> v;
-            v.point = Point3D<REAL>(p.x, p.y, p.z);
+            TrimVertex v;
+            v.point = PoissonRecon::Point<Real, Dim>(p.x, p.y, p.z);
             v.value = density[vv];
+            v.color = has_color ? color[vv] : vec3(0.0f);
             vertex_index[vv.idx()] = static_cast<int>(vertices.size());
-            if (has_color) {
-                const vec3 &c = color[vv];
-                v.color[0] = static_cast<unsigned char>(c.r * 255); // Liangliang: I don't want to change Misha's code
-                v.color[1] = static_cast<unsigned char>(c.g * 255);
-                v.color[2] = static_cast<unsigned char>(c.b * 255);
-            }
             vertices.push_back(v);
         }
 
@@ -541,8 +726,8 @@ namespace easy3d {
             polygons.push_back(plg);
         }
 
-        LOG(INFO) << "Surface Trimmer (V5)";
-        trim_mesh(vertices, polygons, REAL(trim_value), REAL(area_ratio), triangulate);
+        LOG(INFO) << "Surface Trimmer (V" << ADAPTIVE_SOLVERS_VERSION << ")";
+        trim_mesh(vertices, polygons, Real(trim_value), Real(area_ratio), triangulate);
 
         //////////////////////////////////////////////////////////////////////////
 
@@ -555,24 +740,26 @@ namespace easy3d {
             color = trimmed_mesh->add_vertex_property<vec3>("v:color");
 
         std::vector<SurfaceMesh::Vertex> all_vertices;
-        for (auto vert : vertices) {
-            const Point3D<REAL> &pt = vert.point;
+        all_vertices.reserve(vertices.size());
+        for (const auto &vert : vertices) {
+            const PoissonRecon::Point<Real, Dim> &pt = vert.point;
             SurfaceMesh::Vertex v = trimmed_mesh->add_vertex(vec3(pt.coords[0], pt.coords[1], pt.coords[2]));
             all_vertices.push_back(v);
             density[v] = vert.value;
 
-            if (has_color) {
-                unsigned char *c = vert.color;
-                color[v] = vec3(static_cast<float>(c[0]) / 255.0f, static_cast<float>(c[1]) / 255.0f, static_cast<float>(c[2]) / 255.0f);
-            }
+            if (has_color)
+                color[v] = vert.color;
         }
 
-        for (const auto& plg : polygons) {
+        for (const auto &plg : polygons) {
             std::vector<SurfaceMesh::Vertex> face_vts;
+            face_vts.reserve(plg.size());
             for (auto idx : plg) {
-                face_vts.push_back(all_vertices[idx]);
+                if (idx >= 0 && idx < static_cast<int>(all_vertices.size()))
+                    face_vts.push_back(all_vertices[static_cast<size_t>(idx)]);
             }
-            trimmed_mesh->add_face(face_vts);
+            if (face_vts.size() >= 3)
+                trimmed_mesh->add_face(face_vts);
         }
 
         return trimmed_mesh;
