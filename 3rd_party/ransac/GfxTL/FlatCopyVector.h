@@ -29,7 +29,7 @@
 #endif // !_mm_free
 #ifndef a_malloc
 #ifndef __APPLE__
-#define a_malloc(sz, align) aligned_alloc((align), (sz))
+#define a_malloc(sz, align) aligned_alloc((align), (((sz) + (align) - 1) / (align)) * (align))
 #else
 #define a_malloc(sz, align) malloc(sz) // OSX aligns all allocations to 16 byte boundaries (except valloc which aligns to page boundaries) - so specific alignment requests are ignored.
 #endif

@@ -34,7 +34,7 @@
 // #define a_malloc(sz, align) _aligned_malloc((align), (sz)) // Liangliang: seems the order of the argument is wrong? But it still crashes after switched.
 #define a_malloc(sz, align) malloc(sz)                        // Liangliang: the normal malloc works.
 #else
-#define a_malloc(sz, align) aligned_alloc((align), (sz))
+#define a_malloc(sz, align) aligned_alloc((align), (((sz) + (align) - 1) / (align)) * (align))
 #endif
 #endif // !a_malloc
 
