@@ -11723,8 +11723,8 @@ int  tetgenmesh::insert_vertex_bw(point insertpt, triface *searchtet,
 
       // Fill the adjacency matrix, and count v_out.
       for (j = 0; j < 3; j++) {
-        tptr = (tetrahedron *) point2tet(V[j]);
-        if (((point *) tptr)[6] != insertpt) {
+        tptr = decode_tet_only(point2tet(V[j]));
+        if (tptr == NULL || ((point *) tptr)[6] != insertpt) {
           // Found a unique vertex of the cavity.
           setpointgeomtag(V[j], local_vcount++);
           //local_vcount++;
@@ -11817,8 +11817,8 @@ int  tetgenmesh::insert_vertex_bw(point insertpt, triface *searchtet,
 
       // Fill the adjacency matrix, and count v_out.
       for (j = 0; j < 3; j++) {
-        tptr = (tetrahedron *) point2tet(V[j]);
-        if (((point *) tptr)[6] != insertpt) {
+        tptr = decode_tet_only(point2tet(V[j]));
+        if (tptr == NULL || ((point *) tptr)[6] != insertpt) {
           // Found a unique vertex of the cavity.
           //setpointgeomtag(V[j], local_vcount);
           local_vcount++;

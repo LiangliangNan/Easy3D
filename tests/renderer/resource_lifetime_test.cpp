@@ -35,6 +35,7 @@ std::vector<Vertex> triangle(float x_offset) {
 
 void check_reused_resources(RenderDevice &device) {
     ReusedStorage<Image> image_storage;
+    ReusedStorage<Geometry> geometry_storage;
     DrawCommand draw;
     draw.geometry = std::make_shared<Geometry>(triangle(0), std::vector<uint32_t>{0, 1, 2});
     draw.texture = image_storage.make(1, 1, std::vector<unsigned char>{255, 0, 0, 255});
@@ -54,7 +55,6 @@ void check_reused_resources(RenderDevice &device) {
     require(blue.rgba[center] == 0 && blue.rgba[center + 2] == 255,
             "reused texture address retained the previous GPU image");
 
-    ReusedStorage<Geometry> geometry_storage;
     draw.texture.reset();
     draw.geometry.reset();
     draw.geometry = geometry_storage.make(triangle(0), std::vector<uint32_t>{0, 1, 2});

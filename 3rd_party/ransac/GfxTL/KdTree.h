@@ -59,6 +59,16 @@ namespace GfxTL
 				m_children[i] = cell;
 			}
 
+			ThisType ** const Children()
+			{
+				return m_children;
+			}
+
+			const ThisType * const * const Children() const
+			{
+				return m_children;
+			}
+
 			unsigned int &SplitAxis()
 			{
 				return m_splitAxis;

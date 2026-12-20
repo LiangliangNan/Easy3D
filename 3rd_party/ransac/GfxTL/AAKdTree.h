@@ -29,6 +29,8 @@ namespace GfxTL
 			const ThisType *operator[](unsigned int index) const;
 			ThisType *operator[](unsigned int index);
 			void Child(unsigned int index, ThisType *child);
+			ThisType ** const Children() { return _children; }
+			const ThisType * const * const Children() const { return _children; }
 			ScalarType Split() const;
 			void Split(ScalarType split);
 			unsigned int Axis() const;

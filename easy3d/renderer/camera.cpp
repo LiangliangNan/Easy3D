@@ -111,6 +111,8 @@ namespace easy3d {
 	/*! Copy constructor. Performs a deep copy using operator=(). */
 	Camera::Camera(const Camera &camera)
 		: frame_(nullptr)
+		, ortho_coef_(1.0f)
+		, type_(PERSPECTIVE)
 	{
         interpolation_kfi_ = new KeyframeInterpolator;
 

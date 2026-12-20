@@ -250,9 +250,7 @@ public:
 			int _depth;
 			double _ccValues[2][IndexSize][BSplineSupportSizes< Degree >::SupportSize];
 		public:
-#ifdef BRUNO_LEVY_FIX
 			Evaluator( void ){ _depth = 0 ; memset( _ccValues , 0 , sizeof(_ccValues) ); }
-#endif // BRUNO_LEVY_FIX
 			double value( int fIdx , int cIdx , bool d ) const;
 			int depth( void ) const { return _depth; }
 		};
@@ -263,9 +261,7 @@ public:
 			int _parentDepth;
 			double _pcValues[2][IndexSize][BSplineSupportSizes< Degree >::ChildSupportSize];
 		public:
-#ifdef BRUNO_LEVY_FIX
 			ChildEvaluator( void ){ _parentDepth = 0 ; memset( _pcValues , 0 , sizeof(_pcValues) ); }
-#endif // BRUNO_LEVY_FIX
 			double value( int fIdx , int cIdx , bool d ) const;
 			int parentDepth( void ) const { return _parentDepth; }
 			int childDepth( void ) const { return _parentDepth+1; }
@@ -283,9 +279,7 @@ public:
 			int _depth;
 			double _ccValues[2][IndexSize][BSplineSupportSizes< Degree >::CornerSize];
 		public:
-#ifdef BRUNO_LEVY_FIX
 			Evaluator( void ){ _depth = 0 ; memset( _ccValues , 0 , sizeof( _ccValues ) ); }
-#endif // BRUNO_LEVY_FIX
 			double value( int fIdx , int cIdx , bool d ) const;
 			int depth( void ) const { return _depth; }
 		};
@@ -296,9 +290,7 @@ public:
 			int _parentDepth;
 			double _pcValues[2][IndexSize][BSplineSupportSizes< Degree >::ChildCornerSize];
 		public:
-#ifdef BRUNO_LEVY_FIX
 			ChildEvaluator( void ){ _parentDepth = 0 ; memset( _pcValues , 0 , sizeof( _pcValues ) ); }
-#endif // BRUNO_LEVY_FIX
 			double value( int fIdx , int cIdx , bool d ) const;
 			int parentDepth( void ) const { return _parentDepth; }
 			int childDepth( void ) const { return _parentDepth+1; }
@@ -332,9 +324,7 @@ public:
 		int _lowDepth;
 		double _pcValues[IndexSize][BSplineSupportSizes< Degree >::UpSampleSize];
 	public:
-#ifdef BRUNO_LEVY_FIX
 		UpSampleEvaluator( void ){ _lowDepth = 0 ; memset( _pcValues , 0 , sizeof( _pcValues ) ); }
-#endif // BRUNO_LEVY_FIX
 		double value( int pIdx , int cIdx ) const;
 		int lowDepth( void ) const { return _lowDepth; }
 	};
@@ -369,9 +359,7 @@ public:
 			int _depth;
 			double _ccIntegrals[D1+1][D2+1][IndexSize][BSplineOverlapSizes< Degree1 , Degree2 >::OverlapSize];
 		public:
-#ifdef BRUNO_LEVY_FIX
 			Integrator( void ){ _depth = 0 ; memset(_ccIntegrals, 0, sizeof(_ccIntegrals)); }
-#endif // BRUNO_LEVY_FIX
 			double dot( int fIdx1 , int fidx2 , int d1 , int d2 ) const;
 			int depth( void ) const { return _depth; }
 		};
@@ -383,9 +371,7 @@ public:
 			int _parentDepth;
 			double _pcIntegrals[D1+1][D2+1][IndexSize][BSplineOverlapSizes< Degree1 , Degree2 >::ChildOverlapSize];
 		public:
-#ifdef BRUNO_LEVY_FIX
 			ChildIntegrator( void ){ _parentDepth = 0 ; memset( _pcIntegrals , 0 , sizeof( _pcIntegrals ) ); }
-#endif // BRUNO_LEVY_FIX
 			double dot( int fIdx1 , int fidx2 , int d1 , int d2 ) const;
 			int parentDepth( void ) const { return _parentDepth; }
 			int childDepth( void ) const { return _parentDepth+1; }

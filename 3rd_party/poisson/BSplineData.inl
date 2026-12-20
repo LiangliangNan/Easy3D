@@ -424,8 +424,8 @@ BSplineData< Degree , BType >::BSplineData( int maxDepth )
 template< int Degree , BoundaryType BType >
 BSplineData< Degree , BType >::~BSplineData( void )
 {
-	FreePointer(  baseBSplines );
-	FreePointer( dBaseBSplines );
+	DeletePointer( baseBSplines );
+	DeletePointer( dBaseBSplines );
 }
 
 /////////////////////

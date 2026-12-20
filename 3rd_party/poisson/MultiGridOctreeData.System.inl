@@ -1141,10 +1141,10 @@ int Octree< Real >::_setMatrixRow( const FEMSystemFunctor& F , const Interpolati
 										Real partial__SplineValue = __splineValues[0][ii+LeftPointSupportRadius ] * __splineValues[1][jj+LeftPointSupportRadius ];
 										Real partialD0SplineValue = _dSplineValues[0][ii+LeftPointSupportRadius ] * __splineValues[1][jj+LeftPointSupportRadius ];
 										Real partialD1SplineValue = __splineValues[0][ii+LeftPointSupportRadius ] * _dSplineValues[1][jj+LeftPointSupportRadius ];
-										Real* _pointValues = pointValues[i+ii+OverlapRadius][j+jj+OverlapRadius] + k + OverlapRadius;
+										Real* _pointValues = pointValues[i+ii+OverlapRadius][j+jj+OverlapRadius] + ( k + OverlapRadius );
 										Real* ___splineValues = __splineValues[2] + LeftPointSupportRadius;
 										Real* __dSplineValues = _dSplineValues[2] + LeftPointSupportRadius;
-										TreeOctNode* const * _neighbors = neighbors.neighbors[i+ii+OverlapRadius][j+jj+OverlapRadius] + k + OverlapRadius;
+										TreeOctNode* const * _neighbors = neighbors.neighbors[i+ii+OverlapRadius][j+jj+OverlapRadius] + ( k + OverlapRadius );
 										for( int kk=-LeftPointSupportRadius ; kk<=RightPointSupportRadius ; kk++ ) if( _isValidFEMNode( _neighbors[kk] ) )
 											_pointValues[kk] +=
 												partialW_SplineValue * ___splineValues[kk] + partialD0SplineValue * ___splineValues[kk] + partialD1SplineValue * ___splineValues[kk] + partial__SplineValue * __dSplineValues[kk];
@@ -1152,9 +1152,9 @@ int Octree< Real >::_setMatrixRow( const FEMSystemFunctor& F , const Interpolati
 									else
 									{
 										Real partialWSplineValue = _wSplineValues[0][ii+LeftPointSupportRadius ] * __splineValues[1][jj+LeftPointSupportRadius ];
-										Real* _pointValues = pointValues[i+ii+OverlapRadius][j+jj+OverlapRadius] + k + OverlapRadius;
+										Real* _pointValues = pointValues[i+ii+OverlapRadius][j+jj+OverlapRadius] + ( k + OverlapRadius );
 										Real* ___splineValues = __splineValues[2] + LeftPointSupportRadius;
-										TreeOctNode* const * _neighbors = neighbors.neighbors[i+ii+OverlapRadius][j+jj+OverlapRadius] + k + OverlapRadius;
+										TreeOctNode* const * _neighbors = neighbors.neighbors[i+ii+OverlapRadius][j+jj+OverlapRadius] + ( k + OverlapRadius );
 										for( int kk=-LeftPointSupportRadius ; kk<=RightPointSupportRadius ; kk++ ) if( _isValidFEMNode( _neighbors[kk] ) )
 											_pointValues[kk] += partialWSplineValue * ___splineValues[kk];
 									}
