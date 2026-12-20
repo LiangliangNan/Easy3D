@@ -62,6 +62,7 @@ namespace easy3d {
     class LinesDrawable;
     class Model;
     class PointCloudPicker;
+    class SurfaceMesh;
     class TrianglesDrawable;
     class SurfaceMeshPicker;
     class Texture;
@@ -428,9 +429,10 @@ private:
     void sync_property_references(easy3d::Model *model, easy3d::State::Location location,
                                   const std::string &old_name, const std::string &new_name);
 
-    // Colors the drawable that draws the given location by the color property, so a
-    // generated color property is visible immediately. While a selection is shown,
-    // the colors become the appearance restored when the selection ends.
+    // Colors the drawable that draws the given location by the color property and makes
+    // it the drawable the Rendering panel edits, so the property is visible immediately.
+    // While a selection is shown, the colors become the appearance restored when the
+    // selection ends.
     void apply_color_property(easy3d::Model *model, easy3d::State::Location location,
                               const std::string &name);
 
@@ -753,6 +755,14 @@ private:
     void draw_panels(float x, float y, float w, float h);
 
     void draw_rendering_panel(float x, float y, float w, float h);
+
+    // Sets the coloring of every face drawable and makes the first one the drawable
+    // the Rendering panel edits, so the new scheme is visible with its controls.
+    // Returns that drawable, or nullptr when the mesh has no face drawable.
+    // Call on the UI thread.
+    easy3d::TrianglesDrawable *color_faces(easy3d::SurfaceMesh *mesh, easy3d::State::Method method,
+                                           easy3d::State::Location location,
+                                           const std::string &name);
 
     // Color scheme combo of one drawable (uniform color, a color property, texture
     // coordinates, or a scalar field) and, for scalar fields, the colormap controls.
@@ -1091,9 +1101,10 @@ private:
     std::map<easy3d::Model *, std::map<std::string, std::string>> vector_fields_;      // drawable -> field
     std::map<easy3d::Model *, std::map<std::string, float>> vector_field_scales_;      // field -> scale
 
-    // The drawable whose editor the Rendering panel shows, by name for the same
-    // reason: it survives a renderer update that recreates the drawables.
-    std::string active_drawable_name_;
+    // The drawable whose editor the Rendering panel shows, keyed by model and stored
+    // by name: a renderer update may recreate the drawables while keeping their names,
+    // and each model keeps its own selection.
+    std::map<easy3d::Model *, std::string> active_drawables_;
     const easy3d::Model *counted_model_ = nullptr;
     std::size_t selected_count_ = 0;
     bool selection_count_dirty_ = true;

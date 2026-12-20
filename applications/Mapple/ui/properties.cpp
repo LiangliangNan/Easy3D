@@ -736,32 +736,28 @@ void MappleViewer::apply_color_property(Model *model, State::Location location,
     if (!model || !model->renderer())
         return;
 
-    std::vector<Drawable *> drawables;
-    if (dynamic_cast<SurfaceMesh *>(model)) {
+    if (auto *mesh = dynamic_cast<SurfaceMesh *>(model)) {
         // Each material part colors the faces it owns, so every part shows the property.
-        for (auto *drawable : face_drawables(model))
-            drawables.push_back(drawable);
-    } else if (dynamic_cast<PointCloud *>(model)) {
+        if (color_faces(mesh, State::COLOR_PROPERTY, location, name))
+            LOG(INFO) << "'" << name << "' shown on the faces";
+        else
+            LOG(INFO) << "generated '" << name << "'; select it in the Rendering panel to show it";
+        return;
+    }
+    if (dynamic_cast<PointCloud *>(model)) {
         Drawable *drawable = model->renderer()->get_points_drawable("vertices", false);
         if (!drawable && !model->renderer()->points_drawables().empty())
             drawable = model->renderer()->points_drawables().front().get();
-        if (drawable)
-            drawables.push_back(drawable);
-    }
-    if (drawables.empty()) {
-        LOG(INFO) << "generated '" << name << "'; select it in the Rendering panel to show it";
-        return;
-    }
-
-    for (Drawable *drawable : drawables) {
+        if (!drawable) {
+            LOG(INFO) << "generated '" << name << "'; select it in the Rendering panel to show it";
+            return;
+        }
         drawable->set_property_coloring(location, name);
         drawable->update();
+        active_drawables_[model] = drawable->name();
+        update();
+        LOG(INFO) << "'" << name << "' shown on the '" << drawable->name() << "' drawable";
     }
-    update();
-    if (drawables.size() == 1)
-        LOG(INFO) << "'" << name << "' shown on the '" << drawables.front()->name() << "' drawable";
-    else
-        LOG(INFO) << "'" << name << "' shown on " << drawables.size() << " face drawables";
 }
 
 void MappleViewer::draw_properties_window() {

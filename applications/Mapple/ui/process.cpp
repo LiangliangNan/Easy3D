@@ -1123,10 +1123,8 @@ void MappleViewer::run_process_algorithm(Model *model) {
                     para.harmonic(p.param_uniform_weights);
                 }
 
-                if (p.param_preview) {
-                    for (auto *drawable : face_drawables(mesh))
-                        drawable->set_texture_coloring(State::VERTEX, "v:texcoord");
-                }
+                if (p.param_preview)
+                    color_faces(mesh, State::TEXTURED, State::VERTEX, "v:texcoord");
                 LOG(INFO) << "texture coordinates stored in v:texcoord";
             }
             break;
@@ -1165,8 +1163,7 @@ void MappleViewer::run_process_algorithm(Model *model) {
                 // The selection view would hide the distance coloring, and the seeds
                 // have served their purpose.
                 clear_selection();
-                for (auto *drawable : face_drawables(mesh))
-                    drawable->set_coloring(State::SCALAR_FIELD, State::VERTEX, "v:geodesic:distance");
+                color_faces(mesh, State::SCALAR_FIELD, State::VERTEX, "v:geodesic:distance");
                 LOG(INFO) << "geodesic distance from " << seeds.size() << " seed vertices ("
                           << selected_faces << " selected faces)";
             }
@@ -1409,8 +1406,7 @@ void MappleViewer::run_process_algorithm(Model *model) {
                 }
                 auto coloring = mesh->face_property<vec3>("f:color_components", vec3(0.5f));
                 Renderer::color_from_segmentation(mesh, ids, coloring);
-                for (auto *drawable : face_drawables(mesh))
-                    drawable->set_property_coloring(State::FACE, "f:color_components");
+                color_faces(mesh, State::COLOR_PROPERTY, State::FACE, "f:color_components");
                 LOG(INFO) << components.size() << " connected component(s)";
                 if (!components.empty())
                     LOG(INFO) << "largest component has " << components.front().n_faces() << " faces";
@@ -1424,8 +1420,7 @@ void MappleViewer::run_process_algorithm(Model *model) {
                 const int num = SurfaceMeshEnumerator::enumerate_planar_components(mesh, ids, 1.0f);
                 auto coloring = mesh->face_property<vec3>("f:color_planar_partition", vec3(0.0f));
                 Renderer::color_from_segmentation(mesh, ids, coloring);
-                for (auto *drawable : face_drawables(mesh))
-                    drawable->set_property_coloring(State::FACE, "f:color_planar_partition");
+                color_faces(mesh, State::COLOR_PROPERTY, State::FACE, "f:color_planar_partition");
                 LOG(INFO) << num << " planar patch(es) at a 1 degree normal threshold";
             }
             break;
@@ -1624,10 +1619,6 @@ void MappleViewer::run_process_algorithm(Model *model) {
                 SurfaceMeshAmbientOcclusion::colorize(mesh, ao);
                 LOG(INFO) << "ambient occlusion baked: v:ao and v:ao_color (radius " << parameters.radius_ratio
                           << " x bounding-sphere radius, " << parameters.sample_count << " rays/vertex)";
-                // The AO bake writes its colors into v:ao_color; show them instead of leaving the
-                // user to find the property in the Rendering panel.
-                if (mesh->get_vertex_property<vec3>("v:ao_color")) // just in case SurfaceMeshAmbientOcclusion::colorize failed
-                    apply_color_property(model, State::VERTEX, "v:ao_color");
             }
             break;
 
@@ -1718,6 +1709,16 @@ void MappleViewer::finalize_process(Model *model, std::chrono::steady_clock::tim
     clear_hover();
     refresh_selection_after_model_change(model);
     finish_selection_change(model);
+
+    // Ambient occlusion writes its colors into v:ao_color on a worker thread; show them
+    // on the faces here, on the UI thread, instead of leaving the user to find the
+    // property in the Rendering panel.
+    if (process_op_ == ProcessOp::PROP_AMBIENT_OCCLUSION && model) {
+        if (auto *mesh = dynamic_cast<SurfaceMesh *>(model)) {
+            if (mesh->get_vertex_property<vec3>("v:ao_color")) // just in case colorize failed
+                apply_color_property(mesh, State::VERTEX, "v:ao_color");
+        }
+    }
 
     process_op_ = ProcessOp::NONE;
     update();

@@ -1716,6 +1716,7 @@ void MappleViewer::forget_model(Model *model) {
     texture_styles_.erase(model);
     vector_fields_.erase(model);
     vector_field_scales_.erase(model);
+    active_drawables_.erase(model);
     model_selection_.erase(model);
     if (model_selection_anchor_ == model)
         model_selection_anchor_ = nullptr;

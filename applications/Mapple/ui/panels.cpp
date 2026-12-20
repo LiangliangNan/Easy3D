@@ -753,17 +753,19 @@ void MappleViewer::draw_rendering_panel(float x, float y, float w, float h) {
     };
 
     // The editor below belongs to this drawable. It is looked up by name, so the
-    // selection survives the renderer updates that recreate the drawables.
+    // selection survives the renderer updates that recreate the drawables. A model
+    // without a selection starts at its first drawable (faces for a surface mesh).
+    std::string &active_name = active_drawables_[model];
     Drawable *active = nullptr;
     for (Drawable *drawable : drawables) {
-        if (drawable->name() == active_drawable_name_) {
+        if (drawable->name() == active_name) {
             active = drawable;
             break;
         }
     }
     if (!active && !drawables.empty()) {
         active = drawables.front();
-        active_drawable_name_ = active->name();
+        active_name = active->name();
     }
 
     // One line per drawable: visibility, uniform color, name, and current scheme.
@@ -776,7 +778,7 @@ void MappleViewer::draw_rendering_panel(float x, float y, float w, float h) {
         const float row_w = ImGui::GetContentRegionAvail().x;
         const float row_h = ImGui::GetFrameHeight();
         if (ImGui::Selectable("##row", selected, ImGuiSelectableFlags_AllowOverlap, ImVec2(0.0f, row_h)))
-            active_drawable_name_ = drawable->name();
+            active_name = drawable->name();
 
         ImGui::SameLine(0.0f, 0.0f);
         bool visible = drawable->is_visible();
@@ -792,7 +794,7 @@ void MappleViewer::draw_rendering_panel(float x, float y, float w, float h) {
             // Picking a color is an explicit request for plain coloring, even when
             // the drawable is currently colored by a property or a scalar field.
             drawable->set_uniform_coloring(color);
-            active_drawable_name_ = drawable->name();
+            active_name = drawable->name();
             update();
         }
         ImGui::SetItemTooltip("Uniform color");
@@ -1050,6 +1052,22 @@ void MappleViewer::apply_scalar_style(Drawable *drawable, State::Location locati
     drawable->set_scalar_coloring(location, property, scalar_texture(style),
                                   style.clamp_lower, style.clamp_upper);
     drawable->set_clamp_range(style.clamp);
+}
+
+TrianglesDrawable *MappleViewer::color_faces(SurfaceMesh *mesh, State::Method method,
+                                            State::Location location, const std::string &name) {
+    if (!mesh)
+        return nullptr;
+    const auto drawables = face_drawables(mesh);
+    for (auto *drawable : drawables) {
+        drawable->set_coloring(method, location, name);
+        drawable->update();
+    }
+    if (drawables.empty())
+        return nullptr;
+    active_drawables_[mesh] = drawables.front()->name();
+    update();
+    return drawables.front();
 }
 
 void MappleViewer::draw_color_scheme(Model *model, Drawable *drawable) {
