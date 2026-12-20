@@ -39,15 +39,12 @@ namespace easy3d {
 
         bool is_valid_resource_dir(const std::string& dir) {
             return file_system::is_directory(dir) &&
-#ifdef EASY3D_RESOURCE_OPENGL
-                   file_system::is_directory(dir + "/shaders") &&
-#endif
                    file_system::is_directory(dir + "/fonts") &&
                    file_system::is_directory(dir + "/colormaps") &&
                    file_system::is_directory(dir + "/textures");
         }
 
-        // Sets the resource directory (containing color maps, shaders, textures, fonts, etc.)
+        // Sets the resource directory (containing color maps, textures, fonts, etc.)
         void initialize(const std::string& dir) {
             // The candidate may come from the build (EASY3D_RESOURCE_DIR uses '/'), while the
             // rest of a Windows log shows backslashes; log and keep the native spelling so one
@@ -59,7 +56,7 @@ namespace easy3d {
             }
         }
 
-        // resource directory (containing color maps, shaders, textures, fonts, etc.)
+        // resource directory (containing color maps, textures, fonts, etc.)
         std::string directory() {
             // first check if the resource directory (with the Easy3D distribution) exists
             if (is_valid_resource_dir(easy3d_resource_dir))

@@ -78,9 +78,6 @@ endif ()
 list(APPEND ${module}_sources ${dialog_source})
 
 add_module(${module} "${${module}_headers}" "${${module}_sources}" "${private_dependencies}" "${public_dependencies}")
-if(NOT Easy3D_ENABLE_VULKAN)
-    target_compile_definitions(easy3d_util PRIVATE EASY3D_RESOURCE_OPENGL)
-endif()
 
 # The resources directory
 target_compile_definitions(easy3d_${module}

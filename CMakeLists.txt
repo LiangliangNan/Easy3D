@@ -345,10 +345,6 @@ install(DIRECTORY
         "${Easy3D_ROOT}/resources/textures"
         DESTINATION
         "${Easy3D_INSTALL_RESOURCE_DIR}")
-if(NOT Easy3D_ENABLE_VULKAN)
-    install(DIRECTORY "${Easy3D_ROOT}/resources/shaders"
-            DESTINATION "${Easy3D_INSTALL_RESOURCE_DIR}")
-endif()
 
 install(FILES
         "${Easy3D_ROOT}/README.md"

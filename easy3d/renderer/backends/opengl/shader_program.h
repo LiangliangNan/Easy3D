@@ -52,12 +52,12 @@ namespace easy3d {
      *
      * \class ShaderProgram easy3d/renderer/backends/opengl/shader_program.h
      *
-	 * \details This class creates programs, loads shaders from files, associates vertex attribute names with
+	 * \details This class creates programs, compiles shaders from source, associates vertex attribute names with
 	 *		locations, and works with uniforms, including blocks. It also provides access to the info logs, and many
 	 *		more useful functionalities.
      *		To use the shader program class, you need to do the following:
-     *		- Call load_shader_from_file(ShaderProgram::VERTEX, vert_file) to create vertex shader and
-     *        load_shader_from_file(ShaderProgram::FRAGMENT, frag_file) to create fragment shader
+     *		- Call load_shader_from_code(ShaderProgram::VERTEX, vert_code) to create vertex shader and
+     *        load_shader_from_code(ShaderProgram::FRAGMENT, frag_code) to create fragment shader
      *        (you may also need to create other types of shaders depending on your needs).
      *		- Call set_attrib_name(ShaderProgram::POSITION, "position") for vertex attribute "position".
      *        You may also need to set other attributes like normal, color, etc. To know what vertex
@@ -144,15 +144,6 @@ namespace easy3d {
 		void clear();
 
 		//---------------------- Creation ---------------------------
-
-		/**
-		 * \brief Load the text in the file to the source of the specified shader.
-		 * \param st One of the enum values of ShaderType.
-		 * \param file_name The full path of the file where the source is to be found.
-		 * \param inc_id The include identifier string (e.g., "#include").
-		 * \return True if the shader was loaded successfully, false otherwise.
-		 */
-		bool load_shader_from_file(ShaderType st, const std::string& file_name, const std::string& inc_id = "#include");
 
 		/**
 		 * \brief Load the code to the source of the specified shader.
@@ -391,14 +382,6 @@ namespace easy3d {
 		 * \note Requires OpenGL >= 4.1.
 		 */
         bool save_binary(const std::string& file_name);
-
-		/**
-		 * \brief Auxiliary function that loads the shader source code from a file.
-		 * \param file_name The full path of the file where the source is to be found.
-		 * \param inc_id The include identifier string (e.g., "#include").
-		 * \return The shader source code as a string.
-		 */
-        static std::string load_shader_source(const std::string& file_name, const std::string& inc_id = "#include");
 
 	protected:
 

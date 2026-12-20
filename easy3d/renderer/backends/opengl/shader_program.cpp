@@ -31,7 +31,7 @@
  * Full documentation at
  * http://www.lighthouse3d.com/very-simple-libs
  *
- * This class allows creating programs, loading shaders from files,
+ * This class allows creating programs, compiling shaders from source,
  * associate vertex attribute names with locations, and work with
  * uniforms, including blocks. It also provides access to the
  * info logs, and many more useful functionalities.
@@ -126,60 +126,6 @@ namespace easy3d {
 	}
 
 
-	std::string ShaderProgram::load_shader_source(const std::string &file_name, const std::string& include_identifier) {
-        // get the path without file name
-        auto get_path = [](const std::string& full_path) -> std::string {
-            // Remove the file name and store the path to this folder
-            auto pos = full_path.find_last_of("/\\");
-            return full_path.substr(0, pos + 1);
-        };
-
-		std::string code;
-		std::ifstream in(file_name.c_str());
-		if (in.fail()) {
-			LOG(ERROR) << "could not open file: " << file_name;
-			return code;
-		}
-
-        std::string inc_id = include_identifier + ' ';
-        static bool is_recursive_call = false;
-
-		std::string line;
-		while (in.good() && std::getline(in, line)) {
-            // Look for the new shader include identifier
-            if (line.find(inc_id) != std::string::npos)
-            {
-                // Remove the "include" identifier, this will cause the path to remain
-                line.erase(0, inc_id.size());
-
-                // The "include" path is relative to the current shader in path
-                std::string path = get_path(file_name);
-                line.insert(0, path);
-
-                // By using recursion, the new include in can be extracted
-                // and inserted at this location in the shader source code
-                is_recursive_call = true;
-                code += load_shader_source(line, include_identifier);
-
-                // Do not add this line to the shader source code, as the "include"
-                // path would generate a compilation issue in the final source code
-                continue;
-            }
-
-            code += line + '\n';
-        }
-
-        // Only add the null terminator at the end of the complete in,
-        // essentially skipping recursive function calls this way
-        if (!is_recursive_call)
-            code += '\0';
-
-        in.close();
-
-		return code;
-	}
-
-
     std::string ShaderProgram::_read_linked_program(const std::string& file_name) {
         std::string code;
 
@@ -199,16 +145,6 @@ namespace easy3d {
 
         return code;
     }
-
-
-	bool ShaderProgram::load_shader_from_file(ShaderType type, const std::string& file_name, const std::string& inc_id) {
-		std::string code = load_shader_source(file_name, inc_id);
-		if (code.empty()) {
-			LOG(ERROR) << "failed reading shader file \'" << file_name << "\'";
-			return false;
-		}
-		return load_shader_from_code(type, code);
-	}
 
 
 	bool ShaderProgram::load_shader_from_code(ShaderType type, const std::string& str) {

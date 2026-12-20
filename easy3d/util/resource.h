@@ -39,7 +39,7 @@ namespace easy3d {
     /// \namespace easy3d::resource
     namespace resource {
 
-        /// \brief Selects the resource directory (containing color maps, shaders, textures, fonts, etc.).
+        /// \brief Selects the resource directory (containing color maps, textures, fonts, etc.).
         /// \details \c Easy3D_RESOURCE_DIR is the default value, which is the directory coming with the Easy3D
         ///     distribution. The supplied directory is selected only if it contains the required resource
         ///     subdirectories; an invalid directory leaves the current selection unchanged.

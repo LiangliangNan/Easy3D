@@ -15,10 +15,10 @@
 void bind_easy3d_util_resource(pybind11::module_& m)
 {
 	// easy3d::resource::initialize(const std::string &) file:easy3d/util/resource.h line:45
-	m.def("initialize_resource_directory", (void (*)(const std::string &)) &easy3d::resource::initialize, "Initializes the resource directory (that contains colormaps, shaders, textures, fonts, etc.)", pybind11::arg("resource_dir"));
+	m.def("initialize_resource_directory", (void (*)(const std::string &)) &easy3d::resource::initialize, "Initializes the resource directory (that contains colormaps, textures, fonts, etc.)", pybind11::arg("resource_dir"));
 
 	// easy3d::resource::directory() file:easy3d/util/resource.h line:48
-	m.def("resource_directory", (std::string (*)()) &easy3d::resource::directory, "Returns the resource directory (containing color maps, shaders, textures, fonts, etc.)\n\nC++: easy3d::resource::directory() --> std::string");
+	m.def("resource_directory", (std::string (*)()) &easy3d::resource::directory, "Returns the resource directory (containing color maps, textures, fonts, etc.)\n\nC++: easy3d::resource::directory() --> std::string");
 
     // The vertices of a bunny model.
     // easy3d::resource::bunny_vertices file:easy3d/util/resource.h line:53

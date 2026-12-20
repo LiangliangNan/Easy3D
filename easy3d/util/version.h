@@ -60,7 +60,7 @@ namespace easy3d {
 #define EASY3D_VERSION_NR 1030001
 
 /// Easy3D release date encoded as \c YYYYMMDD.
-#define EASY3D_RELEASE_DATE 20261219
+#define EASY3D_RELEASE_DATE 20261220
 
 
 #endif  // EASY3D_UTIL_VERSION_H

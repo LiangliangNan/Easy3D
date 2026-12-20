@@ -8,7 +8,7 @@ Layouts:
       Mapple(.exe)
       lib/                 (Linux only: Easy3D + bundled third-party libraries)
       *.dll                (Windows: next to the executable, where Windows looks first)
-      resources/           (fonts/colormaps/textures; shaders for OpenGL)
+      resources/           (fonts/colormaps/textures)
         icons/             (toolbar and menu PNGs drawn by the overlay)
 
   macOS (.app bundle, plus a .dmg when --dmg is given):
@@ -19,7 +19,6 @@ Layouts:
             Mapple.icns       (window icon; Windows gets the same one from the .exe)
             icons/            (toolbar and menu PNGs drawn by the overlay)
             fonts/            (Easy3D resources; colormaps/ and textures/ likewise)
-            shaders/          (OpenGL backend only)
           MacOS/
           Mapple             (no resources here: the folder above holds them all)
           lib/             (Easy3D + bundled third-party libraries)
@@ -746,11 +745,6 @@ def stage(args: argparse.Namespace) -> Path:
         if not src.is_dir():
             raise SystemExit(f"required resource directory missing: {src}")
         copy_tree(src, resources_dst / name)
-    if args.backend == "opengl":
-        shaders = resources / "shaders"
-        if not shaders.is_dir():
-            raise SystemExit(f"OpenGL backend requires shaders: {shaders}")
-        copy_tree(shaders, resources_dst / "shaders")
 
     # Mapple's own icon set goes into <resources>/icons: next to the Easy3D resources, which is
     # Contents/Resources/icons in a macOS bundle. ImGuiLayer looks there in every layout.

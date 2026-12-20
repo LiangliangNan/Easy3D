@@ -44,7 +44,7 @@ namespace easy3d {
      * \param use_setting_file \c True to create an ".ini" file (which will be created next to the executable program).
      *    This setting file stores the default rendering parameters. Users can modify this file to change the default
      *    rendering parameters, then the changes will be effective for the future.
-     * \param resource_dir The resource directory containing color maps, shaders, textures, fonts, etc.
+     * \param resource_dir The resource directory containing color maps, textures, fonts, etc.
      *    \c Easy3D_RESOURCE_DIR is the default value, which is the directory coming with the Easy3D distribution.
      *    In most cases you should use the default resource directory (unless you want to use different resources).
      *
