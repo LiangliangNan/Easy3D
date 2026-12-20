@@ -129,13 +129,11 @@ int main(int argc,char**) {
         auto* mesh=dynamic_cast<SurfaceMesh*>(v.current_model());require(mesh && mesh->n_faces()>100,"Poisson reconstruction produced no surface");
         render(v,"cloud-reconstructed-surface");
 #ifdef EASY3D_HAS_VULKAN
-        bool picked=false;
-        for(int ly=0; ly<v.height() && !picked; ++ly) for(int lx=0; lx<v.width() && !picked; ++lx) {
-            const auto hit=v.pick(lx,ly);
-            if(!hit) continue;
-            require(hit.model.get()==mesh && hit.face_index>=0,"reconstructed surface lost face provenance");picked=true;
-        }
-        require(picked,"reconstructed mesh did not produce picking IDs");
+        const auto surface=v.capture();
+        int px=0,py=0;size_t texel=0;
+        require(first_scene_pixel(v,surface,px,py,texel),"reconstructed mesh did not produce picking IDs");
+        const auto hit=v.pick(px,py);
+        require(hit && hit.model.get()==mesh && hit.face_index>=0,"reconstructed surface lost face provenance");
         require(v.device().validation_errors()==0,"cloud tutorial validation errors");
 #else
 #endif

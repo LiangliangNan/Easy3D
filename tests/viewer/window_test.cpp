@@ -23,27 +23,14 @@ void frame(Viewer& viewer) {
     }
     throw std::runtime_error("no frame was presented within bounded retries");
 }
-// pick() consumes logical window coordinates; the GPU samples the framebuffer pixel
-// floor(logical * framebuffer / logical). Map a logical pixel to that capture texel so
-// a pick depth can be compared against the matching capture sample.
-size_t sampled_texel(const Viewer& v, int lx, int ly, int fw, int fh) {
-    const int sx = std::min(fw - 1, int(std::floor(double(lx) * fw / v.width())));
-    const int sy = std::min(fh - 1, int(std::floor(double(ly) * fh / v.height())));
-    return size_t(sy) * fw + sx;
-}
-// Find the first logical pixel that picks the scene and verify its depth matches the
-// capture texel the query samples (pick is logical; capture is framebuffer-sized).
+// Take the first logical pixel the captured frame marks as a scene hit, pick it, and
+// verify its depth matches the capture texel the query samples (pick is logical;
+// capture is framebuffer-sized).
 void require_pick_depth(const Viewer& v, const graphics::FrameImage& cap, const char* msg) {
-    for (int ly = 0; ly < v.height(); ++ly)
-        for (int lx = 0; lx < v.width(); ++lx) {
-            const size_t si = sampled_texel(v, lx, ly, cap.width, cap.height);
-            if (cap.ids[si].object == UINT32_MAX) continue;
-            const auto hit = v.pick(lx, ly);
-            if (!hit) continue;
-            require(std::abs(v.camera()->projected_coordinates_of(hit.position).z - cap.depth[si]) < 1e-4f, msg);
-            return;
-        }
-    require(false, msg);
+    int px = 0, py = 0; size_t si = 0;
+    require(first_scene_pixel(v, cap, px, py, si), msg);
+    const auto hit = v.pick(px, py);
+    require(hit && std::abs(v.camera()->projected_coordinates_of(hit.position).z - cap.depth[si]) < 1e-4f, msg);
 }
 struct ThrowingViewer : Viewer {
     using Viewer::Viewer;
@@ -90,24 +77,19 @@ int main(int argc, char**) {
         unsigned hit = 0;
         for (auto id : captured.ids) hit += id.object != UINT32_MAX;
         require(hit > 200, "presented scene is empty");
-        bool picked = false;
-        for (int ly = 0; ly < viewer.height() && !picked; ++ly)
-            for (int lx = 0; lx < viewer.width() && !picked; ++lx) {
-                const auto result = viewer.pick(lx, ly);
-                if (!result) continue;
-                const size_t si = sampled_texel(viewer, lx, ly, captured.width, captured.height);
-                const auto point = result.position;
-                const auto projected = viewer.camera()->projected_coordinates_of(point);
-                require(std::abs(projected.z - captured.depth[si]) < 1e-4f, "depth picking/unprojection mismatch");
-                const auto clip = viewer.camera()->model_view_projection_matrix() * vec4(point, 1);
-                const float px = (clip.x / clip.w + 1) * .5f * captured.width;
-                const float py = (1 - clip.y / clip.w) * .5f * captured.height;
-                require(std::abs(px - float(si % captured.width) - .5f) < 1e-3f &&
-                        std::abs(py - float(si / captured.width) - .5f) < 1e-3f,
-                        "world-point picking is offset from framebuffer pixel center");
-                picked = true;
-            }
-        require(picked, "no logical window pixel produced a scene pick");
+        int pick_x = 0, pick_y = 0; size_t si = 0;
+        require(first_scene_pixel(viewer, captured, pick_x, pick_y, si), "no logical window pixel produced a scene pick");
+        const auto result = viewer.pick(pick_x, pick_y);
+        require(bool(result), "no logical window pixel produced a scene pick");
+        const auto point = result.position;
+        const auto projected = viewer.camera()->projected_coordinates_of(point);
+        require(std::abs(projected.z - captured.depth[si]) < 1e-4f, "depth picking/unprojection mismatch");
+        const auto clip = viewer.camera()->model_view_projection_matrix() * vec4(point, 1);
+        const float px = (clip.x / clip.w + 1) * .5f * captured.width;
+        const float py = (1 - clip.y / clip.w) * .5f * captured.height;
+        require(std::abs(px - float(si % captured.width) - .5f) < 1e-3f &&
+                std::abs(py - float(si / captured.width) - .5f) < 1e-3f,
+                "world-point picking is offset from framebuffer pixel center");
         bool found = true; viewer.point_under_pixel(-1, 0, found);
         require(!found, "out-of-range depth picking returned a hit");
         // Camera controls travel through the registered native callbacks, including

@@ -5,7 +5,6 @@
 #include <easy3d/util/initializer.h>
 #include <easy3d/util/resource.h>
 #include <cmath>
-#include <algorithm>
 #include <iostream>
 #include <stdexcept>
 #include <thread>
@@ -23,21 +22,6 @@ void same_picking(const graphics::FrameImage& a,const graphics::FrameImage& b) {
     for (size_t i=0;i<a.ids.size();++i)
         require(a.depth[i]==b.depth[i] && a.ids[i].object==b.ids[i].object &&
                 a.ids[i].primitive==b.ids[i].primitive,"hint changed depth or picking IDs");
-}
-// Mouse hooks and pick() take logical window coordinates. Find the first logical pixel
-// that picks the scene and report the framebuffer texel the GPU samples (where the
-// viewer draws the pivot cross), so overlay pixel checks stay in framebuffer space.
-bool first_pick(const Viewer& v,int fw,int fh,int& px,int& py,size_t& texel) {
-    for (int ly=0; ly<v.height(); ++ly)
-        for (int lx=0; lx<v.width(); ++lx) {
-            if (!v.pick(lx,ly)) continue;
-            px=lx;py=ly;
-            const int sx=std::min(fw-1,int(std::floor(double(lx)*fw/v.width())));
-            const int sy=std::min(fh-1,int(std::floor(double(ly)*fh/v.height())));
-            texel=size_t(sy)*fw+sx;
-            return true;
-        }
-    return false;
 }
 int main(int argc,char**) {
     try {
@@ -107,8 +91,9 @@ int main(int argc,char**) {
             v.mouse_release_event(x1,y1,Viewer::BUTTON_LEFT,Viewer::MODIF_CTRL);
             require(v.capture().rgba==baseline.rgba,"stale release zoomed after focus cancellation");
             int px=0,py=0;size_t hit=0;
-            require(first_pick(v,w,h,px,py,hit),"scene has no pivot hit");
+            require(first_scene_pixel(v,baseline,px,py,hit),"scene has no pivot hit");
             const auto picked=v.pick(px,py);
+            require(picked.drawable!=nullptr,"pivot pixel did not pick the scene");
             v.mouse_press_event(px,py,Viewer::BUTTON_LEFT,Viewer::MODIF_SHIFT);
             v.mouse_release_event(px,py,Viewer::BUTTON_LEFT,Viewer::MODIF_SHIFT);
             const auto pivot=v.capture();same_picking(baseline,pivot);
@@ -130,7 +115,7 @@ int main(int argc,char**) {
         // Expiration also applies to explicit captures when no frames were drawn.
         const auto baseline=v.capture();
         int px=0,py=0;size_t hit=0;
-        require(first_pick(v,w,h,px,py,hit),"scene has no pivot hit for expiry");
+        require(first_scene_pixel(v,baseline,px,py,hit),"scene has no pivot hit for expiry");
         v.mouse_press_event(px,py,Viewer::BUTTON_LEFT,Viewer::MODIF_SHIFT);
         v.mouse_release_event(px,py,Viewer::BUTTON_LEFT,Viewer::MODIF_SHIFT);
         require(v.capture().rgba!=baseline.rgba,"expiry test cross missing");

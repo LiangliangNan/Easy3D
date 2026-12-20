@@ -3,6 +3,7 @@
 #define EASY3D_TESTS_TEST_WINDOW_H
 
 #include <easy3d/viewer/viewer.h>
+#include <easy3d/renderer/transform.h>
 
 
 namespace easy3d {
@@ -59,6 +60,31 @@ inline WindowOptions window_options(int width, int height, int samples = 1, bool
     window.visible = visible;
     window.resizable = resizable;
     return window;
+}
+
+// Mouse hooks and pick() take logical window coordinates. Find the first logical pixel
+// that the captured frame reports as a scene hit and report the framebuffer texel the
+// GPU samples. The captured frame and pick() use the same scene ID/depth pass on both
+// backends, and overlays leave IDs and depth unchanged.
+inline bool first_scene_pixel(const Viewer& viewer, const graphics::FrameImage& frame,
+                              int& px, int& py, size_t& texel) {
+    const int fw = int(frame.width), fh = int(frame.height);
+    if (fw <= 0 || fh <= 0 || frame.ids.size() != size_t(fw) * fh || frame.depth.size() != frame.ids.size())
+        throw std::runtime_error("pick frame has no picking data");
+    const int w = viewer.width(), h = viewer.height();
+    if (w <= 0 || h <= 0)
+        return false;
+    for (int ly = 0; ly < h; ++ly)
+        for (int lx = 0; lx < w; ++lx) {
+            const int sx = transform::pixel_index(lx, w, fw);
+            const int sy = transform::pixel_index(ly, h, fh);
+            const size_t id = size_t(sy) * fw + sx;
+            if (frame.ids[id].object == UINT32_MAX || frame.depth[id] >= 1.0f)
+                continue;
+            px = lx; py = ly; texel = id;
+            return true;
+        }
+    return false;
 }
 }
 
