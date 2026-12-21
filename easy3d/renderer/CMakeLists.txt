@@ -1,5 +1,8 @@
 set(module renderer)
 set(private_dependencies)
+if (NOT Easy3D_ENABLE_VULKAN)
+    list(APPEND private_dependencies 3rd_glew)
+endif ()
 set(backend_sources)
 set(backend_headers)
 if(Easy3D_ENABLE_VULKAN)
@@ -81,7 +84,6 @@ list(APPEND renderer_sources
         backends/opengl/overlay_renderer.cpp
         backends/opengl/render_device.cpp
         backends/opengl/framebuffer_object.cpp
-        backends/opengl/opengl.cpp
         backends/opengl/opengl_error.cpp
         backends/opengl/opengl_util.cpp
         backends/opengl/shader_program.cpp
@@ -102,8 +104,13 @@ if(Easy3D_ENABLE_VULKAN)
         target_compile_definitions(easy3d_renderer PRIVATE EASY3D_VULKAN_LOADER_HINT="$<TARGET_FILE:Vulkan::Vulkan>")
     endif()
 else ()
-    target_include_directories(easy3d_${module} PRIVATE ${Easy3D_THIRD_PARTY}/glew/include)
-    target_compile_definitions(easy3d_${module} PRIVATE GLEW_BUILD PUBLIC EASY3D_BACKEND_OPENGL GLEW_NO_GLU)
+    if (WIN32 AND Easy3D_BUILD_SHARED_LIBS)
+        target_compile_definitions(easy3d_${module} PRIVATE GLEW_BUILD)
+    elseif (NOT Easy3D_BUILD_SHARED_LIBS)
+        # Static consumers include glew.h directly, so they need static declarations.
+        target_compile_definitions(easy3d_${module} PUBLIC GLEW_STATIC)
+    endif ()
+    target_compile_definitions(easy3d_${module} PUBLIC EASY3D_BACKEND_OPENGL GLEW_NO_GLU)
 
     # prefer GLVND
     set(OpenGL_GL_PREFERENCE GLVND)

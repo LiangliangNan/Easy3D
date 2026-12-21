@@ -11,6 +11,9 @@ endfunction()
 
 add_subdirectory(glfw)
 add_subdirectory(imgui)
+if (NOT Easy3D_ENABLE_VULKAN)
+    add_subdirectory(glew)
+endif ()
 add_subdirectory(spdlog)
 
 add_subdirectory(rply)
