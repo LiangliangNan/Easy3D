@@ -9,9 +9,9 @@ Existing build trees also lose their obsolete test cache switches and stale root
 CTest registration when switched off.
 
 ```sh
-cmake -S . -B build-vulkan -DEasy3D_ENABLE_VULKAN=ON -DEasy3D_BUILD_TESTS=ON
-cmake --build build-vulkan --parallel 4
-ctest --test-dir build-vulkan --output-on-failure
+cmake -S . -B build-release -DEasy3D_ENABLE_VULKAN=ON -DEasy3D_BUILD_TESTS=ON
+cmake --build build-release --parallel 4
+ctest --test-dir build-release --output-on-failure
 
 cmake -S . -B build-opengl -DEasy3D_ENABLE_VULKAN=OFF -DEasy3D_BUILD_TESTS=ON
 cmake --build build-opengl --parallel 4

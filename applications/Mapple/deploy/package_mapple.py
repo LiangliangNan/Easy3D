@@ -67,7 +67,7 @@ from the host, so each command is only valid on the platform it names):
 
   # macOS, Vulkan backend: Mapple.app plus a drag-to-install .dmg
   python3 applications/Mapple/deploy/package_mapple.py \\
-      --build-dir build-vulkan --resources resources \\
+      --build-dir build-release --resources resources \\
       --output dist/Mapple-vk-macos --backend vulkan --dmg
 
   # macOS, OpenGL backend: Mapple.app plus a drag-to-install .dmg
@@ -77,7 +77,7 @@ from the host, so each command is only valid on the platform it names):
 
   # Linux, Vulkan backend: portable directory with lib/ and resources/
   python3 applications/Mapple/deploy/package_mapple.py \\
-      --build-dir build-vulkan --resources resources \\
+      --build-dir build-release --resources resources \\
       --output dist/Mapple-vk-linux --backend vulkan
 
   # Linux, OpenGL backend: portable directory with lib/ and resources/
@@ -86,9 +86,9 @@ from the host, so each command is only valid on the platform it names):
       --output dist/Mapple-gl-linux --backend opengl
 
   # Windows, Vulkan backend: run from a "Developer Command Prompt" (or conda)
-  # shell so the third-party DLLs can be found; build-vulkan is a Visual Studio
+  # shell so the third-party DLLs can be found; build-release is a Visual Studio
   # tree, hence --config.
-  python applications/Mapple/deploy/package_mapple.py --build-dir build-vulkan --config Release --resources resources --output dist/Mapple-vk-windows --backend vulkan --extra-dll-dir "%CONDA_PREFIX%\\Library\\bin"
+  python applications/Mapple/deploy/package_mapple.py --build-dir build-release --config Release --resources resources --output dist/Mapple-vk-windows --backend vulkan --extra-dll-dir "%CONDA_PREFIX%\\Library\\bin"
 
   # Windows, OpenGL backend
   python applications/Mapple/deploy/package_mapple.py --build-dir build-opengl --config Release --resources resources --output dist/Mapple-gl-windows --backend opengl --extra-dll-dir "%CONDA_PREFIX%\\Library\\bin"

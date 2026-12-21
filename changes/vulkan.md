@@ -1266,10 +1266,10 @@ sudo apt-get install libvulkan-dev mesa-vulkan-drivers glslang-tools \
 Vulkan backend:
 
 ```sh
-cmake -S . -B build-vulkan -DEasy3D_ENABLE_VULKAN=ON -DEasy3D_BUILD_TUTORIALS=ON -DEasy3D_BUILD_TESTS=ON
-cmake --build build-vulkan --parallel 4
-ctest --test-dir build-vulkan --output-on-failure -LE desktop   # no display needed
-./build-vulkan/bin/Tutorial_204_Offscreen [mesh.ply] [output.png]
+cmake -S . -B build-release -DEasy3D_ENABLE_VULKAN=ON -DEasy3D_BUILD_TUTORIALS=ON -DEasy3D_BUILD_TESTS=ON
+cmake --build build-release --parallel 4
+ctest --test-dir build-release --output-on-failure -LE desktop   # no display needed
+./build-release/bin/Tutorial_204_Offscreen [mesh.ply] [output.png]
 ```
 
 OpenGL backend (needs no Vulkan SDK):
@@ -1300,11 +1300,11 @@ and Apple M4 Pro. On Windows hardware both backends pass their full local suite 
 The window host is part of every Vulkan build. In a fresh build directory:
 
 ```sh
-cmake -S . -B build-vulkan -DEasy3D_ENABLE_VULKAN=ON -DEasy3D_BUILD_TUTORIALS=ON
-cmake --build build-vulkan --parallel 4
-./build-vulkan/bin/Tutorial_201_Viewer_default
+cmake -S . -B build-release -DEasy3D_ENABLE_VULKAN=ON -DEasy3D_BUILD_TUTORIALS=ON
+cmake --build build-release --parallel 4
+./build-release/bin/Tutorial_201_Viewer_default
 # Or open your own models (Mapple accepts one or more model files):
-./build-vulkan/bin/Mapple path/to/model.ply
+./build-release/bin/Mapple path/to/model.ply
 ```
 
 The former `applications/VulkanViewer` demo is now the bounded `vulkan.demo`
@@ -1357,9 +1357,9 @@ Borrowed Qt-owned VkDevices are not supported by that adapter yet.
 Window tests require a display, unlike the renderer/capture tests:
 
 ```sh
-ctest --test-dir build-vulkan --output-on-failure -LE desktop
+ctest --test-dir build-release --output-on-failure -LE desktop
 # Linux software WSI tests (with VK_DRIVER_FILES set to lavapipe):
-xvfb-run -a ctest --test-dir build-vulkan --output-on-failure -L desktop
+xvfb-run -a ctest --test-dir build-release --output-on-failure -L desktop
 ```
 
 The Vulkan window demo runs on the actual desktop on macOS/Windows; Xvfb is Linux-only.

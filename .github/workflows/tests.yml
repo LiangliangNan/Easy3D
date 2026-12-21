@@ -146,7 +146,7 @@ jobs:
       - name: Configure (Ubuntu)
         if: runner.os == 'Linux'
         run: |
-          cmake -S . -B build-vulkan -G Ninja -DCMAKE_BUILD_TYPE=Release \
+          cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_INSTALL_PREFIX="${{ github.workspace }}/install" \
             -DEasy3D_ENABLE_VULKAN=${{ matrix.vulkan }} \
             -DEasy3D_BUILD_SHARED_LIBS=ON \
@@ -157,7 +157,7 @@ jobs:
       - name: Configure (macOS)
         if: runner.os == 'macOS'
         run: |
-          cmake -S . -B build-vulkan -G Ninja -DCMAKE_BUILD_TYPE=Release \
+          cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_INSTALL_PREFIX="${{ github.workspace }}/install" \
             -DEasy3D_ENABLE_VULKAN=${{ matrix.vulkan }} \
             -DEasy3D_BUILD_SHARED_LIBS=ON \
@@ -170,7 +170,7 @@ jobs:
         shell: bash -l {0}
         run: |
           test -n "$VULKAN_SDK"
-          cmake -S . -B build-vulkan -G "Visual Studio 17 2022" -A x64 \
+          cmake -S . -B build-release -G "Visual Studio 17 2022" -A x64 \
             -DCMAKE_PREFIX_PATH="$CONDA_PREFIX/Library" \
             -DPython3_EXECUTABLE="$CONDA_PREFIX/python.exe" \
             -DCMAKE_INSTALL_PREFIX="${{ github.workspace }}/install" \
@@ -184,7 +184,7 @@ jobs:
         if: runner.os == 'Windows' && matrix.backend == 'OpenGL'
         shell: bash -l {0}
         run: |
-          cmake -S . -B build-vulkan -G "Visual Studio 17 2022" -A x64 \
+          cmake -S . -B build-release -G "Visual Studio 17 2022" -A x64 \
             -DCMAKE_PREFIX_PATH="$CONDA_PREFIX/Library" \
             -DPython3_EXECUTABLE="$CONDA_PREFIX/python.exe" \
             -DCMAKE_INSTALL_PREFIX="${{ github.workspace }}/install" \
@@ -197,12 +197,12 @@ jobs:
       - name: Build (Windows)
         if: runner.os == 'Windows' && matrix.backend == 'Vulkan'
         shell: bash -l {0}
-        run: cmake --build build-vulkan --config Release --parallel 2
+        run: cmake --build build-release --config Release --parallel 2
 
       - name: Build OpenGL (Windows)
         if: runner.os == 'Windows' && matrix.backend == 'OpenGL'
         shell: bash -l {0}
-        run: cmake --build build-vulkan --config Release --parallel 2
+        run: cmake --build build-release --config Release --parallel 2
 
       - name: Package Mapple (Windows)
         if: runner.os == 'Windows'
@@ -212,7 +212,7 @@ jobs:
           backend="${{ matrix.backend == 'Vulkan' && 'vulkan' || 'opengl' }}"
           stage="$RUNNER_TEMP/Mapple-${suffix}-${{ matrix.os }}"
           python applications/Mapple/deploy/package_mapple.py \
-            --build-dir build-vulkan \
+            --build-dir build-release \
             --config Release \
             --resources resources \
             --output "$stage" \
@@ -231,7 +231,7 @@ jobs:
 
       - name: Build (Unix)
         if: runner.os != 'Windows'
-        run: cmake --build build-vulkan --parallel 2
+        run: cmake --build build-release --parallel 2
 
       - name: Package Mapple (Unix)
         if: runner.os != 'Windows'
@@ -242,7 +242,7 @@ jobs:
           if [ "${{ runner.os }}" = "macOS" ]; then
             stage="${stage}.app"
             python3 applications/Mapple/deploy/package_mapple.py \
-              --build-dir build-vulkan \
+              --build-dir build-release \
               --resources resources \
               --output "$stage" \
               --backend "$backend" \
@@ -250,7 +250,7 @@ jobs:
             echo "MAPPLE_STAGE=${stage%.app}.dmg" >> "$GITHUB_ENV"
           else
             python3 applications/Mapple/deploy/package_mapple.py \
-              --build-dir build-vulkan \
+              --build-dir build-release \
               --resources resources \
               --output "$stage" \
               --backend "$backend"
@@ -282,7 +282,7 @@ jobs:
       - name: Validate SPIR-V (Ubuntu and macOS)
         if: matrix.backend == 'Vulkan' && runner.os != 'Windows'
         run: |
-          for shader in build-vulkan/easy3d/renderer/backends/vulkan/*.spv; do
+          for shader in build-release/easy3d/renderer/backends/vulkan/*.spv; do
             spirv-val --target-env vulkan1.2 "$shader"
           done
 
@@ -290,7 +290,7 @@ jobs:
         if: matrix.backend == 'Vulkan' && runner.os == 'Windows'
         run: |
           $validator = Join-Path $env:VULKAN_SDK 'Bin/spirv-val.exe'
-          Get-ChildItem build-vulkan/easy3d/renderer/backends/vulkan/*.spv |
+          Get-ChildItem build-release/easy3d/renderer/backends/vulkan/*.spv |
             ForEach-Object {
               & $validator --target-env vulkan1.2 $_.FullName
               if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -304,7 +304,7 @@ jobs:
             test -n "$VK_DRIVER_FILES"
           fi
           unset DISPLAY WAYLAND_DISPLAY
-          ctest --test-dir build-vulkan --output-on-failure -LE desktop
+          ctest --test-dir build-release --output-on-failure -LE desktop
 
       - name: Test configured window backend (Ubuntu)
         if: runner.os == 'Linux'
@@ -314,7 +314,7 @@ jobs:
             test -n "$VK_DRIVER_FILES"
           fi
           xvfb-run -a -s '-screen 0 1280x1024x24 -nolisten tcp -noreset' \
-            ctest --test-dir build-vulkan --output-on-failure -L desktop
+            ctest --test-dir build-release --output-on-failure -L desktop
 
       - name: Compare OpenGL and Vulkan effect/snapshot images (Ubuntu)
         if: runner.os == 'Linux' && matrix.backend == 'OpenGL'
@@ -323,7 +323,7 @@ jobs:
           test -n "$VK_DRIVER_FILES"
           xvfb-run -a -s '-screen 0 1280x1024x24 -nolisten tcp -noreset' \
             python3 tests/cross_backend/image_diff.py \
-              --opengl build-vulkan/bin/easy3d_backend_image_diff_test \
+              --opengl build-release/bin/easy3d_backend_image_diff_test \
               --vulkan build-parity-vulkan/bin/easy3d_backend_image_diff_test \
               --output-dir build-parity-images --validation
 
@@ -341,7 +341,7 @@ jobs:
       - name: Test OpenGL without desktop contexts (Windows and macOS)
         if: runner.os != 'Linux' && matrix.backend == 'OpenGL'
         shell: bash -l {0}
-        run: ctest --test-dir build-vulkan --output-on-failure -C Release -LE desktop
+        run: ctest --test-dir build-release --output-on-failure -C Release -LE desktop
 
       # The same question on Windows, measured with one bounded case instead of the
       # whole desktop suite: viewer.offscreen carries a 120 s CTest timeout, so a
@@ -355,7 +355,7 @@ jobs:
         continue-on-error: true
         shell: bash -l {0}
         run: |
-          if ctest --test-dir build-vulkan --output-on-failure -C Release -R '^viewer\.offscreen$'; then
+          if ctest --test-dir build-release --output-on-failure -C Release -R '^viewer\.offscreen$'; then
             echo '::notice::desktop OpenGL works on the Windows runner: fold this case into -L desktop and drop the exclusion'
           else
             echo '::warning::desktop OpenGL unavailable on the Windows runner: the step above keeps -LE desktop'
@@ -380,7 +380,7 @@ jobs:
         run: |
           log="$RUNNER_TEMP/ctest-vulkan-macos.log"
           status=0
-          ctest --test-dir build-vulkan --output-on-failure -C Release -E '^vulkan\.transparency$' > "$log" 2>&1 || status=$?
+          ctest --test-dir build-release --output-on-failure -C Release -E '^vulkan\.transparency$' > "$log" 2>&1 || status=$?
           cat "$log"
           if [ "$status" -ne 0 ]; then
             failed="$(sed -n '/The following tests FAILED:/,$p' "$log" | sed -n 's/^[[:space:]]*[0-9][0-9]* - \([^ ]*\) .*/\1/p' | paste -sd, - || true)"
@@ -401,7 +401,7 @@ jobs:
         if: runner.os == 'macOS' && matrix.backend == 'Vulkan' && !cancelled()
         continue-on-error: true
         run: |
-          if ctest --test-dir build-vulkan --output-on-failure -C Release -R '^vulkan\.transparency$'; then
+          if ctest --test-dir build-release --output-on-failure -C Release -R '^vulkan\.transparency$'; then
             echo '::notice::vulkan.transparency passes on the SDK MoltenVK: drop the -E exclusion above and this probe'
           else
             echo '::warning::vulkan.transparency does not pass on the SDK MoltenVK: the -E exclusion above stays'
@@ -458,7 +458,7 @@ jobs:
         continue-on-error: true
         shell: bash -l {0}
         run: |
-          exe="$(find build-vulkan -name 'easy3d_vulkan_resource_lifetime_test.exe' -print -quit)"
+          exe="$(find build-release -name 'easy3d_vulkan_resource_lifetime_test.exe' -print -quit)"
           if [ -z "$exe" ]; then
             echo '::warning::easy3d_vulkan_resource_lifetime_test.exe was not built: the device question stays open'
             exit 0
@@ -483,7 +483,7 @@ jobs:
       - name: Test non-graphics suite (Windows Vulkan)
         if: runner.os == 'Windows' && matrix.backend == 'Vulkan'
         shell: bash -l {0}
-        run: ctest --test-dir build-vulkan --output-on-failure -C Release -LE desktop -E '^(vulkan\.|viewer\.offscreen)'
+        run: ctest --test-dir build-release --output-on-failure -C Release -LE desktop -E '^(vulkan\.|viewer\.offscreen)'
 
       # The exported package is exercised on every OS: install it, then configure and
       # build a consumer with find_package(Easy3D CONFIG). Only the device-dependent
@@ -495,7 +495,7 @@ jobs:
       - name: Install package and build consumer (Unix)
         if: runner.os != 'Windows'
         run: |
-          cmake --install build-vulkan
+          cmake --install build-release
           cmake -S tests/viewer/installed -B installed-consumer -G Ninja \
             -DEasy3D_DIR="${{ github.workspace }}/install/lib/CMake"
           cmake --build installed-consumer
@@ -504,7 +504,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: bash -l {0}
         run: |
-          cmake --install build-vulkan --config Release
+          cmake --install build-release --config Release
           cmake -S tests/viewer/installed -B installed-consumer \
             -G "Visual Studio 17 2022" -A x64 \
             -DEasy3D_DIR="${{ github.workspace }}/install/lib/CMake"

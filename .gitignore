@@ -4,6 +4,7 @@ x64
 *.log
 build
 build-vulkan*
+/build-release
 .DS_Store
 resources/images/img.pptx
 .idea
