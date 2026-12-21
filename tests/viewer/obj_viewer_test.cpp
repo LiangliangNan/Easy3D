@@ -1,5 +1,9 @@
 #include "test_window.h"
-// SPDX-License-Identifier: GPL-3.0-or-later
+
+#ifndef EASY3D_HAS_VULKAN
+#include <easy3d/renderer/backends/opengl/opengl.h>
+#endif
+
 #include "obj_fixture.h"
 #include <tutorials/Tutorial_308_TexturedMesh/viewer.h>
 #include <easy3d/renderer/renderer.h>
@@ -10,10 +14,7 @@
 #include <easy3d/util/initializer.h>
 #include <cmath>
 #include <iostream>
-#ifdef EASY3D_HAS_VULKAN
-#else
-#include <easy3d/renderer/backends/opengl/opengl.h>
-#endif
+
 using namespace easy3d;
 void require(bool value,const char* message) { if (!value) throw std::runtime_error(message); }
 #ifdef EASY3D_HAS_VULKAN

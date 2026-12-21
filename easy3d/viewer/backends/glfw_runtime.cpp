@@ -28,13 +28,7 @@
 #include <easy3d/util/logging.h>
 #ifdef EASY3D_HAS_VULKAN
 #include <easy3d/renderer/backends/vulkan/loader.h>
-#endif
-#define GLFW_INCLUDE_NONE
-#include <3rd_party/glfw/include/GLFW/glfw3.h>
-#include <algorithm>
-#include <stdexcept>
-
-#ifndef EASY3D_HAS_VULKAN
+#else
 #include <easy3d/renderer/backends/opengl/opengl.h>
 #if defined(__APPLE__)
 #include <OpenGL/OpenGL.h>
@@ -55,6 +49,11 @@
 #endif
 #endif
 #endif
+
+#define GLFW_INCLUDE_NONE
+#include <3rd_party/glfw/include/GLFW/glfw3.h>
+#include <algorithm>
+#include <stdexcept>
 
 namespace easy3d {
 namespace detail {

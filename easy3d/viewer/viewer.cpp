@@ -82,10 +82,6 @@
 // glfwCreateWindowSurface only when VK_VERSION_1_0 is defined.
 #include <vulkan/vulkan.h>
 #endif
-#include <easy3d/viewer/backends/glfw_runtime.h>
-#include <easy3d/viewer/backends/viewer_loop.h>
-#define GLFW_INCLUDE_NONE
-#include <3rd_party/glfw/include/GLFW/glfw3.h> // for glfw functions
 
 #ifdef EASY3D_HAS_VULKAN
 #include <easy3d/renderer/backends/vulkan/surface.h>
@@ -98,6 +94,11 @@
 #include <easy3d/renderer/backends/opengl/opengl_util.h>
 #include <easy3d/core/matrix.h>
 #endif
+
+#include <easy3d/viewer/backends/glfw_runtime.h>
+#include <easy3d/viewer/backends/viewer_loop.h>
+#define GLFW_INCLUDE_NONE
+#include <3rd_party/glfw/include/GLFW/glfw3.h> // for glfw functions
 
 
 namespace easy3d {

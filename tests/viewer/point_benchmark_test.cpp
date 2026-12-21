@@ -14,6 +14,11 @@
 #include <iostream>
 #include <stdexcept>
 
+#ifdef _WIN32
+    #include <Windows.h>
+#endif
+
+
 using namespace easy3d;
 
 namespace {

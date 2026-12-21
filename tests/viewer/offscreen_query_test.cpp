@@ -18,6 +18,7 @@
 #include <cmath>
 #include <limits>
 #include <algorithm>
+
 using namespace easy3d;
 using test::require;
 std::shared_ptr<SurfaceMesh> triangle(float z) {
