@@ -16,7 +16,9 @@ in application code. Use `easy3d::Viewer`, `OffScreen`, `GridViewer`,
 `graphics::RenderDevice`, `graphics::DrawCommand`, and `RenderSettings`. Their
 public signatures do not require backend selection macros. `viewer.h` uses one
 opaque `Impl`, so `Viewer` has the same public class layout in either backend.
-Optional native Vulkan surface interop is the documented exception. Subclasses
+Optional native Vulkan surface interop is the documented exception. Installed
+packages no longer ship the private GLEW header; ordinary clients do not include
+backend graphics headers. Subclasses
 use the common protected extension points such as `draw_commands()` and
 `callback_event_resize()`; backend-specific protected members are now private
 implementation details and are not a portable subclass contract.

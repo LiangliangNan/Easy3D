@@ -130,12 +130,10 @@ endif()
 
 install_module(${module})
 if(Easy3D_ENABLE_VULKAN)
-    # Install surface.h to the installation directory
+    # Install surface.h to the installation directory.
+    # Ordinary clients do not need it. But it is currently a documented advanced Vulkan interop header. The installed
+    # consumer test and some other tests require it in Vulkan builds. Removing its install rule is possible, but it
+    # removes that supported interop API.
     install(FILES backends/vulkan/surface.h
             DESTINATION "${Easy3D_INSTALL_INCLUDE_DIR}/easy3d/renderer/backends/vulkan")
-else ()
-    # Install glew.h to the installation directory. The OpenGL device implementation
-    # is private to the library and is not part of the installed public API.
-    install(FILES "${Easy3D_THIRD_PARTY}/glew/include/GL/glew.h"
-            DESTINATION "${Easy3D_INSTALL_INCLUDE_DIR}/3rd_party/glew/include/GL")
 endif()
