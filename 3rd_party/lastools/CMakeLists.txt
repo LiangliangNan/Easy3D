@@ -1,7 +1,6 @@
 get_filename_component(module ${CMAKE_CURRENT_SOURCE_DIR} NAME)
 
 set(${module}_HEADERS
-    LASlib/inc/demzip_api.h
     LASlib/inc/lascopc.hpp
     LASlib/inc/lasdefinitions.hpp
     LASlib/inc/lasfilter.hpp
@@ -138,7 +137,7 @@ set(${module}_SOURCES
 add_3rdparty_module(3rd_${module} "${${module}_SOURCES}" "${${module}_HEADERS}")
 target_compile_features(3rd_${module} PRIVATE cxx_std_17)
 target_compile_definitions(3rd_${module} PRIVATE UNORDERED HAVE_UNORDERED_MAP)
-target_include_directories(3rd_${module} PUBLIC
+target_include_directories(3rd_${module} PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/LASzip/src
     ${CMAKE_CURRENT_LIST_DIR}/LASzip/include/laszip
     ${CMAKE_CURRENT_LIST_DIR}/LASlib/inc

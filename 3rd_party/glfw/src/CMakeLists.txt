@@ -62,6 +62,9 @@ if (GLFW_BUILD_WAYLAND)
     endif()
 
     find_program(WAYLAND_SCANNER_EXECUTABLE NAMES wayland-scanner)
+    if (NOT WAYLAND_SCANNER_EXECUTABLE)
+        message(FATAL_ERROR "Failed to find wayland-scanner")
+    endif()
 
     macro(wayland_generate protocol_file)
         set(protocol_path "${GLFW_SOURCE_DIR}/deps/wayland/${protocol_file}")
@@ -142,11 +145,12 @@ if (GLFW_BUILD_COCOA)
 endif()
 
 if (GLFW_BUILD_WAYLAND)
+    include(FindPkgConfig)
     pkg_check_modules(Wayland REQUIRED
         wayland-client>=0.2.7
         wayland-cursor>=0.2.7
         wayland-egl>=0.2.7
-        xkbcommon)
+        xkbcommon>=0.5.0)
 
     target_include_directories(3rd_${module} PRIVATE ${Wayland_INCLUDE_DIRS})
 
