@@ -97,7 +97,11 @@ add_module(${module} "${${module}_headers}" "${${module}_sources}" "${private_de
 if(Easy3D_ENABLE_VULKAN)
     # The private OpenGL backend still includes GLEW through opengl.h, so suppress its
     # optional GLU include here too; Easy3D does not use GLU and Linux installs omit it.
-    target_compile_definitions(easy3d_renderer PUBLIC EASY3D_HAS_VULKAN EASY3D_BACKEND_VULKAN GLEW_NO_GLU)
+    target_compile_definitions(easy3d_renderer PUBLIC
+            EASY3D_HAS_VULKAN
+            EASY3D_BACKEND_VULKAN
+            "$<BUILD_INTERFACE:GLEW_NO_GLU>"
+            )
     target_include_directories(easy3d_renderer PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/backends/vulkan" ${Vulkan_INCLUDE_DIRS})
     if(UNIX)
         # Optional last-resort lookup hint, never a load-time dependency or rpath.
@@ -107,10 +111,13 @@ else ()
     if (WIN32 AND Easy3D_BUILD_SHARED_LIBS)
         target_compile_definitions(easy3d_${module} PRIVATE GLEW_BUILD)
     elseif (NOT Easy3D_BUILD_SHARED_LIBS)
-        # Static consumers include glew.h directly, so they need static declarations.
-        target_compile_definitions(easy3d_${module} PUBLIC GLEW_STATIC)
+        # Build-tree static consumers include glew.h directly, so they need static declarations.
+        target_compile_definitions(easy3d_${module} PUBLIC "$<BUILD_INTERFACE:GLEW_STATIC>")
     endif ()
-    target_compile_definitions(easy3d_${module} PUBLIC EASY3D_BACKEND_OPENGL GLEW_NO_GLU)
+    target_compile_definitions(easy3d_${module} PUBLIC
+            EASY3D_BACKEND_OPENGL
+            "$<BUILD_INTERFACE:GLEW_NO_GLU>"
+            )
 
     # prefer GLVND
     set(OpenGL_GL_PREFERENCE GLVND)
