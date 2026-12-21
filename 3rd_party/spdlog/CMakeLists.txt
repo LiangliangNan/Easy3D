@@ -13,6 +13,10 @@ add_3rdparty_module(3rd_${module} "${${module}_SOURCES}" "")
 target_include_directories(3rd_${module} PUBLIC
         "$<BUILD_INTERFACE:${Easy3D_THIRD_PARTY}/spdlog/include>"
         )
+if (MSVC)
+    # spdlog's bundled fmt uses UTF-8 string literals and comments.
+    target_compile_options(3rd_${module} PUBLIC /utf-8)
+endif ()
 target_compile_definitions(3rd_${module} PRIVATE SPDLOG_COMPILED_LIB)
 # The logging implementation is private to easy3d_util; keep its symbols local.
 set_target_properties(3rd_${module} PROPERTIES

@@ -32,6 +32,7 @@
 #define FLANN_HEAP_H_
 
 #include <algorithm>
+#include <functional>
 #include <vector>
 
 namespace flann
