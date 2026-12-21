@@ -200,7 +200,8 @@ class LASoperationMultiplyScaledIntensityRangeIntoRGB : public LASoperation
   };
   inline I32 get_command(CHAR* string) const
   {
-    return sprintf(string, "-%s %f ", name(), scale);
+    constexpr size_t buffer_size = 128; // Maximum expected length for name and F32 as %f, plus safety margin
+    return snprintf(string, buffer_size, "-%s %f ", name(), scale);
   };
   inline U32 get_decompress_selective() const
   {

@@ -204,12 +204,6 @@ set(${module}_SOURCES
 add_3rdparty_module(3rd_${module} "${${module}_SOURCES}" "${${module}_HEADERS}")
 target_include_directories(3rd_${module} PRIVATE ${CMAKE_CURRENT_LIST_DIR})
 
-# Liangliang: Otherwise there will be many related errors
-if (APPLE)
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-c++11-narrowing")
-endif()
-
-
 if (NOT ${Easy3D_BUILD_SHARED_LIBS})
     install(TARGETS 3rd_${module}
             # IMPORTANT: Add the library to the "export-set"

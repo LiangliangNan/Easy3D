@@ -6,6 +6,12 @@ function(add_3rdparty_module module sources headers)
         # define Windows-specific preprocessor definitions, and get a clean windows
         target_compile_definitions(${module} PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN VC_EXTRALEAN _CRT_SECURE_NO_WARNINGS _CRT_SECURE_NO_DEPRECATE)
     endif ()
+    if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(${module} PRIVATE -Wno-deprecated-declarations)
+    endif ()
+    if (APPLE AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        target_compile_options(${module} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-Wno-c++11-narrowing>")
+    endif ()
 endfunction()
 
 

@@ -1283,7 +1283,7 @@ void LASwriteOpener::add_appendix(const CHAR* appendix)
   }
 }
 
-#ifdef __GNUC__ 
+#if defined(__GNUC__) && !defined(__clang__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wstringop-overflow"
 #endif
@@ -1312,7 +1312,7 @@ void LASwriteOpener::cut_characters() {
     file_name = new_file_name;
   }
 }
-#ifdef __GNUC__
+#if defined(__GNUC__) && !defined(__clang__)
 #pragma GCC diagnostic pop
 #endif
 
