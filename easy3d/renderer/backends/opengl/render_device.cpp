@@ -3158,8 +3158,10 @@ void main() {
                 auto location = [p](const char *name) { return glGetUniformLocation(p, name); };
                 const bool points = d.geometry->topology() == Topology::points;
                 const float radius = points ? d.sphere_radius : d.line_radius;
-                const vec4 dimensions(viewport.z, viewport.w, points ? d.point_size : d.line_width, radius);
-                const vec4 origin(viewport.x, int(height) - viewport.y - viewport.w, 0, 0);
+                const vec4 dimensions(static_cast<float>(viewport.z), static_cast<float>(viewport.w),
+                                      points ? d.point_size : d.line_width, radius);
+                const vec4 origin(static_cast<float>(viewport.x),
+                                  static_cast<float>(int(height) - viewport.y - viewport.w), 0.0f, 0.0f);
                 const mat4 inverse_projection = inverse(d.projection);
                 glUniformMatrix4fv(location("model_view"), 1, GL_FALSE, static_cast<const float *>(d.model_view));
                 glUniformMatrix4fv(location("projection"), 1, GL_FALSE, static_cast<const float *>(d.projection));
