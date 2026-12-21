@@ -71,21 +71,13 @@ namespace easy3d
             struct LogState {
                 std::mutex mutex;
                 std::shared_ptr<spdlog::logger> logger;
-                bool initialized;
-                bool info_to_stdout;
-                bool warning_to_stdout;
-                bool error_to_stdout;
-                bool verbose_to_stdout;
-                int verbosity_threshold;
+                bool initialized = false;
+                bool info_to_stdout = true;
+                bool warning_to_stdout = true;
+                bool error_to_stdout = true;
+                bool verbose_to_stdout = true;
+                int verbosity_threshold = 0;
                 std::string log_file_name;
-
-                LogState()
-                        : initialized(false),
-                          info_to_stdout(true),
-                          warning_to_stdout(true),
-                          error_to_stdout(true),
-                          verbose_to_stdout(true),
-                          verbosity_threshold(0) {}
             };
 
             LogState& state() {
@@ -112,10 +104,6 @@ namespace easy3d
             // The current Easy3D level is kept per thread because spdlog has no
             // distinct verbose level and reuses trace for verbose messages.
             thread_local Level tls_level = Level::Info;
-
-            Level current_level() {
-                return tls_level;
-            }
 
             class LevelScope {
             public:
@@ -217,7 +205,7 @@ namespace easy3d
                             static_cast<unsigned>((epoch_ms % 1000 + 1000) % 1000);
 
                     const std::size_t start = dest.size();
-                    dest.push_back(level_short_name(current_level()));
+                    dest.push_back(level_short_name(tls_level));
                     dest.push_back(' ');
                     append_unsigned(dest, static_cast<unsigned>(tm_time.tm_mday), 2);
                     dest.push_back('/');
@@ -300,7 +288,7 @@ namespace easy3d
                           sink_(new spdlog::sinks::stdout_color_sink_mt(spdlog::color_mode::automatic)) {}
 
                 void log(const spdlog::details::log_msg& msg) override {
-                    if (enabled(current_level()))
+                    if (enabled(tls_level))
                         sink_->log(msg);
                 }
 
@@ -352,7 +340,7 @@ namespace easy3d
                     // part of the message forwarded to logging::Logger.
                     while (!message.empty() && message.back() == '\n')
                         message.pop_back();
-                    dispatch_to_logger(current_level(), message);
+                    dispatch_to_logger(tls_level, message);
                 }
 
                 void flush() override {}
@@ -703,9 +691,8 @@ namespace easy3d
 
             {
                 std::lock_guard<std::mutex> lock(s.mutex);
-                if (s.initialized) {
-                    already_initialized = true;
-                } else {
+                already_initialized = s.initialized;
+                if (!already_initialized) {
                     s.log_file_name = prepare_log_file(log_file, log_file_failure_msg);
                     s.info_to_stdout = info_to_stdout;
                     s.warning_to_stdout = warning_to_stdout;

@@ -140,31 +140,39 @@ static bool paste_arrives(Viewer& viewer,const vec3& target) {
 }
 // Presses Ctrl+V and waits for the camera to arrive. A pasteboard read the platform refuses leaves
 // no roundtrip to assert and is skipped; a readable pasteboard the app does not act on, or any other
-// GLFW error raised meanwhile, fails the test and reports the text the pasteboard held. GLFW raises
-// an error on every read that yields no string, so a paste that arrives here without one did read
-// text - and the text is checked again, because a view the pasteboard has since dropped says the
-// app had nothing of ours to paste.
+// GLFW error raised meanwhile, fails the test and reports the text the pasteboard held. A hosted
+// macOS runner has failed the roundtrip once with the pasteboard still holding the written text and
+// no GLFW error visible here (CI on macos-15), so a paste that does not arrive is retried while the
+// pasteboard still holds the text: a transient platform refusal is retried away, while a shortcut
+// the app never acts on fails every attempt. The text is checked again, because a view the
+// pasteboard has since dropped says the app had nothing of ours to paste.
 template <typename Press>
 static bool paste_from_pasteboard(GLFWwindow* window,Press press,Viewer& viewer,const vec3& target,const std::string& held) {
-    const ClipboardErrors errors;
-    press();
-    if (paste_arrives(viewer,target)) return true;
-    const std::string reason=errors.reason();
-    if (errors.refused()) {
-        std::cout << "note: the platform refused the pasteboard read (" << reason
-                  << "), skipping the camera copy/paste roundtrip\n";
-        return false;
-    }
-    const ClipboardErrors reread;
-    const char* now=glfwGetClipboardString(window);
-    const std::string current=now?std::string(now):std::string();
-    if (!reread.refused() && g_clipboard_error_code != GLFW_NO_ERROR)
-        throw std::runtime_error("the platform clipboard failed with " + reread.reason());
-    if (current!=held) {
-        std::cout << "note: the pasteboard did not hold the view that was written to it any more ("
-                  << (current.empty()?std::string("it could not be re-read"):"it reads \"" + current + "\"")
-                  << "), skipping the camera copy/paste roundtrip\n";
-        return false;
+    std::string reason="no GLFW error";
+    for (int attempt=0;attempt<3;++attempt) {
+        if (attempt) std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        const ClipboardErrors errors;
+        press();
+        if (paste_arrives(viewer,target)) return true;
+        reason=errors.reason();
+        if (errors.refused()) {
+            std::cout << "note: the platform refused the pasteboard read (" << reason
+                      << "), skipping the camera copy/paste roundtrip\n";
+            return false;
+        }
+        if (g_clipboard_error_code != GLFW_NO_ERROR)
+            throw std::runtime_error("the platform clipboard failed with " + reason);
+        const ClipboardErrors reread;
+        const char* now=glfwGetClipboardString(window);
+        const std::string current=now?std::string(now):std::string();
+        if (!reread.refused() && g_clipboard_error_code != GLFW_NO_ERROR)
+            throw std::runtime_error("the platform clipboard failed with " + reread.reason());
+        if (current!=held) {
+            std::cout << "note: the pasteboard did not hold the view that was written to it any more ("
+                      << (current.empty()?std::string("it could not be re-read"):"it reads \"" + current + "\"")
+                      << "), skipping the camera copy/paste roundtrip\n";
+            return false;
+        }
     }
     std::ostringstream out;
     out << "Ctrl+V did not move the camera to the view the pasteboard held (\"" << held

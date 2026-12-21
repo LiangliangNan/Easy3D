@@ -219,6 +219,8 @@ namespace easy3d {
 }
 
 
+// LOG(LEVEL) pastes LEVEL onto these names. This prevents macro expansion of
+// the level token, e.g. the Win32 ERROR macro would become 0.
 #define EASY3D_LOG_LEVEL_TRACE   easy3d::logging::Level::Trace
 #define EASY3D_LOG_LEVEL_DEBUG   easy3d::logging::Level::Debug
 #define EASY3D_LOG_LEVEL_INFO    easy3d::logging::Level::Info

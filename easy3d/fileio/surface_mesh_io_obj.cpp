@@ -53,6 +53,12 @@
 #define TINYOBJLOADER_USE_DOUBLE // use double
 #define TINYOBJLOADER_STREAM_READER_MAX_BYTES (size_t(2048) * size_t(1024) * size_t(1024)) // 2 GB limit
 #include <3rd_party/tinyobjloader/tiny_obj_loader.h>
+// tinyobjloader includes <windows.h> for its Windows implementation, which defines ERROR as 0.
+// LOG_IF and LOG_N_TIMES expand their level argument before LOG() pastes it, so they would turn
+// LOG_IF(..., ERROR) into EASY3D_LOG_LEVEL_0. This file does not use the Win32 ERROR macro.
+#ifdef ERROR
+#undef ERROR
+#endif
 
 namespace easy3d {
 
