@@ -37,7 +37,7 @@
 #include <stdexcept>
 namespace easy3d {
     OffScreen::OffScreen(int w, int h, const DeviceOptions &options)
-        : Viewer(w, h, options) {
+        : Viewer(w, h, options), width_(w), height_(h) {
         snapshot_hud_ = false;
     }
 #ifdef EASY3D_HAS_VULKAN
@@ -45,6 +45,8 @@ namespace easy3d {
     void OffScreen::activate() const {} // Vulkan has no thread-current context to activate.
     void OffScreen::resize(int w, int h) {
         resize_render_target(w, h);
+        width_ = w;
+        height_ = h;
     }
 #else
     OffScreen::~OffScreen() {

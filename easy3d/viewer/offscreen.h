@@ -198,6 +198,10 @@ namespace easy3d {
         using Viewer::device;
         //@}
     private:
+        // Fixed canvas size in pixels; logical window units and framebuffer pixels
+        // are equal for an offscreen canvas.
+        int width_ = 0, height_ = 0;
+
         /**
          * \brief Make the hidden OpenGL context current for the calling thread.
          * \details Required before any GL resource use or capture in OpenGL builds;

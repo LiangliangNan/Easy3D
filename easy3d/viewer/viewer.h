@@ -1088,8 +1088,6 @@ namespace easy3d {
 
     protected:
         GLFWwindow *window_; // the GLFW window: created by this Viewer, or adopted from a host window
-        int width_; // logical window width in content pixels (GLFW size; the
-        int height_; // framebuffer size comes from framebuffer_width/height())
         std::string title_; // window title, also mirrored to the host window on Vulkan
         std::unique_ptr<Camera> camera_; // the one camera manipulated by events, animations and picking
         std::string manual_; // shortcut manual printed once on the first drawn frame (empty = none)
@@ -1156,7 +1154,6 @@ namespace easy3d {
         bool zoom_region_ = false;
         bool show_corner_axes_ = true; // HUD toggle (key 'A'), shared by both backends
         std::exception_ptr callback_error_;
-        int framebuffer_width_ = 0, framebuffer_height_ = 0; // cached physical pixels
         std::string framerate_ = "fps: -- (-- ms/frame)";
         std::chrono::steady_clock::time_point frame_rate_start_;
         unsigned frame_rate_frames_ = 0;
@@ -1171,6 +1168,9 @@ namespace easy3d {
         // Calls post_resize() when the logical or framebuffer size differs from the last
         // notification, so a duplicate window/framebuffer event is coalesced.
         void notify_resize();
+        // Records the current sizes as already reported, so the first frame does not
+        // treat the initial window size as a resize.
+        void seed_resize_cache();
         int resize_width_ = -1, resize_height_ = -1;
         int resize_fb_width_ = -1, resize_fb_height_ = -1;
     protected:
@@ -1183,12 +1183,11 @@ namespace easy3d {
         // model or standalone drawable produced each command. Point/line sizes are
         // logical and scale by target width / camera width; impostor radii are world-space.
         // Virtual on both backends so subclasses can customize command assembly.
-        virtual
-        std::vector<graphics::DrawCommand> draw_commands(const Camera &camera,
-                                                         int width,
-                                                         int height,
-                                                         std::vector<DrawSource> *sources = nullptr,
-                                                         bool include_hidden_models = false) const;
+        virtual std::vector<graphics::DrawCommand> draw_commands(const Camera &camera,
+                                                                 int width,
+                                                                 int height,
+                                                                 std::vector<DrawSource> *sources = nullptr,
+                                                                 bool include_hidden_models = false) const;
 
         // Append the command overlays for settings-driven effects to one frame.
         // Non-virtual so subclasses and GridViewer cells use the same builder.
@@ -1212,7 +1211,7 @@ namespace easy3d {
         ivec2 snapshot_output_size() const;
         // Render one file-snapshot tile through the virtual draw() into the selected
         // backend device. The projection is applied for the duration of the call and
-        // restored afterwards; overlay_tile_ selects the output rectangle.
+        // restored afterward; overlay_tile_ selects the output rectangle.
         graphics::FrameImage render_snapshot_frame(int width,
                                                    int height,
                                                    const mat4 &projection,

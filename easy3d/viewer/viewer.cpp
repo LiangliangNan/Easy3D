@@ -233,7 +233,6 @@ namespace easy3d {
         }
         void clear_drawables() { drawable_renderer.reset(); }
         std::unique_ptr<graphics::RenderDevice> query_device;
-        float dpi_scaling = 1.0f;
 
         bool submit(const std::vector<graphics::DrawCommand> &commands,
                     const graphics::RenderOptions &options) override;
@@ -244,7 +243,7 @@ namespace easy3d {
         // Light-space data for a declarative shadow frame. Computing it here keeps
         // the settings path independent of backend-specific legacy effect classes.
         struct SettingsShadowFrame {
-            mat4 shadow_matrix;
+            mat4 shadow_matrix{};
             std::vector<vec3> background_corners;
             vec4 background_color = vec4(0);
             unsigned shadow_map_size = 1024;
@@ -530,6 +529,17 @@ namespace easy3d {
             }
             return -1;
         }
+    }
+
+    float Viewer::dpi_scaling() const {
+        if (!window_)
+            return 1.0f;
+        int w = 0, h = 0, fw = 0, fh = 0;
+        glfwGetWindowSize(window(), &w, &h);
+        glfwGetFramebufferSize(window(), &fw, &fh);
+        if (w <= 0 || h <= 0 || fw <= 0 || fh <= 0)
+            return 1.0f;
+        return 0.5f * (float(fw) / w + float(fh) / h);
     }
 
     void Viewer::validate_render_settings_for_presentation() const {
@@ -822,16 +832,11 @@ namespace easy3d {
     void Viewer::resize_render_target(int w, int h) {
         if (w <= 0 || h <= 0)
             throw std::invalid_argument("offscreen dimensions must be positive");
-        framebuffer_width_ = w;
-        framebuffer_height_ = h;
-        if (!window_) {
-            width_ = w;
-            height_ = h;
-        }
         // The camera always carries logical window dimensions (framebuffer pixels
         // are GPU-only). For an offscreen canvas logical units equal pixels.
-        int cw, ch;
-        viewer_size(cw, ch);
+        int cw = w, ch = h;
+        if (window_)
+            viewer_size(cw, ch);
         camera()->set_screen_width_and_height(cw, ch);
     }
 
@@ -1049,8 +1054,8 @@ namespace easy3d {
         if (window_)
             glfwGetWindowSize(window_, &w, &h);
         else {
-            w = width_;
-            h = height_;
+            w = camera()->screen_width();
+            h = camera()->screen_height();
         }
     }
 
@@ -1072,6 +1077,11 @@ namespace easy3d {
         resize_fb_width_ = fw;
         resize_fb_height_ = fh;
         post_resize(w, h);
+    }
+
+    void Viewer::seed_resize_cache() {
+        viewer_size(resize_width_, resize_height_);
+        framebuffer_size(resize_fb_width_, resize_fb_height_);
     }
 
     void Viewer::set_position(int x, int y) {
@@ -1178,7 +1188,7 @@ namespace easy3d {
         // stale logical size: the next frame then reports the settled value.
         int lw = 0, lh = 0;
         viewer_size(lw, lh);
-        if (lw != width_ || lh != height_ || w != framebuffer_width_ || h != framebuffer_height_)
+        if (lw != resize_width_ || lh != resize_height_ || w != resize_fb_width_ || h != resize_fb_height_)
             callback_event_resize(lw, lh);
         if (!initialized_) {
             init();
@@ -2163,12 +2173,10 @@ namespace easy3d {
         options.readback = graphics::FrameReadback::color;
         impl_->submit(commands, options);
     }
-    void Viewer::callback_event_resize(int w, int h) {
+    void Viewer::callback_event_resize(int, int) {
         try {
             int fw, fh;
             framebuffer_size(fw, fh);
-            width_ = w;
-            height_ = h;
             if (fw > 0 && fh > 0)
                 resize_render_target(fw, fh);
             cancel_interaction();
@@ -2184,7 +2192,7 @@ namespace easy3d {
 #ifdef EASY3D_HAS_VULKAN
 namespace easy3d {
     Viewer::Viewer(int width, int height, const DeviceOptions &options)
-        : window_(nullptr), width_(width), height_(height), camera_(new Camera), samples_(1),
+        : window_(nullptr), camera_(new Camera), samples_(1),
           background_color_(setting::background_color), show_frame_rate_(false),
           show_easy3d_logo_(false), model_idx_(-1), impl_(new Impl(*this)) {
         resize_render_target(width, height);
@@ -2237,7 +2245,7 @@ namespace easy3d {
         reveal_pending_ = window.visible && !window.full_screen;
     }
     Viewer::Viewer(std::shared_ptr<Window> host, const DeviceOptions &options)
-        : window_(host->handle), width_(host->width), height_(host->height), title_(host->title), camera_(new Camera),
+        : window_(host->handle), title_(host->title), camera_(new Camera),
           samples_(1), background_color_(setting::background_color), show_frame_rate_(false),
           show_easy3d_logo_(true), model_idx_(-1), impl_(new Impl(*this)) {
         impl_->window_host = std::move(host);
@@ -2259,14 +2267,14 @@ namespace easy3d {
             }
             set_samples(impl_->window_host->samples);
             impl_->window_host->callbacks(this);
-            int w, h;
-            framebuffer_size(w, h);
-            if (w > 0 && h > 0)
-                resize_render_target(w, h);
+            seed_resize_cache();
+            if (resize_fb_width_ > 0 && resize_fb_height_ > 0)
+                resize_render_target(resize_fb_width_, resize_fb_height_);
             set_default_camera_orientation(*camera());
             camera()->show_entire_scene();
             VLOG(1) << "Vulkan device: " << impl_->device->name() << ", driver: "
                     << impl_->device->driver_version() << ", Samples: " << impl_->window_host->samples;
+            VLOG(1) << "DPI scaling: " << dpi_scaling();
         } catch (...) {
             // A failed derived constructor destroys members before base classes.
             // Release the Vulkan surface before member-owned native-window cleanup.
@@ -2282,13 +2290,6 @@ namespace easy3d {
             glfwSetWindowUserPointer(window_, nullptr);
         release_device();
         LOG(INFO) << "viewer terminated. Bye!";
-    }
-    float Viewer::dpi_scaling() const {
-        if (!window_)
-            return 1.0f;
-        int w = 0, h = 0;
-        glfwGetWindowSize(window(), &w, &h);
-        return w > 0 ? float(framebuffer_width()) / w : 1.0f;
     }
     unsigned Viewer::supported_sample_mask() const {
         // The device's color MSAA counts; 1 is always present, because Vulkan has no
@@ -2336,9 +2337,6 @@ namespace easy3d {
 #else // OpenGL
 namespace easy3d {
 
-    float Viewer::dpi_scaling() const {
-        return impl_->dpi_scaling;
-    }
     void Viewer::set_samples(unsigned samples) {
         if (!is_valid_sample_count(samples))
             throw std::invalid_argument("viewer sample count must be a power of two from 1 to 64");
@@ -2367,12 +2365,16 @@ namespace easy3d {
 
         // create and setup window
         window_ = create_window(title, window, options);
+        seed_resize_cache();
+        VLOG(1) << "DPI scaling: " << dpi_scaling();
         try {
             setup_callbacks(window_);
 
             // create and set up the camera
             camera_ = std::unique_ptr<Camera>(new Camera);
-            camera_->set_screen_width_and_height(width_, height_);
+            int w = 0, h = 0;
+            viewer_size(w, h);
+            camera_->set_screen_width_and_height(w, h);
             camera_->set_type(Camera::PERSPECTIVE);
             set_default_camera_orientation(*camera_);
             camera_->show_entire_scene();
@@ -2398,9 +2400,6 @@ namespace easy3d {
             return window;
         }(), options) {
         manual_.clear();
-        width_ = width;
-        height_ = height;
-        impl_->dpi_scaling = 1.0f;
         init();
         resize(width, height);
     }
@@ -2537,13 +2536,13 @@ namespace easy3d {
         opengl::setup_gl_debug_callback();
 #endif
 
-        VLOG(1) << "OpenGL vendor: " << glGetString(GL_VENDOR);
+        // VLOG(1) << "OpenGL vendor: " << glGetString(GL_VENDOR);
         VLOG(1) << "OpenGL renderer: " << glGetString(GL_RENDERER);
         // The DeviceOptions request, even if the loop above fell back; the next line reports
         // the context actually created.
-        VLOG(1) << "OpenGL context version requested: " << gl_major << '.' << gl_minor;
-        VLOG(1) << "OpenGL version received: " << glGetString(GL_VERSION);
-        VLOG(1) << "GLSL version received: " << glGetString(GL_SHADING_LANGUAGE_VERSION);
+        VLOG(1) << "OpenGL version requested: " << gl_major << '.' << gl_minor
+            << "; received: " << glGetString(GL_VERSION)
+            << "; GLSL version received: " << glGetString(GL_SHADING_LANGUAGE_VERSION);
 
         // GL_SAMPLES reports the OpenGL dialect (0 for a plain window), and samples_
         // keeps that value; the public samples() normalizes it to the unified 1.
@@ -2561,19 +2560,8 @@ namespace easy3d {
         } else
             VLOG(1) << "samples received: " << samples_ << " (requested: " << samples << ", max support: " << max_num << ")";
 
-        // the requested viewer size might not be satisfied, thus we query the actual size
-        glfwGetWindowSize(glfw_window, &width_, &height_);
-        VLOG(1) << "viewer size (width/height): " << width_ << "/" << height_;
-
-        float xscale(0), yscale(0);
-        glfwGetWindowContentScale(glfw_window, &xscale, &yscale);
-        LOG_IF(xscale != yscale, ERROR) << "glfw_window content scale in X and Y directions not identical (X: " << xscale
-                                        << ", Y: " << yscale << ")";
-        impl_->dpi_scaling = static_cast<float>(xscale + yscale) * 0.5f;
-        VLOG(1) << "DPI scaling: " << dpi_scaling();
-
-        glfwGetFramebufferSize(glfw_window, &framebuffer_width_, &framebuffer_height_);
         impl_->runtime->attach_opengl_window(glfw_window);
+
         return guard.release();
     }
     template <class Callback> void Viewer::dispatch_callback(GLFWwindow *window, const Callback &callback) noexcept {
@@ -2679,8 +2667,10 @@ namespace easy3d {
 
         // camera is manipulated by the mouse, working in the screen coordinate system
         // (different from the viewport or framebuffer size, which are in pixel coordinates)
-        if (camera_->screen_width() != width_ || camera_->screen_height() != height_)
-            camera_->set_screen_width_and_height(width_, height_);
+        int cw = 0, ch = 0;
+        viewer_size(cw, ch);
+        if (camera_->screen_width() != cw || camera_->screen_height() != ch)
+            camera_->set_screen_width_and_height(cw, ch);
         int fw, fh;
         glfwGetFramebufferSize(window_, &fw, &fh);
         glViewport(0, 0, fw, fh);
