@@ -738,10 +738,13 @@ void MappleViewer::apply_color_property(Model *model, State::Location location,
 
     if (auto *mesh = dynamic_cast<SurfaceMesh *>(model)) {
         // Each material part colors the faces it owns, so every part shows the property.
-        if (color_faces(mesh, State::COLOR_PROPERTY, location, name))
-            LOG(INFO) << "'" << name << "' shown on the faces";
-        else
+        if (face_drawables(mesh).empty()) {
             LOG(INFO) << "generated '" << name << "'; select it in the Rendering panel to show it";
+            return;
+        }
+        request_show_coloring(model, State::COLOR_PROPERTY, location, name);
+        update_ui();
+        LOG(INFO) << "'" << name << "' shown on the faces";
         return;
     }
     if (dynamic_cast<PointCloud *>(model)) {
@@ -752,10 +755,8 @@ void MappleViewer::apply_color_property(Model *model, State::Location location,
             LOG(INFO) << "generated '" << name << "'; select it in the Rendering panel to show it";
             return;
         }
-        drawable->set_property_coloring(location, name);
-        drawable->update();
-        active_drawables_[model] = drawable->name();
-        update();
+        request_show_coloring(model, State::COLOR_PROPERTY, location, name);
+        update_ui();
         LOG(INFO) << "'" << name << "' shown on the '" << drawable->name() << "' drawable";
     }
 }

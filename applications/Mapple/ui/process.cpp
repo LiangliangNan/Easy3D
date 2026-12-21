@@ -609,10 +609,14 @@ void MappleViewer::apply_process() {
     }
 
     const auto start = std::chrono::steady_clock::now();
-    run_process_algorithm(model);
+    ShowRequest show;
+    std::shared_ptr<Model> result;
+    run_process_algorithm(model, show, result);
     if (process_op_ == ProcessOp::NONE) // unknown command; nothing to finalize
         return;
-    finalize_process(model, start);
+    if (result)
+        add_model(result);
+    finalize_process(model, start, show);
 }
 
 void MappleViewer::start_process_job() {
@@ -621,19 +625,20 @@ void MappleViewer::start_process_job() {
     process_job_->target = current_model();
     process_job_->cancelable = process_op_ == ProcessOp::MESH_REMESH ||
                                process_op_ == ProcessOp::MESH_SAMPLE;
-    process_job_->thread = std::thread([this] {
+    ProcessJob *job = process_job_.get();
+    job->thread = std::thread([this, job] {
         // CGAL preconditions throw; letting that escape the thread would terminate the
         // process. Report it in the log and still let the main thread finalize.
         try {
-            run_process_algorithm(process_job_->target);
+            run_process_algorithm(job->target, job->show, job->result);
         } catch (const std::exception &e) {
             LOG(ERROR) << process_title(process_op_) << " failed: " << e.what();
-            process_job_->failed = true;
+            job->failed = true;
         } catch (...) {
             LOG(ERROR) << process_title(process_op_) << " failed";
-            process_job_->failed = true;
+            job->failed = true;
         }
-        process_job_->done.store(true, std::memory_order_release);
+        job->done.store(true, std::memory_order_release);
     });
     LOG(INFO) << process_title(process_op_) << " started in the background";
     update();
@@ -648,13 +653,14 @@ void MappleViewer::poll_process_job() {
     std::shared_ptr<Model> result = process_job_->result;
     const auto start = process_job_->start;
     const bool failed = process_job_->failed;
+    const ShowRequest show = process_job_->show;
     process_job_.reset();
 
     if (result)
         add_model(result);
     if (failed)
         LOG(WARNING) << process_title(process_op_) << " stopped early; the model may be partially modified";
-    finalize_process(target, start);
+    finalize_process(target, start, show);
 }
 
 void MappleViewer::request_process_cancel() {
@@ -665,7 +671,8 @@ void MappleViewer::request_process_cancel() {
     LOG(INFO) << "cancellation requested";
 }
 
-void MappleViewer::run_process_algorithm(Model *model) {
+void MappleViewer::run_process_algorithm(Model *model, ShowRequest &show,
+                                        std::shared_ptr<Model> &new_model) {
     auto *cloud = dynamic_cast<PointCloud *>(model);
     auto *mesh = dynamic_cast<SurfaceMesh *>(model);
     ProcessParams &p = process_params_;
@@ -791,10 +798,7 @@ void MappleViewer::run_process_algorithm(Model *model) {
                 result->set_name(file_system::name_less_extension(cloud->name()) + "_poisson.ply");
                 LOG(INFO) << "poisson reconstruction: " << result->n_vertices() << " vertices, "
                           << result->n_faces() << " faces";
-                if (process_job_)
-                    process_job_->result = result;
-                else
-                    add_model(result);
+                new_model = result;
             }
             break;
 
@@ -845,9 +849,11 @@ void MappleViewer::run_process_algorithm(Model *model) {
                     auto segments = cloud->vertex_property<int>("v:primitive_index");
                     auto coloring = cloud->vertex_property<vec3>("v:color-segments", vec3(0.0f));
                     Renderer::color_from_segmentation(cloud, segments, coloring);
-                    if (auto *drawable = cloud->renderer() ?
-                                         cloud->renderer()->get_points_drawable("vertices", false) : nullptr)
-                        drawable->set_property_coloring(State::VERTEX, "v:color-segments");                }
+                    show.active = true;
+                    show.method = State::COLOR_PROPERTY;
+                    show.location = State::VERTEX;
+                    show.name = "v:color-segments";
+                }
             }
             break;
 
@@ -1088,10 +1094,7 @@ void MappleViewer::run_process_algorithm(Model *model) {
                 }
                 cloud->set_name(file_system::name_less_extension(mesh->name()) + "_sampled.ply");
                 LOG(INFO) << "sampled " << cloud->n_vertices() << " points from " << mesh->n_faces() << " faces";
-                if (process_job_)
-                    process_job_->result = cloud;
-                else
-                    add_model(cloud);
+                new_model = cloud;
             }
             break;
 
@@ -1123,8 +1126,12 @@ void MappleViewer::run_process_algorithm(Model *model) {
                     para.harmonic(p.param_uniform_weights);
                 }
 
-                if (p.param_preview)
-                    color_faces(mesh, State::TEXTURED, State::VERTEX, "v:texcoord");
+                if (p.param_preview) {
+                    show.active = true;
+                    show.method = State::TEXTURED;
+                    show.location = State::VERTEX;
+                    show.name = "v:texcoord";
+                }
                 LOG(INFO) << "texture coordinates stored in v:texcoord";
             }
             break;
@@ -1162,8 +1169,11 @@ void MappleViewer::run_process_algorithm(Model *model) {
                 geodesic.compute(seeds);
                 // The selection view would hide the distance coloring, and the seeds
                 // have served their purpose.
-                clear_selection();
-                color_faces(mesh, State::SCALAR_FIELD, State::VERTEX, "v:geodesic:distance");
+                show.clear_selection = true;
+                show.active = true;
+                show.method = State::SCALAR_FIELD;
+                show.location = State::VERTEX;
+                show.name = "v:geodesic:distance";
                 LOG(INFO) << "geodesic distance from " << seeds.size() << " seed vertices ("
                           << selected_faces << " selected faces)";
             }
@@ -1406,7 +1416,10 @@ void MappleViewer::run_process_algorithm(Model *model) {
                 }
                 auto coloring = mesh->face_property<vec3>("f:color_components", vec3(0.5f));
                 Renderer::color_from_segmentation(mesh, ids, coloring);
-                color_faces(mesh, State::COLOR_PROPERTY, State::FACE, "f:color_components");
+                show.active = true;
+                show.method = State::COLOR_PROPERTY;
+                show.location = State::FACE;
+                show.name = "f:color_components";
                 LOG(INFO) << components.size() << " connected component(s)";
                 if (!components.empty())
                     LOG(INFO) << "largest component has " << components.front().n_faces() << " faces";
@@ -1420,7 +1433,10 @@ void MappleViewer::run_process_algorithm(Model *model) {
                 const int num = SurfaceMeshEnumerator::enumerate_planar_components(mesh, ids, 1.0f);
                 auto coloring = mesh->face_property<vec3>("f:color_planar_partition", vec3(0.0f));
                 Renderer::color_from_segmentation(mesh, ids, coloring);
-                color_faces(mesh, State::COLOR_PROPERTY, State::FACE, "f:color_planar_partition");
+                show.active = true;
+                show.method = State::COLOR_PROPERTY;
+                show.location = State::FACE;
+                show.name = "f:color_planar_partition";
                 LOG(INFO) << num << " planar patch(es) at a 1 degree normal threshold";
             }
             break;
@@ -1475,10 +1491,7 @@ void MappleViewer::run_process_algorithm(Model *model) {
                                  "_tetrahedralization.plm");
                 LOG(INFO) << "tetrahedralization: " << result->n_vertices() << " vertices, "
                           << result->n_faces() << " faces";
-                if (process_job_)
-                    process_job_->result = result;
-                else
-                    add_model(result);
+                new_model = result;
             }
             break;
 
@@ -1617,6 +1630,12 @@ void MappleViewer::run_process_algorithm(Model *model) {
                 parameters.bias_ratio = std::max(0.0f, p.ao_bias_ratio);
                 auto ao = SurfaceMeshAmbientOcclusion::bake(mesh, parameters);
                 SurfaceMeshAmbientOcclusion::colorize(mesh, ao);
+                if (mesh->get_vertex_property<vec3>("v:ao_color")) {
+                    show.active = true;
+                    show.method = State::COLOR_PROPERTY;
+                    show.location = State::VERTEX;
+                    show.name = "v:ao_color";
+                }
                 LOG(INFO) << "ambient occlusion baked: v:ao and v:ao_color (radius " << parameters.radius_ratio
                           << " x bounding-sphere radius, " << parameters.sample_count << " rays/vertex)";
             }
@@ -1686,7 +1705,8 @@ void MappleViewer::run_process_algorithm(Model *model) {
     }
 }
 
-void MappleViewer::finalize_process(Model *model, std::chrono::steady_clock::time_point start) {
+void MappleViewer::finalize_process(Model *model, std::chrono::steady_clock::time_point start,
+                                    const ShowRequest &show) {
     const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now() - start);
     LOG(INFO) << process_title(process_op_) << " finished in " << elapsed.count() << " ms";
@@ -1707,18 +1727,16 @@ void MappleViewer::finalize_process(Model *model, std::chrono::steady_clock::tim
     }
     invalidate_selection_count();
     clear_hover();
+
+    // Presentation changes requested by the algorithm are applied here, on the UI
+    // thread, before the selection display is refreshed over the new coloring.
+    if (show.active || show.clear_selection) {
+        pending_show_ = show;
+        pending_show_.model = model;
+    }
+    update_ui();
     refresh_selection_after_model_change(model);
     finish_selection_change(model);
-
-    // Ambient occlusion writes its colors into v:ao_color on a worker thread; show them
-    // on the faces here, on the UI thread, instead of leaving the user to find the
-    // property in the Rendering panel.
-    if (process_op_ == ProcessOp::PROP_AMBIENT_OCCLUSION && model) {
-        if (auto *mesh = dynamic_cast<SurfaceMesh *>(model)) {
-            if (mesh->get_vertex_property<vec3>("v:ao_color")) // just in case colorize failed
-                apply_color_property(mesh, State::VERTEX, "v:ao_color");
-        }
-    }
 
     process_op_ = ProcessOp::NONE;
     update();

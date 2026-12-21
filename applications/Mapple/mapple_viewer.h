@@ -382,6 +382,18 @@ private:
     // Runs a command that needs no parameters directly (no parameter window).
     void run_process(ProcessOp op);
 
+    // A pending change to drawable coloring and to the Rendering panel's selection.
+    // The worker-thread algorithm fills only the description; finalize_process() attaches
+    // the target model and hands it to update_ui(), which applies it on the UI thread.
+    struct ShowRequest {
+        bool active = false;
+        bool clear_selection = false;
+        easy3d::State::Method method = easy3d::State::UNIFORM_COLOR;
+        easy3d::State::Location location = easy3d::State::FACE;
+        std::string name;
+        easy3d::Model *model = nullptr; // set when queued or applied
+    };
+
     // Commands heavy enough to run on a worker thread. The algorithm mutates the
     // model off the main thread; everything that touches drawables, renderers or the
     // graphics context happens in finalize_process() after the thread joins.
@@ -394,21 +406,25 @@ private:
         bool failed = false;            // the algorithm threw; it was logged in the thread
         easy3d::Model *target = nullptr;                  // the model the command edits
         std::shared_ptr<easy3d::Model> result;            // new model handed to the viewer on finalize
+        ShowRequest show;                                  // presentation request for update_ui()
         std::chrono::steady_clock::time_point start;
     };
 
     static bool is_long_running(ProcessOp op);
 
-    // The former body of apply_process(): runs the command. May run on a worker
-    // thread, so it must not touch GPU resources or add models directly.
-    void run_process_algorithm(easy3d::Model *model);
+    // The former body of apply_process(): runs the command. A command that runs on a
+    // worker thread must not touch GPU resources or UI state; it puts a new model in
+    // \p new_model and a presentation request in \p show for the UI thread to apply.
+    void run_process_algorithm(easy3d::Model *model, ShowRequest &show,
+                               std::shared_ptr<easy3d::Model> &new_model);
 
     void start_process_job();
 
     // Joins a finished job and adopts its result model on the main thread.
     void poll_process_job();
 
-    void finalize_process(easy3d::Model *model, std::chrono::steady_clock::time_point start);
+    void finalize_process(easy3d::Model *model, std::chrono::steady_clock::time_point start,
+                          const ShowRequest &show);
 
     void request_process_cancel();
 
@@ -756,13 +772,17 @@ private:
 
     void draw_rendering_panel(float x, float y, float w, float h);
 
-    // Sets the coloring of every face drawable and makes the first one the drawable
-    // the Rendering panel edits, so the new scheme is visible with its controls.
-    // Returns that drawable, or nullptr when the mesh has no face drawable.
-    // Call on the UI thread.
-    easy3d::TrianglesDrawable *color_faces(easy3d::SurfaceMesh *mesh, easy3d::State::Method method,
-                                           easy3d::State::Location location,
-                                           const std::string &name);
+    // Reconciles the Rendering panel's UI state with the current model's drawables and
+    // applies any pending show/color request. Call on the UI thread. Scalar and texture
+    // styles are user preferences and are left untouched.
+    void update_ui();
+
+    // Queues a coloring change and makes its drawable the one the Rendering panel edits.
+    // update_ui() applies it on the UI thread.
+    void request_show_coloring(easy3d::Model *model, easy3d::State::Method method,
+                               easy3d::State::Location location, const std::string &name);
+
+    void apply_pending_show();
 
     // Color scheme combo of one drawable (uniform color, a color property, texture
     // coordinates, or a scalar field) and, for scalar fields, the colormap controls.
@@ -1105,6 +1125,7 @@ private:
     // by name: a renderer update may recreate the drawables while keeping their names,
     // and each model keeps its own selection.
     std::map<easy3d::Model *, std::string> active_drawables_;
+    ShowRequest pending_show_;
     const easy3d::Model *counted_model_ = nullptr;
     std::size_t selected_count_ = 0;
     bool selection_count_dirty_ = true;

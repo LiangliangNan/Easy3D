@@ -1250,6 +1250,9 @@ void MappleViewer::draw_gui() {
     const bool recording = recording_video();
     if (!recording)
         process_pending_work();
+    // A background job owns the model; its finalize step updates the UI after it ends.
+    if (!recording && !process_job_)
+        update_ui();
 
     // The UI stays laid out in both cases but inert. Snapshot and video capture drop
     // the UI overlays before rendering their frame, so none of it reaches the output.

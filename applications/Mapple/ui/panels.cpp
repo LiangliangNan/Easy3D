@@ -116,6 +116,38 @@ bool is_vector_field_drawable(const std::string &name) {
     return name.rfind("vector - ", 0) == 0;
 }
 
+// The model's drawables shown in the Rendering panel, in fixed order: faces, edges,
+// borders, vertices, locks, then anything else. Vector-field helpers are excluded.
+std::vector<Drawable *> panel_drawables(Renderer *renderer) {
+    std::vector<Drawable *> drawables;
+    if (!renderer)
+        return drawables;
+    for (const auto &d : renderer->triangles_drawables())
+        drawables.push_back(d.get());
+    for (const auto &d : renderer->lines_drawables())
+        drawables.push_back(d.get());
+    for (const auto &d : renderer->points_drawables())
+        drawables.push_back(d.get());
+    drawables.erase(std::remove_if(drawables.begin(), drawables.end(),
+                                   [](const Drawable *d) {
+                                       return is_vector_field_drawable(d->name());
+                                   }),
+                    drawables.end());
+    auto rank = [](const std::string &name) {
+        if (name.rfind("faces", 0) == 0) return 0;
+        if (name.rfind("edges", 0) == 0) return 1;
+        if (name == "borders") return 2;
+        if (name.rfind("vertices", 0) == 0) return 3;
+        if (name == "locks") return 4;
+        return 5;
+    };
+    // Stable, so drawables sharing a name keep the renderer's type order.
+    std::stable_sort(drawables.begin(), drawables.end(), [&rank](const Drawable *a, const Drawable *b) {
+        return rank(a->name()) < rank(b->name());
+    });
+    return drawables;
+}
+
 // Tint the faces in [first, last] of the active drawable with the highlight color.
 // The highlight mask has one value per rendered triangle, so a face range on a
 // surface mesh must be mapped through the face provenance of each triangle
@@ -704,34 +736,7 @@ void MappleViewer::draw_rendering_panel(float x, float y, float w, float h) {
     ImGui::SeparatorText(file_system::simple_name(model->name()).c_str());
     Renderer *renderer = model->renderer();
 
-    // Fixed order: faces, edges, borders, vertices, locks. Unknown drawables come last.
-    // Prefix matches so the polyhedral mesh's "faces:border"/"faces:interior" stay with the faces.
-    auto rank = [](const std::string &name) {
-        if (name.rfind("faces", 0) == 0) return 0;
-        if (name.rfind("edges", 0) == 0) return 1;
-        if (name == "borders") return 2;
-        if (name.rfind("vertices", 0) == 0) return 3;
-        if (name == "locks") return 4;
-        return 5;
-    };
-    std::vector<Drawable *> drawables;
-    for (const auto &d : renderer->triangles_drawables())
-        drawables.push_back(d.get());
-    for (const auto &d : renderer->lines_drawables())
-        drawables.push_back(d.get());
-    for (const auto &d : renderer->points_drawables())
-        drawables.push_back(d.get());
-    // The panel's "vector - <field>" lines drawables draw property arrows; they are
-    // rendering aids of the field selection, not drawables of the model.
-    drawables.erase(std::remove_if(drawables.begin(), drawables.end(),
-                                   [](const Drawable *d) {
-                                       return is_vector_field_drawable(d->name());
-                                   }),
-                    drawables.end());
-    // Stable, so drawables sharing a name keep the renderer's type order.
-    std::stable_sort(drawables.begin(), drawables.end(), [&rank](const Drawable *a, const Drawable *b) {
-        return rank(a->name()) < rank(b->name());
-    });
+    const std::vector<Drawable *> drawables = panel_drawables(renderer);
 
     // Distinct back color is a State property, so faces and points share these controls.
     // It only takes effect when both sides are lit, so it is shown only then.
@@ -1054,20 +1059,122 @@ void MappleViewer::apply_scalar_style(Drawable *drawable, State::Location locati
     drawable->set_clamp_range(style.clamp);
 }
 
-TrianglesDrawable *MappleViewer::color_faces(SurfaceMesh *mesh, State::Method method,
-                                            State::Location location, const std::string &name) {
-    if (!mesh)
-        return nullptr;
-    const auto drawables = face_drawables(mesh);
-    for (auto *drawable : drawables) {
-        drawable->set_coloring(method, location, name);
-        drawable->update();
+void MappleViewer::request_show_coloring(Model *model, State::Method method, State::Location location,
+                                         const std::string &name) {
+    pending_show_ = ShowRequest();
+    pending_show_.active = true;
+    pending_show_.model = model;
+    pending_show_.method = method;
+    pending_show_.location = location;
+    pending_show_.name = name;
+}
+
+void MappleViewer::apply_pending_show() {
+    if (!pending_show_.active && !pending_show_.clear_selection)
+        return;
+    const ShowRequest request = pending_show_;
+    pending_show_ = ShowRequest();
+
+    Model *model = request.model;
+    if (!model || !model->renderer())
+        return;
+    if (request.clear_selection) {
+        // The caller refreshes the selection display after applying the request.
+        if (auto *cloud = dynamic_cast<PointCloud *>(model)) {
+            auto select = cloud->get_vertex_property<bool>("v:select");
+            if (select)
+                for (auto v : cloud->vertices())
+                    select[v] = false;
+        } else if (auto *mesh = dynamic_cast<SurfaceMesh *>(model)) {
+            auto select = mesh->get_face_property<bool>("f:select");
+            if (select)
+                for (auto f : mesh->faces())
+                    select[f] = false;
+        }
     }
-    if (drawables.empty())
+    if (!request.active)
+        return;
+
+    if (auto *mesh = dynamic_cast<SurfaceMesh *>(model)) {
+        const auto drawables = face_drawables(mesh);
+        if (drawables.empty())
+            return;
+        for (auto *drawable : drawables) {
+            drawable->set_coloring(request.method, request.location, request.name);
+            drawable->update();
+        }
+        active_drawables_[mesh] = drawables.front()->name();
+        update();
+        return;
+    }
+    if (dynamic_cast<PointCloud *>(model)) {
+        Drawable *drawable = model->renderer()->get_points_drawable("vertices", false);
+        if (!drawable && !model->renderer()->points_drawables().empty())
+            drawable = model->renderer()->points_drawables().front().get();
+        if (!drawable)
+            return;
+        drawable->set_coloring(request.method, request.location, request.name);
+        drawable->update();
+        active_drawables_[model] = drawable->name();
+        update();
+    }
+}
+
+void MappleViewer::update_ui() {
+    Model *model = current_model();
+    if (process_job_ && process_job_->target == model)
+        return;
+    apply_pending_show();
+    if (!model || !model->renderer())
+        return;
+
+    const std::vector<Drawable *> drawables = panel_drawables(model->renderer());
+    if (drawables.empty()) {
+        active_drawables_.erase(model);
+        return;
+    }
+
+    auto find_drawable = [&drawables](const std::string &name) -> Drawable * {
+        for (Drawable *drawable : drawables)
+            if (drawable->name() == name)
+                return drawable;
         return nullptr;
-    active_drawables_[mesh] = drawables.front()->name();
-    update();
-    return drawables.front();
+    };
+
+    std::string &active_name = active_drawables_[model];
+    if (!find_drawable(active_name))
+        active_name = drawables.front()->name();
+
+    // Drop records tied to drawable names that are no longer present. The scalar and
+    // texture style maps stay as user preferences across renderer updates.
+    auto &ranges = highlight_ranges_[model];
+    for (auto it = ranges.begin(); it != ranges.end();) {
+        if (find_drawable(it->first))
+            ++it;
+        else
+            it = ranges.erase(it);
+    }
+
+    auto &fields = vector_fields_[model];
+    for (auto it = fields.begin(); it != fields.end();) {
+        Drawable *drawable = find_drawable(it->first);
+        if (!drawable) {
+            it = fields.erase(it);
+            continue;
+        }
+        if (it->second.empty()) {
+            ++it;
+            continue;
+        }
+        std::vector<std::string> available;
+        collect_vector_fields(model, drawable, available);
+        if (std::find(available.begin(), available.end(), it->second) == available.end()) {
+            if (auto *lines = model->renderer()->get_lines_drawable("vector - " + it->second, false))
+                lines->set_visible(false);
+            it = fields.erase(it);
+        } else
+            ++it;
+    }
 }
 
 void MappleViewer::draw_color_scheme(Model *model, Drawable *drawable) {
