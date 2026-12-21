@@ -222,17 +222,46 @@ set_target_properties(${PROJECT_NAME} PROPERTIES
 #                )
 #    endif ()
 #endfunction()
+# pybind11 3.x can use FindPython (new mode), which sets Python_* variables
+# instead of the classic PYTHON_* variables.
+if (NOT PYTHON_EXECUTABLE)
+    if (Python_EXECUTABLE)
+        set(PYTHON_EXECUTABLE "${Python_EXECUTABLE}")
+    elseif (Python3_EXECUTABLE)
+        set(PYTHON_EXECUTABLE "${Python3_EXECUTABLE}")
+    endif ()
+endif ()
+if (NOT PYTHON_LIBRARIES)
+    if (Python_LIBRARIES)
+        set(PYTHON_LIBRARIES "${Python_LIBRARIES}")
+    elseif (Python_LIBRARY)
+        set(PYTHON_LIBRARIES "${Python_LIBRARY}")
+    elseif (Python3_LIBRARIES)
+        set(PYTHON_LIBRARIES "${Python3_LIBRARIES}")
+    elseif (Python3_LIBRARY)
+        set(PYTHON_LIBRARIES "${Python3_LIBRARY}")
+    endif ()
+endif ()
+if (NOT PYTHON_RUNTIME_DLL AND PYTHON_LIBRARIES)
+    set(PYTHON_RUNTIME_DLL "${PYTHON_LIBRARIES}")
+endif ()
+
 #The deploy function uses a Python script to resolve the transitive dependencies.
 function(deploy target destination)
+    set(runtime_copy_commands)
+    if (PYTHON_RUNTIME_DLL)
+        set(runtime_copy_commands
+                COMMAND ${CMAKE_COMMAND} -E echo "Copying Python runtime library ${PYTHON_RUNTIME_DLL} to ${destination}..."
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different ${PYTHON_RUNTIME_DLL} ${destination}
+        )
+    endif ()
     if (WIN32)  # MSVC or MINGW
         add_custom_command(TARGET ${target} POST_BUILD
                 COMMAND ${CMAKE_COMMAND} -E make_directory ${destination}
                 COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:${target}> ${destination}
                 COMMAND ${CMAKE_COMMAND} -E echo "Copying runtime DLLs of ${target} to ${destination}..."
                 COMMAND ${PYTHON_EXECUTABLE} ${CMAKE_CURRENT_LIST_DIR}/helper/deploy.py $<TARGET_FILE:${target}>  ${destination}
-                #ToDo: change PYTHON_RUNTIME_DLL to PYTHON_LIBRARIES, so that it works on all platforms?
-                COMMAND ${CMAKE_COMMAND} -E echo "Copying Python runtime DLL ${PYTHON_RUNTIME_DLL} to ${destination}..."
-                COMMAND ${CMAKE_COMMAND} -E copy_if_different ${PYTHON_RUNTIME_DLL} ${destination}
+                ${runtime_copy_commands}
                 COMMAND_EXPAND_LISTS
         )
     else () # macOS and Linux
@@ -241,8 +270,7 @@ function(deploy target destination)
                 COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:${target}> ${destination}
                 COMMAND ${CMAKE_COMMAND} -E echo "Copying runtime dependencies of ${target} to ${destination}..."
                 COMMAND ${PYTHON_EXECUTABLE} ${CMAKE_CURRENT_LIST_DIR}/helper/deploy.py $<TARGET_FILE:${target}>  ${destination}
-                COMMAND ${CMAKE_COMMAND} -E echo "Copying Python runtime library ${PYTHON_LIBRARIES} to ${destination}..."
-                COMMAND ${CMAKE_COMMAND} -E copy_if_different ${PYTHON_LIBRARIES} ${destination}
+                ${runtime_copy_commands}
                 COMMAND_EXPAND_LISTS
         )
     endif ()
