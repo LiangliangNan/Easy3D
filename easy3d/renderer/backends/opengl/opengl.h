@@ -45,6 +45,11 @@
 #if defined(_WIN32) || defined(MSVC)
 #define WIN32_LEAN_AND_MEAN 1
 #define NOMINMAX            1
+// GLFW defines APIENTRY when it is included first; Windows.h defines it again.
+#ifdef GLFW_APIENTRY_DEFINED
+#undef APIENTRY
+#undef GLFW_APIENTRY_DEFINED
+#endif
 #include <Windows.h>
 // WinGDI uses this name as a macro; Easy3D has graphics::DeviceCapabilities.
 #undef DeviceCapabilities

@@ -5,6 +5,9 @@
 #include <easy3d/renderer/renderer.h>
 #include <easy3d/util/initializer.h>
 #include <easy3d/util/resource.h>
+#if defined(_WIN32) && !defined(EASY3D_HAS_VULKAN)
+    #include <Windows.h>
+#endif
 #include <tests/viewer/test_window.h>   // ensure_test_glfw()
 #define GLFW_INCLUDE_NONE
 #include <3rd_party/glfw/include/GLFW/glfw3.h>
@@ -13,10 +16,6 @@
 #include <cstdint>
 #include <iostream>
 #include <stdexcept>
-
-#ifdef _WIN32
-    #include <Windows.h>
-#endif
 
 
 using namespace easy3d;
