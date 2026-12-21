@@ -44,6 +44,7 @@ namespace easy3d {
 
         std::unique_ptr<tetgenbehavior> tetgen_args(new tetgenbehavior);
         // Create tetgen argument string from options.
+        std::string arg_str;
         if (command_line_.empty()) {
             std::ostringstream s;
             // Q: quiet
@@ -78,12 +79,13 @@ namespace easy3d {
                 LOG(INFO) << "preserving boundary edges and faces";
             }
 
-            std::string arg_str = s.str();
+            arg_str = s.str();
             LOG(INFO) << "using command line: " << arg_str;
             tetgen_args->parse_commandline(const_cast<char *>(arg_str.c_str()));
         } else {
-            LOG(INFO) << "using user-specified command line: " << command_line_;
-            tetgen_args->parse_commandline(const_cast<char *>(command_line_.c_str()));
+            arg_str = command_line_;
+            LOG(INFO) << "using user-specified command line: " << arg_str;
+            tetgen_args->parse_commandline(const_cast<char *>(arg_str.c_str()));
         }
 
         std::unique_ptr<tetgenio> tetgen_surface = to_tetgen_surface(mesh);
@@ -91,13 +93,33 @@ namespace easy3d {
 
         try {
             ::tetrahedralize(tetgen_args.get(), tetgen_surface.get(), tetgen_volume.get());
-        } catch (...) {
-            LOG(ERROR) << "tetgen encountered an error, relaunching in diagnose mode";
-            tetgen_args->parse_commandline(const_cast<char *>("pd"));
-            try {
-                ::tetrahedralize(tetgen_args.get(), tetgen_surface.get(), tetgen_volume.get());
-            } catch (const std::exception& e) {
-                LOG(ERROR) << e.what() << " Result may not be valid.";
+        } catch (const std::exception &e) {
+            LOG(WARNING) << "tetgen failed: " << e.what();
+            if (command_line_.empty() && allow_steiner_points_on_boundary_) {
+                // Adding Steiner points on the boundary can fail on dense real-world surfaces
+                // (e.g. Poisson reconstructions). Retry while preserving the boundary.
+                const std::string retry_cmd = arg_str + "Y";
+                LOG(WARNING) << "retrying with boundary edges and faces preserved: " << retry_cmd;
+                tetgen_args.reset(new tetgenbehavior);
+                tetgen_args->parse_commandline(const_cast<char *>(retry_cmd.c_str()));
+                tetgen_surface = to_tetgen_surface(mesh);
+                tetgen_volume.reset(new tetgenio);
+                try {
+                    ::tetrahedralize(tetgen_args.get(), tetgen_surface.get(), tetgen_volume.get());
+                } catch (const std::exception &e2) {
+                    LOG(ERROR) << e2.what() << " Result may not be valid.";
+                }
+            } else {
+                LOG(ERROR) << "relaunching in diagnose mode";
+                tetgen_args.reset(new tetgenbehavior);
+                tetgen_args->parse_commandline(const_cast<char *>("pd"));
+                tetgen_surface = to_tetgen_surface(mesh);
+                tetgen_volume.reset(new tetgenio);
+                try {
+                    ::tetrahedralize(tetgen_args.get(), tetgen_surface.get(), tetgen_volume.get());
+                } catch (const std::exception &e2) {
+                    LOG(ERROR) << e2.what() << " Result may not be valid.";
+                }
             }
         }
 
