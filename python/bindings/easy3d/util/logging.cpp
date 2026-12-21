@@ -1,4 +1,3 @@
-#include <3rd_party/easyloggingpp/easylogging++.h>
 #include <easy3d/util/logging.h>
 
 #include <memory>
@@ -16,7 +15,7 @@
 struct PyCallBack_easy3d_logging_Logger : public easy3d::logging::Logger {
 	using easy3d::logging::Logger::Logger;
 
-	void send(enum el::Level a0, const std::string & a1) override {
+	void send(easy3d::logging::Level a0, const std::string & a1) override {
 		pybind11::gil_scoped_acquire gil;
 		pybind11::function overload = pybind11::get_overload(static_cast<const easy3d::logging::Logger *>(this), "send");
 		if (overload) {
@@ -33,6 +32,16 @@ struct PyCallBack_easy3d_logging_Logger : public easy3d::logging::Logger {
 
 void bind_easy3d_util_logging(pybind11::module_& m)
 {
+	// easy3d::logging::Level file:easy3d/util/logging.h
+	pybind11::enum_<easy3d::logging::Level>(m, "Level", pybind11::arithmetic(), "Severity level of a log message.")
+		.value("Trace", easy3d::logging::Level::Trace)
+		.value("Debug", easy3d::logging::Level::Debug)
+		.value("Info", easy3d::logging::Level::Info)
+		.value("Warning", easy3d::logging::Level::Warning)
+		.value("Error", easy3d::logging::Level::Error)
+		.value("Fatal", easy3d::logging::Level::Fatal)
+		.value("Verbose", easy3d::logging::Level::Verbose);
+
 	// easy3d::logging::initialize(bool, bool, bool, bool, const std::string &, int) file:easy3d/util/logging.h line:69
 	m.def("initialize", []() -> void { return easy3d::logging::initialize(); }, "");
 	m.def("initialize", [](bool const & a0) -> void { return easy3d::logging::initialize(a0); }, "", pybind11::arg("info_to_stdout"));
@@ -51,7 +60,7 @@ void bind_easy3d_util_logging(pybind11::module_& m)
 //	{ // easy3d::logging::Logger file:easy3d/util/logging.h line:87
 //		pybind11::class_<easy3d::logging::Logger, std::shared_ptr<easy3d::logging::Logger>, PyCallBack_easy3d_logging_Logger> cl(m, "Logger", "Base class for a logger (that can log messages to whatever)\n Users should subclass Logger and override send() to do whatever they want.\n \n");
 //		cl.def( pybind11::init( [](){ return new PyCallBack_easy3d_logging_Logger(); } ) );
-//		cl.def("send", (void (easy3d::logging::Logger::*)(enum el::Level, const std::string &)) &easy3d::logging::Logger::send, "writes the log message  (and may also other given information).\n\nC++: easy3d::logging::Logger::send(enum el::Level, const std::string &) --> void", pybind11::arg("level"), pybind11::arg("msg"));
+//		cl.def("send", (void (easy3d::logging::Logger::*)(easy3d::logging::Level, const std::string &)) &easy3d::logging::Logger::send, "writes the log message  (and may also other given information).\n\nC++: easy3d::logging::Logger::send(enum easy3d::logging::Level, const std::string &) --> void", pybind11::arg("level"), pybind11::arg("msg"));
 //		cl.def("assign", (class easy3d::logging::Logger & (easy3d::logging::Logger::*)(const class easy3d::logging::Logger &)) &easy3d::logging::Logger::operator=, "C++: easy3d::logging::Logger::operator=(const class easy3d::logging::Logger &) --> class easy3d::logging::Logger &", pybind11::return_value_policy::automatic, pybind11::arg(""));
 //	}
 }

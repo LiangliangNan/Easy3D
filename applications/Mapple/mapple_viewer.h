@@ -112,7 +112,7 @@ public:
     bool confirm_close() override;
 
     /// Receives every Easy3D log message; shown in the Log panel.
-    void send(el::Level level, const std::string &msg) override;
+    void send(easy3d::logging::Level level, const std::string &msg) override;
 
     /// Receives progress from a background command; called on the worker thread, so
     /// it only stores the percentage for the status bar.
@@ -164,7 +164,7 @@ protected:
 
 private:
     struct LogLine {
-        el::Level level;
+        easy3d::logging::Level level;
         std::string text;
     };
 

@@ -79,21 +79,21 @@ void begin_panel(const char *id, float x, float y, float w, float h) {
     ImGui::Begin(id, nullptr, kPanelFlags);
 }
 
-const char *level_name(el::Level level) {
+const char *level_name(easy3d::logging::Level level) {
     switch (level) {
-        case el::Level::Trace:
+        case easy3d::logging::Level::Trace:
             return "TRACE";
-        case el::Level::Debug:
+        case easy3d::logging::Level::Debug:
             return "DEBUG";
-        case el::Level::Info:
+        case easy3d::logging::Level::Info:
             return "INFO";
-        case el::Level::Warning:
+        case easy3d::logging::Level::Warning:
             return "WARNING";
-        case el::Level::Error:
+        case easy3d::logging::Level::Error:
             return "ERROR";
-        case el::Level::Fatal:
+        case easy3d::logging::Level::Fatal:
             return "FATAL";
-        case el::Level::Verbose:
+        case easy3d::logging::Level::Verbose:
             return "VERBOSE";
         default:
             return "UNKNOWN";
@@ -322,16 +322,16 @@ const std::vector<ColormapEntry> &colormaps() {
     return entries;
 }
 
-ImU32 level_color(el::Level level) {
+ImU32 level_color(easy3d::logging::Level level) {
     switch (level) {
-        case el::Level::Error:
-        case el::Level::Fatal:
+        case easy3d::logging::Level::Error:
+        case easy3d::logging::Level::Fatal:
             return IM_COL32(190, 30, 30, 255);
-        case el::Level::Warning:
+        case easy3d::logging::Level::Warning:
             return IM_COL32(170, 95, 0, 255);
-        case el::Level::Debug:
-        case el::Level::Trace:
-        case el::Level::Verbose:
+        case easy3d::logging::Level::Debug:
+        case easy3d::logging::Level::Trace:
+        case easy3d::logging::Level::Verbose:
             return IM_COL32(115, 115, 115, 255);
         default:
             return IM_COL32(25, 25, 25, 255);

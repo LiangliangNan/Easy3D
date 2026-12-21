@@ -34,6 +34,7 @@
 #include <easy3d/util/progress.h>
 
 #include <cctype>
+#include <fstream>
 
 
 namespace easy3d {

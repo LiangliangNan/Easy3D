@@ -32,6 +32,8 @@
 #include <easy3d/util/logging.h>
 #include <easy3d/util/progress.h>
 
+#include <fstream>
+
 
 namespace easy3d {
 

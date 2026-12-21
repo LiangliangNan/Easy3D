@@ -30,6 +30,8 @@
 #include <easy3d/util/stop_watch.h>
 #include <easy3d/util/logging.h>
 
+#include <fstream>
+
 
 namespace easy3d {
 

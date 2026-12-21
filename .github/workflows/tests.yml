@@ -522,6 +522,7 @@ jobs:
           else
             xvfb-run -a ./installed-consumer/installed_offscreen_consumer
           fi
+          ./installed-consumer/installed_logging_consumer
           xvfb-run -a -s '-screen 0 1280x1024x24 -nolisten tcp -noreset' \
             ./installed-consumer/installed_viewer_consumer
 
@@ -530,6 +531,7 @@ jobs:
         run: |
           ./installed-consumer/installed_vulkan_consumer
           ./installed-consumer/installed_offscreen_consumer
+          ./installed-consumer/installed_logging_consumer
           ./installed-consumer/installed_viewer_consumer
 
   sanitize:

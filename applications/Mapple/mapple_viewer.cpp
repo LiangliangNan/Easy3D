@@ -393,7 +393,7 @@ Model *MappleViewer::add_model(const std::string &file_name, bool create_drawabl
     }
 }
 
-void MappleViewer::send(el::Level level, const std::string &msg) {
+void MappleViewer::send(easy3d::logging::Level level, const std::string &msg) {
     std::lock_guard<std::mutex> lock(log_mutex_);
     log_.push_back({level, msg});
     while (log_.size() > max_log_lines_)

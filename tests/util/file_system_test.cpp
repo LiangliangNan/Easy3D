@@ -2,6 +2,7 @@
 #include <tests/test.h>
 #include <easy3d/util/file_system.h>
 #include <algorithm>
+#include <fstream>
 #include <string>
 #include <vector>
 #ifndef _WIN32

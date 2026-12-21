@@ -9,6 +9,15 @@ endif()
 if(EXISTS "${Easy3D_INCLUDE_DIRS}/easy3d/graphics")
     message(FATAL_ERROR "The installed package still contains the retired graphics module")
 endif()
+if(EXISTS "${Easy3D_INCLUDE_DIRS}/3rd_party/spdlog" OR
+   EXISTS "${Easy3D_INCLUDE_DIRS}/3rd_party/easyloggingpp" OR
+   EXISTS "${Easy3D_INCLUDE_DIRS}/spdlog")
+    message(FATAL_ERROR "The installed package contains private logging headers")
+endif()
+file(READ "${Easy3D_INCLUDE_DIRS}/easy3d/util/logging.h" EASY3D_INSTALLED_LOGGING_HEADER)
+if(EASY3D_INSTALLED_LOGGING_HEADER MATCHES "#include[ \\t]*[<\"]spdlog")
+    message(FATAL_ERROR "The installed logging header includes spdlog")
+endif()
 if(Easy3D_ENABLE_VULKAN)
     if(NOT EXISTS "${Easy3D_INCLUDE_DIRS}/easy3d/renderer/backends/vulkan/surface.h")
         message(FATAL_ERROR "The installed Vulkan interop header is missing")
@@ -29,3 +38,6 @@ endif()
 
 add_executable(installed_viewer_consumer viewer.cpp)
 target_link_libraries(installed_viewer_consumer PRIVATE easy3d::viewer easy3d::gui)
+
+add_executable(installed_logging_consumer logging.cpp)
+target_link_libraries(installed_logging_consumer PRIVATE easy3d::viewer)

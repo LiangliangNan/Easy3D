@@ -1,7 +1,7 @@
 set(module util)
 
 find_package(Threads REQUIRED)
-set(private_dependencies)
+set(private_dependencies 3rd_spdlog)
 set(public_dependencies Threads::Threads)
 
 set(${module}_headers
@@ -87,21 +87,13 @@ target_compile_definitions(easy3d_${module}
         "Easy3D_VERSION_PATCH=${Easy3D_VERSION_PATCH}"
         "Easy3D_VERSION_STRING=\"${Easy3D_VERSION_STRING}\""
         "Easy3D_VERSION_NUMBER=${Easy3D_VERSION_NUMBER}"
-        ELPP_FEATURE_ALL
-        ELPP_STL_LOGGING
-        ELPP_THREAD_SAFE
-        ELPP_NO_DEFAULT_LOG_FILE
-        ELPP_DISABLE_DEFAULT_CRASH_HANDLING
         "$<BUILD_INTERFACE:Easy3D_RESOURCE_DIR=\"${Easy3D_ROOT}/resources\">"
         "$<INSTALL_INTERFACE:Easy3D_RESOURCE_DIR=\"${Easy3D_INSTALL_RESOURCE_DIR}\">"
         )
 
-if (Easy3D_BUILD_SHARED_LIBS)
-# We do want to export the symbols in easyloggingpp
-    target_compile_definitions(easy3d_${module}
-            PUBLIC ELPP_AS_DLL
-            PRIVATE ELPP_EXPORT_SYMBOLS)
-endif ()
+# spdlog is a private implementation detail of easy3d_util. Its headers are
+# not installed and its include path is not part of any exported interface.
+target_compile_definitions(easy3d_${module} PRIVATE SPDLOG_COMPILED_LIB)
 
 ### update EASY3D_VERSION_NR and EASY3D_RELEASE_DATE
 file(READ "${CMAKE_CURRENT_LIST_DIR}/version.h" file_content)
@@ -111,9 +103,6 @@ string(REGEX REPLACE "EASY3D_RELEASE_DATE [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-
 file(WRITE ${CMAKE_CURRENT_LIST_DIR}/version.h "${file_content}")
 
 install_module(${module})
-# Install easylogging++.h to the installation directory
-install(FILES "${Easy3D_THIRD_PARTY}/easyloggingpp/easylogging++.h"
-        DESTINATION "${Easy3D_INSTALL_INCLUDE_DIR}/3rd_party/easyloggingpp")
 
 # What the platform's implementation chosen above needs from the build.
 if (dialog_definitions)

@@ -33,7 +33,7 @@
 #ifdef _WIN32
 #include <cstdint>
 #else
-#include <ctime>
+#include <sys/time.h>
 #endif // _WIN32
 
 

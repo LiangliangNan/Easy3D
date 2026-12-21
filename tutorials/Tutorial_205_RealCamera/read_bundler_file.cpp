@@ -27,6 +27,7 @@
 #include "viewer.h"
 
 #include <sstream>
+#include <fstream>
 #include <cstring> // for memcpy()
 
 using namespace easy3d;

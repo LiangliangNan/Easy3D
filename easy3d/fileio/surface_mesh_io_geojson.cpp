@@ -31,6 +31,8 @@
 #include <easy3d/util/file_system.h>
 #include <easy3d/util/logging.h>
 
+#include <fstream>
+
 #include <3rd_party/nlohmann/json.hpp>
 
 

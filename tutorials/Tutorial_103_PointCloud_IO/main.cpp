@@ -29,6 +29,8 @@
 #include <easy3d/util/resource.h>
 #include <easy3d/util/initializer.h>
 
+#include <fstream>
+
 /**
  * \page tutorial_103 Tutorial 103: Point Cloud I/O
  *

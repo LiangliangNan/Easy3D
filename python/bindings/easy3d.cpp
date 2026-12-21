@@ -324,5 +324,4 @@ PYBIND11_MODULE(PyEasy3D_NAME, root_module) {
     // bind_easy3d_renderer_texture_manager(m);
     // bind_easy3d_renderer_transform(m);
 
-    // bind_3rd_party_easyloggingpp_easylogging(m);
 }

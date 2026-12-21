@@ -30,6 +30,8 @@
 #include <easy3d/util/resource.h>
 #include <easy3d/util/initializer.h>
 
+#include <functional>
+
 /**
  * \page tutorial_311 Tutorial 311: Animation
  *

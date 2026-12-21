@@ -29,6 +29,7 @@
 #include <easy3d/util/logging.h>
 
 #include <cstring>
+#include <fstream>
 #include <unordered_map>
 
 
