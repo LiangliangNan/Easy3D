@@ -91,7 +91,7 @@ namespace easy3d {
         bool resizable = true;
     };
 
-// Host-construction options, distinct from graphics::DeviceOptions used by low-level factories.
+    // Host-construction options, distinct from graphics::DeviceOptions used by low-level factories.
     /**
      * \brief Options for creating a host viewer on the configured backend.
      * \details One type is exposed on both backends so clients do not need a backend
@@ -118,7 +118,7 @@ namespace easy3d {
         ///      does not drive the display. OpenGL asks the platform for a context and gets the
         ///      adapter that Windows or the display server assigns to the application, so the two
         ///      builds of one program can run on different cards.
-        ///      To pin the Vulkan device, set a name (for example "RTX 3090") before init(): the
+        ///      To pin the Vulkan device, set a name (for example "RTX 3090" or "RTX 2080 Ti"): the
         ///      first suitable device whose name contains the text is used, and construction fails
         ///      when no device matches. The OpenGL backend rejects a non-empty value, so choose its
         ///      GPU in the system or driver settings (Windows: Settings > System > Display >
