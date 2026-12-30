@@ -259,14 +259,26 @@ namespace easy3d {
             if (!settings.enabled)
                 return false;
 
-            Frustum camera_frustum(Frustum::PERSPECTIVE);
-            camera_frustum.set_perspective(float(camera.field_of_view()) + 0.2f,
-                                           float(camera.aspect_ratio()),
-                                           float(camera.z_near()), float(camera.z_far()));
+            const bool perspective = camera.type() == Camera::PERSPECTIVE;
+            Frustum camera_frustum(perspective ? Frustum::PERSPECTIVE : Frustum::ORTHO);
+            if (perspective)
+                camera_frustum.set_perspective(float(camera.field_of_view()) + 0.2f,
+                                               float(camera.aspect_ratio()),
+                                               float(camera.z_near()), float(camera.z_far()));
+            else {
+                float half_width = 0.0f, half_height = 0.0f;
+                camera.get_ortho_width_height(half_width, half_height);
+                camera_frustum.set_ortho(-half_width, half_width, -half_height, half_height,
+                                         float(camera.z_near()), float(camera.z_far()));
+            }
             const vec3 &position = camera.position();
             camera_frustum.orient(position, position + camera.view_direction(), camera.up_vector());
 
-            Frustum light_frustum(Frustum::PERSPECTIVE);
+            // In Easy3D the shadow light is a directional light (a sun): all light rays go in the same direction
+            // and do not meet at a point. Parallel rays need a parallel (orthographic) projection. A perspective
+            // projection would make rays diverge from the light position, so the shadow shape and size would change
+            // when light_distance changes. That is physically wrong for a sun.
+            Frustum light_frustum(Frustum::ORTHO);
             const vec3 &center = camera.scene_center();
             const mat3 transform = transform::normal_matrix(inverse(camera.model_view_matrix()));
             vec3 direction = normalize(transform * vec3(-vec3(setting::light_position)));
@@ -274,12 +286,10 @@ namespace easy3d {
             const vec3 light_position = center - direction * radius * std::max(1.1f, settings.light_distance);
             light_frustum.orient(light_position, center, transform * vec3(0, 1, 0));
 
-            float max_z = -std::numeric_limits<float>::max();
-            float min_z = std::numeric_limits<float>::max();
             const mat4 light_view = light_frustum.view_matrix();
             const vec4 center_in_light = light_view * vec4(center, 1.0f);
-            max_z = std::max(max_z, center_in_light.z + radius);
-            min_z = std::min(min_z, center_in_light.z - radius);
+            float max_z = center_in_light.z + radius;
+            float min_z = center_in_light.z - radius;
             if (!settings.virtual_background) {
                 for (const auto &point : camera_frustum.vertices()) {
                     const vec4 projected = light_view * vec4(point, 1.0f);
@@ -290,15 +300,10 @@ namespace easy3d {
             float far_distance = -min_z;
             far_distance = std::min(far_distance, near_distance + radius * 10.0f);
 
-            float max_x = -std::numeric_limits<float>::max();
-            float max_y = -std::numeric_limits<float>::max();
-            light_frustum.set_ortho(-1.0f, 1.0f, -1.0f, 1.0f, near_distance, far_distance);
-            const mat4 initial_shadow_matrix = light_frustum.projection_matrix() * light_view;
-            const vec4 center_projected = initial_shadow_matrix * vec4(center, 1.0f);
-            max_x = std::max(max_x, center_projected.x + radius);
-            max_y = std::max(max_y, center_projected.y + radius);
             near_distance = std::max(near_distance, 0.001f);
-            light_frustum.set_frustum(max_x * 2.0f, max_y * 2.0f, near_distance, far_distance);
+            // The light view is centered on the scene sphere, so an orthographic
+            // frustum of width and height 2 * radius always encloses the scene.
+            light_frustum.set_frustum(radius * 2.0f, radius * 2.0f, near_distance, far_distance);
 
             if (settings.virtual_background) {
                 const vec3 normal = normalize(transform * vec3(setting::light_position));
