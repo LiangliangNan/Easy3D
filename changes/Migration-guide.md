@@ -76,10 +76,12 @@ old declaration, forwarding header, or Python callable is retained.
 |---|---|---|
 | `Viewer(title, WindowOptions, VulkanOptions/OpenGLOptions)` | `Viewer(title, WindowOptions, easy3d::DeviceOptions)` | Old type names, overloads, and `DeviceOptionsTag` removed; parameter order/defaults retained. |
 | `OffScreen(width, height, VulkanOptions/OpenGLOptions)` | `OffScreen(width, height, easy3d::DeviceOptions)` | No separate wrapper. |
-| `MultiViewer(rows, cols, title, WindowOptions, VulkanOptions/OpenGLOptions)` | `GridViewer(rows, cols, title, WindowOptions, easy3d::DeviceOptions)` | No separate wrapper; `MultiViewer` is a deprecated alias of `GridViewer` (see [Renamed, not removed](#renamed-not-removed)). |
+| `MultiViewer(rows, cols, title, WindowOptions, VulkanOptions/OpenGLOptions)` | `GridViewer(rows, cols, title, WindowOptions, easy3d::DeviceOptions)` | Old name, header, and alias removed; use `GridViewer` (see [Renamed](#renamed)). |
 | Positional `RenderDevice::render(w, h, commands, background, samples, transparency, peel_layers, readback)` | `render(w, h, commands, graphics::RenderOptions)` | Positional overload removed; options overload is the primary virtual. |
 | `RenderDevice::present(...)` | Host presentation through `Viewer`/`GridViewer`; headless code uses `render()` | Public method removed; presentation is private. |
-| `create_opengl_device()` / `create_vulkan_device(...)` | `graphics::create_device(graphics::DeviceOptions)` | Old factories removed. |
+| `graphics::DeviceOptions` | `graphics::RenderDeviceOptions` | Low-level type renamed; the host `easy3d::DeviceOptions` type is unchanged. |
+| `RenderDevice::supported_sample_counts(PointStyle)` / `supported_sample_counts(LineStyle)` | `RenderDevice::supported_sample_counts()` | Style argument removed; every point and line style reports the same sample-count mask. |
+| `create_opengl_device()` / `create_vulkan_device(...)` | `graphics::create_device(graphics::RenderDeviceOptions)` | Old factories removed. |
 | Public `OpenGLDevice` | `graphics::RenderDevice` from `create_device()` | Class and installed header removed. |
 | `graphics::VulkanSurface`, `create_vulkan_window_device(...)` | `graphics::backends::vulkan::VulkanSurface` and factory in [surface.h](../easy3d/renderer/backends/vulkan/surface.h) | Old facade removed; explicit advanced interop remains, requires native Vulkan headers, and the caller owns the window. |
 | `Drawable::draw(camera)`, `gl_draw()` | Add the drawable to a host, override host `draw_commands()`, or call `graphics::DrawableRenderer::command(drawable, id, camera, planes, selected)` | Native draw methods removed; no native fallback for an unsupported custom command. |
@@ -99,7 +101,7 @@ old declaration, forwarding header, or Python callable is retained.
 | `opengl::OverlayRenderer` | `Viewer::set_overlays(std::vector<graphics::DrawCommand>, bool foreground)` | Public class removed; OpenGL overlay implementation is private. |
 | `opengl::shape` immediate-mode helpers | `graphics::shape::draw_triangles()`, `draw_quad_filled()`, `draw_quad_wire()`, `draw_quad_textured()`, `draw_lines_2d()`, `draw_lines_3d()`, `draw_box_wire()`, and depth/effect factories | Public immediate-mode helpers removed. |
 
-### Renamed, not removed
+### Renamed
 
 The multi-view host was always a rows-by-columns grid, so it is now named for
 that layout. Constructor signatures, cell semantics and every other public
@@ -108,8 +110,8 @@ member are unchanged; only the name and its default window title
 
 | Old name | Replacement | Compatibility status |
 |---|---|---|
-| `easy3d::MultiViewer` (`easy3d/viewer/multi_viewer.h`) | `easy3d::GridViewer` (`easy3d/viewer/grid_viewer.h`) | `using MultiViewer = GridViewer;` is retained as a deprecated alias, so existing code compiles with a deprecation warning. The old header remains as a forwarding header. |
-| `easy3d.MultiViewer` | `easy3d.GridViewer` | Bound to the same class object, so existing scripts and subclasses keep working. |
+| `easy3d::MultiViewer` (`easy3d/viewer/multi_viewer.h`) | `easy3d::GridViewer` (`easy3d/viewer/grid_viewer.h`) | Old header, deprecated alias, and Python alias removed; update includes and names to `GridViewer`. |
+| `easy3d.MultiViewer` | `easy3d.GridViewer` | Alias removed; update imports and names to `GridViewer`. |
 
 The tutorial that demonstrates the layout follows the class name. It was
 `Tutorial_205_MultiView` before the 2.7 renumbering, became
@@ -167,9 +169,9 @@ updates, `RenderSettings`, low-level graphics value/resource types,
 Native drawable buffers, textures, VAOs, framebuffers, draw methods, and effect
 facades are not exposed.
 
-Host constructor options use `easy3d.DeviceOptions`. Low-level
-`graphics::DeviceOptions` is named `easy3d.GraphicsDeviceOptions` to avoid the
-collision, and `graphics::create_device()` is bound as
+Host constructor options use `easy3d.DeviceOptions`. Low-level device options
+use `easy3d.RenderDeviceOptions`, matching the two C++ type names, and
+`graphics::create_device()` is bound as
 `easy3d.create_graphics_device()`. OpenGL low-level creation requires a current
 context; create an `OffScreen` host first, as in the example below.
 
@@ -188,6 +190,7 @@ it valid after `delete_model()` or `delete_drawable()` removes it from its host.
 | Missing `OffScreen.capture()` / `FrameImage` | `frame.rgba`, `frame.depth`, `frame.ids` | Bound as read-only NumPy copies independent of the host and `FrameImage`. |
 | Flattened constructor keywords | Keep existing Python keywords (`width=`, `height=`, `samples=`, `visible=`), with optional `options=` | Positional/keyword constructor compatibility is retained; `WindowOptions` is intentionally not a Python constructor type. |
 | `update_highlight_mask(strengths, dynamic)` | `update_highlight_mask(strengths)` | Stale two-argument form is deleted; strengths are one value per rendered primitive in `[0,1]`, or an empty list to clear. |
+| `easy3d.GraphicsDeviceOptions` | `easy3d.RenderDeviceOptions` | Renamed; host `easy3d.DeviceOptions` is unchanged. |
 
 `FrameImage.rgba` has shape `(h,w,4)` and dtype `uint8`; `depth` has shape
 `(h,w)` and dtype `float32`; `ids` has shape `(h,w,2)` and dtype `uint32`.
@@ -214,7 +217,7 @@ Low-level Python rendering uses the same command model as C++:
 
 ```python
 canvas = easy3d.OffScreen(512, 512)  # current OpenGL context when needed
-device = easy3d.create_graphics_device(easy3d.GraphicsDeviceOptions())
+device = easy3d.create_graphics_device(easy3d.RenderDeviceOptions())
 vertices = []
 for position in ((-1, -1, 0), (1, -1, 0), (0, 1, 0)):
     vertex = easy3d.Vertex()
@@ -313,7 +316,7 @@ frame = device.render(512, 512, [command], options)
 
 ## Capability checks and fallbacks
 
-`graphics::DeviceOptions` is for low-level `create_device()`;
+`graphics::RenderDeviceOptions` is for low-level `create_device()`;
 `easy3d::DeviceOptions` is for host constructors. They are distinct types.
 Host constructors accept and ignore fields inapplicable to the configured
 backend; low-level OpenGL creation instead rejects explicit Vulkan-only

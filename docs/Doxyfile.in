@@ -839,7 +839,6 @@ EXCLUDE_PATTERNS       = @PROJECT_SOURCE_DIR@/tutorials/*.h \
                          @PROJECT_SOURCE_DIR@/easy3d/renderer/backends/vulkan/dispatch_functions.h \
                          @PROJECT_SOURCE_DIR@/easy3d/renderer/backends/vulkan/loader.h \
                          @PROJECT_SOURCE_DIR@/easy3d/renderer/drawable_renderer.* \
-                         @PROJECT_SOURCE_DIR@/easy3d/renderer/backends/vulkan/clipping_plane.h \
                          @PROJECT_SOURCE_DIR@/easy3d/renderer/backends/vulkan/*.cpp \
                          @PROJECT_SOURCE_DIR@/easy3d/renderer/frame.cpp \
                          @PROJECT_SOURCE_DIR@/easy3d/renderer/manipulated_frame.cpp \

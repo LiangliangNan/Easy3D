@@ -58,7 +58,7 @@ renderer. See section 8.30 of the unification report.
 `easy3d::DeviceOptions` directly, with backend-specific fields selected by the build. The
 temporary `VulkanOptions`/`OpenGLOptions` overloads and `DeviceOptionsTag` dispatch were
 removed; the old type names and constructor symbols are not retained. Low-level
-render-device creation retains the separate backend-neutral `graphics::DeviceOptions`; see [section 8.18 of the unification report](Vulkan-OpenGL-unification.md#818-simplified-host-constructors).
+render-device creation retains the separate backend-neutral `graphics::RenderDeviceOptions`; see [section 8.18 of the unification report](Vulkan-OpenGL-unification.md#818-simplified-host-constructors).
 
 The serial-suite and installed-consumer evidence above is local macOS/MoltenVK evidence, not
 Linux/Mesa or Windows validation. `.github/workflows/tests.yml` has run on the current branch and
@@ -228,7 +228,7 @@ fields must use the fields available in the configured build.
   being `easy3d::DeviceOptions`. That type has one public name on both backends: OpenGL builds
   expose GL version/depth/stencil requests, and Vulkan builds expose validation, synchronization
   validation, profiling, device name, and native large-points preference. The low-level
-  `graphics::DeviceOptions` used by render-device factories remains a separate backend-neutral type.
+  `graphics::RenderDeviceOptions` used by render-device factories remains a separate backend-neutral type.
   `WindowOptions` is named *plural* because it holds a set of window settings.
   Consequences, recorded because they break
   the otherwise unchanged client code: `main`'s order was `(title, samples, gl_major,
@@ -246,8 +246,8 @@ fields must use the fields available in the configured build.
   outside the two backend structs' `#ifdef` because its fields mean the same on both backends.
   The Python bindings keep their keyword arguments (`easy3d.Viewer(title=..., width=1600, samples=4)`)
   through a lambda that fills the struct. They expose host options as
-  `easy3d.DeviceOptions`; low-level `graphics::DeviceOptions` is exposed separately
-  as `easy3d.GraphicsDeviceOptions` with `easy3d.create_graphics_device()`.
+  `easy3d.DeviceOptions`; low-level `graphics::RenderDeviceOptions` is exposed separately
+  as `easy3d.RenderDeviceOptions` with `easy3d.create_graphics_device()`.
   Renderer factories take validation, sync-validation, device-name, and native large-points
   preference arguments directly. Set `DeviceOptions::use_native_large_points` to `false` to
   force the portable expanded-point path for diagnostics and controlled comparisons; it
@@ -1623,14 +1623,14 @@ left to analytic alpha-to-coverage. The observable consequence: a pixel the
 proxy geometry only partly covers still resolves to a fractional color, while a
 pixel the analytic silhouette only partly covers resolves all-or-nothing. Every
 sample count the render target supports is usable for every point style; query
-`device.supported_sample_counts(PointStyle::sphere)` for the usable
+`device.supported_sample_counts()` for the usable
 counts. Picking always uses
 the existing separate center-sample pass, with the same sphere intersection and
 surface depth, independently of the color sample count. Proxy triangles never
 become picking primitive IDs. Per-draw matrices/parameters use an aligned dynamic
 uniform buffer; push constants remain within Vulkan's guaranteed 128-byte limit.
 These sample-shading requirements also apply to surfels; query
-`device.supported_sample_counts(PointStyle::surfel)` before selecting MSAA for discs.
+`device.supported_sample_counts()` before selecting MSAA for discs.
 
 Local hardware verification on 2026-10-27 used the existing Debug configuration,
 Apple M4 Pro and **MoltenVK 1.4.2**, explicitly selected with
@@ -1695,9 +1695,8 @@ when their width differs from one.
 Native clients use `LineStyle::cylinder` or `LineStyle::cone`, set `line_radius`,
 and provide an affine `model_view` plus an invertible OpenGL-convention
 `projection`. The shared `sphere_light` field supplies the view-space light for
-all impostors. Query `supported_sample_counts(LineStyle::cylinder)` or
-`LineStyle::cone`. Like the sphere path this is shaded once per pixel, so
-`supported_sample_counts(LineStyle::cylinder)` returns the sample counts of the
+all impostors. Query `supported_sample_counts()`. Like the sphere path this is
+shaded once per pixel, so `supported_sample_counts()` returns the sample counts of the
 render target rather than a style-dependent subset, and no device feature is
 required. Each pipeline states its sample-rate shading of its own accord: the
 multisample create info is shared by all seven pipelines of a pass, so until
@@ -1765,7 +1764,7 @@ A dedicated fragment shader uses perspective-correct endpoint colors/texture
 coordinates and the rasterizer's depth, with no explicit `gl_FragDepth`, silhouette
 discard or sample-rate shading. Its wide-line edges therefore get normal per-sample
 triangle depth and coverage from the rasterizer alone, on every device; query
-`supported_sample_counts(LineStyle::plain)` for its available counts. The separate
+`supported_sample_counts()` for its available counts. The separate
 center-sample picking pass uses the same ribbon geometry and the original segment
 ID. Endpoint normal lighting follows the existing native one-pixel line convention.
 
@@ -12656,7 +12655,7 @@ passes locally; the workflow change was not executed on GitHub Actions.
 
 The choice of physical device is now written down where it happens and where users look. The scoring loop in
 `init()` (`easy3d/renderer/backends/vulkan/render_device.cpp`), `easy3d::DeviceOptions::device_name`
-(`easy3d/viewer/viewer.h`), `graphics::DeviceOptions::device_name` (`easy3d/renderer/render_device.h`) and the
+(`easy3d/viewer/viewer.h`), `graphics::RenderDeviceOptions::device_name` (`easy3d/renderer/render_device.h`) and the
 OpenGL factory (`easy3d/renderer/backends/opengl/render_device.cpp`) state what happens on a machine with more
 than one GPU: Vulkan keeps the first device with the best score, which can be a card that does not drive the
 display; `device_name` narrows the set to matching names and is the only way to pin the card; and OpenGL rejects

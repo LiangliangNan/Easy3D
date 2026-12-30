@@ -28,7 +28,7 @@ namespace easy3d {
         }
 
         // Test-only factory adapter: the validation flags used by the backend tests map
-        // onto DeviceOptions instead of the removed backend-specific factory parameters.
+        // onto RenderDeviceOptions instead of the removed backend-specific factory parameters.
         inline std::unique_ptr<RenderDevice> test_device(bool validation = false) {
             RenderDeviceOptions options;
             options.validation = validation;
