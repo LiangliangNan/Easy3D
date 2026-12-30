@@ -37,7 +37,7 @@ namespace easy3d {
         /// Enable shadow mapping.
         bool enabled = false;
         /// Shadow-map side length in pixels; must be a positive power of two.
-        unsigned map_size = 1024;
+        unsigned map_size = 4096;
         /// Light-frustum distance as a multiple of the scene radius; at least 1.1.
         float light_distance = 50.0f;
         /// Shadow darkening in [0,1], where one is black.

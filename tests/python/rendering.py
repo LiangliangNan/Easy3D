@@ -596,7 +596,7 @@ def check_point_line_states(directory):
 
 def check_settings(offscreen):
     defaults = easy3d.RenderSettings()
-    assert not defaults.shadow.enabled and defaults.shadow.map_size == 1024
+    assert not defaults.shadow.enabled and defaults.shadow.map_size == 4096
     assert not defaults.ambient_occlusion.enabled and defaults.ambient_occlusion.radius_ratio > 0
     assert not defaults.eye_dome_lighting.enabled and defaults.eye_dome_lighting.strength == 1.0
     assert defaults.eye_dome_lighting.radius == 2.5 and not defaults.transparency.enabled

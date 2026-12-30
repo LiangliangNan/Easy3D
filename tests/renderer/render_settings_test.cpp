@@ -37,7 +37,7 @@ namespace {
 
     void test_defaults_and_copy() {
         const RenderSettings settings;
-        require(!settings.shadow.enabled && settings.shadow.map_size == 1024 &&
+        require(!settings.shadow.enabled && settings.shadow.map_size == 4096 &&
                 settings.shadow.light_distance == 50.0f && settings.shadow.darkness == 0.6f &&
                 settings.shadow.softness == 0.0f && !settings.shadow.virtual_background &&
                 settings.shadow.virtual_background_color == vec4(0.8f),

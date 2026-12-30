@@ -247,7 +247,7 @@ namespace easy3d {
             mat4 shadow_matrix{};
             std::vector<vec3> background_corners;
             vec4 background_color = vec4(0);
-            unsigned shadow_map_size = 1024;
+            unsigned shadow_map_size = 4096;
             float darkness = 0;
             float softness = 0;
             float light_near = 1;
@@ -274,10 +274,8 @@ namespace easy3d {
             const vec3 &position = camera.position();
             camera_frustum.orient(position, position + camera.view_direction(), camera.up_vector());
 
-            // In Easy3D the shadow light is a directional light (a sun): all light rays go in the same direction
-            // and do not meet at a point. Parallel rays need a parallel (orthographic) projection. A perspective
-            // projection would make rays diverge from the light position, so the shadow shape and size would change
-            // when light_distance changes. That is physically wrong for a sun.
+            // The shadow light is directional, so its parallel rays need an
+            // orthographic projection independent of light_distance.
             Frustum light_frustum(Frustum::ORTHO);
             const vec3 &center = camera.scene_center();
             const mat3 transform = transform::normal_matrix(inverse(camera.model_view_matrix()));
