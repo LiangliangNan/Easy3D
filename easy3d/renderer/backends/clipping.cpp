@@ -25,7 +25,11 @@
  \endcond */
 
 #include <easy3d/renderer/backends/clipping.h>
+#include <easy3d/renderer/camera.h>
 #include <easy3d/renderer/clipping_plane.h>
+#include <easy3d/renderer/manipulated_frame.h>
+#include <easy3d/renderer/manipulator.h>
+#include <easy3d/renderer/shape.h>
 #include <array>
 #include <algorithm>
 #include <cmath>
@@ -45,6 +49,36 @@ namespace easy3d {
                 planes.push_back(vec4(n, -dot(n, c) +
                                           global_plane.cross_section_width() * global_plane.scene_radius()));
             return normalize_clipping_planes(planes);
+        }
+
+        std::vector<DrawCommand> clipping_guide_commands(const Camera &cam, int width, int height) {
+            const ClippingPlane &plane = *ClippingPlane::instance();
+            if (!plane.is_enabled() || !plane.is_visible() || width <= 0 || height <= 0 || !plane.manipulator())
+                return {};
+            const float radius = plane.scene_radius();
+            const std::vector<vec3> corners{vec3(-radius, -radius, 0), vec3(radius, -radius, 0),
+                                            vec3(radius, radius, 0), vec3(-radius, radius, 0)};
+            std::vector<Vertex> vertices;
+            for (unsigned i : {0u, 1u, 2u, 0u, 2u, 3u}) {
+                Vertex vertex;
+                vertex.position = corners[i];
+                vertices.push_back(vertex);
+            }
+            const mat4 mvp = cam.model_view_projection_matrix() * plane.manipulator()->frame()->matrix();
+            DrawCommand fill;
+            fill.geometry = std::make_shared<Geometry>(std::move(vertices));
+            fill.model_view_projection = mvp;
+            fill.color = plane.color();
+            fill.object_id = UINT32_MAX;
+            fill.overlay = fill.overlay_depth_test = true;
+
+            const std::vector<vec3> edges{corners[0], corners[1], corners[1], corners[2],
+                                          corners[2], corners[3], corners[3], corners[0]};
+            auto wire = shape::draw_lines_3d(edges, std::vector<vec3>(8, vec3(1)), mvp,
+                                             unsigned(width), unsigned(height));
+            wire.color = plane.color();
+            wire.object_id = UINT32_MAX;
+            return {fill, wire};
         }
 
         std::vector<vec4> normalize_clipping_planes(const std::vector<vec4> &planes) {

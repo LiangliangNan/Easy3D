@@ -841,8 +841,7 @@ public:
     const std::string &driver_version() const override { return driver_; }
     graphics::Backend backend() const override { return graphics::Backend::opengl; }
     graphics::DeviceCapabilities capabilities() const override { return {}; }
-    std::uint32_t supported_sample_counts(graphics::PointStyle) const override { return 1; }
-    std::uint32_t supported_sample_counts(graphics::LineStyle) const override { return 1; }
+    std::uint32_t supported_sample_counts() const override { return 1; }
     graphics::FrameImage render(std::uint32_t width, std::uint32_t height,
                                 const std::vector<graphics::DrawCommand> &,
                                 const graphics::RenderOptions &) override {
@@ -851,14 +850,9 @@ public:
         frame.height = height;
         return frame;
     }
-    graphics::ScenePixel sample_pixel(std::uint32_t, std::uint32_t,
-                                      const std::vector<graphics::DrawCommand> &,
-                                      std::uint32_t, std::uint32_t) override {
-        return {};
-    }
-    std::vector<graphics::FrameImage::Id> sample_ids(
+    graphics::SceneSample sample_region(
             std::uint32_t, std::uint32_t, const std::vector<graphics::DrawCommand> &,
-            std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t) override {
+            std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t, bool) override {
         return {};
     }
     unsigned validation_errors() const override { return 0; }
@@ -1374,7 +1368,7 @@ int main(int argc, char **) {
         OffScreen host(1, 1);
         std::unique_ptr<graphics::RenderDevice> device = graphics::create_device();
 #else
-        graphics::DeviceOptions device_options;
+        graphics::RenderDeviceOptions device_options;
         device_options.validation = validation;
         device_options.sync_validation = validation;
         std::unique_ptr<graphics::RenderDevice> device = graphics::create_device(device_options);

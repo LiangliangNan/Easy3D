@@ -149,7 +149,7 @@ int main(int argc, char**) {
             renderer.camera()->set_type(type);
             auto spheres = renderer.capture();
             require(hits(spheres)>50,"scene sphere adapter did not render");
-            if (renderer.device().supported_sample_counts(graphics::PointStyle::sphere) & 4) {
+            if (renderer.device().supported_sample_counts() & 4) {
                 auto aa = renderer.capture(4);
                 for (size_t i=0;i<aa.ids.size();++i)
                     require(aa.ids[i].object==spheres.ids[i].object && std::abs(aa.depth[i]-spheres.depth[i])<1e-5f,
@@ -168,7 +168,7 @@ int main(int argc, char**) {
             renderer.camera()->set_type(type);
             auto discs = renderer.capture();
             require(hits(discs) > 50, "scene adapter did not render oriented surfels");
-            if (renderer.device().supported_sample_counts(graphics::PointStyle::surfel) & 4) {
+            if (renderer.device().supported_sample_counts() & 4) {
                 auto aa = renderer.capture(4);
                 for (size_t i = 0; i < aa.ids.size(); ++i)
                     require(aa.ids[i].object == discs.ids[i].object && std::abs(aa.depth[i]-discs.depth[i]) < 1e-5f,
@@ -188,7 +188,7 @@ int main(int argc, char**) {
                 auto solid = renderer.capture();
                 require(hits(solid) > 50, "scene line impostor did not render");
                 const auto native_style = style == LinesDrawable::CYLINDER ? graphics::LineStyle::cylinder : graphics::LineStyle::cone;
-                if (renderer.device().supported_sample_counts(native_style) & 4) {
+                if (renderer.device().supported_sample_counts() & 4) {
                     auto aa = renderer.capture(4);
                     for (size_t i = 0; i < aa.ids.size(); ++i)
                         require(aa.ids[i].object == solid.ids[i].object && std::abs(aa.depth[i]-solid.depth[i]) < 1e-5f,
@@ -242,7 +242,7 @@ int main(int argc, char**) {
             renderer.camera()->set_type(projection);
             const auto ribbon = renderer.capture();
             require(hits(ribbon) > 100, "scene adapter did not expand plain wide lines");
-            if (renderer.device().supported_sample_counts(graphics::LineStyle::plain) & 4) {
+            if (renderer.device().supported_sample_counts() & 4) {
                 const auto aa = renderer.capture(4);
                 for (size_t i = 0; i < aa.ids.size(); ++i)
                     require(aa.ids[i].object == ribbon.ids[i].object && std::abs(aa.depth[i]-ribbon.depth[i]) < 1e-5f,

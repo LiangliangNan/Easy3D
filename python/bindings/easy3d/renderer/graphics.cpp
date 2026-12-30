@@ -202,24 +202,21 @@ void bind_easy3d_renderer_graphics(py::module_& m) {
             .def_readwrite("deselect", &PointSelectionRequest::deselect)
             .def_readwrite("local_clipping_planes", &PointSelectionRequest::local_clipping_planes);
 
-    // Host DeviceOptions already uses the unqualified Python name.
-    py::class_<easy3d::graphics::DeviceOptions>(m, "GraphicsDeviceOptions")
+    // Host DeviceOptions uses the unqualified Python name; low-level RenderDeviceOptions is distinct.
+    py::class_<easy3d::graphics::RenderDeviceOptions>(m, "RenderDeviceOptions")
             .def(py::init<>())
-            .def_readwrite("validation", &easy3d::graphics::DeviceOptions::validation)
-            .def_readwrite("sync_validation", &easy3d::graphics::DeviceOptions::sync_validation)
-            .def_readwrite("profiling", &easy3d::graphics::DeviceOptions::profiling)
-            .def_readwrite("device_name", &easy3d::graphics::DeviceOptions::device_name)
-            .def_readwrite("use_native_large_points", &easy3d::graphics::DeviceOptions::use_native_large_points);
+            .def_readwrite("validation", &easy3d::graphics::RenderDeviceOptions::validation)
+            .def_readwrite("sync_validation", &easy3d::graphics::RenderDeviceOptions::sync_validation)
+            .def_readwrite("profiling", &easy3d::graphics::RenderDeviceOptions::profiling)
+            .def_readwrite("device_name", &easy3d::graphics::RenderDeviceOptions::device_name)
+            .def_readwrite("use_native_large_points", &easy3d::graphics::RenderDeviceOptions::use_native_large_points);
 
     py::class_<RenderDevice, std::unique_ptr<RenderDevice>>(m, "RenderDevice")
             .def("backend", &RenderDevice::backend)
             .def("name", &RenderDevice::name)
             .def("capabilities", &RenderDevice::capabilities)
             .def("driver_version", &RenderDevice::driver_version)
-            .def("supported_sample_counts", py::overload_cast<PointStyle>(&RenderDevice::supported_sample_counts, py::const_),
-                 py::arg("style") = PointStyle::plain)
-            .def("supported_sample_counts", py::overload_cast<LineStyle>(&RenderDevice::supported_sample_counts, py::const_),
-                 py::arg("style"))
+            .def("supported_sample_counts", &RenderDevice::supported_sample_counts)
             .def("render", &RenderDevice::render, py::arg("width"), py::arg("height"), py::arg("commands"),
                  py::arg("options") = RenderOptions{})
             .def("sample_pixel", &RenderDevice::sample_pixel, py::arg("width"), py::arg("height"),
@@ -231,7 +228,7 @@ void bind_easy3d_renderer_graphics(py::module_& m) {
             .def("point_upload_count", &RenderDevice::point_upload_count)
             .def("oit_dropped_fragments", &RenderDevice::oit_dropped_fragments);
 
-    m.def("create_graphics_device", &create_device, py::arg("options") = easy3d::graphics::DeviceOptions{});
+    m.def("create_graphics_device", &create_device, py::arg("options") = easy3d::graphics::RenderDeviceOptions{});
     m.def("normalize_clipping_planes", &normalize_clipping_planes, py::arg("planes"));
     m.def("screen_space_projection", &screen_space_projection, py::arg("width"), py::arg("height"));
 }

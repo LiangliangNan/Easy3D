@@ -90,7 +90,7 @@ int main(int argc, char **argv) {
         OffScreen host(1, 1);
         std::unique_ptr<graphics::RenderDevice> device = graphics::create_device();
 #else
-        graphics::DeviceOptions device_options;
+        graphics::RenderDeviceOptions device_options;
         device_options.device_name = requested_device;
         std::unique_ptr<graphics::RenderDevice> device = graphics::create_device(device_options);
 #endif

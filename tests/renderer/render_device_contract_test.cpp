@@ -91,8 +91,7 @@ namespace {
         const std::string &name() const override { return name_; }
         graphics::DeviceCapabilities capabilities() const override { return {}; }
         const std::string &driver_version() const override { return driver_; }
-        std::uint32_t supported_sample_counts(PointStyle) const override { return 1; }
-        std::uint32_t supported_sample_counts(LineStyle) const override { return 1; }
+        std::uint32_t supported_sample_counts() const override { return 1; }
 
         FrameImage render(std::uint32_t width,
                           std::uint32_t height,
@@ -109,14 +108,9 @@ namespace {
             return frame;
         }
 
-        ScenePixel sample_pixel(std::uint32_t, std::uint32_t, const std::vector<DrawCommand> &,
-                                std::uint32_t, std::uint32_t) override {
-            return {};
-        }
-
-        std::vector<FrameImage::Id> sample_ids(std::uint32_t, std::uint32_t,
-                                               const std::vector<DrawCommand> &, std::uint32_t,
-                                               std::uint32_t, std::uint32_t, std::uint32_t) override {
+        SceneSample sample_region(std::uint32_t, std::uint32_t,
+                                  const std::vector<DrawCommand> &, std::uint32_t,
+                                  std::uint32_t, std::uint32_t, std::uint32_t, bool) override {
             return {};
         }
 
@@ -166,7 +160,7 @@ namespace {
     }
 
     void test_value_defaults() {
-        const DeviceOptions device;
+        const RenderDeviceOptions device;
         require(!device.validation && !device.sync_validation && !device.profiling &&
                 device.device_name.empty() && device.use_native_large_points,
                 "device option defaults differ from the frozen contract");

@@ -684,12 +684,11 @@ def check_capture(offscreen, model):
 
 def check_graphics_device():
     context_host = easy3d.OffScreen(16, 16)
-    device = easy3d.create_graphics_device(easy3d.GraphicsDeviceOptions())
+    device = easy3d.create_graphics_device(easy3d.RenderDeviceOptions())
     assert device.backend() in (easy3d.Backend.opengl, easy3d.Backend.vulkan)
     assert device.name() and device.capabilities() is not None
-    assert device.supported_sample_counts(easy3d.PointStyle.plain)
-    assert device.supported_sample_counts(easy3d.LineStyle.plain)
-    options = easy3d.GraphicsDeviceOptions()
+    assert device.supported_sample_counts()
+    options = easy3d.RenderDeviceOptions()
     options.use_native_large_points = False
 
     vertices = []

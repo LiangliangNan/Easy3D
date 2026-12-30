@@ -35,7 +35,7 @@ options = easy3d.RenderOptions()
 options.background = easy3d.vec4(0, 0, 0, 1)
 options.samples = 1
 
-device = easy3d.create_graphics_device(easy3d.GraphicsDeviceOptions())
+device = easy3d.create_graphics_device(easy3d.RenderDeviceOptions())
 print("Backend:", device.backend())
 frame = device.render(512, 512, [command], options)
 print("RGBA:", frame.rgba.shape, "Depth:", frame.depth.shape, "IDs:", frame.ids.shape)

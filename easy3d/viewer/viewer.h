@@ -91,7 +91,7 @@ namespace easy3d {
         bool resizable = true;
     };
 
-    // Host-construction options, distinct from graphics::DeviceOptions used by low-level factories.
+    // Host-construction options, distinct from graphics::RenderDeviceOptions used by low-level factories.
     /**
      * \brief Options for creating a host viewer on the configured backend.
      * \details One type is exposed on both backends so clients do not need a backend

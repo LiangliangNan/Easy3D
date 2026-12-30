@@ -68,7 +68,7 @@ void point_styles(RenderDevice& device) {
     }
     require(hits == 144, "large point is not a framebuffer-pixel square");
     auto check_msaa = [&](unsigned w, unsigned h, const FrameImage& single, bool analytic) {
-        if (!(device.supported_sample_counts(d.point_style) & 4)) return;
+        if (!(device.supported_sample_counts() & 4)) return;
         auto aa = device.render(w, h, {d}, frame_options(vec4(0), 4));
         unsigned edges = 0;
         for (size_t i=0;i<aa.ids.size();++i) {
@@ -236,7 +236,7 @@ void surfels(RenderDevice& device) {
             require(image.ids[pixel].object == UINT32_MAX, "surfel proxy leaked outside disc");
     }
     require(hits > 100, "surfel oracle did not cover enough pixels");
-    if (device.supported_sample_counts(PointStyle::surfel) & 4) {
+    if (device.supported_sample_counts() & 4) {
         auto aa = device.render(93, 71, {disc}, frame_options(vec4(0), 4));
         for (size_t i = 0; i < image.ids.size(); ++i)
             require(aa.ids[i].object == image.ids[i].object && aa.ids[i].primitive == image.ids[i].primitive &&
@@ -354,7 +354,7 @@ void line_impostors(RenderDevice& device) {
             require(overlap.ids[32*65+32].object == 41 && overlap.ids[rim*65+32].object == 9,
                     "line/mesh surface occlusion depends on proxy or draw order");
         }
-        if (device.supported_sample_counts(style) & 4) {
+        if (device.supported_sample_counts() & 4) {
             const auto aa = device.render(65, 65, {line}, frame_options(vec4(0), 4));
             for (size_t pixel = 0; pixel < aa.ids.size(); ++pixel)
                 require(aa.ids[pixel].object == single.ids[pixel].object &&
@@ -505,7 +505,7 @@ void wide_lines(RenderDevice& device) {
         return hits;
     };
     auto msaa = [&](unsigned width, unsigned height, const FrameImage& single) {
-        if (!(device.supported_sample_counts(LineStyle::plain) & 4)) return;
+        if (!(device.supported_sample_counts() & 4)) return;
         const auto aa = device.render(width, height, {line}, frame_options(vec4(0), 4));
         unsigned edges = 0;
         for (size_t i = 0; i < aa.ids.size(); ++i) {

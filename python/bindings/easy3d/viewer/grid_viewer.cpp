@@ -337,7 +337,4 @@ void bind_easy3d_viewer_grid_viewer(pybind11::module_& m)
                pybind11::arg("back_ground")=0,pybind11::arg("expand")=true);
 
 	}
-
-	// The class was renamed; the old attribute is the same class object, not a copy.
-	m.attr("MultiViewer") = m.attr("GridViewer");
 }

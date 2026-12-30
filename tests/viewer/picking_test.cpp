@@ -31,7 +31,7 @@ std::shared_ptr<SurfaceMesh> quad(float z=0) {
 }
 void shader_highlights(const DeviceOptions& options) {
     using namespace graphics;
-    graphics::DeviceOptions device_options;
+    graphics::RenderDeviceOptions device_options;
     device_options.validation = options.validation;
     device_options.sync_validation = options.sync_validation;
     device_options.profiling = options.profiling;
@@ -66,7 +66,7 @@ void shader_highlights(const DeviceOptions& options) {
             draw.line_width=style==5 ? 7 : 1; draw.line_radius=.13f;
             draw.line_style=style==6 ? LineStyle::cylinder : style==7 ? LineStyle::cone : LineStyle::plain;
         }
-        const auto mask=style>=4 ? device->supported_sample_counts(draw.line_style) : device->supported_sample_counts(draw.point_style);
+        const auto mask=device->supported_sample_counts();
         for (unsigned count:{1u,4u}) {
             if (!(mask&count)) continue;
             for (auto& p:v) p.highlight=vec4(0);

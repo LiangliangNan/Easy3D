@@ -19,8 +19,7 @@ public:
     easy3d::graphics::Backend backend() const override { return easy3d::graphics::Backend::opengl; }
     easy3d::graphics::DeviceCapabilities capabilities() const override { return caps_; }
 
-    std::uint32_t supported_sample_counts(easy3d::graphics::PointStyle) const override { return 1; }
-    std::uint32_t supported_sample_counts(easy3d::graphics::LineStyle) const override { return 1; }
+    std::uint32_t supported_sample_counts() const override { return 1; }
 
     easy3d::graphics::FrameImage render(
         std::uint32_t width,
@@ -33,15 +32,9 @@ public:
         return frame;
     }
 
-    easy3d::graphics::ScenePixel sample_pixel(
+    easy3d::graphics::SceneSample sample_region(
         std::uint32_t, std::uint32_t, const std::vector<easy3d::graphics::DrawCommand>&,
-        std::uint32_t, std::uint32_t) override {
-        return {};
-    }
-
-    std::vector<easy3d::graphics::FrameImage::Id> sample_ids(
-        std::uint32_t, std::uint32_t, const std::vector<easy3d::graphics::DrawCommand>&,
-        std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t) override {
+        std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t, bool) override {
         return {};
     }
 
@@ -98,9 +91,9 @@ void smoke_render_device() {
     render_options.readback = easy3d::graphics::FrameReadback::color;
     api.render(32, 32, commands, render_options);
 
-    easy3d::graphics::DeviceOptions device_options;
+    easy3d::graphics::RenderDeviceOptions device_options;
     using CommonDeviceFactory = std::unique_ptr<easy3d::graphics::RenderDevice> (*)(
-        const easy3d::graphics::DeviceOptions &);
+        const easy3d::graphics::RenderDeviceOptions &);
     static_assert(std::is_same<decltype(&easy3d::graphics::create_device), CommonDeviceFactory>::value,
                   "common device factory signature changed");
     (void) easy3d::graphics::create_device;
@@ -113,7 +106,6 @@ void smoke_render_device() {
     api.sample_pixel(32, 32, commands, 0, 0);
     api.sample_ids(32, 32, commands, 0, 0, 1, 1);
     api.supported_sample_counts();
-    api.supported_sample_counts(easy3d::graphics::LineStyle::plain);
     (void) api.backend();
     (void) api.capabilities();
 

@@ -32,6 +32,7 @@
 #include <array>
 #include <vector>
 namespace easy3d {
+    class Camera;
     class ClippingPlane;
 
     namespace graphics {
@@ -40,6 +41,9 @@ namespace easy3d {
         // an overlay. The returned planes are normalized and safe to attach to draw commands.
         std::vector<vec4> effective_clipping_planes(const std::vector<vec4> &settings_planes,
                                                     const ClippingPlane &global_plane);
+        // Portable guide for the process-wide clipping plane. Used by both backends so
+        // snapshots, captures, queries and live frames compose the same command stream.
+        std::vector<DrawCommand> clipping_guide_commands(const Camera &cam, int width, int height);
         namespace internal {
             // A halfspace in the geometry's own space, kept in the double precision the CPU clip
             // arithmetic uses so that a cache key can compare it without losing a bit.

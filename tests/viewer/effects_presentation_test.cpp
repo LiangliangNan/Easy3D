@@ -285,7 +285,7 @@ int main(int argc, char **argv) {
         initialize(false, false, false);
         (void)argv;
         easy3d::DeviceOptions host_options;
-        graphics::DeviceOptions device_options;
+        graphics::RenderDeviceOptions device_options;
 #ifdef EASY3D_HAS_VULKAN
         host_options.validation = host_options.sync_validation = argc > 1;
         device_options.validation = host_options.validation;

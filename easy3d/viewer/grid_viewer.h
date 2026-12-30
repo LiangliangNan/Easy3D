@@ -260,12 +260,5 @@ namespace easy3d {
         ivec2 interaction_origin_ = ivec2(0);
     };
 
-
-    /**
-     * \brief The former name of GridViewer (renamed because the layout is always a grid).
-     * \deprecated Use GridViewer instead.
-     */
-    using MultiViewer [[deprecated("MultiViewer has been renamed to GridViewer")]] = GridViewer;
-
 }
 #endif	// EASY3D_VIEWER_GRID_VIEWER_H

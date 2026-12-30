@@ -131,7 +131,7 @@ int main(int argc, char**) {
         points->set_visible(true); points->set_point_size(9);
         points->set_impostor_type(PointsDrawable::SPHERE);
         faces->set_visible(false);
-        viewer.set_samples(viewer.device().supported_sample_counts(graphics::PointStyle::sphere) & 4 ? 4 : 1);
+        viewer.set_samples(viewer.device().supported_sample_counts() & 4 ? 4 : 1);
         frame(viewer);
         auto spheres = viewer.capture();
         unsigned sphere_hits=0;
@@ -139,7 +139,7 @@ int main(int argc, char**) {
         require(sphere_hits>100,"sphere presentation/capture is empty");
         require_pick_depth(viewer, spheres, "sphere window depth picking mismatch");
         points->set_impostor_type(PointsDrawable::SURFEL);
-        viewer.set_samples(viewer.device().supported_sample_counts(graphics::PointStyle::surfel) & 4 ? 4 : 1);
+        viewer.set_samples(viewer.device().supported_sample_counts() & 4 ? 4 : 1);
         frame(viewer);
         auto discs = viewer.capture();
         unsigned disc_hits = 0;
@@ -159,7 +159,7 @@ int main(int argc, char**) {
             segment->set_impostor_type(style);
             const auto native_style = style == LinesDrawable::CYLINDER ? graphics::LineStyle::cylinder :
                                       style == LinesDrawable::CONE ? graphics::LineStyle::cone : graphics::LineStyle::plain;
-            viewer.set_samples(viewer.device().supported_sample_counts(native_style) & 4 ? 4 : 1);
+            viewer.set_samples(viewer.device().supported_sample_counts() & 4 ? 4 : 1);
             frame(viewer);
             const auto solid = viewer.capture();
             unsigned count = 0;

@@ -45,24 +45,19 @@ namespace easy3d {
             const std::string &name() const override;
             const std::string &driver_version() const override;
             DeviceCapabilities capabilities() const override;
-            std::uint32_t supported_sample_counts(PointStyle style = PointStyle::plain) const override;
-            std::uint32_t supported_sample_counts(LineStyle style) const override;
+            std::uint32_t supported_sample_counts() const override;
             FrameImage render(std::uint32_t width,
                               std::uint32_t height,
                               const std::vector<DrawCommand> &commands,
                               const RenderOptions &options = {}) override;
-            ScenePixel sample_pixel(std::uint32_t width,
-                                    std::uint32_t height,
-                                    const std::vector<DrawCommand> &commands,
-                                    std::uint32_t x,
-                                    std::uint32_t y) override;
-            std::vector<FrameImage::Id> sample_ids(std::uint32_t width,
-                                                   std::uint32_t height,
-                                                   const std::vector<DrawCommand> &commands,
-                                                   std::uint32_t x,
-                                                   std::uint32_t y,
-                                                   std::uint32_t region_width,
-                                                   std::uint32_t region_height) override;
+            SceneSample sample_region(std::uint32_t width,
+                                      std::uint32_t height,
+                                      const std::vector<DrawCommand> &commands,
+                                      std::uint32_t x,
+                                      std::uint32_t y,
+                                      std::uint32_t region_width,
+                                      std::uint32_t region_height,
+                                      bool include_depth = false) override;
             bool present(std::uint32_t width,
                          std::uint32_t height,
                          const std::vector<DrawCommand> &commands,

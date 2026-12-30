@@ -549,16 +549,16 @@ namespace {
 
 int main() {
     try {
-        graphics::DeviceOptions validation;
+        graphics::RenderDeviceOptions validation;
         validation.validation = true;
         rejects([&] { create_device(validation); });
-        graphics::DeviceOptions synchronization;
+        graphics::RenderDeviceOptions synchronization;
         synchronization.sync_validation = true;
         rejects([&] { create_device(synchronization); });
-        graphics::DeviceOptions profiling;
+        graphics::RenderDeviceOptions profiling;
         profiling.profiling = true;
         rejects([&] { create_device(profiling); });
-        graphics::DeviceOptions selection;
+        graphics::RenderDeviceOptions selection;
         selection.device_name = "required device";
         rejects([&] { create_device(selection); });
 

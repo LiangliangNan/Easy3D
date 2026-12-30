@@ -4891,12 +4891,9 @@ namespace easy3d {
                     result.native_large_points = c_.large_points;
                     return result;
                 }
-                uint32_t supported_sample_counts(PointStyle) const override {
+                uint32_t supported_sample_counts() const override {
                     // Nothing shades per sample, so the usable counts depend only on the MSAA
                     // render-target formats and not on what a style's fragment shader does.
-                    return sample_counts_;
-                }
-                uint32_t supported_sample_counts(LineStyle) const override {
                     return sample_counts_;
                 }
                 unsigned validation_errors() const override {
@@ -5941,43 +5938,26 @@ namespace easy3d {
                     OitFrameCoordinator(*this).capture_overflow();
                     return result;
                 }
-                ScenePixel sample_pixel(uint32_t width,
-                                        uint32_t height,
-                                        const std::vector<DrawCommand> &commands,
-                                        uint32_t x,
-                                        uint32_t y) override {
-                    if (x >= width || y >= height)
-                        throw std::out_of_range("scene sample pixel is outside the target");
-                    const vec4 background(0);
-                    const auto draws = prepare(width, height, commands, background, 1, true);
-                    if (draws.empty())
-                        return {};
-                    auto &pass = picking_pass();
-                    if (!pixel_target_ || pixel_target_->width != width || pixel_target_->height != height) {
-                        std::unique_ptr<Target> target(new Target(c_, width, height, pass, nullptr));
-                        target->init();
-                        target->readback.init(12, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true);
-                        pixel_target_ = std::move(target);
-                    }
-                    auto &target = *pixel_target_;
-                    return capture_pixel(c_, target, x, y, [&](VkCommandBuffer cmd, const VkOffset2D &pixel) {
-                        encode_pass(cmd, draws, background, target, pass, target.framebuffer, &pixel);
-                    });
-                }
-                std::vector<FrameImage::Id> sample_ids(uint32_t width,
-                                                       uint32_t height,
-                                                       const std::vector<DrawCommand> &commands,
-                                                       uint32_t x,
-                                                       uint32_t y,
-                                                       uint32_t region_width,
-                                                       uint32_t region_height) override {
+                SceneSample sample_region(uint32_t width,
+                                          uint32_t height,
+                                          const std::vector<DrawCommand> &commands,
+                                          uint32_t x,
+                                          uint32_t y,
+                                          uint32_t region_width,
+                                          uint32_t region_height,
+                                          bool include_depth) override {
                     if (!region_width || !region_height || x >= width || y >= height ||
                         region_width > width - x || region_height > height - y)
                         throw std::out_of_range("scene sample region is outside the target");
+                    SceneSample result;
+                    result.width = region_width;
+                    result.height = region_height;
+                    const size_t count = size_t(region_width) * region_height;
+                    result.ids.assign(count, FrameImage::Id{UINT32_MAX, UINT32_MAX});
+                    if (include_depth)
+                        result.depth.assign(count, 1.0f);
                     const vec4 background(0);
                     const auto draws = prepare(width, height, commands, background, 1, true);
-                    std::vector<FrameImage::Id> result(size_t(region_width) * region_height,
-                                                       FrameImage::Id{UINT32_MAX, UINT32_MAX});
                     if (draws.empty())
                         return result;
                     auto &pass = picking_pass();
@@ -5988,21 +5968,41 @@ namespace easy3d {
                         pixel_target_ = std::move(target);
                     }
                     auto &target = *pixel_target_;
+                    if (include_depth && region_width == 1 && region_height == 1) {
+                        const ScenePixel pixel =
+                            capture_pixel(c_, target, x, y, [&](VkCommandBuffer cmd, const VkOffset2D &offset) {
+                                encode_pass(cmd, draws, background, target, pass, target.framebuffer, &offset);
+                            });
+                        result.ids[0] = pixel.id;
+                        result.depth[0] = pixel.depth;
+                        return result;
+                    }
                     // The row pitch stays zero: the copy packs the region rows tightly
                     // into the readback buffer, matching the returned row-major layout.
-                    const size_t bytes = result.size() * sizeof(FrameImage::Id);
+                    const size_t id_bytes = count * sizeof(FrameImage::Id);
+                    const size_t depth_bytes = include_depth ? count * sizeof(float) : 0;
+                    const size_t total_bytes = id_bytes + depth_bytes;
                     if (!region_readback_)
                         region_readback_.reset(new Buffer(c_));
-                    if (region_readback_->size < bytes)
-                        region_readback_->init(bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true);
+                    if (region_readback_->size < total_bytes)
+                        region_readback_->init(total_bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true);
                     c_.execute([&](VkCommandBuffer cmd) {
                         encode_pass(cmd, draws, background, target, pass, target.framebuffer);
-                        VkBufferImageCopy copy{};
-                        copy.imageOffset = {int32_t(x), int32_t(y), 0};
-                        copy.imageExtent = {region_width, region_height, 1};
-                        copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+                        VkBufferImageCopy id_copy{};
+                        id_copy.imageOffset = {int32_t(x), int32_t(y), 0};
+                        id_copy.imageExtent = {region_width, region_height, 1};
+                        id_copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
                         c_.vkCmdCopyImageToBuffer(cmd, target.ids.handle, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                                                  region_readback_->handle, 1, &copy);
+                                                  region_readback_->handle, 1, &id_copy);
+                        if (include_depth) {
+                            VkBufferImageCopy depth_copy{};
+                            depth_copy.bufferOffset = id_bytes;
+                            depth_copy.imageOffset = {int32_t(x), int32_t(y), 0};
+                            depth_copy.imageExtent = {region_width, region_height, 1};
+                            depth_copy.imageSubresource = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 0, 1};
+                            c_.vkCmdCopyImageToBuffer(cmd, target.depth.handle, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                                                      region_readback_->handle, 1, &depth_copy);
+                        }
                         VkMemoryBarrier host{};
                         host.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
                         host.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -6010,7 +6010,14 @@ namespace easy3d {
                         c_.vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0,
                                                 1, &host, 0, nullptr, 0, nullptr);
                     });
-                    region_readback_->transfer(result.data(), bytes, false);
+                    if (include_depth) {
+                        std::vector<uint8_t> staging(total_bytes);
+                        region_readback_->transfer(staging.data(), total_bytes, false);
+                        std::memcpy(result.ids.data(), staging.data(), id_bytes);
+                        std::memcpy(result.depth.data(), staging.data() + id_bytes, depth_bytes);
+                    } else {
+                        region_readback_->transfer(result.ids.data(), id_bytes, false);
+                    }
                     return result;
                 }
                 bool present(uint32_t width,
@@ -6038,7 +6045,7 @@ namespace easy3d {
                 }
             };
         } // namespace
-        std::unique_ptr<RenderDevice> create_device(const DeviceOptions &options) {
+        std::unique_ptr<RenderDevice> create_device(const RenderDeviceOptions &options) {
             std::unique_ptr<VulkanDevice> device(new VulkanDevice);
             device->init(options.validation, options.sync_validation, options.profiling, options.use_native_large_points,
                          options.device_name);
@@ -6048,7 +6055,7 @@ namespace easy3d {
         namespace backends {
             namespace vulkan {
                 std::unique_ptr<RenderDevice> create_vulkan_window_device(const VulkanSurface &surface,
-                                                                          const DeviceOptions &options) {
+                                                                          const RenderDeviceOptions &options) {
                     std::unique_ptr<VulkanDevice> device(new VulkanDevice);
                     device->init(options.validation, options.sync_validation, options.profiling,
                                  options.use_native_large_points, options.device_name, &surface);

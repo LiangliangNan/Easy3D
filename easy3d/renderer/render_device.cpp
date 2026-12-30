@@ -184,5 +184,31 @@ namespace easy3d {
                 rgba_.size() != std::uint64_t(width) * height * 4)
                 throw std::invalid_argument("invalid RGBA8 image dimensions or storage");
         }
+
+        ScenePixel RenderDevice::sample_pixel(std::uint32_t width,
+                                              std::uint32_t height,
+                                              const std::vector<DrawCommand> &commands,
+                                              std::uint32_t x,
+                                              std::uint32_t y) {
+            if (x >= width || y >= height)
+                throw std::out_of_range("scene sample pixel is outside the target");
+            const SceneSample sample = sample_region(width, height, commands, x, y, 1, 1, true);
+            ScenePixel result;
+            if (!sample.ids.empty())
+                result.id = sample.ids[0];
+            if (!sample.depth.empty())
+                result.depth = sample.depth[0];
+            return result;
+        }
+
+        std::vector<FrameImage::Id> RenderDevice::sample_ids(std::uint32_t width,
+                                                             std::uint32_t height,
+                                                             const std::vector<DrawCommand> &commands,
+                                                             std::uint32_t x,
+                                                             std::uint32_t y,
+                                                             std::uint32_t region_width,
+                                                             std::uint32_t region_height) {
+            return sample_region(width, height, commands, x, y, region_width, region_height, false).ids;
+        }
     } // namespace graphics
 } // namespace easy3d

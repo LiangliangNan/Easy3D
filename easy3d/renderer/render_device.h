@@ -498,7 +498,7 @@ namespace easy3d {
         };
 
         /// Common diagnostics and physical-device selection parameters.
-        struct DeviceOptions {
+        struct RenderDeviceOptions {
             /// Enable backend validation diagnostics when supported.
             bool validation = false;
             /// Enable synchronization validation; implies validation.
@@ -523,6 +523,18 @@ namespace easy3d {
             FrameImage::Id id{UINT32_MAX, UINT32_MAX};
             /// Scene depth in [0,1], defaulting to the clear value.
             float depth = 1.0f;
+        };
+
+        /// Picking IDs and optional depth read from a top-left framebuffer rectangle.
+        struct SceneSample {
+            /// Sampled region width in pixels.
+            std::uint32_t width = 0;
+            /// Sampled region height in pixels.
+            std::uint32_t height = 0;
+            /// Row-major object/primitive IDs, top row first; background uses UINT32_MAX.
+            std::vector<FrameImage::Id> ids;
+            /// Row-major depth in [0,1], top row first; empty when depth was not requested.
+            std::vector<float> depth;
         };
 
         // How the frame composites commands marked DrawCommand::transparent over the
@@ -638,17 +650,10 @@ namespace easy3d {
             // analytic impostor silhouette takes part in MSAA only through the coverage of the
             // pixels it rasterizes, and a discard that is evaluated per pixel is all-or-nothing.
             /**
-             * \brief Query supported MSAA sample counts for a point style.
-             * \param style Point style to query for.
-             * \return Bit mask containing supported numeric sample counts.
+             * \brief Query supported MSAA sample counts as a bit mask.
+             * \return Bit mask containing supported numeric sample counts (always includes 1).
              */
-            virtual std::uint32_t supported_sample_counts(PointStyle style = PointStyle::plain) const = 0;
-            /**
-             * \brief Query supported MSAA sample counts for a line style.
-             * \param style Line style to query for.
-             * \return Bit mask containing supported numeric sample counts.
-             */
-            virtual std::uint32_t supported_sample_counts(LineStyle style) const = 0;
+            virtual std::uint32_t supported_sample_counts() const = 0;
             // Synchronous offscreen capture. No window, GL context, surface or swapchain.
             // Instances are externally synchronized; separate instances are independent.
             // peel_layers bounds the front-to-back layers of TransparencyMethod::peeling;
@@ -666,6 +671,27 @@ namespace easy3d {
                                       std::uint32_t height,
                                       const std::vector<DrawCommand> &commands,
                                       const RenderOptions &options = {}) = 0;
+            /**
+             * \brief Sample scene picking IDs and optional depth over a top-left rectangle.
+             * \param width Full render-target width in pixels.
+             * \param height Full render-target height in pixels.
+             * \param commands Draw commands for the frame.
+             * \param x Left pixel column of the requested region.
+             * \param y Top pixel row of the requested region.
+             * \param region_width Region width in pixels; at least one.
+             * \param region_height Region height in pixels; at least one.
+             * \param include_depth True to also read back scene depth in [0,1].
+             * \return Sampled IDs and optional depth, top row first.
+             * \throw std::out_of_range if the region is empty or exceeds the render target.
+             */
+            virtual SceneSample sample_region(std::uint32_t width,
+                                              std::uint32_t height,
+                                              const std::vector<DrawCommand> &commands,
+                                              std::uint32_t x,
+                                              std::uint32_t y,
+                                              std::uint32_t region_width,
+                                              std::uint32_t region_height,
+                                              bool include_depth = false) = 0;
             // Render scene IDs and depth at one top-left framebuffer pixel center.
             // The full viewport and draw order are preserved. Overlays are excluded.
             /**
@@ -677,11 +703,11 @@ namespace easy3d {
              * \param y Pixel row from the top.
              * \return Scene ID and depth at the pixel center.
              */
-            virtual ScenePixel sample_pixel(std::uint32_t width,
-                                            std::uint32_t height,
-                                            const std::vector<DrawCommand> &commands,
-                                            std::uint32_t x,
-                                            std::uint32_t y) = 0;
+            ScenePixel sample_pixel(std::uint32_t width,
+                                    std::uint32_t height,
+                                    const std::vector<DrawCommand> &commands,
+                                    std::uint32_t x,
+                                    std::uint32_t y);
             // Render scene IDs over a top-left framebuffer rectangle. The frame is
             // rasterized once; only the requested rows are copied back.
             /**
@@ -699,13 +725,13 @@ namespace easy3d {
              * \return Row-major IDs, top row first; background pixels use UINT32_MAX for both.
              * \throw std::out_of_range if the region is empty or exceeds the render target.
              */
-            virtual std::vector<FrameImage::Id> sample_ids(std::uint32_t width,
-                                                           std::uint32_t height,
-                                                           const std::vector<DrawCommand> &commands,
-                                                           std::uint32_t x,
-                                                           std::uint32_t y,
-                                                           std::uint32_t region_width,
-                                                           std::uint32_t region_height) = 0;
+            std::vector<FrameImage::Id> sample_ids(std::uint32_t width,
+                                                   std::uint32_t height,
+                                                   const std::vector<DrawCommand> &commands,
+                                                   std::uint32_t x,
+                                                   std::uint32_t y,
+                                                   std::uint32_t region_width,
+                                                   std::uint32_t region_height);
             /// Return the number of validation errors reported by the backend.
             /// \return Cumulative backend validation-error count.
             virtual unsigned validation_errors() const = 0;
@@ -744,7 +770,7 @@ namespace easy3d {
         };
 
         /// Create the build-selected headless backend; unsupported requested options throw.
-        std::unique_ptr<RenderDevice> create_device(const DeviceOptions &options = {});
+        std::unique_ptr<RenderDevice> create_device(const RenderDeviceOptions &options = {});
 
     } // namespace graphics
 } // namespace easy3d

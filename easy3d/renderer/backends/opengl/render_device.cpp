@@ -4161,12 +4161,7 @@ void main() {
             return result;
         }
 
-        std::uint32_t OpenGLDevice::supported_sample_counts(PointStyle) const {
-            impl_->require_context();
-            return impl_->capabilities();
-        }
-
-        std::uint32_t OpenGLDevice::supported_sample_counts(LineStyle) const {
+        std::uint32_t OpenGLDevice::supported_sample_counts() const {
             impl_->require_context();
             return impl_->capabilities();
         }
@@ -4198,32 +4193,11 @@ void main() {
             return result;
         }
 
-        ScenePixel OpenGLDevice::sample_pixel(uint32_t width, uint32_t height,
-                                              const std::vector<DrawCommand> &commands, uint32_t x, uint32_t y) {
-            if (x >= width || y >= height)
-                impl_->reject("pixel query is outside the render target");
-            opengl::QueryState state;
-            state.prepare(int(width), int(height));
-            impl_->render(width, height, commands, vec4(0), 1, FrameReadback::color_depth_ids, false, false, true,
-                          TransparencyMethod::sorted, 0);
-            auto &scene = impl_->target.scene();
-            scene.bind(GL_READ_FRAMEBUFFER);
-            glReadBuffer(GL_COLOR_ATTACHMENT1);
-            GLuint id[2] = {UINT32_MAX, UINT32_MAX};
-            GLfloat depth = 1;
-            glReadPixels(int(x), int(height - 1 - y), 1, 1, GL_RG_INTEGER, GL_UNSIGNED_INT, id);
-            glReadPixels(int(x), int(height - 1 - y), 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, &depth);
-            impl_->check_error();
-            ScenePixel result;
-            result.id = {id[0], id[1]};
-            result.depth = depth;
-            return result;
-        }
-
-        std::vector<FrameImage::Id> OpenGLDevice::sample_ids(uint32_t width, uint32_t height,
-                                                             const std::vector<DrawCommand> &commands,
-                                                             uint32_t x, uint32_t y,
-                                                             uint32_t region_width, uint32_t region_height) {
+        SceneSample OpenGLDevice::sample_region(uint32_t width, uint32_t height,
+                                                const std::vector<DrawCommand> &commands,
+                                                uint32_t x, uint32_t y,
+                                                uint32_t region_width, uint32_t region_height,
+                                                bool include_depth) {
             if (!region_width || !region_height || x >= width || y >= height ||
                 uint64_t(x) + region_width > width || uint64_t(y) + region_height > height) {
                 throw std::out_of_range("ID query region is outside the render target");
@@ -4235,14 +4209,25 @@ void main() {
             auto &scene = impl_->target.scene();
             scene.bind(GL_READ_FRAMEBUFFER);
             glReadBuffer(GL_COLOR_ATTACHMENT1);
-            std::vector<uint32_t> ids(size_t(region_width) * region_height * 2);
-            for (uint32_t row = 0; row < region_height; ++row)
-                glReadPixels(int(x), int(height - 1 - y - row), int(region_width), 1,
-                             GL_RG_INTEGER, GL_UNSIGNED_INT, ids.data() + size_t(row) * region_width * 2);
+            const size_t count = size_t(region_width) * region_height;
+            std::vector<uint32_t> raw_ids(count * 2);
+            SceneSample result;
+            result.width = region_width;
+            result.height = region_height;
+            if (include_depth)
+                result.depth.resize(count, 1.0f);
+            for (uint32_t row = 0; row < region_height; ++row) {
+                const GLint gl_y = GLint(height - 1 - y - row);
+                glReadPixels(int(x), gl_y, int(region_width), 1,
+                             GL_RG_INTEGER, GL_UNSIGNED_INT, raw_ids.data() + size_t(row) * region_width * 2);
+                if (include_depth)
+                    glReadPixels(int(x), gl_y, int(region_width), 1,
+                                 GL_DEPTH_COMPONENT, GL_FLOAT, result.depth.data() + size_t(row) * region_width);
+            }
             impl_->check_error();
-            std::vector<FrameImage::Id> result(size_t(region_width) * region_height);
-            for (size_t i = 0; i < result.size(); ++i)
-                result[i] = {ids[2 * i], ids[2 * i + 1]};
+            result.ids.resize(count);
+            for (size_t i = 0; i < count; ++i)
+                result.ids[i] = {raw_ids[2 * i], raw_ids[2 * i + 1]};
             return result;
         }
 
@@ -4421,7 +4406,7 @@ void main() {
             return impl_->dropped_fragments;
         }
 
-        std::unique_ptr<RenderDevice> create_device(const DeviceOptions &options) {
+        std::unique_ptr<RenderDevice> create_device(const RenderDeviceOptions &options) {
             if (options.validation || options.sync_validation)
                 throw std::invalid_argument("OpenGL does not support requested validation diagnostics");
             if (options.profiling)

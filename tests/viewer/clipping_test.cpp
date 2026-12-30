@@ -190,7 +190,7 @@ void analytic_clipping(RenderDevice& device) {
             if (inside) { ++expected; require(cut.ids[i].primitive==71 && cut.depth[i]==baseline.depth[i],"analytic clipping changed depth/source ID"); }
         }
         require(expected>10 && expected<hits(baseline),"analytic clipping did not retain a partial surface");
-        const auto mask=style<2 ? device.supported_sample_counts(d.point_style) : device.supported_sample_counts(d.line_style);
+        const auto mask=device.supported_sample_counts();
         if (mask&4) same_picking(cut,[&]{ graphics::RenderOptions o; o.background=vec4(0); o.samples=4; return device.render(65,65,{d},o); }());
         if (style==0) {
             v[0].position=vec3(-.2f,0,0);
@@ -418,7 +418,7 @@ int main(int argc,char**) {
         initialize(false,false,false);
         (void)argc;
         easy3d::DeviceOptions host_options;
-        graphics::DeviceOptions device_options;
+        graphics::RenderDeviceOptions device_options;
 #ifdef EASY3D_HAS_VULKAN
         host_options.validation=host_options.sync_validation=argc>1;
         device_options.validation=host_options.validation;

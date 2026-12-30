@@ -462,39 +462,6 @@ namespace easy3d {
             }
         }
 
-        // Portable guide for the process-wide clipping plane. It replaces the
-        // native ClippingPlane::draw() path on both backends so snapshots, captures,
-        // queries and live frames all compose the same command stream.
-        std::vector<graphics::DrawCommand> clipping_guide_commands(const Camera &cam, int width, int height) {
-            const ClippingPlane &plane = *ClippingPlane::instance();
-            if (!plane.is_enabled() || !plane.is_visible() || width <= 0 || height <= 0 || !plane.manipulator())
-                return {};
-            const float radius = plane.scene_radius();
-            const std::vector<vec3> corners{vec3(-radius, -radius, 0), vec3(radius, -radius, 0),
-                                            vec3(radius, radius, 0), vec3(-radius, radius, 0)};
-            std::vector<graphics::Vertex> vertices;
-            for (unsigned i : {0u, 1u, 2u, 0u, 2u, 3u}) {
-                graphics::Vertex vertex;
-                vertex.position = corners[i];
-                vertices.push_back(vertex);
-            }
-            const mat4 mvp = cam.model_view_projection_matrix() * plane.manipulator()->frame()->matrix();
-            graphics::DrawCommand fill;
-            fill.geometry = std::make_shared<graphics::Geometry>(std::move(vertices));
-            fill.model_view_projection = mvp;
-            fill.color = plane.color();
-            fill.object_id = UINT32_MAX;
-            fill.overlay = fill.overlay_depth_test = true;
-
-            const std::vector<vec3> edges{corners[0], corners[1], corners[1], corners[2],
-                                          corners[2], corners[3], corners[3], corners[0]};
-            auto wire = graphics::shape::draw_lines_3d(edges, std::vector<vec3>(8, vec3(1)), mvp,
-                                                       unsigned(width), unsigned(height));
-            wire.color = plane.color();
-            wire.object_id = UINT32_MAX;
-            return {fill, wire};
-        }
-
         void report_dropped_fragments(const graphics::RenderDevice &device,
                                       graphics::TransparencyMethod method) {
             const auto dropped = device.oit_dropped_fragments();
@@ -746,7 +713,7 @@ namespace easy3d {
             surface.create = [this](VkInstance instance, VkSurfaceKHR *result) {
                 return glfwCreateWindowSurface(instance, handle, nullptr, result);
             };
-            graphics::DeviceOptions device_options;
+            graphics::RenderDeviceOptions device_options;
             device_options.validation = options.validation;
             device_options.sync_validation = options.sync_validation;
             device_options.profiling = options.profiling;
@@ -1925,7 +1892,7 @@ namespace easy3d {
         // The process-wide clipping-plane guide is a portable overlay command on
         // both backends, so captures, queries, snapshots and live frames compose
         // the same frame instead of taking a native drawing path.
-        const auto guide = clipping_guide_commands(cam, width, height);
+        const auto guide = graphics::clipping_guide_commands(cam, width, height);
         commands.insert(commands.end(), guide.begin(), guide.end());
         return commands;
     }
@@ -2197,7 +2164,7 @@ namespace easy3d {
           background_color_(setting::background_color), show_frame_rate_(false),
           show_easy3d_logo_(false), model_idx_(-1), impl_(new Impl(*this)) {
         resize_render_target(width, height);
-        graphics::DeviceOptions device_options;
+        graphics::RenderDeviceOptions device_options;
         device_options.validation = options.validation;
         device_options.sync_validation = options.sync_validation;
         device_options.profiling = options.profiling;
@@ -2743,7 +2710,7 @@ namespace easy3d {
         if (!window_)
             return 1;
         QueryContext context(window_);
-        return query_device().supported_sample_counts(graphics::PointStyle::plain);
+        return query_device().supported_sample_counts();
     }
     graphics::FrameImage Viewer::capture() const {
         return capture(samples());
