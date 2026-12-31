@@ -57,12 +57,16 @@ in vec3 normal;
 in vec4 highlight;
 uniform mat4 mvp, model;
 uniform mat3 normal_matrix;
+uniform bool depth_bias;
 out vec4 tint;
 out vec2 texcoord;
 out vec3 world_normal, world_position;
 out vec4 highlight_tint;
 void main() {
     gl_Position=mvp*vec4(position,1);
+    // Move coplanar lines slightly toward the camera, leaving surface depth unchanged.
+    // Keep 0.0015 in step with coplanar_line_depth_gap in the analytic line paths.
+    if(depth_bias) gl_Position.z-=0.0015*(gl_Position.w-gl_Position.z);
     tint=color;
     texcoord=uv;
     world_normal=normal_matrix*normal;
@@ -215,7 +219,7 @@ void main() {
     vec4 clip=projection*vec4(hit,1);
     float depth=0.5*(clip.z/clip.w+1);
     if(clip.w<=0 || depth<0 || depth>1) discard;
-    gl_FragDepth=mix(depth_range.x,depth_range.y,depth);
+    gl_FragDepth=clamp(mix(depth_range.x,depth_range.y,depth),0.0,1.0);
     out_color=vertex_color*texture(image,texcoord);
     if(lighting) {
         if(material_lighting) {
@@ -417,7 +421,7 @@ void main() {
     }
     vec4 clip=projection*vec4(hit,1);float depth=0.5*(clip.z/clip.w+1);
     if(clip.w<=0||depth<0||depth>1) discard;
-    gl_FragDepth=mix(depth_range.x,depth_range.y,depth);
+    gl_FragDepth=clamp(mix(depth_range.x,depth_range.y,depth),0.0,1.0);
     float axial=clamp(dot(hit-base,axis),0,length_axis),fraction=axial/length_axis;
     out_color=mix(base_color,tip_color,fraction)*texture(image,mix(base_uv,tip_uv,fraction));
     out_color.a*=coverage;out_id=uvec2(object_id,primitive);
@@ -448,7 +452,7 @@ out uvec2 out_id;
 void main() {
     float clip_z=mix(endpoint_clip.x,endpoint_clip.z,line_fraction);
     float clip_w=mix(endpoint_clip.y,endpoint_clip.w,line_fraction);
-    gl_FragDepth=mix(depth_range.x,depth_range.y,0.5*(clip_z/clip_w+1));
+    gl_FragDepth=clamp(mix(depth_range.x,depth_range.y,0.5*(clip_z/clip_w+1)),0.0,1.0);
     out_color=mix(base_color,tip_color,line_fraction)*texture(image,base_uv);
     out_color.rgb=mix(out_color.rgb,selection_tint.rgb,selection_tint.a);
     out_id=uvec2(object_id,primitive);
@@ -556,17 +560,34 @@ float hard_visibility(vec2 c, float z) {
 float clip_to_eye(float z) {
     return effect.w * effect.z / (effect.w - z * (effect.w - effect.z));
 }
+// Use a small slope-aware bias: a fixed bias is large in world units when
+// light depth covers the whole scene and can erase shallow shadows.
+float shadow_bias(vec3 coord) {
+    float texel = 1.0 / float(textureSize(shadow_map, 0).x);
+    float dzdx = dFdx(coord.z), dzdy = dFdy(coord.z);
+    float dudx = dFdx(coord.x), dvdx = dFdx(coord.y);
+    float dudy = dFdy(coord.x), dvdy = dFdy(coord.y);
+    float det = dudx * dvdy - dvdx * dudy;
+    float slope = 0.0;
+    if (abs(det) > 1e-12) {
+        float dzdu = (dzdx * dvdy - dvdx * dzdy) / det;
+        float dzdv = (dudx * dzdy - dzdx * dudy) / det;
+        slope = (abs(dzdu) + abs(dzdv)) * texel;
+    }
+    return min(0.001, 0.00005 + 2.0 * slope);
+}
 void main() {
     vec2 uv = gl_FragCoord.xy / resolution;
     float depth = texture(scene_depth, uv).r;
-    if (depth >= 1.0) { out_color = vec4(0.0); return; }
     vec4 clip = vec4(2.0 * uv.x - 1.0, 2.0 * uv.y - 1.0, 2.0 * depth - 1.0, 1.0);
     vec4 q = shadow_matrix * clip;
-    if (abs(q.w) < 1e-8) { out_color = vec4(0.0); return; }
-    vec3 coord = q.xyz / q.w;
+    vec3 coord = abs(q.w) < 1e-8 ? vec3(0.0) : q.xyz / q.w;
+    float bias = shadow_bias(coord);
+    if (depth >= 1.0 || abs(q.w) < 1e-8) { out_color = vec4(0.0); return; }
     if (coord.x < 0.0 || coord.x > 1.0 || coord.y < 0.0 || coord.y > 1.0 ||
         coord.z <= 0.0 || coord.z >= 1.0) { out_color = vec4(0.0); return; }
     float darkness = clamp(effect.x, 0.0, 1.0), softness = max(effect.y, 0.0);
+    float threshold = coord.z - bias;
     float visibility = 1.0;
     if (softness > 0.0) {
         float texel = 1.0 / float(textureSize(shadow_map, 0).x), angle = pixel_angle();
@@ -575,7 +596,7 @@ void main() {
         float blockers = 0.0, blocker_depth = 0.0;
         for (int i = 0; i < SEARCH_TAPS; ++i) {
             float sample_z = stored_depth(coord.xy + disc(i, SEARCH_TAPS, angle) * search);
-            if (sample_z < coord.z - 0.005) { blocker_depth += sample_z; blockers += 1.0; }
+            if (sample_z < threshold) { blocker_depth += sample_z; blockers += 1.0; }
         }
         if (blockers > 0.0) {
             float blocker_eye = clip_to_eye(blocker_depth / blockers);
@@ -583,11 +604,11 @@ void main() {
                                     effect.z / max(eye, 1e-6));
             float lit = 0.0;
             for (int i = 0; i < FILTER_TAPS; ++i)
-                lit += compare_filtered(coord.xy + disc(i, FILTER_TAPS, angle) * radius, coord.z - 0.005);
+                lit += compare_filtered(coord.xy + disc(i, FILTER_TAPS, angle) * radius, threshold);
             visibility = lit / float(FILTER_TAPS);
         }
     } else
-        visibility = hard_visibility(coord.xy, coord.z - 0.005);
+        visibility = hard_visibility(coord.xy, threshold);
     visibility = (1.0 - darkness) + visibility * darkness;
     out_color = vec4(0.0, 0.0, 0.0, 1.0 - visibility);
 })";
@@ -3145,6 +3166,7 @@ void main() {
                 glUniform1i(location("material_lighting"), d.material_lighting);
                 glUniform1i(location("two_sides"), d.lighting_two_sides);
                 glUniform1i(location("distinct_back_color"), d.distinct_back_color);
+                glUniform1i(location("depth_bias"), 0);
                 glUniform1i(location("ignore_highlight"), ignore_highlight);
                 glUniform1ui(location("object_id"), d.object_id);
                 const bool has_ids = !d.geometry->primitive_ids().empty();
@@ -3154,7 +3176,8 @@ void main() {
             }
 
             void set_impostor_uniforms(const DrawCommand &d, const ivec4 &viewport,
-                                       GLuint p, bool color_pass, unsigned samples, uint32_t height) {
+                                       GLuint p, bool color_pass, unsigned samples, uint32_t height,
+                                       const vec2 &depth_range) {
                 auto location = [p](const char *name) { return glGetUniformLocation(p, name); };
                 const bool points = d.geometry->topology() == Topology::points;
                 const float radius = points ? d.sphere_radius : d.line_radius;
@@ -3175,7 +3198,6 @@ void main() {
                 glUniform1i(location("screen_space"), d.line_screen_space_width);
                 glUniform1i(location("distinct_back_color"), d.distinct_back_color);
                 glUniform4fv(location("back_color"), 1, d.back_color.data());
-                const vec2 depth_range = d.depth_range();
                 glUniform2fv(location("depth_range"), 1, depth_range.data());
                 std::vector<float> clip_data(8, 0.0f);
                 for (unsigned i = 0; i < d.clipping_planes.size() && i < 2; ++i) {
@@ -3198,17 +3220,17 @@ void main() {
                                              : lines && (d.line_style != LineStyle::plain ||
                                                          d.line_width != 1 || !d.line_screen_space_width);
                 glViewport(x, y, viewport.z, viewport.w);
-                // Filled triangles sharing a plane with line drawables are mapped just
-                // inside the viewport depth range. The small near-end gap is enough to
-                // keep coplanar edges in front without a slope-dependent polygon offset.
-                // ID and depth-only passes keep the full range, so picking is unchanged.
-                constexpr float coplanar_line_depth_min = 0.003f;
+                // Coplanar lines move toward the camera by a depth-relative gap
+                // (d - gap * (1 - d)). Surface depth stays unchanged for shadows and
+                // other effects, and hidden edges stay occluded. ID/depth passes keep
+                // the full range.
+                constexpr float coplanar_line_depth_gap = 0.0015f;
                 const vec2 depth_range = (color_pass && d.depth_bias && !d.transparent &&
-                                          d.geometry->topology() == Topology::triangles)
-                                             ? vec2(coplanar_line_depth_min, 1.0f)
+                                          d.geometry->topology() == Topology::lines)
+                                             ? vec2(-coplanar_line_depth_gap, 1.0f)
                                              : d.depth_range();
                 // Analytic shaders write final window depth; viewport mapping applies to proxy vertices.
-                glDepthRange(analytic ? 0 : depth_range.x, analytic ? 0 : depth_range.y);
+                glDepthRange(analytic ? 0 : d.depth_range().x, analytic ? 0 : d.depth_range().y);
                 glEnable(GL_SCISSOR_TEST);
                 glScissor(x, y, viewport.z, viewport.w);
                 glDepthMask(GL_TRUE);
@@ -3234,6 +3256,8 @@ void main() {
                 if (!analytic) {
                     glUseProgram(program);
                     set_uniforms(program, d);
+                    glUniform1i(glGetUniformLocation(program, "depth_bias"),
+                                color_pass && d.depth_bias && !d.transparent && lines);
                     auto &resource = resources.geometry(d.geometry);
                     glBindVertexArray(resource.vao);
                     glActiveTexture(GL_TEXTURE1);
@@ -3258,7 +3282,7 @@ void main() {
                                  lines && d.line_style == LineStyle::plain ? wide_line_program : line_program;
                 glUseProgram(p);
                 set_uniforms(p, d);
-                set_impostor_uniforms(d, viewport, p, color_pass, samples, height);
+                set_impostor_uniforms(d, viewport, p, color_pass, samples, height, depth_range);
                 auto &proxy = points ? resources.point_proxies(d.geometry) : resources.line_proxies(d.geometry);
                 glBindVertexArray(proxy.vao);
                 glDrawArraysInstanced(GL_TRIANGLES, 0, 6, GLsizei(proxy.count));

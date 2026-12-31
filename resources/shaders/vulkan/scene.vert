@@ -13,7 +13,9 @@ layout(push_constant) uniform Draw {
     vec4 tint;
     uint object_id;
     uint lighting;
-    float normal_matrix[9]; // std430 scalar-array stride 4; the full block (with image_uv_flip and depth_range in later stages) is 136 bytes
+    float normal_matrix[9]; // std430 scalar-array stride 4; the full block is 136 bytes
+    uint image_uv_flip;
+    vec2 depth_range;
 } draw;
 layout(location = 0) out vec4 vertex_color;
 layout(location = 1) out vec2 uv;
@@ -23,6 +25,9 @@ layout(location=5) out vec4 world_normal_out;
 void main() {
     selection_tint = highlight_color;
     vec4 p = draw.mvp * vec4(position, 1.0);
+    // Coplanar lines use a negative lower endpoint: d - gap * (1 - d) moves them
+    // toward the camera without changing surface depth. See render_device.cpp.
+    if (draw.depth_range.x < 0.0) p.z -= (-draw.depth_range.x) * (p.w - p.z);
     gl_Position = vec4(p.x, -p.y, 0.5 * (p.z + p.w), p.w);
     gl_PointSize = 1.0;
     float diffuse = 1.0;

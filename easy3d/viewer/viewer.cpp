@@ -1874,19 +1874,20 @@ namespace easy3d {
             const auto *renderer = models_[i]->renderer();
             if (!renderer || (!include_hidden_models && !renderer->is_visible()))
                 continue;
-            // Match the OpenGL viewer: surfaces are offset only while this model
-            // also draws visible lines, so coplanar edges do not z-fight.
-            bool has_visible_lines = false;
-            for (const auto &d : renderer->lines_drawables())
+            // Coplanar lines are offset toward the camera only while this model
+            // also draws visible surfaces, so edges do not z-fight and surfaces
+            // keep their true depth for shadows and other depth-based effects.
+            bool has_visible_surfaces = false;
+            for (const auto &d : renderer->triangles_drawables())
                 if (d->is_visible())
-                    has_visible_lines = true;
+                    has_visible_surfaces = true;
             const auto append_surfaces = [&] {
                 for (const auto &d : renderer->triangles_drawables())
-                    append(d, uint32_t(i), models_[i], renderer->is_selected(), has_visible_lines);
+                    append(d, uint32_t(i), models_[i], renderer->is_selected());
             };
             const auto append_lines_and_points = [&] {
                 for (const auto &d : renderer->lines_drawables())
-                    append(d, uint32_t(i), models_[i], renderer->is_selected());
+                    append(d, uint32_t(i), models_[i], renderer->is_selected(), has_visible_surfaces);
                 for (const auto &d : renderer->points_drawables())
                     append(d, uint32_t(i), models_[i], renderer->is_selected());
             };

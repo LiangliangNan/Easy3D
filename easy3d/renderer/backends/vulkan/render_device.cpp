@@ -3846,22 +3846,25 @@ namespace easy3d {
                     const VkRect2D scissor = begin.renderArea;
                     c_.vkCmdSetViewport(cmd, 0, 1, &viewport);
                     c_.vkCmdSetScissor(cmd, 0, 1, &scissor);
+                    // Coplanar lines move toward the camera by a depth-relative gap
+                    // (d - gap * (1 - d)). Surface depth stays unchanged for shadows
+                    // and other effects, and hidden edges stay occluded. The line
+                    // shaders read (-gap, 1) as that mapping; ID/depth passes keep the
+                    // full range.
+                    constexpr float coplanar_line_depth_gap = 0.0015f;
+                    const auto shader_depth_range = [&](const DrawCommand &d) {
+                        const bool coplanar_lines = pass.kind != PassKind::ids && d.depth_bias &&
+                                                    !d.transparent && d.geometry &&
+                                                    d.geometry->topology() == Topology::lines;
+                        return coplanar_lines ? vec2(-coplanar_line_depth_gap, 1.0f)
+                                              : d.depth_range();
+                    };
                     const auto set_view = [&](const DrawCommand &d) {
                         const auto &r = d.viewport;
                         const int32_t x = r.x, y = r.y;
                         const uint32_t w = r.z ? uint32_t(r.z) : width;
                         const uint32_t h = r.w ? uint32_t(r.w) : height;
-                        // Filled triangles sharing a plane with line drawables are
-                        // mapped just inside the viewport depth range. The small
-                        // near-end gap keeps coplanar edges in front without a
-                        // slope-dependent depth bias. ID and depth-only passes keep
-                        // the full range, so picking is unchanged.
-                        constexpr float coplanar_line_depth_min = 0.003f;
-                        const bool coplanar_lines = pass.kind != PassKind::ids && d.depth_bias &&
-                                                    !d.transparent && d.geometry &&
-                                                    d.geometry->topology() == Topology::triangles;
-                        const vec2 depth_range = coplanar_lines ? vec2(coplanar_line_depth_min, 1.0f)
-                                                                : d.depth_range();
+                        const vec2 depth_range = d.depth_range();
                         VkViewport v{float(x), float(y), float(w), float(h),
                                      depth_range.x, depth_range.y};
                         if (pixel) {
@@ -3890,8 +3893,8 @@ namespace easy3d {
                         if (!set_view(d))
                             return false;
                         c_.vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-                        // Coplanar edge separation is realized by the viewport depth
-                        // range above, which is uniform across backends and free of
+                        // Coplanar edge separation is realized by the line shaders'
+                        // depth mapping, which is uniform across backends and free of
                         // slope-dependent artifacts.
                         c_.vkCmdSetDepthBias(cmd, 0.0f, 0.0f, 0.0f);
                         c_.vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 1, 1, &impostor_set_,
@@ -3916,6 +3919,9 @@ namespace easy3d {
                         for (unsigned col = 0; col < 3; ++col)
                             for (unsigned row = 0; row < 3; ++row)
                                 push.normal[col * 3 + row] = d.normal_matrix(row, col);
+                        const vec2 depth_range = shader_depth_range(d);
+                        push.depth_range[0] = depth_range.x;
+                        push.depth_range[1] = depth_range.y;
                         c_.vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
                         return true;
                     };

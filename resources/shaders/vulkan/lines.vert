@@ -10,6 +10,7 @@ layout(location=9) in vec4 highlight_color;
 layout(location=8) flat out vec4 selection_tint;
 layout(push_constant) uniform Draw {
     mat4 mvp; vec4 tint; uint object_id; uint lighting; float normal_matrix[9];
+    uint image_uv_flip; vec2 depth_range;
 } draw;
 layout(set=1,binding=0,std140) uniform Impostor {
     mat4 model_view; mat4 projection; mat4 inverse_projection;

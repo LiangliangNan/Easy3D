@@ -12,6 +12,7 @@ layout(location=9) in vec4 highlight_color;
 layout(location=3) flat out vec4 selection_tint;
 layout(push_constant) uniform Draw {
     mat4 mvp; vec4 tint; uint object_id; uint lighting; float normal_matrix[9];
+    uint image_uv_flip; vec2 depth_range;
 } draw;
 layout(set=1,binding=0,std140) uniform Impostor {
     mat4 model_view; mat4 projection; mat4 inverse_projection;
@@ -56,6 +57,13 @@ void main() {
         gl_Position=vec4(2,2,2,1); return;
     }
     vec4 start = mix(a,b,lo), finish = mix(a,b,hi);
+    // Coplanar lines use a negative lower endpoint: d - gap * (1 - d) moves them
+    // toward the camera without changing surface depth. See render_device.cpp.
+    if (draw.depth_range.x < 0.0) {
+        float gap = -draw.depth_range.x;
+        start.z -= gap * (start.w - start.z);
+        finish.z -= gap * (finish.w - finish.z);
+    }
     start = vec4(start.x,-start.y,0.5*(start.z+start.w),start.w);
     finish = vec4(finish.x,-finish.y,0.5*(finish.z+finish.w),finish.w);
     const int ends[6] = int[](0,1,1,0,1,0);

@@ -77,21 +77,32 @@ float clip_to_eye(float z) {
     return zf * zn / (zf - z * (zf - zn));
 }
 
+float shadow_bias(vec3 coord) {
+    float texel = 1.0 / float(textureSize(shadow_map, 0).x);
+    float dzdx = dFdx(coord.z), dzdy = dFdy(coord.z);
+    float dudx = dFdx(coord.x), dvdx = dFdx(coord.y);
+    float dudy = dFdy(coord.x), dvdy = dFdy(coord.y);
+    float det = dudx * dvdy - dvdx * dudy;
+    float slope = 0.0;
+    if (abs(det) > 1e-12) {
+        float dzdu = (dzdx * dvdy - dvdx * dzdy) / det;
+        float dzdv = (dudx * dzdy - dzdx * dudy) / det;
+        slope = (abs(dzdu) + abs(dzdv)) * texel;
+    }
+    return min(0.001, 0.00005 + 2.0 * slope);
+}
+
 void main() {
     float depth = texture(scene_depth, uv).r;
-    if (depth >= 1.0) { // background
-        out_color = vec4(0.0);
-        return;
-    }
 
     // Reconstruct the camera clip position, including its OpenGL depth range.
     vec4 clip = vec4(2.0 * uv.x - 1.0, 1.0 - 2.0 * uv.y, 2.0 * depth - 1.0, 1.0);
     vec4 q = material.shadow * clip;
-    if (abs(q.w) < 1e-8) {
+    vec3 coord = abs(q.w) < 1e-8 ? vec3(0.0) : q.xyz / q.w;
+    if (depth >= 1.0 || abs(q.w) < 1e-8) { // background
         out_color = vec4(0.0);
         return;
     }
-    vec3 coord = q.xyz / q.w;
     if (coord.x < 0.0 || coord.x > 1.0 || coord.y < 0.0 || coord.y > 1.0 ||
         coord.z <= 0.0 || coord.z >= 1.0) {
         out_color = vec4(0.0);
@@ -100,6 +111,7 @@ void main() {
 
     float darkness = clamp(vertex_color.x, 0.0, 1.0);
     float softness = max(vertex_color.y, 0.0);
+    float threshold = coord.z - shadow_bias(coord);
     float visibility = 1.0;
     if (softness > 0.0) {
         // Radii below one texel cannot be resolved by the shadow map and only add
@@ -113,7 +125,7 @@ void main() {
         float blocker_depth = 0.0;
         for (int i = 0; i < SEARCH_TAPS; ++i) {
             float sample_z = stored_depth(coord.xy + disc(i, SEARCH_TAPS, angle) * search);
-            if (sample_z < coord.z - 0.005) {
+            if (sample_z < threshold) {
                 blocker_depth += sample_z;
                 blocker_count += 1.0;
             }
@@ -124,11 +136,11 @@ void main() {
             float filter_radius = max(penumbra * vertex_color.z / max(z_eye, 1e-6), texel);
             float lit = 0.0;
             for (int i = 0; i < FILTER_TAPS; ++i)
-                lit += compare_filtered(coord.xy + disc(i, FILTER_TAPS, angle) * filter_radius, coord.z - 0.005);
+                lit += compare_filtered(coord.xy + disc(i, FILTER_TAPS, angle) * filter_radius, threshold);
             visibility = lit / float(FILTER_TAPS);
         }
     } else {
-        visibility = hard_visibility(coord.xy, coord.z - 0.005);
+        visibility = hard_visibility(coord.xy, threshold);
     }
 
     // Never make shadowed regions completely dark.

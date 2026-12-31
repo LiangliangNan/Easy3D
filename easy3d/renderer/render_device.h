@@ -431,10 +431,10 @@ namespace easy3d {
             // constant framebuffer-pixel width). Screen space is the default; the scene adapter
             // follows setting::lines_drawable_screen_space_width.
             bool line_screen_space_width = true; ///< Expand plain lines in screen space.
-            // Filled triangles are pushed away from the camera, as the OpenGL viewer
-            // does with glPolygonOffset, so coplanar line drawables stay visible.
-            // Ignored for other topologies and overlays.
-            bool depth_bias = false; ///< Offset filled triangles to expose coplanar lines.
+            // Coplanar line drawables move toward the camera by a small depth-relative
+            // gap, so their edges stay visible over coplanar filled triangles without
+            // changing surface depth. Ignored for other topologies and overlays.
+            bool depth_bias = false; ///< Move coplanar lines slightly toward the camera over filled triangles.
             /// Set the window-space depth interval mapped to [0, 1].
             /// \param range (near, far) window-space depth endpoints, normally in [0, 1].
             /// Invalid values are retained for backend validation at render time.

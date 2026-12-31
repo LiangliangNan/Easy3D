@@ -2,6 +2,10 @@
 #extension GL_GOOGLE_include_directive : require
 #include "material.glsl"
 layout(set=0,binding=0) uniform sampler2D image_texture;
+layout(push_constant) uniform Draw {
+    mat4 mvp; vec4 tint; uint object_id; uint lighting; float normal_matrix[9];
+    uint image_uv_flip; vec2 depth_range;
+} draw;
 
 // The multisampled color pass turns this fragment's alpha into a sample mask
 // (alpha-to-coverage is enabled on that pipeline only). The single-sample color
@@ -156,7 +160,7 @@ void main() {
     vec4 clip = material.projection*vec4(hit,1);
     float depth = 0.5*(clip.z/clip.w+1);
     if (clip.w <= 0 || depth < 0 || depth > 1) discard;
-    gl_FragDepth = depth;
+    gl_FragDepth = clamp(mix(draw.depth_range.x, draw.depth_range.y, depth), 0.0, 1.0);
     float axial = clamp(dot(hit-base,axis),0,length_axis);
     float fraction = axial/length_axis;
     out_color = mix(base_color,tip_color,fraction) * texture(image_texture,mix(base_uv,tip_uv,fraction));
