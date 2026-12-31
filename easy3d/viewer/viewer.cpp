@@ -254,6 +254,16 @@ namespace easy3d {
             float light_far = 2;
         };
 
+        // Builds the light frame for the settings-driven shadow pass.
+        // Limitation: the orthographic light rectangle covers the whole scene sphere
+        // centered on the scene center. Close-up views of a large scene therefore use
+        // the same texel size as a full-scene view and can still look coarse at 4096.
+        // Improvement idea: fit the light rectangle to the mesh parts visible in the
+        // camera frustum, for example with a cached bounds tree and triangles clipped
+        // to the camera frustum. Keep the full-scene depth range so casters outside
+        // the view still cast shadows, snap the rectangle to shadow-map texels and
+        // stable size steps to avoid shimmer during orbit, and include the visible
+        // virtual background receiver. Avoid unstable clip-space extents.
         bool compute_settings_shadow_frame(const Camera &camera, const ShadowSettings &settings,
                                            SettingsShadowFrame &data) {
             if (!settings.enabled)
