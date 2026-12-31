@@ -18,7 +18,8 @@ const int SEARCH_TAPS = 32;
 const int FILTER_TAPS = 64;
 const float GOLDEN_ANGLE = 2.39996323;
 const float SHADOW_PLANE_EPSILON = 0.0001;
-const float SHADOW_BLOCKER_PLANARITY = 0.0002;
+const float MAX_SHADOW_RADIUS = 0.05;
+const float MAX_SHADOW_SLOPE = 4.0;
 
 vec2 disc(int i, int count, float angle) {
     float a = float(i) * GOLDEN_ANGLE + angle;
@@ -41,84 +42,47 @@ float stored_depth(vec2 coord) {
 
 // Raw texel depth: the comparison filter below must blend comparison results,
 // not depth values, so it bypasses the linear sampler used by the blocker search.
-float texel_depth(ivec2 p) {
-    ivec2 size = textureSize(shadow_map, 0);
+float texel_depth(ivec2 p, ivec2 size) {
     if (p.x < 0 || p.y < 0 || p.x >= size.x || p.y >= size.y)
         return 1.0;
     return texelFetch(shadow_map, p, 0).r;
 }
 
 // Compare a shadow-map texel against the receiver plane extrapolated to the
-// texel center. A tangent plane matches its own depth map without a depth bias,
-// so contact creases do not leak light.
-float plane_depth(vec3 plane, vec2 slope, ivec2 p) {
-    vec2 size = vec2(textureSize(shadow_map, 0));
-    vec2 c = (vec2(p) + 0.5) / size;
+// texel center. A tangent plane matches its own depth map without a large bias,
+// so contact creases stay sharp without self-shadowing acne.
+float plane_depth(vec3 plane, vec2 slope, ivec2 p, vec2 inv_size) {
+    vec2 c = (vec2(p) + 0.5) * inv_size;
     return plane.z + slope.x * (c.x - plane.x) + slope.y * (c.y - plane.y);
 }
 
-// A texel is a true blocker only if the receiver plane reaches it and the
-// local shadow-map plane through the texel reaches back in front of the
-// receiver. The second test rejects adjacent geometry at a crease that is closer
-// to the light without lying on the receiver's light ray.
-bool blocker_axis(ivec2 p, ivec2 step, float zq, float scale, out float slope) {
-    float zp1 = texel_depth(p + step), zp2 = texel_depth(p + step * 2);
-    float zm1 = texel_depth(p - step), zm2 = texel_depth(p - step * 2);
-    float pos_slope = zp1 - zq, neg_slope = zq - zm1;
-    // Second difference: a planar surface steps the same on both sides.
-    float pos_err = zp1 < 1.0 && zp2 < 1.0 ? abs(pos_slope - (zp2 - zp1)) : 1e30;
-    float neg_err = zm1 < 1.0 && zm2 < 1.0 ? abs(neg_slope - (zm1 - zm2)) : 1e30;
-    // Use the flatter side; with no planar side the plane is not trusted.
-    if (min(pos_err, neg_err) > SHADOW_BLOCKER_PLANARITY)
-        return false;
-    slope = (pos_err <= neg_err ? pos_slope : neg_slope) * scale;
-    return true;
-}
-bool blocker_covers_receiver(ivec2 p, float zq, vec3 plane, float bias) {
-    if (zq >= 1.0)
-        return false;
-    vec2 size = vec2(textureSize(shadow_map, 0));
-    float sx, sy;
-    // A facet too small to estimate a reliable plane is left to the receiver test.
-    if (!blocker_axis(p, ivec2(1, 0), zq, size.x, sx) ||
-        !blocker_axis(p, ivec2(0, 1), zq, size.y, sy))
-        return true;
-    vec2 q = (vec2(p) + 0.5) / size;
-    float zb = zq + sx * (plane.x - q.x) + sy * (plane.y - q.y);
-    return zb < plane.z - bias;
-}
-float compare_texel(ivec2 p, vec3 plane, vec2 slope, float bias) {
-    float z = texel_depth(p);
-    bool blocker = z < plane_depth(plane, slope, p) - bias &&
-                   blocker_covers_receiver(p, z, plane, bias);
-    return blocker ? 0.0 : 1.0;
+float compare_texel(ivec2 p, ivec2 size, vec2 inv_size, vec3 plane, vec2 slope, float bias) {
+    return texel_depth(p, size) < plane_depth(plane, slope, p, inv_size) - bias ? 0.0 : 1.0;
 }
 
 // Comparison-then-bilinear filtering of a 2x2 shadow texel quad, matching an
 // OpenGL sampler2DShadow tap.
-float compare_filtered(vec2 coord, vec3 plane, vec2 slope, float bias) {
-    vec2 size = vec2(textureSize(shadow_map, 0));
-    vec2 pos = coord * size - 0.5;
+float compare_filtered(vec2 coord, ivec2 size, vec2 inv_size, vec3 plane, vec2 slope, float bias) {
+    vec2 pos = coord * vec2(size) - 0.5;
     vec2 base = floor(pos);
     vec2 f = pos - base;
     ivec2 p = ivec2(base);
-    ivec2 q10 = p + ivec2(1, 0), q01 = p + ivec2(0, 1), q11 = p + ivec2(1, 1);
-    float s00 = compare_texel(p, plane, slope, bias);
-    float s10 = compare_texel(q10, plane, slope, bias);
-    float s01 = compare_texel(q01, plane, slope, bias);
-    float s11 = compare_texel(q11, plane, slope, bias);
+    float s00 = compare_texel(p, size, inv_size, plane, slope, bias);
+    float s10 = compare_texel(p + ivec2(1, 0), size, inv_size, plane, slope, bias);
+    float s01 = compare_texel(p + ivec2(0, 1), size, inv_size, plane, slope, bias);
+    float s11 = compare_texel(p + ivec2(1, 1), size, inv_size, plane, slope, bias);
     return mix(mix(s00, s10, f.x), mix(s01, s11, f.x), f.y);
 }
 
 // Hard shadows use four filtered taps at +/-0.75 texel, the same offsets as the
 // OpenGL shader, so their edges soften over the same footprint on both backends.
-float hard_visibility(vec2 coord, vec3 plane, vec2 slope, float bias) {
-    vec2 offset = 0.75 / vec2(textureSize(shadow_map, 0));
+float hard_visibility(vec2 coord, ivec2 size, vec2 inv_size, vec3 plane, vec2 slope, float bias) {
+    vec2 offset = 0.75 * inv_size;
     float visibility = 0.0;
-    visibility += compare_filtered(coord + vec2(-offset.x, -offset.y), plane, slope, bias);
-    visibility += compare_filtered(coord + vec2(offset.x, -offset.y), plane, slope, bias);
-    visibility += compare_filtered(coord + vec2(-offset.x, offset.y), plane, slope, bias);
-    visibility += compare_filtered(coord + vec2(offset.x, offset.y), plane, slope, bias);
+    visibility += compare_filtered(coord + vec2(-offset.x, -offset.y), size, inv_size, plane, slope, bias);
+    visibility += compare_filtered(coord + vec2(offset.x, -offset.y), size, inv_size, plane, slope, bias);
+    visibility += compare_filtered(coord + vec2(-offset.x, offset.y), size, inv_size, plane, slope, bias);
+    visibility += compare_filtered(coord + vec2(offset.x, offset.y), size, inv_size, plane, slope, bias);
     return visibility * 0.25;
 }
 
@@ -161,9 +125,10 @@ vec2 shadow_slope(vec3 coord, float depth, vec2 uv) {
     float dudx = cx.x - coord.x, dvdx = cx.y - coord.y, dzdx = cx.z - coord.z;
     float dudy = cy.x - coord.x, dvdy = cy.y - coord.y, dzdy = cy.z - coord.z;
     float det = dudx * dvdy - dvdx * dudy;
-    if (abs(det) <= 1e-12)
+    if (abs(det) <= 1e-10)
         return vec2(0.0);
-    return vec2((dzdx * dvdy - dvdx * dzdy) / det, (dudx * dzdy - dzdx * dudy) / det);
+    vec2 s = vec2((dzdx * dvdy - dvdx * dzdy) / det, (dudx * dzdy - dzdx * dudy) / det);
+    return clamp(s, vec2(-MAX_SHADOW_SLOPE), vec2(MAX_SHADOW_SLOPE));
 }
 
 void main() {
@@ -183,34 +148,35 @@ void main() {
         return;
     }
 
+    ivec2 shadow_size = textureSize(shadow_map, 0);
+    vec2 inv_shadow_size = 1.0 / vec2(shadow_size);
     vec3 plane = coord;
     vec2 slope = shadow_slope(coord, depth, uv);
-    // A normalized depth step near the far plane maps to many world units, so the
-    // light-space depth reconstructed from scene depth can be off by more than the
-    // fixed epsilon. Add that bounded error to the bias, keeping it small up close.
+    // Normal-offset-equivalent bias: scales with texel size and surface tilt
+    // relative to the light, plus the bounded depth-reconstruction error near
+    // the far plane.
+    float normal_offset = 1.5 * inv_shadow_size.x * length(slope);
     vec4 dzdd = 2.0 * material.shadow[2];
     float sensitivity = abs(dzdd.z * q.w - q.z * dzdd.w) / (q.w * q.w);
-    float bias = SHADOW_PLANE_EPSILON + 2.0 * abs(depth) * 6e-8 * sensitivity;
+    float bias = SHADOW_PLANE_EPSILON + normal_offset + 2.0 * abs(depth) * 6e-8 * sensitivity;
     float darkness = clamp(vertex_color.x, 0.0, 1.0);
     float softness = max(vertex_color.y, 0.0);
     float visibility = 1.0;
     if (softness > 0.0) {
         // Radii below one texel cannot be resolved by the shadow map and only add
         // noise, so PCSS operates on at least one texel.
-        float texel = 1.0 / float(textureSize(shadow_map, 0).x);
+        float texel = inv_shadow_size.x;
         float angle = pixel_angle();
         float z_eye = clip_to_eye(coord.z);
         float search = softness * (z_eye - vertex_color.z) / max(z_eye, 1e-6);
-        search = max(search, texel);
+        search = clamp(search, texel, MAX_SHADOW_RADIUS);
         float blocker_count = 0.0;
         float blocker_depth = 0.0;
         for (int i = 0; i < SEARCH_TAPS; ++i) {
             vec2 sc = coord.xy + disc(i, SEARCH_TAPS, angle) * search;
             float sample_z = stored_depth(sc);
             float plane_z = plane.z + slope.x * (sc.x - plane.x) + slope.y * (sc.y - plane.y);
-            ivec2 bp = ivec2(floor(sc * vec2(textureSize(shadow_map, 0))));
-            if (sample_z < plane_z - bias &&
-                blocker_covers_receiver(bp, texel_depth(bp), plane, bias)) {
+            if (sample_z < plane_z - bias) {
                 blocker_depth += sample_z;
                 blocker_count += 1.0;
             }
@@ -218,14 +184,15 @@ void main() {
         if (blocker_count > 0.0) {
             float avg_blocker_eye = clip_to_eye(blocker_depth / blocker_count);
             float penumbra = softness * (z_eye - avg_blocker_eye) / max(avg_blocker_eye, 1e-6);
-            float filter_radius = max(penumbra * vertex_color.z / max(z_eye, 1e-6), texel);
+            float filter_radius = clamp(penumbra * vertex_color.z / max(z_eye, 1e-6), texel, MAX_SHADOW_RADIUS);
             float lit = 0.0;
             for (int i = 0; i < FILTER_TAPS; ++i)
-                lit += compare_filtered(coord.xy + disc(i, FILTER_TAPS, angle) * filter_radius, plane, slope, bias);
+                lit += compare_filtered(coord.xy + disc(i, FILTER_TAPS, angle) * filter_radius,
+                                        shadow_size, inv_shadow_size, plane, slope, bias);
             visibility = lit / float(FILTER_TAPS);
         }
     } else {
-        visibility = hard_visibility(coord.xy, plane, slope, bias);
+        visibility = hard_visibility(coord.xy, shadow_size, inv_shadow_size, plane, slope, bias);
     }
 
     // Never make shadowed regions completely dark.
